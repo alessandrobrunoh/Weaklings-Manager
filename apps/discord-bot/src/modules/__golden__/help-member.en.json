@@ -19,6 +19,10 @@
           "content": "**General**\n`/help`"
         },
         {
+          "type": 10,
+          "content": "**Albion**\n`/albion register` `/albion link` `/albion unlink` `/albion player` `/albion roster`"
+        },
+        {
           "type": 14,
           "divider": true,
           "spacing": 1
@@ -34,6 +38,10 @@
                 {
                   "label": "/help",
                   "value": "help"
+                },
+                {
+                  "label": "/albion",
+                  "value": "albion"
                 }
               ]
             }

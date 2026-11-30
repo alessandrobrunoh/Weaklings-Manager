@@ -6,11 +6,13 @@ import type { Copy } from '../schema.js';
 import { common } from './common.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
+import { albion } from './albion.js';
 import { progression } from './progression.js';
 
 export const it: Copy = {
   common,
   help,
   warn,
+  albion,
   progression,
 };

@@ -20,6 +20,10 @@
         },
         {
           "type": 10,
+          "content": "**Albion**\n`/albion register` `/albion link` `/albion unlink` `/albion player` `/albion roster`"
+        },
+        {
+          "type": 10,
           "content": "**Moderazione**\n`/warn issue` `/warn list` `/warn revoke` `/warn ack` `Apps › Warn`"
         },
         {
@@ -42,6 +46,10 @@
                 {
                   "label": "/warn",
                   "value": "warn"
+                },
+                {
+                  "label": "/albion",
+                  "value": "albion"
                 }
               ]
             }
