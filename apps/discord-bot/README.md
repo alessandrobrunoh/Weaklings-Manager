@@ -18,8 +18,13 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Request Withdrawal | `/balance-request` |
 | View Battles | `/battles [page]` |
 | View Build | `/build [nome]` — uses `Nome Categoria Creatore` without hyphens and sends one item-collage image |
-| View Members | `/users [search] [page]` |
-| Link Albion Account | `/link [player_id] [player_name]` |
+| Your profile | `/me profile`, `/me balance`, `/me rank`, `/me events`, `/me vod`: always private |
+| Member card | `/member view` or user `Apps → Profile` (`roles.manage`), with Roles, Weapons and Block buttons |
+| Site roles, block | `/member roles add`, `/member roles remove`, `/member block`, `/member unblock` (`roles.manage`; block and unblock ask for confirmation) |
+| Weapon certification | `/member weapons certify` (`users.weapons.certify`) |
+| Albion character | `/albion register [ign]`, `/albion link [player]` (autocomplete; `user:` needs `roles.manage`), `/albion unlink` |
+| Albion lookup | `/albion player [name]` (intel link with `intel.report.view`), `/albion roster [search]` |
+| Season XP | `/rank [member]` and `/leaderboard` (`progression.view`), `/xp adjust` (`progression.adjust`) |
 | Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
 | Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app) |
