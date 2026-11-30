@@ -2,14 +2,14 @@
 
 ## Overview
 
-This directory defines the bot's slash-command interface plus registered message context actions. `index.ts` maps slash commands and the `Flash mass` message action to their modules.
+This directory defines the legacy slash-command interface plus registered message context actions. `index.ts` maps slash commands and the `Flash mass` message action to their modules. Commands move to `src/modules/` on the [framework](../framework/README.md) one module per slice; the slice deletes the files it replaces here. `/warn`, `/warns` and `/unwarn` became `/warn issue|list|revoke|ack` in `modules/warn/`.
 
 ## Interface
 
 - The shared `BotCommand` contract pairs a slash-command builder (`data`) with an async `execute(interaction, api)` function.
 - `BotMessageCommand` registers Discord message context-menu actions; the `Flash mass` action opens the same editable modal as `/flash` with title/time/notes prefilled from the selected message.
 - Command executors receive a `ChatInputCommandInteraction` and an `ApiClient`.
-- The command set covers event, battle, balance, build, member, registration, application, moderation, progression, and related guild workflows. The top-level bot README retains the user-facing feature list.
+- The command set covers event, battle, balance, build, member, registration, application, progression, and related guild workflows. The top-level bot README retains the user-facing feature list.
 
 ## Invariants
 
@@ -25,8 +25,7 @@ This directory defines the bot's slash-command interface plus registered message
 
 - Commands respond to Discord interactions and may call backend APIs or mutate Discord messages and channels.
 - `applications-panel` reads the settings as the invoking member first, so a member without `admin.settings.manage` gets the backend's 403 before anything is posted; it then sends the panel and persists its message ID as that member.
-- Event calendar refresh delegates to the poller; balance, moderation, and progression commands submit their corresponding API operations. Automated poller lifecycle jobs remain bot-driven.
-- A warning is persisted before its best-effort direct message; failure to DM does not undo the warning.
+- Event calendar refresh delegates to the poller; balance and progression commands submit their corresponding API operations. Automated poller lifecycle jobs remain bot-driven.
 
 ## Verification
 

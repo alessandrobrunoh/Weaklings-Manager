@@ -6,6 +6,8 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 
 | Feature | Slash Command / Trigger |
 |---|---|
+| List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
+| Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
 | View Events | `/events [page]` |
 | Create Event | `/event-create` (Officer+) |
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
@@ -89,6 +91,8 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - The bot is driven only by slash commands, message context actions and the components they post. It does not read `!` prefix commands; message content is used only for message XP.
 - Pollers are reconciled per registered guild and use guild-scoped API clients. Guild state and settings are isolated rather than shared across Discord servers.
 - Discord role claims are sent only when the requested Discord actor matches the client actor.
+- Every member-triggered request carries the member (`X-Discord-Id`); a request without it reaches the backend as the superadmin `bot_system`. Framework modules can only use the member client.
+- Ephemeral replies of framework commands follow the member's Discord language; their public messages and DMs follow the server's. Only Italian and English are written.
 - `event_kind` decides event routing: flash masses go only to the flash-mass channel; every organized event goes to the Call-to-arms channel. `call_to_arms` changes urgency, not destination.
 - Flash masses are binary Join/Leave events with no composition or build selection. The poller waits 30 seconds before the public ping; the creator gets a private Undo button during that window.
 
@@ -112,15 +116,23 @@ This runs the TypeScript build and the bot's configured Node test suite.
 
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
+- `src/framework/` runs migrated commands and components: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
+- `src/modules/` holds the modules on the framework (`/help`, `/warn`).
+- `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
+- `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
-- `src/commands/` defines slash-command builders and executors.
+- `src/commands/` defines the legacy slash-command builders and executors.
 - `src/embeds/` builds Discord embeds, controls, and message payloads.
 - `src/handlers/` routes button, modal, and select-menu interactions.
 - `src/services/` contains poller, tenant, event lifecycle, and other reusable workflows.
 
 ## Button Custom ID Format
 
-Button handlers split custom IDs on `:` and dispatch by namespace and action. Remaining parts are action-specific; not every ID has an entity ID.
+Framework components use `v1:{namespace}:{action}[:{param}…]`, at most 100 characters, with
+typed params (`v1:warn:page:41:222222222222222222:2`). The router owns every `v1:` id; one this
+build does not know answers "this button no longer works".
+
+Legacy button handlers split custom IDs on `:` and dispatch by namespace and action. Remaining parts are action-specific; not every ID has an entity ID.
 
 ```
 {namespace}:{action}[:{entityId}[:{extra}]]
