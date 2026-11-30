@@ -3905,10 +3905,7 @@ export interface paths {
         };
         /**
          * What the signed-in user may see and use in the current tenant.
-         * @description # Errors
-         *
-         *     Returns a database error if the tenant row, the alliance link or the
-         *     guild settings cannot be read.
+         * @description Modules, Discord commands (with per-subcommand rules) and navigation for the caller. Browsers authenticate with the session cookie. The bot authenticates with `X-Bot-Secret` and must send `X-Discord-Id` (and `X-Discord-Role-Ids` for a member of the server): without `X-Discord-Id` the request is the superadmin `bot_system` context and the document describes that context, not a user.
          */
         get: operations["me_capabilities"];
         put?: never;
@@ -5452,9 +5449,7 @@ export interface paths {
         };
         /**
          * The bot's view of a guild: modules and commands, no user, for command registration.
-         * @description # Errors
-         *
-         *     Returns `404` when the tenant is not registered, or a database error.
+         * @description The tenant's modules and Discord commands with no user block and no `accessible` flags: the bot registers the enabled commands and subcommands per guild. Requires `X-Bot-Secret`.
          */
         get: operations["tenant_capabilities"];
         put?: never;
@@ -11583,20 +11578,45 @@ export interface components {
             /** @description Spells reachable from those items. */
             spells: number;
         };
-        /** @description One Discord command and whether this tenant gets it. */
+        /**
+         * @description One Discord command and whether this tenant gets it.
+         *
+         *     A command with `subcommands` is a container: its own `rule` is `member` and each
+         *     subcommand carries the rule of the route it calls. The command is `accessible` when at
+         *     least one subcommand is.
+         */
         CommandEntry: {
-            /** @description Enabled and the actor may use it. Absent for the bot document. */
+            /**
+             * @description Enabled and the actor may use it (for a container: some subcommand). Absent for the
+             *     bot document.
+             */
             accessible?: boolean | null;
             /** @description The tenant gets the command. */
             enabled: boolean;
+            /** @description `slash`, or `user` / `message` for a context-menu entry. */
+            kind: string;
             /** @description Module that provides it. */
             module: string;
             /** @description Command name as registered with Discord. */
             name: string;
+            /**
+             * @description For `owner_or`: permissions an author usually holds, used only to decide whether the
+             *     command is listed. Empty means every member may be an author.
+             */
+            owner_permissions: string[];
             /** @description Why the command is not enabled or not accessible. */
             reason_code?: string | null;
             /** @description The module's view permission, if it has one. */
             required_permission?: string | null;
+            /** @description Permissions of the rule, any one of which is enough. Empty for `member`. */
+            required_permissions: string[];
+            /**
+             * @description `member`, `permission` (any of `required_permissions`) or `owner_or` (the row's author,
+             *     or any of `required_permissions`).
+             */
+            rule: string;
+            /** @description Subcommands, empty for a plain command. */
+            subcommands: components["schemas"]["SubcommandEntry"][];
         };
         /** @description One build's contribution to a comp's total market price. */
         CompBuildPriceRow: {
@@ -18831,6 +18851,28 @@ export interface components {
          * @enum {string}
          */
         Style: "primary" | "neutral" | "danger";
+        /** @description One subcommand of a [`CommandEntry`]. A subcommand in a group is named `group sub`. */
+        SubcommandEntry: {
+            /**
+             * @description Enabled, the actor can see the module and the rule holds (`owner_or`: might hold).
+             *     Absent for the bot document.
+             */
+            accessible?: boolean | null;
+            /** @description The tenant gets the subcommand: its module is enabled. */
+            enabled: boolean;
+            /** @description Module that gates it (usually the command's own). */
+            module: string;
+            /** @description Name, or `group subcommand`. */
+            name: string;
+            /** @description For `owner_or`: permissions an author usually holds (listing only). */
+            owner_permissions: string[];
+            /** @description Why the subcommand is not enabled or not accessible. */
+            reason_code?: string | null;
+            /** @description Permissions of the rule, any one of which is enough. */
+            required_permissions: string[];
+            /** @description `member`, `permission` or `owner_or`. */
+            rule: string;
+        };
         /** @description Body of `POST /api/vods`. */
         SubmitVodRequest: {
             /** @description Discord message id associated with the claim. */
@@ -31328,7 +31370,16 @@ export interface operations {
     me_capabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Bot only: Discord guild id of the tenant */
+                "X-Guild-Id"?: string | null;
+                /** @description Bot only: Discord id of the member the document is for */
+                "X-Discord-Id"?: string | null;
+                /** @description Bot only: comma-separated Discord role ids of that member in this server */
+                "X-Discord-Role-Ids"?: string | null;
+                /** @description ETag of a cached document; a match answers 304 */
+                "If-None-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35207,7 +35258,10 @@ export interface operations {
     tenant_capabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description ETag of a cached document; a match answers 304 */
+                "If-None-Match"?: string | null;
+            };
             path: {
                 /** @description Discord guild id */
                 id: string;
@@ -35231,6 +35285,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The guild is not a registered tenant */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
