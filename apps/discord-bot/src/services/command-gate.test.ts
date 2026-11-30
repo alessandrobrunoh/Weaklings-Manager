@@ -24,7 +24,6 @@ const ALLIANCE_COMMANDS = [
 
 const GUILD_ONLY_COMMANDS = [
   'vod',
-  'applications-panel',
   'battles',
   'users',
   'link',

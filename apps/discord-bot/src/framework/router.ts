@@ -5,6 +5,7 @@ import {
   type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
+  type Guild,
   type Interaction,
   type Message,
   type MessageComponentInteraction,
@@ -14,6 +15,7 @@ import {
   type UserContextMenuCommandInteraction,
 } from 'discord.js';
 import type { ActorApi } from '../api/actor-api.js';
+import type { GuildSettingsView } from '../api/types.js';
 import { resolveLocale, translator, type Locale } from '../copy/index.js';
 import { createKit, type Kit } from '../ui/kit.js';
 import type { UiMessage } from '../ui/message.js';
@@ -57,6 +59,14 @@ export interface FrameworkDeps {
   capabilities(api: ActorApi): Promise<MemberCapabilities>;
   /** Website origin for deep links. */
   frontendUrl: string;
+  /**
+   * The server's Discord configuration as the bot reads it (channel and role ids, message
+   * templates). `ctx.settings` reads through it; without it `ctx.settings.read()` rejects.
+   */
+  settings?: {
+    read(guildId: string): Promise<GuildSettingsView>;
+    forget(guildId: string): void;
+  };
   confirmations?: PendingConfirmations;
   log?: Pick<Console, 'error' | 'warn' | 'info'>;
 }
@@ -144,7 +154,8 @@ export class FrameworkRouter {
         if (component.isButton()) await this.confirmClicked(component);
         return true;
       }
-      const found = this.registry.component(component.customId);
+      const kind = component.isButton() ? 'button' : component.isModalSubmit() ? 'modal' : 'select';
+      const found = this.registry.component(component.customId, kind);
       if (!found) return false;
       if (!found.def || !found.params) {
         await this.stale(component);
@@ -378,7 +389,7 @@ export class FrameworkRouter {
   ): Promise<UiMessage | null> {
     const module = query.caps.module(def.module);
     if (!module?.enabled) return moduleOffNotice(ui, moduleName(ui, def.module));
-    if (module.accessible === false) {
+    if (module.accessible === false && !def.withoutModuleView) {
       return moduleDeniedNotice(ui, moduleName(ui, def.module), query.caps.modulePermission(def.module));
     }
     const decision = await evaluate(def.access, query);
@@ -506,6 +517,15 @@ export class FrameworkRouter {
       brand: scope.brand,
       user: { id: interaction.user.id, username: interaction.user.username, displayName: displayName(interaction) },
       member: (interaction.member as MemberLike | null) ?? null,
+      guild: (interaction.guild as Guild | null | undefined) ?? null,
+      settings: {
+        read: () => {
+          const settings = this.deps.settings;
+          if (!settings) return Promise.reject(new Error('server settings are not available here'));
+          return settings.read(scope.guildId);
+        },
+        forget: () => this.deps.settings?.forget(scope.guildId),
+      },
       roleName: highestRoleName(interaction.member),
       correlationId: correlationId(),
       can: async (rule: AccessRule<undefined>) => (await evaluate(rule, query())).allowed,

@@ -5,6 +5,7 @@ import { FakeActorApi } from '../testing/fake-api.js';
 import { fakeButton, fakeCommand, fakeSelect, type FakeRecord } from '../testing/fake-interaction.js';
 import { testRouter } from '../testing/harness.js';
 import { defineCommand } from './command.js';
+import { defineComponent } from './component.js';
 import { member, perm } from './access.js';
 import { defineModule } from './registry.js';
 import { ApiError } from '../api/client.js';
@@ -65,6 +66,25 @@ test('a member who cannot see the module is told which access is missing', async
   await router.dispatch(interaction);
   assert.match(textOf(interaction.of('reply')[0]), /You need access to Moderation first/);
   assert.equal(api.calls.length, 0);
+});
+
+test('withoutModuleView lets a member who cannot see the module use that one component', async () => {
+  const ran: string[] = [];
+  const open = defineComponent({
+    id: 'warn:open-door', module: 'warns', kind: 'button', params: {}, access: member(), ackMode: 'reply',
+    withoutModuleView: true,
+    run: async () => void ran.push('open'),
+  });
+  const closed = defineComponent({
+    id: 'warn:closed-door', module: 'warns', kind: 'button', params: {}, access: member(), ackMode: 'reply',
+    run: async () => void ran.push('closed'),
+  });
+  const modules = [defineModule({ key: 'doors', commands: [], components: [open, closed] })];
+  for (const [caps, def] of [[{ hidden: ['warns'] }, open], [{ hidden: ['warns'] }, closed], [{ disabled: ['warns'] }, open]] as const) {
+    const { router } = testRouter({ caps, modules });
+    await router.dispatch(fakeButton(def.encode({})) as Fake);
+  }
+  assert.deepEqual(ran, ['open'], 'the module must still be enabled, and other components still need the view');
 });
 
 test('a missing permission is refused before any call, naming the permission', async () => {

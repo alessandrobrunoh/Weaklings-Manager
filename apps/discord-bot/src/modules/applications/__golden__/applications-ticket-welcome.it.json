@@ -1,0 +1,35 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Ticket di supporto #3\n<@&600000000000000001>\n### Ticket di <@222222222222222222>\nScrivi qui cosa ti serve. Lo staff risponde in questo thread."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Chiudi ticket",
+              "custom_id": "v1:ticket:close:3"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222"
+    ],
+    "roles": [
+      "600000000000000001"
+    ]
+  }
+}

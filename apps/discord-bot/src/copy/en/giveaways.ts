@@ -1,0 +1,120 @@
+/** Copy of the giveaways module: `/giveaway create|list|draw|cancel`, the card and its menu. */
+export const giveaways = {
+  command: {
+    description: 'Guild giveaways',
+  },
+  create: {
+    description: 'Create a giveaway with a silver or regear prize',
+  },
+  list: {
+    description: 'Show the open giveaways',
+    title: { one: '{count} open giveaway', other: '{count} open giveaways' },
+    line: '**{title}** · draw {when} · {entries}',
+    card: 'card',
+    more: '{count} more on the website.',
+    emptyTitle: 'No open giveaways',
+    emptyBody: 'When an officer creates one, it appears in the giveaways channel.',
+  },
+  draw: {
+    description: 'Draw the winner of a giveaway now',
+  },
+  cancel: {
+    description: 'Cancel an open giveaway',
+  },
+  options: {
+    id: 'Giveaway id (in the footer of its card)',
+  },
+  card: {
+    draw: 'Draw {when} · {relative}',
+    entries: { one: '**{count}** participant', other: '**{count}** participants' },
+    prizes: '**Prizes**',
+    silver: '{amount} silver, credited to the guild bank',
+    regear: { one: '{count} regear request', other: '{count} regear requests' },
+    noPrizes: 'No prize listed yet.',
+    winner: '🎉 Winner {winner}',
+    drawn: 'Drawn',
+    cancelled: 'Cancelled',
+    empty: 'Closed without participants',
+    footer: 'Hosted by {host} · giveaway id {id}',
+    join: 'Join',
+    leave: 'Withdraw',
+  },
+  quality: {
+    normal: 'Normal',
+    good: 'Good',
+    outstanding: 'Outstanding',
+    excellent: 'Excellent',
+    masterpiece: 'Masterpiece',
+  },
+  joined: {
+    title: 'You are in',
+    body: 'Good luck with **{title}**.',
+  },
+  left: {
+    title: 'You withdrew',
+    body: 'You are no longer in **{title}**.',
+  },
+  menu: {
+    title: 'Manage {title}',
+    body: 'Drawing picks the winner now. Cancelling closes the giveaway without a winner.',
+    draw: 'Draw now',
+    cancel: 'Cancel giveaway',
+  },
+  drawConfirm: {
+    title: 'Draw {title} now?',
+    body: 'The winner is picked among the participants and announced in the channel.',
+    button: 'Draw',
+  },
+  cancelConfirm: {
+    title: 'Cancel {title}?',
+    body: 'Nobody wins and the card shows it as cancelled. It cannot be undone.',
+    button: 'Cancel giveaway',
+  },
+  drawn: {
+    title: 'Winner drawn',
+    body: '{winner} wins **{title}**. The announcement goes out in the channel within a minute.',
+  },
+  drawnEmpty: {
+    title: 'Nobody took part',
+    body: '**{title}** closed without a winner.',
+  },
+  cancelled: {
+    title: 'Giveaway cancelled',
+    body: '**{title}** is closed without a winner.',
+  },
+  winner: {
+    title: '🎉 {winner} wins',
+    body: '**{title}** · drawn among {entries}. Ask {host} for the prize.',
+    entries: { one: '{count} participant', other: '{count} participants' },
+  },
+  form: {
+    title: 'New giveaway',
+    prize: 'Prize',
+    prizeHint: 'What the winner gets: it becomes the title of the card',
+    when: 'Draw',
+    whenHint: 'Server time ({zone}): 2d, 3h30m, sat 21:00 or 24/12 21:00',
+    silver: 'Silver (optional)',
+    silverHint: 'Credited to the winner in the guild bank',
+    regear: 'Regear requests (optional)',
+    regearHint: 'Added to the winner’s regear requests',
+    description: 'Description (optional)',
+  },
+  created: {
+    title: 'Giveaway created',
+    body: '**{title}** is drawn {when}. The card appears in {channel} within a minute.',
+    noChannel: '**{title}** is drawn {when}. No giveaways channel is set: choose one on the website so the card gets posted.',
+    items: 'To give away items, create the giveaway on the website.',
+  },
+  invalid: {
+    whenTitle: 'I could not read the draw time',
+    whenBody: '“{value}” is not a time I understand. Write it like 2d, 3h30m, sat 21:00 or 24/12 21:00.',
+    pastTitle: 'That time has already passed',
+    pastBody: 'Pick a draw time in the future.',
+    zoneTitle: 'The server time zone is not valid',
+    zoneBody: 'An admin must fix it on the website, in Admin → Discord integration.',
+    prizeTitle: 'Add a prize',
+    prizeBody: 'Give a silver amount or some regear requests. To give away items, create the giveaway on the website.',
+    numberTitle: '“{value}” is not a whole number',
+    numberBody: 'Write the amount as a plain number, like 2000000.',
+  },
+} as const;

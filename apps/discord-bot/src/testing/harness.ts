@@ -1,4 +1,5 @@
 import type { ActorApi } from '../api/actor-api.js';
+import type { GuildSettingsView } from '../api/types.js';
 import type { Locale } from '../copy/index.js';
 import type { MemberCapabilities } from '../framework/capabilities.js';
 import { PendingConfirmations } from '../framework/confirm.js';
@@ -20,6 +21,8 @@ export interface TestRouterOptions {
   publicLocale?: Locale;
   modules?: readonly FrameworkModule[];
   now?: () => number;
+  /** What `ctx.settings.read()` returns; without it the read rejects. */
+  settings?: Partial<GuildSettingsView> & Record<string, unknown>;
 }
 
 export interface TestRouter {
@@ -28,6 +31,8 @@ export interface TestRouter {
   confirmations: PendingConfirmations;
   /** Every actor client the router asked for (one per prepared interaction). */
   actorRequests: number;
+  /** How many times a handler dropped the cached server settings. */
+  settingsForgotten: number;
   logs: string[];
 }
 
@@ -49,6 +54,7 @@ export function testRouter(options: TestRouterOptions = {}): TestRouter {
     api,
     confirmations,
     actorRequests: 0,
+    settingsForgotten: 0,
     logs,
     router: undefined as unknown as FrameworkRouter,
   };
@@ -75,6 +81,14 @@ export function testRouter(options: TestRouterOptions = {}): TestRouter {
     },
     capabilities: async () => caps,
     frontendUrl: TEST_FRONTEND,
+    settings: options.settings
+      ? {
+          read: async () => structuredClone(options.settings) as GuildSettingsView,
+          forget: () => {
+            result.settingsForgotten += 1;
+          },
+        }
+      : undefined,
     confirmations,
     log,
   });

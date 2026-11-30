@@ -1,0 +1,31 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Giveaway created\n**Set T8 da ZvZ** is drawn <t:1796587200:F>. The card appears in <#500000000000000020> within a minute.\n-# To give away items, create the giveaway on the website."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Open on the website",
+              "url": "https://guild.example/admin/giveaways/12"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

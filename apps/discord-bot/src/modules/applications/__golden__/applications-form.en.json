@@ -1,0 +1,19 @@
+{
+  "custom_id": "v1:application:form",
+  "title": "Application to Iron Wolves",
+  "components": [
+    {
+      "type": 18,
+      "label": "Character name",
+      "description": "Exactly as it is written in game",
+      "component": {
+        "type": 4,
+        "custom_id": "ingame_name",
+        "style": 1,
+        "required": true,
+        "min_length": 2,
+        "max_length": 64
+      }
+    }
+  ]
+}

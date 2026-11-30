@@ -1,0 +1,65 @@
+{
+  "custom_id": "v1:giveaway:form",
+  "title": "New giveaway",
+  "components": [
+    {
+      "type": 18,
+      "label": "Prize",
+      "description": "What the winner gets: it becomes the title of the card",
+      "component": {
+        "type": 4,
+        "custom_id": "title",
+        "style": 1,
+        "required": true,
+        "max_length": 120
+      }
+    },
+    {
+      "type": 18,
+      "label": "Draw",
+      "description": "Server time (Europe/Rome): 2d, 3h30m, sat 21:00 or 24/12 21:00",
+      "component": {
+        "type": 4,
+        "custom_id": "ends_at",
+        "style": 1,
+        "required": true,
+        "max_length": 40
+      }
+    },
+    {
+      "type": 18,
+      "label": "Silver (optional)",
+      "description": "Credited to the winner in the guild bank",
+      "component": {
+        "type": 4,
+        "custom_id": "silver",
+        "style": 1,
+        "required": false,
+        "max_length": 15
+      }
+    },
+    {
+      "type": 18,
+      "label": "Regear requests (optional)",
+      "description": "Added to the winner’s regear requests",
+      "component": {
+        "type": 4,
+        "custom_id": "regear",
+        "style": 1,
+        "required": false,
+        "max_length": 4
+      }
+    },
+    {
+      "type": 18,
+      "label": "Description (optional)",
+      "component": {
+        "type": 4,
+        "custom_id": "description",
+        "style": 2,
+        "required": false,
+        "max_length": 2000
+      }
+    }
+  ]
+}

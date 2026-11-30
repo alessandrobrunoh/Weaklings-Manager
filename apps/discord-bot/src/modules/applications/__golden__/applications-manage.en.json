@@ -1,0 +1,43 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Application #8\nChoose the outcome: the applicant reads it in the thread, then the thread is archived.\n-# Sent <t:1796148000:R>"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "Accept",
+              "custom_id": "v1:application:accept:8:0"
+            },
+            {
+              "type": 2,
+              "style": 1,
+              "label": "Accept on trial",
+              "custom_id": "v1:application:accept:8:1"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "Decline",
+              "custom_id": "v1:application:decline:8"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

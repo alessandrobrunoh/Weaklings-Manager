@@ -20,7 +20,7 @@ import { handleModal } from "./handlers/modal.js";
 import { handleSelectMenu } from "./handlers/select.js";
 import { PollerManager } from "./services/poller-manager.js";
 import { assignJoinRole } from "./services/join-role.js";
-import { initSettingsService, getSettingsService } from "./services/settings.js";
+import { initSettingsService, getSettingsService, forgetSettingsService } from "./services/settings.js";
 import { initMessageXpGate, getMessageXpGate } from "./services/message-xp-gate.js";
 import { registerCommands } from "./services/registry.js";
 import {
@@ -82,6 +82,10 @@ async function main(): Promise<void> {
     tenant: tenantGate(api, config.FRONTEND_URL),
     capabilities: (actorApi) => capabilities.get(actorApi),
     frontendUrl: config.FRONTEND_URL,
+    settings: {
+      read: (guildId) => getSettingsService(guildId).get(),
+      forget: (guildId) => forgetSettingsService(guildId),
+    },
     confirmations: new PendingConfirmations(),
   });
   const registryDeps = { api, tenantCapabilities, framework: frameworkCommands() };

@@ -15,7 +15,8 @@ This directory defines the legacy slash-command interface plus registered messag
 
 - The registry keys match the names supplied by each command builder.
 - Command executors commonly include the invoking Discord user ID on user-scoped API requests.
-- Only `applications-panel` sets `ManageGuild` as builder-level default permission in this directory. Descriptions such as “Officer+” are not themselves permission enforcement; additional authorization may occur outside this module.
+- No command here sets a builder-level default permission. Descriptions such as “Officer+” are not themselves permission enforcement; additional authorization may occur outside this module.
+- The applications panel, applications and tickets, and giveaways moved to the framework modules (`src/modules/applications`, `src/modules/giveaways`): `/admin applications panel|open|close` and `/giveaway create|list|draw|cancel`.
 - `event-join` displays signup controls; participation is submitted later by the interaction handler.
 - `/join` and `/leave` (see `event-thread-actions.ts`) are button twins: they only work inside an event's discussion thread or forum post, where the poller's thread mapping resolves the event. `/join` accepts an optional `build` argument for organized events. The thread card also has a **Ping** button that posts the event reminder; only the creator or an administrator (`events.manage`) can use it, and a link to another server's event (shared guild and alliance events) does not show it. Starting, stopping, cancelling and reopening an event are not available from Discord; they are done on the site, where the backend applies the same creator-or-administrator rule.
 - `event-create` creates the backend event and delegates announcement work to the poller rather than posting its own announcement or thread.
@@ -24,7 +25,6 @@ This directory defines the legacy slash-command interface plus registered messag
 ## Side Effects
 
 - Commands respond to Discord interactions and may call backend APIs or mutate Discord messages and channels.
-- `applications-panel` reads the settings as the invoking member first, so a member without `admin.settings.manage` gets the backend's 403 before anything is posted; it then sends the panel and persists its message ID as that member.
 - Event calendar refresh delegates to the poller; balance commands submit their corresponding API operations. Automated poller lifecycle jobs remain bot-driven.
 
 ## Verification

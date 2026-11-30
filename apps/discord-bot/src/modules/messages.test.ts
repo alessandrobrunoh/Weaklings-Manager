@@ -56,11 +56,13 @@ for (const locale of LOCALES) {
 
   test(`golden: /help (${locale})`, () => {
     const ui = kit(locale);
+    // `/help` and `/warn` only, so a new module does not rewrite these snapshots.
+    const commands = frameworkCommands().filter((c) => c.module === 'dashboard' || c.module === 'warns');
     const officer = fakeCapabilities({ permissions: ['warns.view', 'warns.issue'] });
-    const listing = helpListing(frameworkCommands(), officer, ui);
+    const listing = helpListing(commands, officer, ui);
     assertGolden(import.meta.url, `help-officer.${locale}`, helpOverview(ui, { listing, caps: officer, roleName: 'Officer', legacyNote: true, detailId: 'v1:help:detail' }));
     const member = fakeCapabilities();
-    assertGolden(import.meta.url, `help-member.${locale}`, helpOverview(ui, { listing: helpListing(frameworkCommands(), member, ui), caps: member, roleName: null, legacyNote: true, detailId: 'v1:help:detail' }));
+    assertGolden(import.meta.url, `help-member.${locale}`, helpOverview(ui, { listing: helpListing(commands, member, ui), caps: member, roleName: null, legacyNote: true, detailId: 'v1:help:detail' }));
     assertGolden(import.meta.url, `help-detail.${locale}`, helpDetailView(ui, 'warn', listing.items));
   });
 }

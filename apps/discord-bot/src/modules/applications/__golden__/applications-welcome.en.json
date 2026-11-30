@@ -1,0 +1,41 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Application #8\n<@&600000000000000001>\n### Welcome <@222222222222222222>\nThanks for applying. An officer will answer you here, usually within a couple of days.\nCharacter **NuovoAO** · linked automatically"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Manage",
+              "custom_id": "v1:application:manage:8"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Close",
+              "custom_id": "v1:application:close:8"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222"
+    ],
+    "roles": [
+      "600000000000000001"
+    ]
+  }
+}
