@@ -18,7 +18,6 @@ import {
   buildEventSummaryEmbed,
 } from "../embeds/event.embed.js";
 import { createResponseEmbed } from '../embeds/theme.js';
-import { formatSilver } from '../format.js';
 import { FLASH_UNDO_WINDOW_MS, getPoller } from "../services/poller.js";
 import {
   buildSignupRoleOptions,
@@ -54,8 +53,6 @@ export async function handleButton(
       await handleEventButton(interaction, api, action, rest);
     } else if (ns === "events") {
       await handleEventsNav(interaction, api, action, rest);
-    } else if (ns === "bank") {
-      await handleBankButton(interaction, api, action, rest);
     } else {
       const embed = createResponseEmbed(
         "warning",
@@ -514,126 +511,4 @@ async function handleEventsNav(
   );
 
   await interaction.editReply({ embeds: [embed], components: [navRow] });
-}
-
-async function handleBankButton(
-  interaction: ButtonInteraction,
-  api: ApiClient,
-  action: string,
-  rest: string[],
-): Promise<void> {
-  if (action === "request_all") {
-    await interaction.deferReply({ flags: ["Ephemeral"] });
-
-    if (interaction.message.components.length > 0) {
-      await refreshSourceMessage(interaction.message, () => ({ components: [] }));
-    }
-
-    const txs = await api.post<any[]>(
-      "api/bank/transactions/withdraw",
-      { all: true },
-      interaction.user.id,
-    );
-
-    const total = txs.reduce((sum, tx) => sum + Number(tx.amount), 0);
-    const totalFmt = formatSilver(total);
-
-    const desc = [
-      `• 💰 **Total Amount:** **${totalFmt} silver**`,
-      `• 📄 **Transactions:** **${txs.length}** item(s)`,
-      `• ⏳ **Status:** Withdrawal submitted to Officers`,
-    ].join("\n");
-
-    const embed = createResponseEmbed(
-      "success",
-      "Withdrawal Requested",
-      desc,
-      "GUILD BANK",
-    );
-
-    await interaction.editReply({ embeds: [embed] });
-    return;
-  }
-
-  if (action === "accept") {
-    const [txIdStr] = rest;
-    const txId = Number(txIdStr);
-
-    await interaction.deferReply({ flags: ["Ephemeral"] });
-
-    try {
-      await api.post<any>(
-        "api/bank/transactions/withdraw/accept",
-        { transaction_ids: [txId] },
-        interaction.user.id,
-      );
-
-      try {
-        await interaction.message.edit({ components: [] });
-      } catch (e) {}
-
-      const successEmbed = createResponseEmbed(
-        "success",
-        "Withdrawal Approved",
-        `Withdrawal request **#${txId}** has been accepted and marked as paid.`,
-        "GUILD BANK",
-      );
-
-      await interaction.editReply({ embeds: [successEmbed] });
-    } catch (err: any) {
-      const errEmbed = createResponseEmbed(
-        "error",
-        "Approval Failed",
-        err.message || "Failed to accept withdrawal request.",
-        "GUILD BANK",
-      );
-      await interaction.editReply({ embeds: [errEmbed] });
-    }
-    return;
-  }
-
-  if (action === "reject") {
-    const [txIdStr] = rest;
-    const txId = Number(txIdStr);
-
-    await interaction.deferReply({ flags: ["Ephemeral"] });
-
-    try {
-      await api.post<any>(
-        "api/bank/transactions/withdraw/reject",
-        { transaction_ids: [txId] },
-        interaction.user.id,
-      );
-
-      try {
-        await interaction.message.edit({ components: [] });
-      } catch (e) {}
-
-      const rejectEmbed = createResponseEmbed(
-        "error",
-        "Withdrawal Rejected",
-        `Withdrawal request **#${txId}** has been rejected.`,
-        "GUILD BANK",
-      );
-
-      await interaction.editReply({ embeds: [rejectEmbed] });
-    } catch (err: any) {
-      const errEmbed = createResponseEmbed(
-        "error",
-        "Rejection Failed",
-        err.message || "Failed to reject withdrawal request.",
-        "GUILD BANK",
-      );
-      await interaction.editReply({ embeds: [errEmbed] });
-    }
-    return;
-  }
-
-  const errEmbed = createResponseEmbed(
-    "warning",
-    "Unknown Bank Action",
-    "Unknown bank action.",
-    "GUILD BANK",
-  );
-  await interaction.reply({ embeds: [errEmbed], flags: ["Ephemeral"] });
 }

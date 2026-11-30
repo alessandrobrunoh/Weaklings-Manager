@@ -14,8 +14,6 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Refresh event calendars | `/event-calendar-refresh` (`events.edit`) |
 | Join Event by Role | `/event-join [event_id]` + role/build select menus |
 | Leave Event | `/event-leave [event_id]` |
-| View Balance | `/balance` |
-| Request Withdrawal | `/balance-request` |
 | Your profile | `/me profile`, `/me balance`, `/me rank`, `/me events`, `/me vod`: always private |
 | Member card | `/member view` or user `Apps → Profile` (`roles.manage`), with Roles, Weapons and Block buttons |
 | Site roles, block | `/member roles add`, `/member roles remove`, `/member block`, `/member unblock` (`roles.manage`; block and unblock ask for confirmation) |
@@ -28,6 +26,9 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
 | Notify every member | `/notify broadcast` (`notifications.broadcast`): a form, then a site notification for every member |
 | Audit log | `/audit recent [action]` (`audit.view`) |
+| Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
+| Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
+| Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |
 | Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
 | Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
@@ -138,7 +139,8 @@ The runtime entrypoint is `src/index.ts`; its child-module boundaries are summar
 
 Framework components use `v1:{namespace}:{action}[:{param}…]`, at most 100 characters, with
 typed params (`v1:warn:page:41:222222222222222222:2`). The router owns every `v1:` id; one this
-build does not know answers "this button no longer works".
+build does not know answers "this button no longer works". A component may also accept a
+legacy id still on old messages (`bank:accept:482` runs `v1:bank:approve:482`).
 
 Legacy button handlers split custom IDs on `:` and dispatch by namespace and action. Remaining parts are action-specific; not every ID has an entity ID.
 

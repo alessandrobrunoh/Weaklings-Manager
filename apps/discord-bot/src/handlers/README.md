@@ -6,9 +6,9 @@ This directory routes Discord button, modal-submit, and string-select interactio
 
 ## Interface
 
-- `handleButton(interaction, api)` dispatches button custom IDs by namespace: event, navigation and bank actions.
+- `handleButton(interaction, api)` dispatches button custom IDs by namespace: event and event-list navigation actions.
 - `handleModal(interaction, api)` accepts the `/flash` form and rejects unknown forms.
-- Application, ticket and giveaway buttons and the application form are handled by the framework modules, legacy ids included (`src/modules/applications`, `src/modules/giveaways`).
+- Application, ticket, giveaway and bank buttons and the application form are handled by the framework modules, legacy ids included (`src/modules/applications`, `src/modules/giveaways`, `src/modules/bank`).
 - `handleSelectMenu(interaction, api)` handles the `event:join_role` and `event:join_build` menu actions.
 
 ## Invariants

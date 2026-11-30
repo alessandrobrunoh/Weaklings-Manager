@@ -1,0 +1,31 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 5793266,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Nessuna morte negli ultimi 7 giorni\nLe morti negli eventi con regear compaiono qui quando la battaglia viene elaborata. Per le altre morti apri una richiesta sul sito."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Nuova richiesta sul sito",
+              "url": "https://guild.example/regears/new"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

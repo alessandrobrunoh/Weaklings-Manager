@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Bank · Request #482\n### Withdrawal by <@222222222222222222> · approved\n**2,000,000** silver · approved by <@100000000000000001> <t:1796236200:t>"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

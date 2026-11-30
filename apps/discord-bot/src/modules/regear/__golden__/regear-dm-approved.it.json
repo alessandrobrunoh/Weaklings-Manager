@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Regear\n### Regear approvato\nFallen Keeper del <t:1796328900:d>: **1.410.000** accreditati nel tuo saldo in banca. Prelevali con `/bank withdraw`."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -9,7 +9,7 @@ This directory defines the legacy slash-command interface plus registered messag
 - The shared `BotCommand` contract pairs a slash-command builder (`data`) with an async `execute(interaction, api)` function.
 - `BotMessageCommand` registers Discord message context-menu actions; the `Flash mass` action opens the same editable modal as `/flash` with title/time/notes prefilled from the selected message.
 - Command executors receive a `ChatInputCommandInteraction` and an `ApiClient`.
-- The command set covers event, balance, application and related guild workflows. The top-level bot README retains the user-facing feature list.
+- The command set covers the event workflows not yet on the framework. The top-level bot README retains the user-facing feature list.
 
 ## Invariants
 
@@ -25,7 +25,7 @@ This directory defines the legacy slash-command interface plus registered messag
 ## Side Effects
 
 - Commands respond to Discord interactions and may call backend APIs or mutate Discord messages and channels.
-- Event calendar refresh delegates to the poller; balance commands submit their corresponding API operations. Automated poller lifecycle jobs remain bot-driven.
+- Event calendar refresh delegates to the poller. Automated poller lifecycle jobs remain bot-driven.
 
 ## Verification
 

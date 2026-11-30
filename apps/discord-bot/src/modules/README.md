@@ -21,6 +21,9 @@ menus and components) and its tests.
 - `audit/`: `/audit recent`, the latest audit entries with an optional action filter.
 - `applications/`: `/admin applications panel|open|close`, the panel (Apply, Open a ticket), the application form and private thread, the decision menu (Accept, Accept on trial, Decline), closing applications and tickets. It exports the panel and the open/closed announcement for the poller.
 - `giveaways/`: `/giveaway create|list|draw|cancel`, the creation form, the card (Join, Withdraw, ⋯ with Draw and Cancel). It exports the card and the winner message for the poller; `when.ts` reads the draw time in the server time zone.
+- `bank/`: `/bank balance|withdraw|history|pending|approve|reject` and `/bank tx add|edit|delete`, the withdrawal form, the Movements pages, the private review card and the staff card's `v1:bank:approve|reject:{txId}` buttons (legacy `bank:accept|reject:{id}` and `bank:request_all` included). `amount.ts` parses `2m`, `500k`, `2.000.000` and `all`/`tutto`.
+- `splits/`: `/split list|view|status|participant|create`, the page buttons, the "Open a split…" select, the participants view, the status buttons and the creation form. `forum.ts` draws the forum post and its thread name (`Split #118 · ZvZ · Dec 3`) for the poller's `services/split-forum.ts`; `money.ts` computes the net value as the backend does, market tax included.
+- `regear/`: `/regear request|list|approve|reject`, the death picker, the queue's `v1:regear:approve|reject:{deathId}` buttons and the rejection form.
 
 ## Invariants
 
@@ -42,10 +45,13 @@ menus and components) and its tests.
 - The poller stays the only announcer of the applications open/closed message, of new giveaways and of giveaway winners, so each goes out once whatever started it. Handlers only refresh the panel and the cards in place.
 - Messages posted before the overhaul keep working: their ids (`application:create`, `application:manage|close|accept|accept_trial|decline:{id}`, `ticket:create`, `ticket:close:{id}`, `giveaway:join|leave:{id}`) are claimed by the components' `legacy` parsers, and edits turn embed messages into Components V2 in place.
 - Giveaway Draw and Cancel ask for confirmation, from the ⋯ menu and from the slash commands.
+- A withdrawal is decided before the card changes; the card then shows who decided and when (a rejection in the denied tone) and the member's DM is best effort. The backend withdraws whole credits, so an amount requests the oldest credits that fit and the reply states the real total.
+- Changing a split's status or participants is allowed to its author or `splits.edit`, as on the backend; closing a split asks for confirmation. The forum post is edited in place in the server's language, and its participant line is cut at whole names ("and 3 more").
+- `/regear request` offers the member's deaths of the last 7 days. Discord cannot grey out one select option, so deaths that cannot be requested (already requested, refunded, rejected, or no request left) are listed as lines with their reason. Approve accepts at the estimate, the sum of the included slots the backend checks; a different amount is set on the website. A rejection needs a reason and a confirmation, is terminal, and the member's DM with the outcome is best effort.
 
 ## Side Effects
 
-- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check. `/battle scout` creates or merges scouted comps; `/notify broadcast` sends a site notification to every member.
+- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check. `/battle scout` creates or merges scouted comps; `/notify broadcast` sends a site notification to every member. Withdrawal and regear decisions DM the member.
 - Applications and tickets create, reopen, lock and archive private threads, change the applicant's roles on accept and post a note in the tickets archive channel. Discord steps after a saved decision are best effort. `/admin applications panel` posts the panel and saves its message id as the member, deleting the post if that save fails.
 
 ## Verification

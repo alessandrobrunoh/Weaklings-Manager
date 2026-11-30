@@ -26,8 +26,6 @@ import * as eventJoin from './event-join.js';
 import * as eventLeave from './event-leave.js';
 import * as eventCalendarRefresh from './event-calendar-refresh.js';
 import * as flash from './flash.js';
-import * as balance from './balance.js';
-import * as balanceRequest from './balance-request.js';
 import * as eventRoster from './event-roster.js';
 import * as vod from './vod.js';
 import { threadActionCommands } from './event-thread-actions.js';
@@ -43,8 +41,6 @@ export const commands = new Map<string, BotCommand>([
   ['event-leave', eventLeave],
   ['event-calendar-refresh', eventCalendarRefresh],
   ['flash', flash],
-  ['balance', balance],
-  ['balance-request', balanceRequest],
   ['event-roster', eventRoster],
   ['vod', vod],
   ...threadActionCommands.map((command) => [

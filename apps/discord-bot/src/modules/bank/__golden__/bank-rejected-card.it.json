@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Banca · Richiesta #482\n### Prelievo di <@222222222222222222> · rifiutato\n**2.000.000** silver · rifiutato da <@100000000000000001> <t:1796236200:t>"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

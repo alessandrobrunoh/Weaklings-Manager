@@ -1,0 +1,73 @@
+{
+  "custom_id": "v1:split:create-form",
+  "title": "Nuovo split",
+  "components": [
+    {
+      "type": 18,
+      "label": "Isola e scheda del bottino",
+      "component": {
+        "type": 3,
+        "custom_id": "tab",
+        "placeholder": "Isola e scheda del bottino",
+        "options": [
+          {
+            "label": "Wolf Den · Loot",
+            "value": "5"
+          },
+          {
+            "label": "Wolf Den · Bags",
+            "value": "6"
+          }
+        ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "Valore di mercato",
+      "component": {
+        "type": 4,
+        "custom_id": "value",
+        "style": 1,
+        "required": true,
+        "placeholder": "Per esempio 48m",
+        "max_length": 20
+      }
+    },
+    {
+      "type": 18,
+      "label": "Riparazioni",
+      "component": {
+        "type": 4,
+        "custom_id": "repairs",
+        "style": 1,
+        "required": false,
+        "placeholder": "Facoltative, per esempio 1,2m",
+        "max_length": 20
+      }
+    },
+    {
+      "type": 18,
+      "label": "Id dell’evento",
+      "component": {
+        "type": 4,
+        "custom_id": "event",
+        "style": 1,
+        "required": false,
+        "placeholder": "Facoltativo: i partecipanti arrivano dai suoi iscritti",
+        "max_length": 12
+      }
+    },
+    {
+      "type": 18,
+      "label": "Nota",
+      "component": {
+        "type": 4,
+        "custom_id": "note",
+        "style": 1,
+        "required": false,
+        "placeholder": "Facoltativa, per esempio il boss o l’oggetto",
+        "max_length": 200
+      }
+    }
+  ]
+}

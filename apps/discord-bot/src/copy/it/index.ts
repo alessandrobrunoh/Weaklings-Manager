@@ -4,9 +4,12 @@
  */
 import type { Copy } from '../schema.js';
 import { applications } from './applications.js';
+import { bank } from './bank.js';
 import { common } from './common.js';
 import { giveaways } from './giveaways.js';
 import { help } from './help.js';
+import { regear } from './regear.js';
+import { split } from './split.js';
 import { warn } from './warn.js';
 import { users } from './users.js';
 import { albion } from './albion.js';
@@ -31,4 +34,7 @@ export const it: Copy = {
   comps,
   intel,
   notifications,
+  bank,
+  split,
+  regear,
 };
