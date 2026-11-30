@@ -43,12 +43,31 @@ pub struct ProgressionMeView {
     pub lifetime_xp: i64,
     /// Configured progression tier for the current season XP (never a permission).
     pub guild_rank: Option<GuildRankView>,
+    /// The next guild rank still ahead, if any.
+    pub next_guild_rank: Option<GuildRankView>,
+    /// The next Guild Pass reward still ahead in the current season, if any.
+    pub next_reward: Option<NextRewardView>,
+}
+
+/// The next Guild Pass reward, as the bot's `/rank` shows it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct NextRewardView {
+    pub level: i32,
+    pub title: String,
+    pub kind: String,
 }
 
 /// A configured progression tier; the optional Discord ID is display-only metadata.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
 pub struct GuildRankView {
     pub name: String,
+    /// Season level that grants the rank; the first rank is always level 1. `0` on input means
+    /// "derive it from `min_xp`" (ranks saved before ranks were anchored to levels).
+    #[serde(default)]
+    pub min_level: i32,
+    /// Season XP of `min_level` under the current curve. Derived on output, so changing the curve
+    /// moves ranks and levels together; read on input only when `min_level` is missing.
+    #[serde(default)]
     pub min_xp: i64,
     pub discord_role_id: Option<String>,
 }
@@ -135,6 +154,8 @@ pub struct ProgressionSettingsView {
     pub level_preview: Vec<LevelThresholdView>,
     /// Ordered progression tiers. Discord mappings never trigger role mutations.
     pub guild_ranks: Vec<GuildRankView>,
+    /// Discord channel where rare achievement unlocks are announced.
+    pub discord_achievements_channel_id: Option<String>,
 }
 
 /// Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged.
@@ -168,6 +189,8 @@ pub struct UpdateProgressionSettingsRequest {
     pub message_channel_deny_list: Option<Vec<String>>,
     /// Replace the ordered guild rank configuration.
     pub guild_ranks: Option<Vec<GuildRankView>>,
+    /// Achievement announcement channel id. Empty string clears.
+    pub discord_achievements_channel_id: Option<String>,
 }
 
 /// Body to open a new season.

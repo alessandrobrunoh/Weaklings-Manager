@@ -13,7 +13,10 @@ use sea_orm::prelude::DateTimeWithTimeZone;
 use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 
+use backend_buffs::resolver::Target;
 use backend_core::errors::AppError;
+use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 
 use backend_entities::regear::{
     RegearRequestBalanceActiveModel, RegearRequestBalanceColumn, RegearRequestBalanceEntity,
@@ -49,6 +52,43 @@ fn apply_weekly_topup(
         weekly_last_topup_at: new_anchor,
         ..balance
     }
+}
+
+/// Scales a weekly allowance by a buff factor, rounding to the nearest whole request.
+fn scale_allowance(value: i32, factor: Decimal) -> i32 {
+    (Decimal::from(value) * factor)
+        .round()
+        .to_i32()
+        .unwrap_or(value)
+        .max(0)
+}
+
+/// The regear settings as they apply to `user_id`: `regear_credits` buffs scale the weekly
+/// top-up and the weekly cap. The bonus pool is not affected.
+///
+/// # Errors
+///
+/// Returns [`AppError::Database`] on DB failure.
+pub async fn settings_for_user<C>(
+    db: &C,
+    settings: &RegearSettingModel,
+    user_id: i64,
+) -> Result<RegearSettingModel, AppError>
+where
+    C: ConnectionTrait,
+{
+    let factor =
+        backend_buffs::service::resolve_for(db, user_id, Target::RegearCredits, Utc::now().into())
+            .await?
+            .factor();
+    if factor == Decimal::ONE {
+        return Ok(settings.clone());
+    }
+    Ok(RegearSettingModel {
+        weekly_request_topup_amount: scale_allowance(settings.weekly_request_topup_amount, factor),
+        weekly_request_cap: scale_allowance(settings.weekly_request_cap, factor),
+        ..settings.clone()
+    })
 }
 
 /// Inserts the caller's balance row if it does not exist yet.
@@ -106,6 +146,7 @@ where
     C: ConnectionTrait,
 {
     let now = Utc::now();
+    let settings = &settings_for_user(db, settings, user_id).await?;
     ensure_balance_row(db, settings, user_id, now).await?;
 
     // A lost compare-and-set means another caller advanced the anchor first; re-read and retry.

@@ -17,7 +17,7 @@ use backend_identity::users::display_name;
 use super::curve::{apply_multiplier, level_for_xp, threshold, xp_to_next};
 use super::models::{
     AdjustProgressionRequest, AwardMessageRequest, AwardMessageView, AwardOutcome, AwardSpec,
-    CreateSeasonRequest, GuildRankView, LeaderboardEntryView, LevelThresholdView,
+    CreateSeasonRequest, GuildRankView, LeaderboardEntryView, LevelThresholdView, NextRewardView,
     ProgressionMeView, ProgressionSettingsView, SeasonView, UpdateProgressionSettingsRequest,
     UpdateSeasonRequest, XpLedgerEntryView,
 };
@@ -73,11 +73,15 @@ impl ProgressionService {
             .one(db)
             .await?;
 
-        let (xp, level, multiplier) = match account {
-            Some(row) => (row.xp, row.level, row.xp_multiplier),
-            None => (0, 1, Decimal::ONE),
+        let (xp, level) = match account {
+            Some(row) => (row.xp, row.level),
+            None => (0, 1),
         };
+        let multiplier = backend_buffs::service::xp_multiplier(db, user_id, now)
+            .await?
+            .min(Decimal::from(5));
         let rank = rank_for(db, season.id, user_id, xp).await?;
+        let (guild_rank, next_guild_rank) = rank_progress(&guild_ranks(&settings), level);
         let next_level_at = if level >= curve.max_level {
             0
         } else {
@@ -93,7 +97,15 @@ impl ProgressionService {
             rank: Some(rank),
             multiplier,
             lifetime_xp,
-            guild_rank: rank_tier_for_xp(&settings.guild_ranks_json, xp),
+            guild_rank,
+            next_guild_rank,
+            next_reward: super::pass::next_reward(db, season.id, level)
+                .await?
+                .map(|reward| NextRewardView {
+                    level: reward.level,
+                    title: reward.title,
+                    kind: reward.kind,
+                }),
         })
     }
 
@@ -225,17 +237,12 @@ impl ProgressionService {
             return Ok(AwardOutcome::Cooldown);
         }
 
-        let expired = multiplier_expired(&account, now);
-        let multiplier_decimal = if expired {
-            Decimal::ONE
-        } else {
-            account.xp_multiplier
-        };
-        let expires_at = if expired {
-            None
-        } else {
-            account.multiplier_expires_at
-        };
+        // The personal multiplier is the sum of the member's live `xp_multiplier` buffs (officer
+        // multipliers, warn penalties, boosts), resolved with the shared caps.
+        let multiplier_decimal = backend_buffs::service::xp_multiplier(&txn, spec.user_id, now)
+            .await?
+            .min(Decimal::from(5));
+        let old_level = account.level;
 
         let combined_multiplier = multiplier_decimal
             .checked_mul(event_multiplier)
@@ -268,7 +275,7 @@ impl ProgressionService {
         active.level = Set(new_level);
         active.xp_remainder = Set(Decimal::from_f64(new_remainder).unwrap_or(Decimal::ZERO));
         active.xp_multiplier = Set(multiplier_decimal);
-        active.multiplier_expires_at = Set(expires_at);
+        active.multiplier_expires_at = Set(None);
         active.updated_at = Set(now);
         if spec.source == XpSource::Message {
             active.last_message_xp_at = Set(Some(now));
@@ -276,6 +283,21 @@ impl ProgressionService {
         active.update(&txn).await?;
 
         txn.commit().await?;
+        if new_level > old_level {
+            // Buff and achievement rewards of the levels just reached. Failures never undo the
+            // award; the achievement job re-grants anything missed.
+            // Boxed: an achievement reward awards XP, which re-enters this function.
+            if let Err(error) = Box::pin(super::pass::grant_level_rewards(
+                db,
+                spec.user_id,
+                season.id,
+                new_level,
+            ))
+            .await
+            {
+                tracing::warn!(user_id = spec.user_id, error = %error, "pass reward grant failed");
+            }
+        }
         Ok(AwardOutcome::Applied {
             applied,
             level: new_level,
@@ -310,6 +332,7 @@ impl ProgressionService {
     ) -> Result<ProgressionSettingsView, AppError> {
         validate_settings_update(req)?;
         let existing = load_settings(db).await?;
+        let settings_before = existing.clone();
         let curve_changed =
             req.xp_base.is_some() || req.xp_exponent.is_some() || req.max_level.is_some();
 
@@ -349,6 +372,17 @@ impl ProgressionService {
         if let Some(value) = req.warn_threshold {
             active.warn_threshold = Set(value);
         }
+        if let Some(value) = &req.discord_achievements_channel_id {
+            let value = normalize_optional(value);
+            if value.as_ref().is_some_and(|id| {
+                !(17..=20).contains(&id.len()) || !id.chars().all(|c| c.is_ascii_digit())
+            }) {
+                return Err(AppError::Validation(
+                    "discord_achievements_channel_id must be a Discord snowflake".into(),
+                ));
+            }
+            active.discord_achievements_channel_id = Set(value);
+        }
         if let Some(value) = &req.vod_forum_channel_id {
             active.vod_forum_channel_id = Set(normalize_optional(value));
         }
@@ -358,8 +392,17 @@ impl ProgressionService {
             active.message_channel_deny_list_json = Set(json);
         }
         if let Some(ranks) = &req.guild_ranks {
-            validate_guild_ranks(ranks)?;
-            active.guild_ranks_json = Set(serde_json::to_string(ranks)
+            // Ranks are anchored to the curve this same request leaves in place.
+            let curve = Curve {
+                base: f64::from(req.xp_base.unwrap_or(settings_before.xp_base)),
+                exponent: req
+                    .xp_exponent
+                    .unwrap_or_else(|| settings_before.xp_exponent.to_f64().unwrap_or(1.5)),
+                max_level: req.max_level.unwrap_or(settings_before.max_level).max(1),
+            };
+            let ranks = normalize_ranks(ranks.clone(), &curve);
+            validate_guild_ranks(&ranks, curve.max_level)?;
+            active.guild_ranks_json = Set(serde_json::to_string(&ranks)
                 .map_err(|err| AppError::Internal(format!("serialize guild ranks: {err}")))?);
         }
         active.updated_at = Set(Utc::now().into());
@@ -572,31 +615,75 @@ impl ProgressionService {
             .map(season_view))
     }
 
-    /// Applies an XP multiplier to the covering-season account, creating the row if needed.
-    ///
-    /// No-ops when there is no covering season. The value is clamped to `[0, 5]`.
+    /// Takes back `amount` XP granted in `season_id`, but only while that season still covers
+    /// now: after the season ends its leaderboard is final. Returns the XP actually removed
+    /// (`0` when the season is over or the key was already used).
     ///
     /// # Errors
     ///
     /// Database errors.
-    pub async fn apply_account_multiplier(
+    #[allow(clippy::too_many_arguments)]
+    pub async fn reverse_xp(
         &self,
         db: &DatabaseConnection,
         user_id: i64,
-        multiplier: Decimal,
-        expires_at: Option<DateTime<FixedOffset>>,
-    ) -> Result<(), AppError> {
+        season_id: i64,
+        amount: i64,
+        source: XpSource,
+        idempotency_key: String,
+        actor_user_id: Option<i64>,
+    ) -> Result<i64, AppError> {
+        if amount <= 0 {
+            return Ok(0);
+        }
         let now: DateTime<FixedOffset> = Utc::now().into();
-        let Some(season) = find_covering_season(db, now).await? else {
-            return Ok(());
-        };
-        let account = load_or_create_account(db, user_id, season.id, now).await?;
+        if find_covering_season(db, now)
+            .await?
+            .is_none_or(|season| season.id != season_id)
+        {
+            return Ok(0);
+        }
+        let settings = load_settings(db).await?;
+        let curve = Curve::from_settings(&settings);
+        let txn = db.begin().await?;
+        let duplicate = ProgressionXpLedgerEntity::find()
+            .filter(ProgressionXpLedgerColumn::SeasonId.eq(season_id))
+            .filter(ProgressionXpLedgerColumn::IdempotencyKey.eq(idempotency_key.clone()))
+            .one(&txn)
+            .await?;
+        if duplicate.is_some() {
+            txn.commit().await?;
+            return Ok(0);
+        }
+        let account = load_or_create_account(&txn, user_id, season_id, now).await?;
+        let new_xp = account.xp.saturating_sub(amount).max(0);
+        let applied = new_xp - account.xp;
+        ProgressionXpLedgerActiveModel {
+            user_id: Set(user_id),
+            season_id: Set(season_id),
+            source: Set(source.as_str().to_string()),
+            base_amount: Set(-amount),
+            applied_amount: Set(applied),
+            multiplier_at_time: Set(Decimal::ONE),
+            idempotency_key: Set(idempotency_key),
+            actor_user_id: Set(actor_user_id),
+            created_at: Set(now),
+            ..Default::default()
+        }
+        .insert(&txn)
+        .await?;
         let mut active: ProgressionAccountActiveModel = account.into();
-        active.xp_multiplier = Set(clamp_multiplier(multiplier));
-        active.multiplier_expires_at = Set(expires_at);
+        active.xp = Set(new_xp);
+        active.level = Set(level_for_xp(
+            new_xp,
+            curve.base,
+            curve.exponent,
+            curve.max_level,
+        ));
         active.updated_at = Set(now);
-        active.update(db).await?;
-        Ok(())
+        active.update(&txn).await?;
+        txn.commit().await?;
+        Ok(-applied)
     }
 
     /// Awards message XP after min-chars / deny-list / cooldown checks.
@@ -836,8 +923,6 @@ impl ProgressionService {
         let account = load_or_create_account(&txn, target_user_id, season.id, now).await?;
         let old_xp = account.xp;
 
-        let mut multiplier = account.xp_multiplier;
-        let mut expires_at = account.multiplier_expires_at;
         if let Some(value) = req.set_multiplier {
             if !value.is_finite() {
                 return Err(AppError::Validation(
@@ -847,12 +932,27 @@ impl ProgressionService {
             let parsed = Decimal::from_f64(value).ok_or_else(|| {
                 AppError::Validation("set_multiplier is not a finite number".into())
             })?;
-            multiplier = clamp_multiplier(parsed);
-            expires_at = match &req.multiplier_expires_at {
+            let expires_at = match &req.multiplier_expires_at {
                 Some(raw) => Some(parse_rfc3339(raw, "multiplier_expires_at")?),
                 None => None,
             };
+            // The personal multiplier lives in the buff system, so it stacks with warn penalties
+            // instead of overwriting them.
+            backend_buffs::service::set_personal_xp_multiplier(
+                &txn,
+                target_user_id,
+                clamp_multiplier(parsed),
+                expires_at,
+                actor_user_id,
+                reason,
+            )
+            .await?;
         }
+        // A fresh clock: the assignment written just above starts after `now`.
+        let multiplier =
+            backend_buffs::service::xp_multiplier(&txn, target_user_id, Utc::now().into())
+                .await?
+                .min(Decimal::from(5));
 
         let new_xp = if let Some(value) = req.set_xp {
             value.max(0)
@@ -888,7 +988,7 @@ impl ProgressionService {
         active.xp = Set(new_xp);
         active.level = Set(new_level);
         active.xp_multiplier = Set(multiplier);
-        active.multiplier_expires_at = Set(expires_at);
+        active.multiplier_expires_at = Set(None);
         active.updated_at = Set(now);
         active.update(&txn).await?;
         txn.commit().await?;
@@ -916,14 +1016,14 @@ impl ProgressionService {
     }
 }
 
-struct Curve {
-    base: f64,
-    exponent: f64,
-    max_level: i32,
+pub(crate) struct Curve {
+    pub(crate) base: f64,
+    pub(crate) exponent: f64,
+    pub(crate) max_level: i32,
 }
 
 impl Curve {
-    fn from_settings(settings: &ProgressionSettingModel) -> Self {
+    pub(crate) fn from_settings(settings: &ProgressionSettingModel) -> Self {
         Self {
             base: f64::from(settings.xp_base),
             exponent: settings.xp_exponent.to_f64().unwrap_or(1.5),
@@ -932,26 +1032,28 @@ impl Curve {
     }
 }
 
-fn rate_for(settings: &ProgressionSettingModel, source: XpSource) -> i32 {
+pub(crate) fn rate_for(settings: &ProgressionSettingModel, source: XpSource) -> i32 {
     match source {
         XpSource::Message => settings.xp_message,
         XpSource::EventCreate => settings.xp_event_create,
         XpSource::FightAttendance => settings.xp_fight_attendance,
         XpSource::EventComplete => settings.xp_event_complete,
         XpSource::Vod => settings.xp_vod,
-        XpSource::AdminAdjust => 0,
+        XpSource::AdminAdjust | XpSource::Achievement => 0,
     }
 }
 
-async fn load_settings(db: &DatabaseConnection) -> Result<ProgressionSettingModel, AppError> {
+pub(crate) async fn load_settings<C: ConnectionTrait>(
+    db: &C,
+) -> Result<ProgressionSettingModel, AppError> {
     ProgressionSettingEntity::find_by_id(1)
         .one(db)
         .await?
         .ok_or_else(|| AppError::Internal("progression_settings singleton missing".into()))
 }
 
-async fn find_covering_season(
-    db: &DatabaseConnection,
+pub(crate) async fn find_covering_season<C: ConnectionTrait>(
+    db: &C,
     now: DateTime<FixedOffset>,
 ) -> Result<Option<ProgressionSeasonModel>, AppError> {
     let row = ProgressionSeasonEntity::find()
@@ -964,7 +1066,7 @@ async fn find_covering_season(
     Ok(row)
 }
 
-fn season_view(season: &ProgressionSeasonModel) -> SeasonView {
+pub(crate) fn season_view(season: &ProgressionSeasonModel) -> SeasonView {
     SeasonView {
         id: season.id,
         name: season.name.clone(),
@@ -985,10 +1087,12 @@ fn empty_me(lifetime_xp: i64) -> ProgressionMeView {
         multiplier: Decimal::ONE,
         lifetime_xp,
         guild_rank: None,
+        next_guild_rank: None,
+        next_reward: None,
     }
 }
 
-async fn lifetime_xp(db: &DatabaseConnection, user_id: i64) -> Result<i64, AppError> {
+pub(crate) async fn lifetime_xp(db: &DatabaseConnection, user_id: i64) -> Result<i64, AppError> {
     let rows = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::UserId.eq(user_id))
         .all(db)
@@ -996,7 +1100,7 @@ async fn lifetime_xp(db: &DatabaseConnection, user_id: i64) -> Result<i64, AppEr
     Ok(rows.iter().map(|row| row.xp).sum())
 }
 
-async fn rank_for(
+pub(crate) async fn rank_for(
     db: &DatabaseConnection,
     season_id: i64,
     user_id: i64,
@@ -1103,16 +1207,12 @@ fn ledger_view(row: &ProgressionXpLedgerModel) -> XpLedgerEntryView {
     }
 }
 
-fn multiplier_expired(account: &ProgressionAccountModel, now: DateTime<FixedOffset>) -> bool {
-    account.multiplier_expires_at.is_some_and(|at| at <= now)
-}
-
-fn parse_rfc3339(value: &str, field: &str) -> Result<DateTime<FixedOffset>, AppError> {
+pub(crate) fn parse_rfc3339(value: &str, field: &str) -> Result<DateTime<FixedOffset>, AppError> {
     DateTime::parse_from_rfc3339(value)
         .map_err(|_| AppError::Validation(format!("{field} must be RFC 3339")))
 }
 
-fn normalize_optional(value: &str) -> Option<String> {
+pub(crate) fn normalize_optional(value: &str) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         None
@@ -1196,45 +1296,69 @@ fn settings_view(settings: &ProgressionSettingModel) -> ProgressionSettingsView 
         message_min_chars: settings.message_min_chars,
         warn_threshold: settings.warn_threshold,
         vod_forum_channel_id: settings.vod_forum_channel_id.clone(),
+        discord_achievements_channel_id: settings.discord_achievements_channel_id.clone(),
         message_channel_deny_list: deny_list,
         level_preview,
-        guild_ranks: serde_json::from_str(&settings.guild_ranks_json)
-            .unwrap_or_else(|_| default_guild_ranks()),
+        guild_ranks: guild_ranks(settings),
     }
+}
+
+/// The configured guild ranks anchored to levels, with `min_xp` derived from the current curve.
+pub(crate) fn guild_ranks(settings: &ProgressionSettingModel) -> Vec<GuildRankView> {
+    let ranks =
+        serde_json::from_str(&settings.guild_ranks_json).unwrap_or_else(|_| default_guild_ranks());
+    normalize_ranks(ranks, &Curve::from_settings(settings))
+}
+
+/// Fills `min_level` for legacy XP-anchored ranks and re-derives every `min_xp` from the curve.
+fn normalize_ranks(ranks: Vec<GuildRankView>, curve: &Curve) -> Vec<GuildRankView> {
+    ranks
+        .into_iter()
+        .map(|mut rank| {
+            if rank.min_level <= 0 {
+                rank.min_level =
+                    level_for_xp(rank.min_xp, curve.base, curve.exponent, curve.max_level);
+            }
+            rank.min_xp = threshold(rank.min_level, curve.base, curve.exponent);
+            rank
+        })
+        .collect()
 }
 
 fn default_guild_ranks() -> Vec<GuildRankView> {
     [
-        ("Recruit", 0),
-        ("Active", 400),
-        ("Reliable", 900),
-        ("Veteran", 1_500),
-        ("Core Member", 2_200),
+        ("Recruit", 1),
+        ("Active", 5),
+        ("Reliable", 10),
+        ("Veteran", 18),
+        ("Core Member", 25),
     ]
     .into_iter()
-    .map(|(name, min_xp)| GuildRankView {
+    .map(|(name, min_level)| GuildRankView {
         name: name.to_owned(),
-        min_xp,
+        min_level,
+        min_xp: 0,
         discord_role_id: None,
     })
     .collect()
 }
 
-fn validate_guild_ranks(ranks: &[GuildRankView]) -> Result<(), AppError> {
-    if ranks.is_empty() || ranks.len() > 20 || ranks[0].min_xp != 0 {
+fn validate_guild_ranks(ranks: &[GuildRankView], max_level: i32) -> Result<(), AppError> {
+    if ranks.is_empty() || ranks.len() > 20 || ranks[0].min_level != 1 {
         return Err(AppError::Validation(
-            "guild_ranks must contain 1-20 ranks and start at 0 XP".into(),
+            "guild_ranks must contain 1-20 ranks and start at level 1".into(),
         ));
     }
     let mut role_ids = std::collections::HashSet::new();
     for (index, rank) in ranks.iter().enumerate() {
         if rank.name.trim().is_empty()
             || rank.name.trim().len() > 40
-            || rank.min_xp < 0
-            || (index > 0 && rank.min_xp <= ranks[index - 1].min_xp)
+            || rank.min_level > max_level
+            || (index > 0 && rank.min_level <= ranks[index - 1].min_level)
         {
             return Err(AppError::Validation(
-                "rank names must be 1-40 characters and minimum XP must increase from zero".into(),
+                "rank names must be 1-40 characters and levels must increase from 1 up to the max level"
+                    .into(),
             ));
         }
         if let Some(role_id) = &rank.discord_role_id
@@ -1250,12 +1374,15 @@ fn validate_guild_ranks(ranks: &[GuildRankView]) -> Result<(), AppError> {
     Ok(())
 }
 
-fn rank_tier_for_xp(json: &str, xp: i64) -> Option<GuildRankView> {
-    serde_json::from_str::<Vec<GuildRankView>>(json)
-        .ok()?
-        .into_iter()
-        .take_while(|rank| rank.min_xp <= xp)
-        .last()
+/// The highest rank reached at `level`, and the next one still ahead.
+pub(crate) fn rank_progress(
+    ranks: &[GuildRankView],
+    level: i32,
+) -> (Option<GuildRankView>, Option<GuildRankView>) {
+    let reached = ranks.iter().rposition(|rank| rank.min_level <= level);
+    let current = reached.map(|index| ranks[index].clone());
+    let next = ranks.get(reached.map_or(0, |index| index + 1)).cloned();
+    (current, next)
 }
 
 async fn deactivate_all_seasons(txn: &sea_orm::DatabaseTransaction) -> Result<(), AppError> {
@@ -1301,39 +1428,71 @@ mod tests {
     use super::*;
     use chrono::Duration;
 
+    fn rank(name: &str, min_level: i32) -> GuildRankView {
+        GuildRankView {
+            name: name.into(),
+            min_level,
+            min_xp: 0,
+            discord_role_id: None,
+        }
+    }
+
+    const CURVE: Curve = Curve {
+        base: 100.0,
+        exponent: 1.5,
+        max_level: 50,
+    };
+
     #[test]
-    fn guild_rank_validation_requires_ordered_thresholds_and_unique_roles() {
-        let valid = vec![
-            GuildRankView {
-                name: "Recruit".into(),
-                min_xp: 0,
-                discord_role_id: Some("12345678901234567".into()),
-            },
-            GuildRankView {
-                name: "Veteran".into(),
-                min_xp: 100,
-                discord_role_id: None,
-            },
-        ];
-        assert!(validate_guild_ranks(&valid).is_ok());
+    fn guild_rank_validation_requires_ordered_levels_and_unique_roles() {
+        let mut valid = vec![rank("Recruit", 1), rank("Veteran", 5)];
+        valid[0].discord_role_id = Some("12345678901234567".into());
+        assert!(validate_guild_ranks(&valid, 50).is_ok());
         let mut unordered = valid.clone();
-        unordered[1].min_xp = 0;
-        assert!(validate_guild_ranks(&unordered).is_err());
+        unordered[1].min_level = 1;
+        assert!(validate_guild_ranks(&unordered, 50).is_err());
         let mut duplicate_role = valid.clone();
         duplicate_role[1].discord_role_id = valid[0].discord_role_id.clone();
-        assert!(validate_guild_ranks(&duplicate_role).is_err());
-        let mut missing_zero = valid;
-        missing_zero[0].min_xp = 1;
-        assert!(validate_guild_ranks(&missing_zero).is_err());
+        assert!(validate_guild_ranks(&duplicate_role, 50).is_err());
+        let mut missing_first = valid.clone();
+        missing_first[0].min_level = 2;
+        assert!(validate_guild_ranks(&missing_first, 50).is_err());
+        assert!(validate_guild_ranks(&valid, 4).is_err());
     }
 
     #[test]
-    fn rank_for_xp_selects_highest_reached_threshold() {
-        let json = serde_json::to_string(&default_guild_ranks()).unwrap();
-        assert_eq!(rank_tier_for_xp(&json, 399).unwrap().name, "Recruit");
-        assert_eq!(rank_tier_for_xp(&json, 400).unwrap().name, "Active");
-        assert_eq!(rank_tier_for_xp(&json, 9_000).unwrap().name, "Core Member");
-        assert!(rank_tier_for_xp("invalid", 100).is_none());
+    fn legacy_xp_ranks_convert_to_levels_and_derive_xp_from_the_curve() {
+        let legacy = vec![
+            GuildRankView {
+                name: "Recruit".into(),
+                min_level: 0,
+                min_xp: 0,
+                discord_role_id: None,
+            },
+            GuildRankView {
+                name: "Active".into(),
+                min_level: 0,
+                min_xp: 400,
+                discord_role_id: None,
+            },
+        ];
+        let ranks = normalize_ranks(legacy, &CURVE);
+        assert_eq!(ranks[0].min_level, 1);
+        assert_eq!(ranks[0].min_xp, 0);
+        // 400 XP sits between level 3 (283) and level 4 (520) on the default curve.
+        assert_eq!(ranks[1].min_level, 3);
+        assert_eq!(ranks[1].min_xp, threshold(3, 100.0, 1.5));
+    }
+
+    #[test]
+    fn rank_progress_selects_reached_and_next_rank_by_level() {
+        let ranks = normalize_ranks(default_guild_ranks(), &CURVE);
+        let (current, next) = rank_progress(&ranks, 4);
+        assert_eq!(current.unwrap().name, "Recruit");
+        assert_eq!(next.unwrap().name, "Active");
+        let (current, next) = rank_progress(&ranks, 25);
+        assert_eq!(current.unwrap().name, "Core Member");
+        assert!(next.is_none());
     }
 
     async fn seed_db() -> DatabaseConnection {
@@ -1370,6 +1529,18 @@ mod tests {
             ..Default::default()
         };
         row.insert(db).await.expect("insert season").id
+    }
+
+    /// Turns the message cooldown off, for tests that award message XP back to back.
+    async fn disable_message_cooldown(db: &DatabaseConnection) {
+        ProgressionSettingEntity::update_many()
+            .col_expr(
+                backend_entities::progression::progression_setting::Column::MessageCooldownSecs,
+                sea_orm::sea_query::Expr::value(0),
+            )
+            .exec(db)
+            .await
+            .unwrap();
     }
 
     fn spec(user_id: i64, key: &str, amount: i64) -> AwardSpec {
@@ -1449,13 +1620,24 @@ mod tests {
             season_id: Set(season_id),
             xp: Set(0),
             level: Set(1),
-            xp_multiplier: Set(Decimal::from_f64(0.5).unwrap()),
+            xp_multiplier: Set(Decimal::ONE),
             xp_remainder: Set(Decimal::ZERO),
             created_at: Set(now),
             updated_at: Set(now),
             ..Default::default()
         };
         account.insert(&db).await.unwrap();
+        backend_buffs::service::set_personal_xp_multiplier(
+            &db,
+            user_id,
+            Decimal::from_f64(0.5).unwrap(),
+            None,
+            user_id + 1,
+            "half",
+        )
+        .await
+        .unwrap();
+        disable_message_cooldown(&db).await;
 
         let service = ProgressionService::new();
         let first = service.award(&db, spec(user_id, "msg:a", 1)).await.unwrap();
@@ -1490,13 +1672,23 @@ mod tests {
             season_id: Set(season_id),
             xp: Set(0),
             level: Set(1),
-            xp_multiplier: Set(Decimal::new(15, 1)),
+            xp_multiplier: Set(Decimal::ONE),
             xp_remainder: Set(Decimal::ZERO),
             created_at: Set(now),
             updated_at: Set(now),
             ..Default::default()
         }
         .insert(&db)
+        .await
+        .unwrap();
+        backend_buffs::service::set_personal_xp_multiplier(
+            &db,
+            user_id,
+            Decimal::new(15, 1),
+            None,
+            user_id + 1,
+            "event host",
+        )
         .await
         .unwrap();
 
@@ -1625,6 +1817,7 @@ mod tests {
         let editor = insert_user(&db, "admin", "admin@example.com").await;
         let user_id = insert_user(&db, "alice", "alice@example.com").await;
         let season_id = insert_season(&db, "s25", true, -1, 30).await;
+        disable_message_cooldown(&db).await;
         let service = ProgressionService::new();
 
         assert!(matches!(

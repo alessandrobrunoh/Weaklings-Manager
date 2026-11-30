@@ -9,6 +9,7 @@
 )]
 #![recursion_limit = "256"]
 
+pub mod achievements;
 pub mod admin;
 pub mod albion;
 pub mod applications;
@@ -19,6 +20,7 @@ pub mod bank;
 pub mod bank_log;
 pub mod battles;
 pub mod battles_evidence;
+pub mod buffs;
 pub mod combat;
 pub mod comps;
 pub mod economy;

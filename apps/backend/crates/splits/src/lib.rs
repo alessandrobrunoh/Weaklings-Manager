@@ -12,6 +12,7 @@
 #![recursion_limit = "256"]
 
 pub mod alliance_distribution;
+pub mod buffs;
 pub mod city;
 #[cfg(test)]
 mod copy_matrix_tests;

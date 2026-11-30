@@ -425,6 +425,7 @@ fn event_view_from_parts(
         player_cap: model.player_cap,
         created_by: model.created_by,
         created_by_username,
+        caller_user_id: model.caller_user_id.unwrap_or(model.created_by),
         event_date_utc: start_time_utc.to_rfc3339(),
         mass_time_utc: mass_time_utc.to_rfc3339(),
         start_time_utc: start_time_utc.to_rfc3339(),
@@ -4287,6 +4288,19 @@ impl EventService {
         }
         if let Some(regear) = req.regear {
             active.regear = Set(regear);
+        }
+        if let Some(caller) = req.caller_user_id {
+            // Caller's Cut on the linked split follows the caller; `0` resets it to the creator.
+            if caller == 0 {
+                active.caller_user_id = Set(Some(event_model.created_by));
+            } else {
+                backend_entities::users::Entity::find_by_id(caller)
+                    .one(db)
+                    .await
+                    .map_err(AppError::Database)?
+                    .ok_or_else(|| AppError::Validation(format!("user {caller} not found")))?;
+                active.caller_user_id = Set(Some(caller));
+            }
         }
         if let Some(ping_alliance) = req.ping_alliance {
             active.ping_alliance = Set(ping_alliance);
@@ -9414,6 +9428,7 @@ mod tests {
                     description: None,
                     call_to_arms: None,
                     regear: None,
+                    caller_user_id: None,
                     comp_id: None,
                     event_date_utc: None,
                     mass_time_utc: None,
@@ -9461,6 +9476,7 @@ mod tests {
                 link_last_error: None,
                 link_battles_completed_at: None,
                 attendance_xp_status: None,
+                caller_user_id: None,
                 discord_voice_channel_id: None,
                 roster_version: 0,
                 archived_at: None,

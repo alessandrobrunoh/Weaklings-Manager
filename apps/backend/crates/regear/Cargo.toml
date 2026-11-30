@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
+rust_decimal.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -16,6 +17,7 @@ backend-core.workspace = true
 backend-entities.workspace = true
 backend-identity.workspace = true
 backend-albion-data.workspace = true
+backend-buffs.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

@@ -22,6 +22,8 @@ pub enum XpSource {
     Vod,
     /// An officer added, subtracted, or set XP/level by hand.
     AdminAdjust,
+    /// An achievement unlock (its catalog `xp_reward`), or the reversal of a revoked one.
+    Achievement,
 }
 
 impl XpSource {
@@ -35,6 +37,7 @@ impl XpSource {
             Self::EventComplete => "event_complete",
             Self::Vod => "vod",
             Self::AdminAdjust => "admin_adjust",
+            Self::Achievement => "achievement",
         }
     }
 }
@@ -56,6 +59,7 @@ impl FromStr for XpSource {
             "event_complete" => Ok(Self::EventComplete),
             "vod" => Ok(Self::Vod),
             "admin_adjust" => Ok(Self::AdminAdjust),
+            "achievement" => Ok(Self::Achievement),
             other => Err(format!("unknown xp source: {other}")),
         }
     }
@@ -74,6 +78,7 @@ mod tests {
             XpSource::EventComplete,
             XpSource::Vod,
             XpSource::AdminAdjust,
+            XpSource::Achievement,
         ] {
             assert_eq!(XpSource::from_str(source.as_str()).unwrap(), source);
         }

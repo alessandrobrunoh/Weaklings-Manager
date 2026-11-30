@@ -282,6 +282,10 @@ pub struct EventView {
     pub created_by: i64,
     /// The username of the user who created this event.
     pub created_by_username: String,
+    /// Member who calls the event; Caller's Cut on the linked split follows it. Defaults to the
+    /// creator.
+    #[schema(example = 1)]
+    pub caller_user_id: i64,
     /// Compatibility alias for `start_time_utc`.
     pub event_date_utc: String,
     /// The mass announcement time in UTC.
@@ -923,6 +927,8 @@ pub struct UpdateEventRequest {
     pub call_to_arms: Option<bool>,
     /// Whether this event enables automatic and manual regear processing.
     pub regear: Option<bool>,
+    /// Member who calls the event (Caller's Cut on the linked split). `0` resets to the creator.
+    pub caller_user_id: Option<i64>,
     /// The new base composition ID.
     pub comp_id: Option<i64>,
     /// Compatibility start date/time alias.

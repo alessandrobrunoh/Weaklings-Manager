@@ -59,6 +59,9 @@ pub mod event {
         /// Attendance step of completion XP: `None` when the stop wrote no completion XP,
         /// `awaiting` until battle linking ends, `resolved` once attendance was applied.
         pub attendance_xp_status: Option<String>,
+        /// Member who called the event; Caller's Cut on the linked split follows it. Defaults to
+        /// the creator.
+        pub caller_user_id: Option<i64>,
         /// Discord voice channel created for the live event, if any.
         pub discord_voice_channel_id: Option<String>,
         /// Monotonically increasing revision of persisted roster assignments.

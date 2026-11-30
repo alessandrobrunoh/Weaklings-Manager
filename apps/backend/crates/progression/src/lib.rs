@@ -12,9 +12,13 @@
 )]
 #![recursion_limit = "256"]
 
+pub mod achievements;
 pub mod curve;
+pub mod forecast;
 pub mod models;
+pub mod pass;
 pub mod router;
+pub mod routes;
 pub mod schemas;
 pub mod service;
 
