@@ -5,12 +5,14 @@
 import type { Copy } from '../schema.js';
 import { applications } from './applications.js';
 import { common } from './common.js';
+import { giveaways } from './giveaways.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
 
 export const it: Copy = {
   applications,
   common,
+  giveaways,
   help,
   warn,
 };

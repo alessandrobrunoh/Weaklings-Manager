@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Winner drawn\n<@222222222222222222> wins **Set T8 da ZvZ**. The announcement goes out in the channel within a minute."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

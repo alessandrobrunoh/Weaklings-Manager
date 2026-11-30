@@ -6,12 +6,14 @@
  */
 import { applications } from './applications.js';
 import { common } from './common.js';
+import { giveaways } from './giveaways.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
 
 export const en = {
   applications,
   common,
+  giveaways,
   help,
   warn,
 } as const;

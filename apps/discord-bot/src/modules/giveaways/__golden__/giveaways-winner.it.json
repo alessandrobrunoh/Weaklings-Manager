@@ -1,0 +1,22 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Giveaway\n### 🎉 Ha vinto <@222222222222222222>\n**Set T8 da ZvZ** · estratto tra 4 partecipanti. Per il ritiro contatta Officer."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222"
+    ],
+    "roles": []
+  }
+}

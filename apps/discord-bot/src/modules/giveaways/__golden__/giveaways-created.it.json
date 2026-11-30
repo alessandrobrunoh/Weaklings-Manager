@@ -1,0 +1,31 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Giveaway creato\n**Set T8 da ZvZ** viene estratto <t:1796587200:F>. La scheda compare in <#500000000000000020> entro un minuto.\n-# Per mettere in palio oggetti, crea il giveaway dal sito."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Apri sul sito",
+              "url": "https://guild.example/admin/giveaways/12"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}
