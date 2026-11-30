@@ -14,6 +14,11 @@ menus and components) and its tests.
 - `users/`: `/me profile|balance|rank|events|vod` (any member, own data), `/member view|roles add|roles remove|block|unblock` (`roles.manage`), `/member weapons certify` (`users.weapons.certify`) and the user menu `Apps → Profile` (`roles.manage`, the same card as `/member view`). The card's Roles, Weapons, Block and Unblock buttons, the role select and the two weapon selects.
 - `albion/`: `/albion register|link|unlink|player|roster` (any member; `link user:` and `unlink user:` also need `roles.manage`) and the roster page buttons.
 - `progression/`: `/xp adjust` (`progression.adjust`), `/rank` and `/leaderboard` (`progression.view`; `/rank member:` also needs `progression.adjust` or `warns.view`) and the leaderboard page buttons.
+- `battles/`: `/battle list|view|scout`, the page and "Open" buttons, the "Scout in intel" button, and `battleAnnouncement`, the report the poller posts in the battles channel.
+- `intel/`: `/intel report|player`, a summary of the guild or member report with a link to the site.
+- `comps/`: `/build view` (with autocomplete and the item collage, `build-image.ts`) and `/comp view`; `lookup.ts` matches "Nome Categoria Creatore".
+- `notifications/`: `/notify broadcast` and its form.
+- `audit/`: `/audit recent`, the latest audit entries with an optional action filter.
 
 ## Invariants
 
@@ -28,10 +33,12 @@ menus and components) and its tests.
 - `/albion register` and `/albion link` answer with one format. `register` first reads the existing link, so repeating it writes nothing. `link` takes the id of an autocomplete pick or an exact name.
 - `/leaderboard` always shows the reader's own position: in place when on the page, below the page otherwise.
 - Golden snapshots of these modules live next to them (`users/__golden__/`, `albion/__golden__/`, `progression/__golden__/`).
+- `/battle scout` and the "Scout in intel" button need `intel.manage` and the intel module. The poller posts the button to everyone, so the router checks the permission on click, before any backend call; `/battle view` shows the button only to members who may use it.
+- `/build view` posts publicly in the server language; a miss or an ambiguous name answers privately and deletes the public reply.
 
 ## Side Effects
 
-- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check.
+- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check. `/battle scout` creates or merges scouted comps; `/notify broadcast` sends a site notification to every member.
 
 ## Verification
 

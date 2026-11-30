@@ -1,0 +1,44 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Brawl 20 · 20 players\n**Tank** 4 · **Healer** 4 · **DPS** 10 · **Support** 2"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "**Tank** Hand of Justice ×2, Grailseeker ×2\n**Healer** Hallowfall ×4\n**DPS** Spirithunter ×10\n**Support** Oathkeepers ×2"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Open on the website",
+              "url": "https://guild.example/comps/8"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Category **ZvZ** · created by **Kaelthar**"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

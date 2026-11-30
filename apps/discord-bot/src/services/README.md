@@ -7,6 +7,7 @@ This directory contains reusable bot workflows and lifecycle services used by co
 ## Interface
 
 - `poller-manager.ts` reconciles pollers against registered guilds and provides per-guild setup and teardown.
+- `poller.ts` posts new battles with `battleAnnouncement` from `modules/battles/`: Components V2, the server's language and the tenant brand.
 - `tenant-gate.ts` checks guild registration and supplies a guild-scoped `ApiClient` for registered tenants.
 - `registry.ts` registers the legacy commands and the framework commands of one guild in one list. Framework commands and subcommands of modules the tenant switched off are left out (`GET /api/tenants/{id}/capabilities`); when that document cannot be read every framework command is registered. A name used by both a legacy and a framework command fails registration.
 - `command-gate.ts` keeps the alliance allowlist for legacy commands; framework commands rely on the module switches instead.

@@ -1,0 +1,30 @@
+{
+  "custom_id": "v1:notify:broadcast",
+  "title": "Notifica a tutti i membri",
+  "components": [
+    {
+      "type": 18,
+      "label": "Titolo",
+      "component": {
+        "type": 4,
+        "custom_id": "title",
+        "style": 1,
+        "required": true,
+        "placeholder": "Manutenzione del sito sabato alle 10:00",
+        "max_length": 120
+      }
+    },
+    {
+      "type": 18,
+      "label": "Messaggio",
+      "component": {
+        "type": 4,
+        "custom_id": "body",
+        "style": 2,
+        "required": true,
+        "placeholder": "Quello che i membri leggono quando aprono la notifica.",
+        "max_length": 2000
+      }
+    }
+  ]
+}

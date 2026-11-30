@@ -2,14 +2,14 @@
 
 ## Overview
 
-This directory defines the legacy slash-command interface plus registered message context actions. `index.ts` maps slash commands and the `Flash mass` message action to their modules. Commands move to `src/modules/` on the [framework](../framework/README.md) one module per slice; the slice deletes the files it replaces here. `/warn`, `/warns` and `/unwarn` became `/warn issue|list|revoke|ack` in `modules/warn/`. `/me`, `/users`, `/link`, `/register`, `/player`, `/roster`, `/rank`, `/leaderboard` and `/xp` became `/me`, `/member`, `/albion`, `/xp adjust`, `/rank` and `/leaderboard` in `modules/users/`, `modules/albion/` and `modules/progression/`; `/users` has no successor.
+This directory defines the legacy slash-command interface plus registered message context actions. `index.ts` maps slash commands and the `Flash mass` message action to their modules. Commands move to `src/modules/` on the [framework](../framework/README.md) one module per slice; the slice deletes the files it replaces here. `/warn`, `/warns` and `/unwarn` became `/warn issue|list|revoke|ack` in `modules/warn/`. `/me`, `/users`, `/link`, `/register`, `/player`, `/roster`, `/rank`, `/leaderboard` and `/xp` became `/me`, `/member`, `/albion`, `/xp adjust`, `/rank` and `/leaderboard` in `modules/users/`, `modules/albion/` and `modules/progression/`; `/users` has no successor. `/battles` and `/build` became `/battle` in `modules/battles/` and `/build view` in `modules/comps/`.
 
 ## Interface
 
 - The shared `BotCommand` contract pairs a slash-command builder (`data`) with an async `execute(interaction, api)` function.
 - `BotMessageCommand` registers Discord message context-menu actions; the `Flash mass` action opens the same editable modal as `/flash` with title/time/notes prefilled from the selected message.
 - Command executors receive a `ChatInputCommandInteraction` and an `ApiClient`.
-- The command set covers event, battle, balance, build, application and related guild workflows. The top-level bot README retains the user-facing feature list.
+- The command set covers event, balance, application and related guild workflows. The top-level bot README retains the user-facing feature list.
 
 ## Invariants
 

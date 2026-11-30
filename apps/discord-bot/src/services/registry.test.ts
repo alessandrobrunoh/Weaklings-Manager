@@ -8,18 +8,19 @@ import { commandPayload, frameworkCommandJson } from './registry.js';
 
 type Json = { name: string; type?: number; options?: Array<{ name: string }> };
 
+/** `/help` and the warn commands only, so the names below do not move when a module is added. */
+const helpAndWarn = () => frameworkCommands().filter((c) => c.module === 'dashboard' || c.module === 'warns');
+
 test('framework commands of a switched-off module are not registered', () => {
-  const on = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc()) as Json[];
-  assert.equal(on.length, frameworkCommands().length);
-  for (const name of ['Warn', 'help', 'warn']) assert.ok(on.some((c) => c.name === name), name);
+  const on = frameworkCommandJson(helpAndWarn(), fakeCapabilitiesDoc()) as Json[];
+  assert.deepEqual(on.map((c) => c.name).sort(), ['Warn', 'help', 'warn']);
   assert.deepEqual(
     on.find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
     ['ack', 'issue', 'list', 'revoke'],
   );
 
-  const off = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
-  assert.ok(off.some((c) => c.name === 'help'));
-  for (const name of ['Warn', 'warn']) assert.ok(!off.some((c) => c.name === name), name);
+  const off = frameworkCommandJson(helpAndWarn(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
+  assert.deepEqual(off.map((c) => c.name), ['help']);
 });
 
 test('a subcommand of a switched-off module is dropped, the rest of the command stays', () => {
@@ -29,6 +30,7 @@ test('a subcommand of a switched-off module is dropped, the rest of the command 
 });
 
 test('without a capabilities document every framework command is registered', () => {
+  assert.equal(frameworkCommandJson(helpAndWarn(), null).length, 3);
   assert.equal(frameworkCommandJson(frameworkCommands(), null).length, frameworkCommands().length);
 });
 

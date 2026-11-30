@@ -1,0 +1,30 @@
+{
+  "custom_id": "v1:notify:broadcast",
+  "title": "Notify every member",
+  "components": [
+    {
+      "type": 18,
+      "label": "Title",
+      "component": {
+        "type": 4,
+        "custom_id": "title",
+        "style": 1,
+        "required": true,
+        "placeholder": "Website maintenance on Saturday at 10:00",
+        "max_length": 120
+      }
+    },
+    {
+      "type": 18,
+      "label": "Message",
+      "component": {
+        "type": 4,
+        "custom_id": "body",
+        "style": 2,
+        "required": true,
+        "placeholder": "What members read when they open the notification.",
+        "max_length": 2000
+      }
+    }
+  ]
+}

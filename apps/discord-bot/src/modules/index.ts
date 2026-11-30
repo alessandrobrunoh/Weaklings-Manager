@@ -4,6 +4,11 @@ import { warnModule } from './warn/index.js';
 import { usersModule } from './users/index.js';
 import { albionModule } from './albion/index.js';
 import { progressionModule } from './progression/index.js';
+import { auditModule } from './audit/index.js';
+import { battlesModule } from './battles/index.js';
+import { compsModule } from './comps/index.js';
+import { intelModule } from './intel/index.js';
+import { notificationsModule } from './notifications/index.js';
 
 /**
  * Feature modules on the framework. A slice that migrates a module adds one line here (and
@@ -14,6 +19,11 @@ const featureModules: readonly FrameworkModule[] = [
   usersModule,
   albionModule,
   progressionModule,
+  battlesModule,
+  intelModule,
+  compsModule,
+  notificationsModule,
+  auditModule,
 ];
 
 /** Every framework command, `/help` included. */

@@ -7,14 +7,10 @@ test('creates one PNG image even when item icons are unavailable', async () => {
     {
       loadout: 'main',
       slot: 'weapon',
-      openalbion_item_type: 'weapon',
-      openalbion_item_id: 1,
       openalbion_item_name: 'Test weapon',
       openalbion_item_icon: null,
-      openalbion_item_quality: 4,
-      openalbion_item_enchantment: 0,
     },
-  ]);
+  ], { slot: (slot) => `slot ${slot}`, main: 'Principale', swap: 'Cambio' });
 
   assert.deepEqual([...image.subarray(0, 8)], [
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -56,12 +52,8 @@ test('a disallowed icon URL is never fetched and falls back to the placeholder',
       {
         loadout: 'main',
         slot: 'weapon',
-        openalbion_item_type: 'weapon',
-        openalbion_item_id: 1,
         openalbion_item_name: 'Test weapon',
         openalbion_item_icon: 'http://169.254.169.254/latest/meta-data',
-        openalbion_item_quality: 4,
-        openalbion_item_enchantment: 0,
       },
     ]);
     assert.equal(calls, 0);

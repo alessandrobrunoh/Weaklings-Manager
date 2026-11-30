@@ -10,6 +10,11 @@ import { warn } from './warn.js';
 import { users } from './users.js';
 import { albion } from './albion.js';
 import { progression } from './progression.js';
+import { audit } from './audit.js';
+import { battles } from './battles.js';
+import { comps } from './comps.js';
+import { intel } from './intel.js';
+import { notifications } from './notifications.js';
 
 export const en = {
   common,
@@ -18,4 +23,9 @@ export const en = {
   users,
   albion,
   progression,
+  audit,
+  battles,
+  comps,
+  intel,
+  notifications,
 } as const;

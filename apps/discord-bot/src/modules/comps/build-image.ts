@@ -1,5 +1,25 @@
 import sharp from 'sharp';
-import type { BuildItemView } from '../api/types.js';
+import type { components } from '../../api/gen.js';
+
+/** The fields of a build item the collage reads. */
+export type BuildItem = Pick<
+  components['schemas']['BuildItemView'],
+  'loadout' | 'slot' | 'openalbion_item_name' | 'openalbion_item_icon'
+>;
+
+/** The words drawn on the tiles, in the language of the message the image goes with. */
+export interface CollageLabels {
+  /** A slot's name (`weapon` → `Weapon`); unknown slots are drawn as stored. */
+  slot(slot: string): string;
+  main: string;
+  swap: string;
+}
+
+const DEFAULT_LABELS: CollageLabels = {
+  slot: (slot) => slot.replace('_', ' '),
+  main: 'Main',
+  swap: 'Swap',
+};
 
 const TILE_SIZE = 160;
 const ICON_SIZE = 100;
@@ -27,7 +47,10 @@ const SLOT_ORDER = [
  * icon becomes a labelled placeholder so one bad catalog URL cannot prevent a
  * build from being shown.
  */
-export async function createBuildImage(items: readonly BuildItemView[]): Promise<Buffer> {
+export async function createBuildImage(
+  items: readonly BuildItem[],
+  labels: CollageLabels = DEFAULT_LABELS,
+): Promise<Buffer> {
   if (items.length === 0) {
     throw new Error('This build has no items to display.');
   }
@@ -49,7 +72,7 @@ export async function createBuildImage(items: readonly BuildItemView[]): Promise
 
       return [
         {
-          input: tileSvg(item),
+          input: tileSvg(item, labels),
           left: x,
           top: y,
         },
@@ -75,7 +98,7 @@ export async function createBuildImage(items: readonly BuildItemView[]): Promise
     .toBuffer();
 }
 
-function compareItems(left: BuildItemView, right: BuildItemView): number {
+function compareItems(left: BuildItem, right: BuildItem): number {
   const loadoutOrder = left.loadout === right.loadout ? 0 : left.loadout === 'main' ? -1 : 1;
   if (loadoutOrder !== 0) return loadoutOrder;
 
@@ -109,7 +132,7 @@ export function isAllowedIconUrl(iconUrl: string | null | undefined): iconUrl is
   }
 }
 
-async function loadIcon(item: BuildItemView): Promise<Buffer> {
+async function loadIcon(item: BuildItem): Promise<Buffer> {
   const iconUrl = item.openalbion_item_icon;
   if (!isAllowedIconUrl(iconUrl)) {
     return placeholderIcon();
@@ -149,10 +172,10 @@ function placeholderIcon(): Buffer {
   );
 }
 
-function tileSvg(item: BuildItemView): Buffer {
-  const slot = escapeXml(item.slot.replace('_', ' ').toUpperCase());
+function tileSvg(item: BuildItem, labels: CollageLabels): Buffer {
+  const slot = escapeXml(labels.slot(item.slot).toUpperCase().slice(0, 22));
   const name = escapeXml(item.openalbion_item_name.slice(0, 22));
-  const loadout = item.loadout === 'swap' ? 'SWAP' : 'MAIN';
+  const loadout = escapeXml((item.loadout === 'swap' ? labels.swap : labels.main).toUpperCase());
 
   return Buffer.from(
     `<svg width="${TILE_SIZE}" height="${TILE_SIZE}" xmlns="http://www.w3.org/2000/svg">
