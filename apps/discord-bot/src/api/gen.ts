@@ -8372,6 +8372,8 @@ export interface components {
                 discord_applications_status_closed_message: string;
                 /** @description Announcement sent when applications open. */
                 discord_applications_status_open_message: string;
+                /** @description Role pinged by the application open/closed announcement; `null` pings `@everyone`. */
+                discord_applications_status_role_id?: string | null;
                 /** @description Application welcome message. */
                 discord_applications_welcome_message: string;
                 /** @description Application welcome title. */
@@ -8408,6 +8410,11 @@ export interface components {
                 discord_giveaways_channel_id?: string | null;
                 /** @description Optional role pinged on a new giveaway announcement. */
                 discord_giveaways_role_id?: string | null;
+                /**
+                 * @description Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred
+                 *     locale, English when Discord cannot be asked).
+                 */
+                discord_locale: string;
                 /** @description Forum tag applied to completed split posts. */
                 discord_split_completed_tag_id?: string | null;
                 /** @description Forum tag applied to lost split posts. */
@@ -15106,6 +15113,8 @@ export interface components {
             discord_applications_status_closed_message: string;
             /** @description Announcement sent when applications open. */
             discord_applications_status_open_message: string;
+            /** @description Role pinged by the application open/closed announcement; `null` pings `@everyone`. */
+            discord_applications_status_role_id?: string | null;
             /** @description Application welcome message. */
             discord_applications_welcome_message: string;
             /** @description Application welcome title. */
@@ -15142,6 +15151,11 @@ export interface components {
             discord_giveaways_channel_id?: string | null;
             /** @description Optional role pinged on a new giveaway announcement. */
             discord_giveaways_role_id?: string | null;
+            /**
+             * @description Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred
+             *     locale, English when Discord cannot be asked).
+             */
+            discord_locale: string;
             /** @description Forum tag applied to completed split posts. */
             discord_split_completed_tag_id?: string | null;
             /** @description Forum tag applied to lost split posts. */
@@ -19563,6 +19577,8 @@ export interface components {
             discord_applications_status_closed_message?: string | null;
             /** @description New open announcement message. */
             discord_applications_status_open_message?: string | null;
+            /** @description Role pinged by the application status announcement; empty clears it (pings `@everyone`). */
+            discord_applications_status_role_id?: string | null;
             /** @description New application welcome message. */
             discord_applications_welcome_message?: string | null;
             /** @description New application welcome title. */
@@ -19598,6 +19614,8 @@ export interface components {
             discord_giveaways_channel_id?: string | null;
             /** @description Giveaway ping role. Omit to leave unchanged; send `""` to clear. */
             discord_giveaways_role_id?: string | null;
+            /** @description Language of public Discord messages: `it`, `en`, or `auto`. Omit to leave unchanged. */
+            discord_locale?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_split_completed_tag_id?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */

@@ -4897,6 +4897,13 @@
                 "description": "Announcement sent when applications open.",
                 "type": "string"
               },
+              "discord_applications_status_role_id": {
+                "description": "Role pinged by the application open/closed announcement; `null` pings `@everyone`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "discord_applications_welcome_message": {
                 "description": "Application welcome message.",
                 "type": "string"
@@ -5021,6 +5028,10 @@
                   "null"
                 ]
               },
+              "discord_locale": {
+                "description": "Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred\nlocale, English when Discord cannot be asked).",
+                "type": "string"
+              },
               "discord_split_completed_tag_id": {
                 "description": "Forum tag applied to completed split posts.",
                 "type": [
@@ -5104,6 +5115,7 @@
             },
             "required": [
               "discord_event_timezone",
+              "discord_locale",
               "discord_applications_open",
               "discord_applications_panel_title",
               "discord_applications_panel_message",
@@ -18186,6 +18198,13 @@
             "description": "Announcement sent when applications open.",
             "type": "string"
           },
+          "discord_applications_status_role_id": {
+            "description": "Role pinged by the application open/closed announcement; `null` pings `@everyone`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "discord_applications_welcome_message": {
             "description": "Application welcome message.",
             "type": "string"
@@ -18310,6 +18329,10 @@
               "null"
             ]
           },
+          "discord_locale": {
+            "description": "Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred\nlocale, English when Discord cannot be asked).",
+            "type": "string"
+          },
           "discord_split_completed_tag_id": {
             "description": "Forum tag applied to completed split posts.",
             "type": [
@@ -18393,6 +18416,7 @@
         },
         "required": [
           "discord_event_timezone",
+          "discord_locale",
           "discord_applications_open",
           "discord_applications_panel_title",
           "discord_applications_panel_message",
@@ -27151,6 +27175,13 @@
               "null"
             ]
           },
+          "discord_applications_status_role_id": {
+            "description": "Role pinged by the application status announcement; empty clears it (pings `@everyone`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "discord_applications_welcome_message": {
             "description": "New application welcome message.",
             "type": [
@@ -27281,6 +27312,13 @@
           },
           "discord_giveaways_role_id": {
             "description": "Giveaway ping role. Omit to leave unchanged; send `\"\"` to clear.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_locale": {
+            "description": "Language of public Discord messages: `it`, `en`, or `auto`. Omit to leave unchanged.",
             "type": [
               "string",
               "null"
