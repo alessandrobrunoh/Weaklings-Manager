@@ -2,6 +2,7 @@ import type { CommandDef, FrameworkModule } from '../framework/index.js';
 import { createHelpModule } from './help/index.js';
 import { warnModule } from './warn/index.js';
 import { battlesModule } from './battles/index.js';
+import { intelModule } from './intel/index.js';
 
 /**
  * Feature modules on the framework. A slice that migrates a module adds one line here (and
@@ -9,7 +10,7 @@ import { battlesModule } from './battles/index.js';
  */
 const featureModules: readonly FrameworkModule[] = [
   warnModule,
-  battlesModule,
+  battlesModule, intelModule,
 ];
 
 /** Every framework command, `/help` included. */
