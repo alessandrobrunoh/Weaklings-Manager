@@ -2,13 +2,13 @@
 
 ## Overview
 
-This directory builds Discord embeds, components, and message payloads for the bot's application/ticket, battle, giveaway, and event workflows. Shared theme and formatting helpers live in `theme.ts`.
+This directory builds Discord embeds, components, and message payloads for the bot's application/ticket, giveaway, and event workflows. The battle report moved to `modules/battles/`. Shared theme and formatting helpers live in `theme.ts`.
 
 ## Interface
 
 - `createBaseEmbed` and `createResponseEmbed` provide branded and status-oriented embed builders; `buildAsciiBar`, `buildAsciiChart`, and `formatCompactNumber` provide display helpers.
 - Application builders create application panels, forms, status messages, resolution controls, and ticket responses.
-- Battle and giveaway builders create result/list embeds and giveaway announcement/action payloads.
+- Giveaway builders create giveaway announcement/action payloads.
 - Event builders create event embeds, calendar controls, and announcement, reminder, Mass, and Start payloads.
 
 ## Invariants

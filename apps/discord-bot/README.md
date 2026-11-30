@@ -16,13 +16,16 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Leave Event | `/event-leave [event_id]` |
 | View Balance | `/balance` |
 | Request Withdrawal | `/balance-request` |
-| View Battles | `/battles [page]` |
-| View Build | `/build [nome]` — uses `Nome Categoria Creatore` without hyphens and sends one item-collage image |
+| Battles | `/battle list [page]` and `/battle view` (`fights.view`), `/battle scout` (`intel.manage`): private replies; the report links to the site |
+| Intel | `/intel report` and `/intel player` (`intel.report.view`): a private summary with a link to the full report |
+| Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
+| Notify every member | `/notify broadcast` (`notifications.broadcast`): a form, then a site notification for every member |
+| Audit log | `/audit recent [action]` (`audit.view`) |
 | View Members | `/users [search] [page]` |
 | Link Albion Account | `/link [player_id] [player_name]` |
 | Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
 | Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
-| Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app) |
+| Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
 
 ## Setup
 
@@ -117,7 +120,7 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs migrated commands and components: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds the modules on the framework (`/help`, `/warn`).
+- `src/modules/` holds the modules on the framework (`/help`, `/warn`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`).
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
