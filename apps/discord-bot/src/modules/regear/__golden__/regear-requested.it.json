@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Regear richiesto\nFallen Keeper del <t:1796328900:d>. Lo staff la valuta e ti scriviamo in privato con l’esito."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

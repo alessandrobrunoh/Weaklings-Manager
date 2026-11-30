@@ -1,0 +1,19 @@
+{
+  "custom_id": "v1:regear:reject-form:31",
+  "title": "Rifiuta il regear #31",
+  "components": [
+    {
+      "type": 18,
+      "label": "Motivo",
+      "description": "Il membro lo legge",
+      "component": {
+        "type": 4,
+        "custom_id": "reason",
+        "style": 2,
+        "required": true,
+        "min_length": 1,
+        "max_length": 500
+      }
+    }
+  ]
+}

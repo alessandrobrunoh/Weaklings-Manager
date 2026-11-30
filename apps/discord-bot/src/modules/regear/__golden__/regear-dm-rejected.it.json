@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Regear\n### Regear rifiutato\nFallen Keeper del <t:1796328900:d>. Motivo: «Not in the comp»."
+        },
+        {
+          "type": 10,
+          "content": "-# Per chiarimenti apri un ticket."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

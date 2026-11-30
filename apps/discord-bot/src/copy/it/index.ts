@@ -6,6 +6,7 @@ import type { Copy } from '../schema.js';
 import { bank } from './bank.js';
 import { common } from './common.js';
 import { help } from './help.js';
+import { regear } from './regear.js';
 import { split } from './split.js';
 import { warn } from './warn.js';
 
@@ -15,4 +16,5 @@ export const it: Copy = {
   warn,
   bank,
   split,
+  regear,
 };

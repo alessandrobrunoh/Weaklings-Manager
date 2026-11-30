@@ -1,0 +1,94 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Regears\n### Regears awaiting a decision · 8"
+        },
+        {
+          "type": 10,
+          "content": "**Foxy** · Fallen Keeper · **1,410,000**\nDeath <t:1796328900:R> in ZvZ Wednesday"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "Approve",
+              "custom_id": "v1:regear:approve:31"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "Reject",
+              "custom_id": "v1:regear:reject:31"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Details",
+              "url": "https://guild.example/regears/31"
+            }
+          ]
+        },
+        {
+          "type": 14,
+          "divider": false,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "**Ivy** · Death · **1,410,000**\nDeath <t:1796328900:R> in ZvZ Wednesday"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "Approve",
+              "custom_id": "v1:regear:approve:32"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "Reject",
+              "custom_id": "v1:regear:reject:32"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Details",
+              "url": "https://guild.example/regears/32"
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Open on the website",
+              "url": "https://guild.example/regears"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# 6 more on the website."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Regear\n### Richiedi un regear\nScegli la morte da rimborsare.\nRichieste disponibili **3** (settimanali 2 · bonus 1)"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "**Non richiedibili**\n<t:1796328900:d> · Outpost: già richiesta\n<t:1796328900:d> · Ganking: rifiutata, non si può richiedere di nuovo"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:regear:request",
+              "placeholder": "Morte…",
+              "options": [
+                {
+                  "label": "3 dic · ZvZ Wednesday",
+                  "value": "31",
+                  "description": "Fallen Keeper · stimato 1.410.000"
+                },
+                {
+                  "label": "2 dic · Castle",
+                  "value": "30",
+                  "description": "stimato 1.410.000"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Nuova richiesta sul sito",
+              "url": "https://guild.example/regears/new"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

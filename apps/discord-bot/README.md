@@ -16,6 +16,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Leave Event | `/event-leave [event_id]` |
 | Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
 | Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
+| Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |
 | View Battles | `/battles [page]` |
 | View Build | `/build [nome]` — uses `Nome Categoria Creatore` without hyphens and sends one item-collage image |
 | View Members | `/users [search] [page]` |
