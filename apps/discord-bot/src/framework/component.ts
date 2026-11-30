@@ -45,6 +45,12 @@ export interface ComponentSpec<S extends ParamSchema> {
    * same `kind` are offered, so a legacy button and a legacy form may share an id.
    */
   legacy?: (customId: string) => Params<S> | undefined;
+  /**
+   * Usable by members who cannot see the module (they lack its view permission), as long as the
+   * module is enabled and `access` holds: joining a giveaway from its public card needs no right
+   * to list giveaways. Only for actions the backend also allows without the view permission.
+   */
+  withoutModuleView?: boolean;
   run(ctx: ComponentCtx, params: Params<S>): Promise<UiMessage | void>;
 }
 

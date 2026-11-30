@@ -389,7 +389,7 @@ export class FrameworkRouter {
   ): Promise<UiMessage | null> {
     const module = query.caps.module(def.module);
     if (!module?.enabled) return moduleOffNotice(ui, moduleName(ui, def.module));
-    if (module.accessible === false) {
+    if (module.accessible === false && !def.withoutModuleView) {
       return moduleDeniedNotice(ui, moduleName(ui, def.module), query.caps.modulePermission(def.module));
     }
     const decision = await evaluate(def.access, query);
