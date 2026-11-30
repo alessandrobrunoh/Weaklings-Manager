@@ -1,12 +1,14 @@
 import type {
   APIModalInteractionResponseCallbackData,
   ChatInputCommandInteraction,
+  Guild,
   GuildMember,
   Message,
   ModalSubmitFields,
   User,
 } from 'discord.js';
 import type { ActorApi } from '../api/actor-api.js';
+import type { GuildSettingsView } from '../api/types.js';
 import type { Locale, Translator } from '../copy/index.js';
 import type { Kit } from '../ui/kit.js';
 import type { UiMessage } from '../ui/message.js';
@@ -40,6 +42,17 @@ export interface BaseCtx {
   readonly brand: string;
   readonly user: Pick<User, 'id' | 'username'> & { displayName: string };
   readonly member: MemberLike | null;
+  /**
+   * The Discord server, for modules that create threads, post in configured channels or edit
+   * their own cards. `null` when Discord did not send a cached guild.
+   */
+  readonly guild: Guild | null;
+  /**
+   * The server's Discord configuration as the bot reads it (channel and role ids, message
+   * templates), cached for a minute. It never decides access: what the member may do comes from
+   * `caps` and the backend. `forget()` drops the cache after the member changed a setting.
+   */
+  readonly settings: { read(): Promise<GuildSettingsView>; forget(): void };
   /** The member's highest role name, when Discord sent the full member. */
   readonly roleName: string | null;
   /** Short id shown in error notices and written with the log line. */

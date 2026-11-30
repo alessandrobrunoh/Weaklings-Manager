@@ -49,6 +49,38 @@ test('the registry tells framework ids it does not know from legacy ids', () => 
   assert.equal(registry.component(sample.encode({ user: 1, discord: '1', open: false, tab: 'a', note: '' }))?.def, sample);
 });
 
+test('a legacy id goes to the component of its kind that claims it', () => {
+  const legacyButton = defineComponent({
+    id: 'ticket:close',
+    module: 'applications',
+    kind: 'button',
+    params: { id: int() },
+    access: member(),
+    ackMode: 'reply',
+    legacy: (customId) => {
+      const match = /^ticket:close:(\d+)$/.exec(customId);
+      return match ? { id: Number(match[1]) } : undefined;
+    },
+    run: async () => undefined,
+  });
+  const legacyForm = defineComponent({
+    id: 'ticket:form',
+    module: 'applications',
+    kind: 'modal',
+    params: {},
+    access: member(),
+    ackMode: 'reply',
+    legacy: (customId) => (customId === 'ticket:close:7' ? {} : undefined),
+    run: async () => undefined,
+  });
+  const registry = new FrameworkRegistry([defineModule({ key: 'x', commands: [], components: [legacyButton, legacyForm, sample] })]);
+  assert.deepEqual(registry.component('ticket:close:42', 'button'), { def: legacyButton, params: { id: 42 } });
+  assert.deepEqual(registry.component('ticket:close:7', 'modal'), { def: legacyForm, params: {} });
+  assert.equal(registry.component('ticket:close:42', 'select'), undefined);
+  assert.equal(registry.component('ticket:close:x', 'button'), undefined);
+  assert.equal(registry.component('ticket:close:42'), undefined, 'without a kind legacy ids stay legacy');
+});
+
 // ── Access rules ────────────────────────────────────────────────────────────
 
 test('perm allows any one of its permissions and names them when it refuses', async () => {

@@ -23,7 +23,7 @@ keys from `copy/`.
 | Plain slash command | `defineCommand({ name, module, description, access, run, options?, ack?, confirm? })` | `/help`, `/flash`. |
 | Context-menu entries | `defineUserMenu({ name, nameKey, module, access, run, ack?, confirm? })`, `defineMessageMenu(...)` | `name` is the English name registered with Discord, `nameKey` its copy key. |
 | Entry spec | `{ description?, access, ack?, confirm?, deniedTitle?, options?(builder), autocomplete?(ctx), run(ctx) }` | `run` returns the `UiMessage` that answers the member, or nothing. |
-| Component | `defineComponent({ id, module, kind, params, access, ackMode, public?, confirm?, deniedTitle?, run(ctx, params) })` | `id` is `ns:action`; the custom id is `v1:ns:action:{params…}`, at most 100 characters. `def.encode(params)` builds it. |
+| Component | `defineComponent({ id, module, kind, params, access, ackMode, public?, confirm?, deniedTitle?, legacy?, run(ctx, params) })` | `id` is `ns:action`; the custom id is `v1:ns:action:{params…}`, at most 100 characters. `def.encode(params)` builds it. `legacy(customId)` claims a pre-framework id (`ticket:close:42`) that posted messages still carry and returns its params. |
 | Params | `int()`, `snowflake()`, `bool()`, `oneOf([...])`, `str()` | Typed: `run` receives `{ user: number, discord: string }`. |
 | Module | `defineModule({ key, commands, components? })` | Listed once in `src/modules/index.ts`. |
 | Access rules | `member()`, `perm(first, ...rest)`, `ownerOr(anyOf, resolveOwner, { ownerHint })` | `perm` passes with any one permission. |
@@ -53,6 +53,8 @@ keys from `copy/`.
 - `caps: MemberCapabilities`: `has`, `hasAny`, `module(key)`, `command(name, kind)`, `userId`.
 - `t` and `ui`: copy and message kit in the member's language (ephemeral replies). `tPublic` and `uiPublic`: in the server's language (channel posts, threads, DMs).
 - `locale`, `publicLocale`, `guildId`, `brand`, `user`, `member`, `roleName`, `correlationId`.
+- `guild`: the Discord server, for modules that create threads, post in configured channels or edit their own cards.
+- `settings.read()`: the server's Discord configuration (channel and role ids, templates) as the bot reads it, cached for a minute; `settings.forget()` after the member changed it. It never decides access.
 - `can(rule)`, `require(rule)`: decide part of a message (show the revoke select only to officers), or refuse mid-handler with the same denied notice.
 - `followUp(message, { ephemeral })`, `dm(discordUserId, message) → boolean`, `showModal(modal)`.
 - Commands also get `options` (null for menus), `targetUser`, `targetMember`, `targetMessage`. Components get `values`, `fields`, `message`.
@@ -73,6 +75,7 @@ the card lists it in `mentions`.
 - **The backend catalogue is the authority.** `backend/crates/identity/src/capabilities/catalogue.rs` lists every command, subcommand and its rule; `contracts/bot-commands.json` is its snapshot. A bot rule must equal the catalogue rule (`testing/catalogue.test.ts`). Change both in the same commit and regenerate the snapshot with `UPDATE_CONTRACTS=1 cargo test -p backend-identity bot_command_snapshot_is_current`.
 - **Capabilities** come from `GET /api/me/capabilities`, cached per (guild, member, hash of role ids) for 60 seconds, then revalidated with the ETag. A role change drops the member's entries (`guildMemberUpdate`). A document without a user is refused, never cached.
 - **Registration** per guild: legacy commands as before, framework commands filtered by the tenant document (`GET /api/tenants/{id}/capabilities`): a command or subcommand of a switched-off module is not registered. If the document cannot be read, every framework command is registered; each still checks its module when used.
+- **Posted messages keep working.** A legacy custom id (`ticket:close:42`) on a card or thread posted before the migration reaches the framework component whose `legacy` parser claims it, for the same interaction kind, and passes the same checks as a `v1:` id. Ids no component claims go to the legacy handlers.
 - **Destructive actions** set `confirm`. The member sees an action-specific prompt (`confirm: { render }`) or the generic one (`'destructive'`); the action runs only after their own click within 60 seconds, and access is checked again at that moment.
 - **Errors**: anything a handler throws becomes a notice. `permission_denied` from the backend becomes the denied notice built from `details`; 404 info; 409 and 400/422 warnings; timeouts and everything else an error with a correlation id. Backend text goes to the log, never to the member.
 - **Language**: ephemeral replies use `interaction.locale`; public messages and DMs use the server's language (`guild.preferredLocale`, later the `discord_locale` setting). Only Italian and English; anything else is English.

@@ -39,6 +39,12 @@ export interface ComponentSpec<S extends ParamSchema> {
   public?: boolean;
   confirm?: ConfirmSpec<[ComponentCtx, Params<S>]>;
   deniedTitle?: CopyKey;
+  /**
+   * Reads a pre-framework custom id that messages already posted still carry (`ticket:close:42`)
+   * and returns its params, or `undefined` when the id is not this component's. Only ids of the
+   * same `kind` are offered, so a legacy button and a legacy form may share an id.
+   */
+  legacy?: (customId: string) => Params<S> | undefined;
   run(ctx: ComponentCtx, params: Params<S>): Promise<UiMessage | void>;
 }
 
