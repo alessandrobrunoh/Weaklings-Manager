@@ -1,9 +1,18 @@
 import { ChannelType, type Client, type ThreadChannel, type VoiceBasedChannel } from "discord.js";
 import type { ApiClient } from "../api/client.js";
 import type { EventDetailView } from "../api/types.js";
-import { buildEventMassMessage, buildEventStartMessage } from "../embeds/event.embed.js";
+import type { UiMessage } from "../ui/index.js";
 import { getSettingsService } from "./settings.js";
 import { withUnarchivedThread } from "./discord-thread.js";
+
+/**
+ * Where the mass call or the start notice goes, and how it reads (`massCall` / `startedPost` of
+ * the events module). Without one, Discord gets the voice channel and no message.
+ */
+export interface LifecycleNotice {
+  thread: ThreadChannel;
+  message(event: EventDetailView, voiceChannelId: string): UiMessage;
+}
 
 export interface MassedDiscordEvent {
   event: EventDetailView;
@@ -59,47 +68,43 @@ const startLocks = new Map<string, Promise<StartedDiscordEvent>>();
 const lockKey = (api: ApiClient, eventId: number): string => `${api.guildId ?? ""}:${eventId}`;
 
 /** Performs the pre-event Mass: notify participants and provision/bind voice, leaving scheduled. */
-export function massDiscordEvent(client: Client, api: ApiClient, discordUserId: string, eventId: number, thread?: ThreadChannel): Promise<MassedDiscordEvent> {
+export function massDiscordEvent(client: Client, api: ApiClient, discordUserId: string, eventId: number, notice?: LifecycleNotice): Promise<MassedDiscordEvent> {
   const key = lockKey(api, eventId);
   const inFlight = massLocks.get(key);
   if (inFlight) return inFlight;
-  const run = massDiscordEventLocked(client, api, discordUserId, eventId, thread).finally(() => massLocks.delete(key));
+  const run = massDiscordEventLocked(client, api, discordUserId, eventId, notice).finally(() => massLocks.delete(key));
   massLocks.set(key, run);
   return run;
 }
 
-async function massDiscordEventLocked(client: Client, api: ApiClient, discordUserId: string, eventId: number, thread?: ThreadChannel): Promise<MassedDiscordEvent> {
+async function massDiscordEventLocked(client: Client, api: ApiClient, discordUserId: string, eventId: number, notice?: LifecycleNotice): Promise<MassedDiscordEvent> {
   let event = await api.get<EventDetailView>(`api/events/${eventId}`, discordUserId);
   if (event.status !== "scheduled") throw new Error(`Event #${eventId} cannot be massed because it is ${event.status}.`);
   const hadVoiceChannel = Boolean(event.discord_voice_channel_id);
   const voiceChannelId = event.discord_voice_channel_id ?? await createAndBindVoice(client, api, discordUserId, event);
   event = await api.get<EventDetailView>(`api/events/${eventId}`, discordUserId);
-  if (thread) {
-    await withUnarchivedThread(thread, `Event #${eventId} mass`, (active) =>
-      active.send(
-        buildEventMassMessage(
-          event,
-          event.participants,
-          voiceChannelId,
-          active.guild?.preferredLocale,
-        ),
-      ),
+  if (notice) {
+    await withUnarchivedThread(notice.thread, `Event #${eventId} mass`, (active) =>
+      active.send(notice.message(event, voiceChannelId)),
     );
   }
   return { event, voiceChannelId, createdVoiceChannel: !hadVoiceChannel };
 }
 
-/** Starts an event, reusing the Mass voice channel when one exists. */
-export async function startDiscordEvent(client: Client, api: ApiClient, discordUserId: string, eventId: number, thread?: ThreadChannel): Promise<StartedDiscordEvent> {
+/**
+ * Starts an event, reusing the Mass voice channel when one exists. An event a member already
+ * started (`live`) only gets its voice channel and notice.
+ */
+export async function startDiscordEvent(client: Client, api: ApiClient, discordUserId: string, eventId: number, notice?: LifecycleNotice): Promise<StartedDiscordEvent> {
   const key = lockKey(api, eventId);
   const inFlight = startLocks.get(key);
   if (inFlight) return inFlight;
-  const run = startDiscordEventLocked(client, api, discordUserId, eventId, thread).finally(() => startLocks.delete(key));
+  const run = startDiscordEventLocked(client, api, discordUserId, eventId, notice).finally(() => startLocks.delete(key));
   startLocks.set(key, run);
   return run;
 }
 
-async function startDiscordEventLocked(client: Client, api: ApiClient, discordUserId: string, eventId: number, thread?: ThreadChannel): Promise<StartedDiscordEvent> {
+async function startDiscordEventLocked(client: Client, api: ApiClient, discordUserId: string, eventId: number, notice?: LifecycleNotice): Promise<StartedDiscordEvent> {
   let event = await api.get<EventDetailView>(`api/events/${eventId}`, discordUserId);
   if (event.status === "scheduled") {
     await api.post(`api/events/${eventId}/start`, {}, discordUserId);
@@ -110,16 +115,9 @@ async function startDiscordEventLocked(client: Client, api: ApiClient, discordUs
   const hadVoiceChannel = Boolean(event.discord_voice_channel_id);
   const voiceChannelId = event.discord_voice_channel_id ?? await createAndBindVoice(client, api, discordUserId, event);
   event = await api.get<EventDetailView>(`api/events/${eventId}`, discordUserId);
-  if (thread) {
-    await withUnarchivedThread(thread, `Event #${eventId} start`, (active) =>
-      active.send(
-        buildEventStartMessage(
-          event,
-          event.participants,
-          voiceChannelId,
-          active.guild?.preferredLocale,
-        ),
-      ),
+  if (notice) {
+    await withUnarchivedThread(notice.thread, `Event #${eventId} start`, (active) =>
+      active.send(notice.message(event, voiceChannelId)),
     );
   }
   return { event, voiceChannelId, createdVoiceChannel: !hadVoiceChannel };
@@ -149,6 +147,15 @@ async function createAndBindVoice(client: Client, api: ApiClient, discordUserId:
 /** Stops an event and deletes its voice channel only when it is empty. */
 export async function stopDiscordEvent(client: Client, api: ApiClient, discordUserId: string, eventId: number): Promise<StoppedDiscordEvent> {
   const event = await api.post<EventDetailView>(`api/events/${eventId}/stop`, {}, discordUserId);
+  return releaseEventVoice(client, api, discordUserId, event);
+}
+
+/**
+ * The voice side of a stopped event: deletes its voice channel when empty and clears the binding.
+ * An occupied channel stays; the voice sweep removes it once it empties.
+ */
+export async function releaseEventVoice(client: Client, api: ApiClient, discordUserId: string, event: EventDetailView): Promise<StoppedDiscordEvent> {
+  const eventId = event.id;
   const voiceChannelId = event.discord_voice_channel_id;
   if (!voiceChannelId) return { event, voiceChannelDeleted: false, voiceChannelOccupied: false };
   let channel;

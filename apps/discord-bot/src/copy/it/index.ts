@@ -4,11 +4,13 @@
  */
 import type { Copy } from '../schema.js';
 import { common } from './common.js';
+import { events } from './events.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
 
 export const it: Copy = {
   common,
+  events,
   help,
   warn,
 };

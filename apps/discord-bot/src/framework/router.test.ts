@@ -35,8 +35,8 @@ const EPHEMERAL = 1 << 6;
 
 test('interactions the framework does not own go to the legacy handlers', async () => {
   const { router } = testRouter();
-  assert.equal(await router.dispatch(fakeCommand({ name: 'events' }) as Fake), false);
-  assert.equal(await router.dispatch(fakeButton('event:join:42') as Fake), false);
+  assert.equal(await router.dispatch(fakeCommand({ name: 'legacy-only' }) as Fake), false);
+  assert.equal(await router.dispatch(fakeButton('legacy-only:join:42') as Fake), false);
 });
 
 test('an unregistered server is answered before anything else', async () => {

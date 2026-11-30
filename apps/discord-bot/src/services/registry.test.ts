@@ -8,20 +8,26 @@ import { commandPayload, frameworkCommandJson } from './registry.js';
 
 type Json = { name: string; type?: number; options?: Array<{ name: string }> };
 
+const WARN_COMMANDS = ['Warn', 'warn'];
+const EVENT_COMMANDS = ['Flash mass', 'event', 'flash', 'join', 'leave'];
+
 test('framework commands of a switched-off module are not registered', () => {
-  const on = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc()) as Json[];
-  assert.deepEqual(on.map((c) => c.name).sort(), ['Warn', 'help', 'warn']);
+  const on = (frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc()) as Json[]).map((c) => c.name);
+  for (const name of ['help', ...WARN_COMMANDS, ...EVENT_COMMANDS]) assert.ok(on.includes(name), name);
   assert.deepEqual(
-    on.find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
+    (frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc()) as Json[])
+      .find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
     ['ack', 'issue', 'list', 'revoke'],
   );
 
-  const off = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
-  assert.deepEqual(off.map((c) => c.name), ['help']);
+  const off = (frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['warns', 'events'] })) as Json[])
+    .map((c) => c.name);
+  assert.ok(off.includes('help'));
+  for (const name of [...WARN_COMMANDS, ...EVENT_COMMANDS]) assert.ok(!off.includes(name), name);
 });
 
 test('without a capabilities document every framework command is registered', () => {
-  assert.equal(frameworkCommandJson(frameworkCommands(), null).length, 3);
+  assert.equal(frameworkCommandJson(frameworkCommands(), null).length, frameworkCommands().length);
 });
 
 test('legacy and framework commands are registered together, and the old warn commands are gone', async () => {
@@ -36,9 +42,10 @@ test('legacy and framework commands are registered together, and the old warn co
     framework: frameworkCommands(),
   })) as Json[];
   const names = body.map((c) => c.name);
-  assert.ok(names.includes('events'), 'legacy commands stay');
-  assert.ok(names.includes('help') && names.includes('warn'));
-  for (const gone of ['warns', 'unwarn']) assert.ok(!names.includes(gone), gone);
+  assert.ok(names.includes('balance'), 'legacy commands stay');
+  assert.ok(names.includes('help') && names.includes('warn') && names.includes('event'));
+  const oldEventCommands = ['events', 'event-create', 'event-join', 'event-leave', 'event-roster', 'event-calendar-refresh', 'vod'];
+  for (const gone of ['warns', 'unwarn', ...oldEventCommands]) assert.ok(!names.includes(gone), gone);
   assert.equal(new Set(body.map((c) => `${c.type ?? 1}:${c.name}`)).size, body.length, 'no duplicates');
 });
 

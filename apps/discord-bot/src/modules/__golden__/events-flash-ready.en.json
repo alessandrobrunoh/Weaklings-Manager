@@ -1,0 +1,31 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ Flash mass ready\nThe ping goes out <t:1893434430:R>. You can still call it off."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 4,
+              "label": "Call it off",
+              "custom_id": "v1:flash:undo:43"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

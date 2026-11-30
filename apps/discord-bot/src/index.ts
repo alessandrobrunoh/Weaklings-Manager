@@ -17,8 +17,9 @@ import type {
 import { commands, messageCommands } from "./commands/index.js";
 import { handleButton } from "./handlers/button.js";
 import { handleModal } from "./handlers/modal.js";
-import { handleSelectMenu } from "./handlers/select.js";
 import { PollerManager } from "./services/poller-manager.js";
+import { eventsRuntimeAdapter } from "./services/events-runtime.js";
+import { setEventsRuntime } from "./modules/events/runtime.js";
 import { assignJoinRole } from "./services/join-role.js";
 import { initSettingsService, getSettingsService, forgetSettingsService } from "./services/settings.js";
 import { initMessageXpGate, getMessageXpGate } from "./services/message-xp-gate.js";
@@ -89,6 +90,8 @@ async function main(): Promise<void> {
     confirmations: new PendingConfirmations(),
   });
   const registryDeps = { api, tenantCapabilities, framework: frameworkCommands() };
+  // The events module reaches threads, cards and voice channels through each guild's poller.
+  setEventsRuntime(eventsRuntimeAdapter);
 
   // Message Content is a privileged intent that must be enabled in the Discord Developer Portal.
   // GuildVoiceStates is unprivileged and required to see who is in event voice channels.
@@ -208,10 +211,20 @@ async function main(): Promise<void> {
       return;
     }
 
+    // Every select menu belongs to a framework module; one the router did not claim is left
+    // over from an older build.
     if (interaction.isStringSelectMenu()) {
-      const guildApi = await componentGuildApi(interaction);
-      if (!guildApi) return;
-      await handleSelectMenu(interaction, actorApiFor(interaction, guildApi));
+      await interaction.reply({
+        embeds: [
+          createResponseEmbed(
+            "warning",
+            "Menu expired",
+            "This menu is no longer active. Open it again from the command.",
+            "BOT SYSTEM",
+          ),
+        ],
+        flags: ["Ephemeral"],
+      });
       return;
     }
 

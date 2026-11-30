@@ -1,5 +1,6 @@
 import type { CommandDef, FrameworkModule } from '../framework/index.js';
 import { createHelpModule } from './help/index.js';
+import { eventsModule } from './events/index.js';
 import { warnModule } from './warn/index.js';
 
 /**
@@ -8,6 +9,7 @@ import { warnModule } from './warn/index.js';
  */
 const featureModules: readonly FrameworkModule[] = [
   warnModule,
+  eventsModule,
 ];
 
 /** Every framework command, `/help` included. */

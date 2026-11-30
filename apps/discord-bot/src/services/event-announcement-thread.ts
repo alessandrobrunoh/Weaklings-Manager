@@ -5,18 +5,15 @@ import {
   type TextChannel,
   type ThreadChannel,
 } from "discord.js";
-import type { EventDetailView, EventView } from "../api/types.js";
-import {
-  buildEventEmbed,
-  buildEventAnnouncementMessage,
-  buildEventThreadActionRows,
-} from "../embeds/event.embed.js";
+import type { EventView } from "../api/types.js";
+import { EVENT_IDS } from "../modules/events/index.js";
+import { asEdit, carriesSignupButton } from "../modules/events/posts.js";
+import type { UiMessage } from "../ui/index.js";
 import {
   isUnknownDiscordChannel,
   lockAndArchiveThread,
   withReopenedThread,
 } from "./discord-thread.js";
-import { flashCopy } from "./flash-copy.js";
 
 export type EventAnnouncementThread = ThreadChannel;
 
@@ -68,36 +65,6 @@ export async function createEventAnnouncementThread(
       `[${sourceLabel}] Failed to create Discord thread for event #${event.id} on message ${message.id}:`,
       error,
     );
-    return null;
-  }
-}
-
-/**
- * Posts a public announcement, then opens a public discussion thread on that message.
- *
- * Used by `message` delivery (and flash masses, whatever the guild setting):
- * those calls must be readable by anyone who can see the parent channel, so this
- * never uses `PrivateThread` — calendar delivery's private thread is created
- * directly from the channel by `createPrivateEventThread` instead.
- */
-export async function createStandaloneEventThread(
-  channel: TextChannel,
-  event: EventView,
-  sourceLabel: string,
-): Promise<EventAnnouncementThread | null> {
-  try {
-    const announcement = await channel.send(buildEventAnnouncementMessage(event));
-    const thread = await announcement.startThread({
-      name: buildEventThreadName(event.title),
-      autoArchiveDuration: ThreadAutoArchiveDuration.OneDay,
-      reason: `Event #${event.id} ${sourceLabel} discussion`,
-    });
-    console.log(
-      `[${sourceLabel}] Created public thread for event #${event.id} on message ${announcement.id}`,
-    );
-    return thread;
-  } catch (error: unknown) {
-    console.warn(`[${sourceLabel}] Failed to create standalone thread for event #${event.id}:`, error);
     return null;
   }
 }
@@ -228,35 +195,19 @@ export async function deleteEventAnnouncement(
 }
 
 /**
- * Posts the interactive signup card inside an event thread.
+ * Posts the signup card (`eventCard` of the events module) inside an event thread.
  *
- * The parent announcement stays a text ping with a linked thread. Roster, join/leave, Ping,
- * Start and Stop live only in this follow-up so they are not duplicated in the parent channel.
- *
- * @example
- * const thread = await createEventAnnouncementThread(message, event, 'Poller');
- * if (thread) await sendEventSignupMessage(thread, event, 'Poller');
+ * The parent announcement pings and links to the thread. Roster, join/leave, Ping and Manage
+ * live only on this card so they are not duplicated in the parent channel.
  */
 export async function sendEventSignupMessage(
   thread: EventAnnouncementThread,
-  event: EventView,
+  event: Pick<EventView, "id">,
+  card: UiMessage,
   sourceLabel: string,
 ): Promise<string | null> {
   try {
-    const locale = thread.guild?.preferredLocale;
-    const roleIds = [...new Set(event.discord_role_ids ?? [])];
-    const roleMentions = roleIds.map((roleId) => `<@&${roleId}>`).join(" ");
-    const message = await thread.send({
-      content: [
-        roleMentions,
-        event.event_kind === "flash"
-          ? flashCopy(locale, "controlsHint")
-          : "Use the controls below to manage participation or operate the event.",
-      ].filter(Boolean).join("\n"),
-      embeds: [buildEventEmbed(event, locale)],
-      components: buildEventThreadActionRows(event, locale),
-      allowedMentions: roleIds.length > 0 ? { parse: [], roles: roleIds } : { parse: [] },
-    });
+    const message = await thread.send(card);
     console.log(
       `[${sourceLabel}] Published signup message in thread for event #${event.id}`,
     );
@@ -270,14 +221,9 @@ export async function sendEventSignupMessage(
   }
 }
 
+/** A message with the event's Join button: the signup card, posted before or after the migration. */
 function isEventSignupMessage(message: Message, eventId: number): boolean {
-  const joinId = `event:join:${eventId}`;
-  return message.components.some((row) => {
-    if (!("components" in row) || !Array.isArray(row.components)) return false;
-    return row.components.some(
-      (component) => "customId" in component && component.customId === joinId,
-    );
-  });
+  return carriesSignupButton(message.components, eventId, EVENT_IDS.join(eventId));
 }
 
 async function findEventSignupMessage(
@@ -302,13 +248,15 @@ async function findEventSignupMessage(
 }
 
 /**
- * Rewrites the interactive signup card so website roster changes appear on Discord.
+ * Rewrites the signup card with `card` so website roster and status changes appear on Discord.
+ * An older embed card becomes the Components V2 one in place.
  *
  * Returns the message id that was edited, or `null` when the card could not be found.
  */
 export async function refreshEventSignupCard(
   thread: ThreadChannel,
-  event: EventView | EventDetailView,
+  event: Pick<EventView, "id">,
+  card: UiMessage,
   sourceLabel: string,
   messageId?: string | null,
 ): Promise<string | null> {
@@ -317,7 +265,6 @@ export async function refreshEventSignupCard(
       thread,
       `Refresh event #${event.id} signup card (${sourceLabel})`,
       async (active) => {
-        const locale = active.guild?.preferredLocale;
         const message = await findEventSignupMessage(active, event.id, messageId);
         if (!message) {
           console.warn(
@@ -325,10 +272,7 @@ export async function refreshEventSignupCard(
           );
           return null;
         }
-        await message.edit({
-          embeds: [buildEventEmbed(event, locale)],
-          components: buildEventThreadActionRows(event, locale),
-        });
+        await message.edit(asEdit(card));
         return message.id;
       },
     );
@@ -339,23 +283,4 @@ export async function refreshEventSignupCard(
     );
     return null;
   }
-}
-
-/**
- * Reminders belong in the event discussion thread.
- *
- * A Ping button on the parent starter message still resolves to that thread instead of
- * posting a second reminder in the events channel.
- */
-export function resolveEventReminderThread(interaction: {
-  channel: { isThread(): boolean } | null;
-  message: { thread?: ThreadChannel | null };
-}): ThreadChannel {
-  if (interaction.channel?.isThread()) {
-    return interaction.channel as ThreadChannel;
-  }
-  if (interaction.message.thread) {
-    return interaction.message.thread;
-  }
-  throw new Error("Event reminders can only be sent from the event thread.");
 }

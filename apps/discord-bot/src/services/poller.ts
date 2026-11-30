@@ -24,12 +24,23 @@ import type {
   GiveawayView,
   GiveawayDetailView,
 } from "../api/types.js";
+import { EVENT_IDS, FLASH_UNDO_WINDOW_MS } from "../modules/events/index.js";
 import {
-  buildEventAnnouncementMessage,
-  buildEventCalendarMessages,
-  buildEventEmbed,
-  buildEventThreadActionRows,
-} from "../embeds/event.embed.js";
+  announcement,
+  asEdit,
+  calendarPages,
+  eventCard,
+  forumTitle,
+  massCall,
+  reminderPost,
+  startedPost,
+  vodPost,
+  type PostContext,
+} from "../modules/events/posts.js";
+import { massTime } from "../modules/events/api.js";
+import { DEFAULT_TIMEZONE, reminderDue, validTimeZone } from "../modules/events/time.js";
+import { createKit, type UiMessage } from "../ui/index.js";
+import { publicLocale, translator } from "../copy/index.js";
 import {
   buildGiveawayAnnouncementMessage,
   buildGiveawayEmbed,
@@ -37,7 +48,7 @@ import {
   buildGiveawayWinnerMessage,
 } from "../embeds/giveaway.embed.js";
 import { buildBattleEmbed } from "../embeds/battle.embed.js";
-import { withBrandName } from "../embeds/branding.js";
+import { brandName, withBrandName } from "../embeds/branding.js";
 import { tenantBrandName } from "./tenant-gate.js";
 import {
   buildApplicationPanelMessage,
@@ -45,7 +56,6 @@ import {
 } from "../embeds/application.embed.js";
 import { config } from "../config.js";
 import type { SettingsService } from "./settings.js";
-import { flashCopy } from "./flash-copy.js";
 import {
   calendarChannelIds,
   destinationChannel,
@@ -64,9 +74,11 @@ import {
 import {
   massDiscordEvent,
   nextEmptyLiveVoiceCheck,
+  releaseEventVoice,
   startDiscordEvent,
   stopDiscordEvent,
   voiceChannelOccupantCount,
+  type LifecycleNotice,
 } from "./event-lifecycle.js";
 import {
   announcementRoleIds,
@@ -205,8 +217,6 @@ const SPLIT_RETRY_MAX_MS = 60 * 60_000;
 const DISCORD_UNKNOWN_MESSAGE = 10008;
 /** Discord JSON error for an operation the bot's current channel permissions reject. */
 const DISCORD_MISSING_PERMISSIONS = 50013;
-/** Give the flash author a short undo window before sending a role-wide ping. */
-export const FLASH_UNDO_WINDOW_MS = 30_000;
 /** Run the orphan sweep sparsely; per-guild pollers share the same Discord token. */
 const VOICE_SWEEP_INTERVAL_MS = 15 * 60 * 1000;
 /** Do not sweep a just-created voice channel before the Mass joiners have arrived. */
@@ -527,6 +537,27 @@ export class Poller {
     saveState(this.stateDirectory, this.stateFileName, this.state);
   }
 
+  /**
+   * What the public event messages are built with: the kit in the server's language and brand,
+   * the server's time zone, and the events module's custom ids.
+   */
+  private async eventPosts(): Promise<PostContext> {
+    const guild = this.client.guilds?.cache?.get(this.guildId) ?? null;
+    let timezone = DEFAULT_TIMEZONE;
+    try {
+      const zone = (await this.settings.get())?.discord_event_timezone;
+      if (zone && validTimeZone(zone)) timezone = zone;
+    } catch (error) {
+      console.warn(`[Poller] Could not read the event timezone for guild ${this.guildId}; using ${DEFAULT_TIMEZONE}:`, error);
+    }
+    const kit = createKit({
+      brand: brandName(),
+      t: translator(publicLocale(guild)),
+      frontendUrl: config.FRONTEND_URL,
+    });
+    return { kit, timezone, ids: EVENT_IDS };
+  }
+
   /** Reads unified routes, with a test/rolling-deploy fallback to the old accessors. */
   private async loadEventChannelRoutes(): Promise<{
     events: string | null;
@@ -730,6 +761,7 @@ export class Poller {
         appliedTags = [tag.id];
       }
       const pending = await this.api.get<EventView[]>("api/events/vod-forum-posts/pending");
+      const kit = pending.length > 0 ? (await this.eventPosts()).kit : null;
       for (const event of pending) {
         const claimed = await this.api.post<boolean>(
           `api/events/${event.id}/vod-forum-post/claim`,
@@ -739,10 +771,7 @@ export class Poller {
         try {
           const thread = await forum.threads.create({
             name: `VOD: ${event.title}`.slice(0, 100),
-            message: {
-              content: `Share video links from **${event.title}** in the replies below.`,
-              allowedMentions: { parse: [] },
-            },
+            message: vodPost(kit!, event),
             ...(appliedTags ? { appliedTags } : {}),
             reason: `VOD forum post for event ${event.id}`,
           });
@@ -1229,6 +1258,7 @@ export class Poller {
       const privateThreadDelivery =
         delivery === "calendar" && event.event_kind !== "flash";
 
+      const posts = await this.eventPosts();
       const label = destinationChannelLabel(event);
       const channelId = destinationChannel(event, routes);
       if (!channelId) {
@@ -1296,7 +1326,7 @@ export class Poller {
             }
           }
           if (!parent) {
-            parent = await channel.send(buildEventAnnouncementMessage(eventDetail));
+            parent = await channel.send(announcement(posts, eventDetail));
             this.state.eventParentMessageIds[eventKey] = parent.id;
             this.save();
           }
@@ -1307,6 +1337,16 @@ export class Poller {
             const recovered = await this.client.channels.fetch(parent.id).catch(() => null);
             if (recovered?.isThread()) thread = recovered;
           }
+          if (thread && event.event_kind !== "flash" && typeof parent.edit === "function") {
+            // The announcement links to its signup thread once the thread exists. Best effort:
+            // the thread is already visible under the message.
+            const threadUrl = `https://discord.com/channels/${this.guildId}/${thread.id}`;
+            await parent
+              .edit(asEdit(announcement(posts, eventDetail, threadUrl)))
+              .catch((error: unknown) =>
+                console.warn(`[Poller] Could not link the thread of event #${event.id} on its announcement:`, error),
+              );
+          }
         }
       }
       if (!thread) {
@@ -1314,7 +1354,13 @@ export class Poller {
         return;
       }
       this.state.eventThreadIds[eventKey] = thread.id;
-      const signupMessageId = await sendEventSignupMessage(thread, eventDetail, "Poller");
+      // A private calendar thread has no public announcement, so its card carries the ping.
+      const signupMessageId = await sendEventSignupMessage(
+        thread,
+        eventDetail,
+        eventCard(posts, eventDetail, { ping: privateThreadDelivery }),
+        "Poller",
+      );
       if (signupMessageId) {
         this.state.eventSignupMessageIds[eventKey] = signupMessageId;
       } else {
@@ -1375,16 +1421,20 @@ export class Poller {
       console.warn(`[Poller] Events forum ${forum.id} requires a tag, and none is configured`);
       return false;
     }
-    const announcement = buildEventAnnouncementMessage(event);
+    // The first message of the post is the signup card itself, pinging the event roles.
+    const posts = await this.eventPosts();
+    const card = eventCard(posts, event, { ping: true });
+    const name = forumTitle(posts, event);
     const eventKey = String(event.id);
     let thread: ThreadChannel;
+    let created = false;
     const existingId = this.state.eventThreadIds[eventKey];
     if (existingId) {
       const existing = await this.client.channels.fetch(existingId).catch(() => null);
       if (!existing?.isThread()) return false;
       thread = existing;
       try {
-        await thread.setName(event.title.slice(0, 100));
+        await thread.setName(name);
         await thread.setAppliedTags(tags.slice(0, 5));
       } catch (error) {
         console.warn(`[Poller] Could not refresh event forum post #${event.id}:`, error);
@@ -1392,10 +1442,11 @@ export class Poller {
     } else {
       try {
         thread = await forum.threads.create({
-          name: event.title.slice(0, 100),
-          message: { content: announcement.content, allowedMentions: announcement.allowedMentions },
+          name,
+          message: card,
           appliedTags: tags.length > 0 ? tags.slice(0, 5) : undefined,
         });
+        created = true;
       } catch (error) {
         this.state.pendingAnnounces[eventKey] = {
           attempts: 1,
@@ -1414,12 +1465,8 @@ export class Poller {
     try {
       starter = await thread.fetchStarterMessage();
       if (!starter) return false;
-      await starter.edit({
-        content: announcement.content,
-        embeds: [buildEventEmbed(event, thread.guild?.preferredLocale)],
-        components: buildEventThreadActionRows(event, thread.guild?.preferredLocale),
-        allowedMentions: announcement.allowedMentions,
-      });
+      // A post opened before the migration (or by a failed earlier attempt) becomes the card in place.
+      if (!created) await starter.edit(asEdit(card));
     } catch (error) {
       console.warn(`[Poller] Could not add signup controls to event forum post #${event.id}:`, error);
       return false;
@@ -1519,6 +1566,7 @@ export class Poller {
 
     const updatedChannels: string[] = [];
     const failedChannels: EventCalendarChannelFailure[] = [];
+    const posts = await this.eventPosts();
     for (const channelId of configuredChannelIds) {
       try {
         const channel = await this.getTextChannel(channelId);
@@ -1534,23 +1582,13 @@ export class Poller {
         const channelEvents = channels.get(channelId) ?? [];
         // The flash channel gets its own panel so the two calendars are
         // distinguishable at a glance; organized channels keep the classic one.
-        const locale = this.client.guilds?.cache?.get(this.guildId)?.preferredLocale;
-        const payloads =
-          channelId === routes.flashMass
-            ? buildEventCalendarMessages(channelEvents, this.state.eventThreadIds, {
-                heading: flashCopy(locale, "flashCalendarHeading"),
-                subtitle: flashCopy(locale, "flashCalendarSubtitle"),
-                locale: locale ?? undefined,
-              })
-            : buildEventCalendarMessages(channelEvents, this.state.eventThreadIds);
+        const payloads = calendarPages(posts, channelEvents, this.state.eventThreadIds, {
+          flash: channelId === routes.flashMass,
+        });
         const messageIds = [...(this.state.eventCalendarMessageIds[channelId] ?? [])];
         const fingerprints = [...(this.state.eventCalendarFingerprints[channelId] ?? [])];
         for (const [pageIndex, payload] of payloads.entries()) {
-          const fingerprint = JSON.stringify({
-            flags: payload.flags,
-            components: payload.components.map((component) => component.toJSON()),
-            allowedMentions: payload.allowedMentions,
-          });
+          const fingerprint = JSON.stringify(payload);
           const messageId = messageIds[pageIndex];
           let message: Message | undefined;
           if (messageId) {
@@ -1575,9 +1613,9 @@ export class Poller {
             // per-route Discord write rate substantially across tenants.
             continue;
           } else {
-            // Clearing embeds is required when converting an older calendar panel to Components V2.
+            // Clearing content and embeds converts an older calendar panel to Components V2 in place.
             try {
-              await message.edit({ ...payload, embeds: [] });
+              await message.edit(asEdit(payload));
               fingerprints[pageIndex] = fingerprint;
             } catch (error) {
               if (discordErrorCode(error) !== DISCORD_UNKNOWN_MESSAGE) throw error;
@@ -1868,6 +1906,7 @@ export class Poller {
           const messageId = await refreshEventSignupCard(
             thread,
             detail,
+            eventCard(await this.eventPosts(), detail),
             "Poller",
             this.state.eventSignupMessageIds[key],
           );
@@ -1907,6 +1946,7 @@ export class Poller {
       const messageId = await refreshEventSignupCard(
         thread,
         detail,
+        eventCard(await this.eventPosts(), detail),
         "Poller",
         this.state.eventSignupMessageIds[String(eventId)],
       );
@@ -1982,17 +2022,22 @@ export class Poller {
         const thread = await this.getEventThread(Number(eventId));
         if (!thread) continue;
 
-        const announcement = buildEventAnnouncementMessage(detail);
+        const posts = await this.eventPosts();
+        // Whether a public announcement pinged for this event; otherwise the card carries the ping line.
+        let announced = false;
         try {
-          const starter = await thread.fetchStarterMessage?.();
-          if (starter) {
-            await starter.edit({
-              content: announcement.content,
-              allowedMentions: announcement.allowedMentions,
-            });
+          // A forum post's first message is the signup card itself (refreshed below); a message
+          // thread's is the public announcement. A private calendar thread has none.
+          const starter = await thread.fetchStarterMessage?.().catch(() => null);
+          const isCard = Boolean(starter) && starter!.id === this.state.eventSignupMessageIds[eventId];
+          if (starter && !isCard) {
+            announced = true;
+            const threadUrl = `https://discord.com/channels/${this.guildId}/${thread.id}`;
+            await starter.edit(asEdit(announcement(posts, detail, threadUrl)));
           }
-          if (thread.name !== detail.title.slice(0, 100) && typeof thread.setName === "function") {
-            await thread.setName(detail.title.slice(0, 100));
+          const name = isCard ? forumTitle(posts, detail) : buildEventThreadName(detail.title);
+          if (thread.name !== name && typeof thread.setName === "function") {
+            await thread.setName(name);
           }
         } catch (error) {
           console.warn(
@@ -2004,6 +2049,7 @@ export class Poller {
         const messageId = await refreshEventSignupCard(
           thread,
           detail,
+          eventCard(posts, detail, { ping: !announced }),
           "Poller",
           this.state.eventSignupMessageIds[eventId],
         );
@@ -2081,8 +2127,8 @@ export class Poller {
           const massAt = new Date(event.mass_time_utc ?? event.event_date_utc).getTime();
           if (Number.isFinite(massAt) && now >= massAt && !this.state.massedEvents.includes(event.id)) {
             try {
-              const thread = await this.getEventThread(event.id);
-              await massDiscordEvent(this.client, this.api, "", event.id, thread ?? undefined);
+              const notice = await this.lifecycleNotice(event.id, (posts, e, voice) => massCall(posts, e, voice));
+              await massDiscordEvent(this.client, this.api, "", event.id, notice);
               this.state.massedEvents.push(event.id);
               // Only ids of still-scheduled events matter; keep the list bounded.
               if (this.state.massedEvents.length > 500) {
@@ -2095,8 +2141,8 @@ export class Poller {
           }
           if (Number.isFinite(startAt) && now >= startAt) {
             try {
-              const thread = await this.getEventThread(event.id);
-              await startDiscordEvent(this.client, this.api, "", event.id, thread ?? undefined);
+              const notice = await this.lifecycleNotice(event.id, (posts, e, voice) => startedPost(posts, e, voice));
+              await startDiscordEvent(this.client, this.api, "", event.id, notice);
               this.save();
             } catch (error) {
               console.warn(`[Poller] Could not start event #${event.id}:`, error);
@@ -2231,6 +2277,61 @@ export class Poller {
     }
   }
 
+  /** The event thread and the message a lifecycle step posts there; none without a thread. */
+  private async lifecycleNotice(
+    eventId: number,
+    build: (posts: PostContext, event: EventDetailView, voiceChannelId: string) => UiMessage,
+  ): Promise<LifecycleNotice | undefined> {
+    const thread = await this.getEventThread(eventId);
+    if (!thread) return undefined;
+    const posts = await this.eventPosts();
+    return { thread, message: (event, voiceChannelId) => build(posts, event, voiceChannelId) };
+  }
+
+  /**
+   * Posts in the event's thread (reopening it if needed), or in `fallbackThreadId` when the bot
+   * has no record of one (a Ping clicked in a thread opened before the state file). `false` when
+   * there is nowhere to post or Discord refused.
+   */
+  async postInEventThread(eventId: number, message: UiMessage, fallbackThreadId: string | null): Promise<boolean> {
+    let thread = await this.getEventThread(eventId);
+    if (!thread && fallbackThreadId) {
+      const fallback = await this.client.channels.fetch(fallbackThreadId).catch(() => null);
+      thread = fallback?.isThread() ? fallback : null;
+    }
+    if (!thread) return false;
+    try {
+      await withUnarchivedThread(thread, `Event #${eventId} reminder`, (active) => active.send(message));
+      return true;
+    } catch (error) {
+      console.warn(`[Poller] Could not post in the thread of event #${eventId}:`, error);
+      return false;
+    }
+  }
+
+  /**
+   * After a member started the event: its voice channel and the start notice in the thread, then
+   * a poll so the card shows it live. The messages carry the tenant's name, as a poll's do.
+   */
+  async announceStarted(eventId: number): Promise<void> {
+    await withBrandName(await tenantBrandName(this.api, this.guildId), async () => {
+      const notice = await this.lifecycleNotice(eventId, (posts, e, voice) => startedPost(posts, e, voice));
+      await startDiscordEvent(this.client, this.api, "", eventId, notice);
+    });
+    await this.pollNow();
+  }
+
+  /** After a member stopped the event: voice cleanup, the final card, the closed thread. */
+  async releaseStoppedEvent(eventId: number): Promise<void> {
+    await withBrandName(await tenantBrandName(this.api, this.guildId), async () => {
+      const event = await this.api.get<EventDetailView>(`api/events/${eventId}`);
+      await releaseEventVoice(this.client, this.api, "", event);
+      this.forgetLiveVoiceWatch(eventId);
+      this.save();
+      await this.finalizeStoppedEventThread(eventId);
+    });
+  }
+
   private forgetLiveVoiceWatch(eventId: number): void {
     delete this.state.emptyLiveChecks[String(eventId)];
     this.state.occupiedLiveEvents = this.state.occupiedLiveEvents.filter((id) => id !== eventId);
@@ -2353,20 +2454,15 @@ export class Poller {
     try {
       const scheduled = await this.listEventsByStatus("scheduled");
 
-      const now = new Date().getTime();
-      const oneHourMs = 60 * 60 * 1000;
-
-      const upcomingEvents = scheduled.filter((e) => {
-        if (e.status !== "scheduled") return false;
-        if (this.state.pinged1hEvents.includes(e.id)) return false;
-
-        const eventTime = new Date(e.event_date_utc).getTime();
-        const diff = eventTime - now;
-        return diff > 0 && diff <= oneHourMs;
-      });
+      const now = new Date();
+      // The reminder counts down to the mass, the time members are called to gather.
+      const upcomingEvents = scheduled.filter(
+        (e) => e.status === "scheduled" && !this.state.pinged1hEvents.includes(e.id) && reminderDue(massTime(e), now),
+      );
 
       if (upcomingEvents.length === 0) return;
 
+      const posts = await this.eventPosts();
       for (const event of upcomingEvents) {
         try {
           const threadId = this.state.eventThreadIds[String(event.id)];
@@ -2389,15 +2485,10 @@ export class Poller {
           }
 
           this.state.eventThreadIds[String(event.id)] = thread.id;
-          const roleIds = event.discord_role_ids ?? [];
-          const roleMentions = roleIds.map((roleId) => `<@&${roleId}>`).join(" ");
           await withUnarchivedThread(
             thread,
             `Event #${event.id} 1h warning`,
-            (active) => active.send({
-              content: `🚨 ${roleMentions} The event **${event.title}** starts in less than 1 hour! Get ready!`,
-              allowedMentions: roleIds.length > 0 ? { roles: roleIds } : { parse: [] },
-            }),
+            (active) => active.send(reminderPost(posts, event, true)),
           );
 
           this.state.pinged1hEvents.push(event.id);

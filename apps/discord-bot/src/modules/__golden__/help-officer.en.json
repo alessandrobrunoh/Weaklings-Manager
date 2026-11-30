@@ -20,6 +20,10 @@
         },
         {
           "type": 10,
+          "content": "**Events**\n`/event list` `/event view` `/event roster` `/event join` `/event leave` `/join` `/leave`"
+        },
+        {
+          "type": 10,
           "content": "**Moderation**\n`/warn issue` `/warn list` `/warn revoke` `/warn ack` `Apps › Warn`"
         },
         {
@@ -42,6 +46,18 @@
                 {
                   "label": "/warn",
                   "value": "warn"
+                },
+                {
+                  "label": "/event",
+                  "value": "event"
+                },
+                {
+                  "label": "/join",
+                  "value": "join"
+                },
+                {
+                  "label": "/leave",
+                  "value": "leave"
                 }
               ]
             }
@@ -49,7 +65,7 @@
         },
         {
           "type": 10,
-          "content": "-# Other commands are being updated: type / to see them all."
+          "content": "-# 15 commands are hidden because they need permissions you do not have.\n-# Other commands are being updated: type / to see them all."
         }
       ]
     }

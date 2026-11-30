@@ -1,0 +1,25 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### 📣 Mass ora\n<@&700000000000000001> <@100000000000000001> <@222222222222222222> Entrate in <#900000000000000001>. Start <t:1893528000:R>.\nSenza Discord collegato: nyx."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "100000000000000001",
+      "222222222222222222"
+    ],
+    "roles": [
+      "700000000000000001"
+    ]
+  }
+}

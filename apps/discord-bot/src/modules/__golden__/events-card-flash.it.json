@@ -1,0 +1,49 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Flash mass\n<@&700000000000000001>\n### ⚡ Castle dive\nPartenza <t:1893526200:R> · Lancia Officer"
+        },
+        {
+          "type": 10,
+          "content": "**Vengono 1** · Officer"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "Vengo",
+              "custom_id": "v1:ev:join:43"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Non vengo",
+              "custom_id": "v1:ev:leave:43"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Ping",
+              "custom_id": "v1:ev:remind:43"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": [
+      "700000000000000001"
+    ]
+  }
+}

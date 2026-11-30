@@ -19,6 +19,10 @@
           "content": "**Generale**\n`/help`"
         },
         {
+          "type": 10,
+          "content": "**Eventi**\n`/event list` `/event view` `/event roster` `/event join` `/event leave` `/join` `/leave`"
+        },
+        {
           "type": 14,
           "divider": true,
           "spacing": 1
@@ -34,6 +38,18 @@
                 {
                   "label": "/help",
                   "value": "help"
+                },
+                {
+                  "label": "/event",
+                  "value": "event"
+                },
+                {
+                  "label": "/join",
+                  "value": "join"
+                },
+                {
+                  "label": "/leave",
+                  "value": "leave"
                 }
               ]
             }
@@ -41,7 +57,7 @@
         },
         {
           "type": 10,
-          "content": "-# 5 comandi nascosti perché richiedono permessi che non hai.\n-# Altri comandi sono in aggiornamento: scrivi / per vederli tutti."
+          "content": "-# 20 comandi nascosti perché richiedono permessi che non hai.\n-# Altri comandi sono in aggiornamento: scrivi / per vederli tutti."
         }
       ]
     }
