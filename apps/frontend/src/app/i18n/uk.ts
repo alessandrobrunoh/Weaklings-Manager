@@ -1903,7 +1903,7 @@ export const uk: TranslationDict = {
   'season.subtitle': 'Прогрес активного сезону гільдії, віхи та конкурентні рейтинги.',
   'season.hero.active': 'Активний сезон',
   'season.hero.noActive': 'Немає активного сезону',
-  'season.hero.noActiveDesc': 'Зараз жоден сезон гільдії не триває. XP та активність продовжують накопичуватись у довічні підсумки.',
+  'season.hero.noActiveDesc': 'Зараз жоден сезон гільдії не триває. XP нараховується лише під час активного сезону.',
   'season.hero.status.live': 'Триває',
   'season.hero.status.upcoming': 'Майбутній',
   'season.hero.status.ended': 'Завершений',

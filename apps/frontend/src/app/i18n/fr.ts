@@ -1907,7 +1907,7 @@ export const fr: TranslationDict = {
   'season.subtitle': 'Progression de la saison de guilde active, jalons et classements compétitifs.',
   'season.hero.active': 'Saison active',
   'season.hero.noActive': 'Aucune saison active',
-  'season.hero.noActiveDesc': 'Aucune saison de guilde n\'est en cours. L\'XP et l\'activité continuent de s\'accumuler dans le total à vie.',
+  'season.hero.noActiveDesc': 'Aucune saison de guilde n\'est en cours. L\'XP ne se gagne que pendant une saison active.',
   'season.hero.status.live': 'En direct',
   'season.hero.status.upcoming': 'À venir',
   'season.hero.status.ended': 'Terminé',

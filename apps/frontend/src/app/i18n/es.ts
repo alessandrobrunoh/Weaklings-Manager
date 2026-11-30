@@ -1777,7 +1777,7 @@ export const es: TranslationDict = {
   'season.hero.active': 'Temporada Activa',
   'season.hero.noActive': 'Sin Temporada Activa',
   'season.hero.noActiveDesc':
-    'No hay ninguna temporada de gremio en curso. La XP y la actividad continúan acumulándose en los totales globales.',
+    'No hay ninguna temporada de gremio en curso. La XP solo se gana durante una temporada activa.',
   'season.hero.status.live': 'En curso',
   'season.hero.status.upcoming': 'Próxima',
   'season.hero.status.ended': 'Concluida',

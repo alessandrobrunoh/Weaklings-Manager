@@ -1991,7 +1991,7 @@ export const en = {
   'season.hero.active': 'Active Season',
   'season.hero.noActive': 'No Active Season',
   'season.hero.noActiveDesc':
-    'No guild season is currently running. XP and activity continue accumulating to lifetime totals.',
+    'No guild season is currently running. XP is earned only while a season is active.',
   'season.hero.status.live': 'Live',
   'season.hero.status.upcoming': 'Upcoming',
   'season.hero.status.ended': 'Concluded',

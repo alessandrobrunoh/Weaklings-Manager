@@ -1780,7 +1780,7 @@ export const it: TranslationDict = {
   'season.hero.active': 'Stagione Attiva',
   'season.hero.noActive': 'Nessuna Stagione Attiva',
   'season.hero.noActiveDesc':
-    'Nessuna stagione di gilda è attualmente in corso. Gli XP e le attività continuano ad accumularsi nei totali globali.',
+    'Nessuna stagione di gilda è attualmente in corso. Gli XP si guadagnano solo durante una stagione attiva.',
   'season.hero.status.live': 'In corso',
   'season.hero.status.upcoming': 'In arrivo',
   'season.hero.status.ended': 'Conclusa',
