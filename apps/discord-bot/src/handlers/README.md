@@ -16,6 +16,7 @@ This directory routes Discord button, modal-submit, and string-select interactio
 - Unknown button, modal, and select IDs receive an ephemeral response rather than being treated as a supported action.
 - Ticket and application creation require a guild and usable configured parent channel; newly created Discord resources are cleaned up if backend persistence fails.
 - Event signup selections require a registered website account before participation is submitted.
+- Refreshing the message a component sits on (`services/source-message.ts`) is best-effort and skips ephemeral messages, which the channel endpoint cannot edit; a failed refresh never turns a completed action into an error.
 
 ## Side Effects
 

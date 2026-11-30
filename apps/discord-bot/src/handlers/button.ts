@@ -47,6 +47,7 @@ import { ensureEventManagementAllowed } from "../services/event-authority.js";
 import { resolveEventReminderThread } from "../services/event-announcement-thread.js";
 import { getSettingsService } from "../services/settings.js";
 import { flashCopy } from "../services/flash-copy.js";
+import { refreshSourceMessage } from "../services/source-message.js";
 import {
   createPrivateTicketThread,
   fetchGuildChannel,
@@ -601,12 +602,12 @@ async function handleEventButton(
         `api/events/${eventId}/participate`,
         interaction.user.id,
       );
-      const updatedEvent = await api.get<EventDetailView>(
-        `api/events/${eventId}`,
-        interaction.user.id,
-      );
-      const embed = buildEventEmbed(updatedEvent, interaction.guild?.preferredLocale);
-      await interaction.message.edit({ embeds: [embed] });
+      await refreshSourceMessage(interaction.message, async () => ({
+        embeds: [buildEventEmbed(
+          await api.get<EventDetailView>(`api/events/${eventId}`, interaction.user.id),
+          interaction.guild?.preferredLocale,
+        )],
+      }));
 
       const successEmbed = createResponseEmbed(
         "success",
@@ -726,8 +727,9 @@ async function handleEventButton(
           { primary_build_id: null, secondary_build_id: null },
           interaction.user.id,
         );
-        const embed = buildEventEmbed(updated, interaction.guild?.preferredLocale);
-        await interaction.message.edit({ embeds: [embed] });
+        await refreshSourceMessage(interaction.message, () => ({
+          embeds: [buildEventEmbed(updated, interaction.guild?.preferredLocale)],
+        }));
 
         const massTime = updated.mass_time_utc ?? updated.event_date_utc;
         const massTs = Math.floor(new Date(massTime).getTime() / 1000);
@@ -945,12 +947,9 @@ async function handleBankButton(
   if (action === "request_all") {
     await interaction.deferReply({ flags: ["Ephemeral"] });
 
-    try {
-      const components = interaction.message.components;
-      if (components && components.length > 0) {
-        await interaction.message.edit({ components: [] });
-      }
-    } catch (e) {}
+    if (interaction.message.components.length > 0) {
+      await refreshSourceMessage(interaction.message, () => ({ components: [] }));
+    }
 
     const txs = await api.post<any[]>(
       "api/bank/transactions/withdraw",
