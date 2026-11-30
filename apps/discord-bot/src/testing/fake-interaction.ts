@@ -22,7 +22,11 @@ export interface FakeBase {
   guildLocale?: string;
   /** User ids whose direct messages are closed. */
   closedDms?: string[];
+  /** The channel the interaction was used in; a text channel by default. */
+  channel?: { id: string; thread?: boolean; parentId?: string | null; ownerId?: string | null };
 }
+
+export const DEFAULT_CHANNEL = '500000000000000001';
 
 /** Records what the bot answered, plus the direct messages it sent. */
 export interface FakeRecord {
@@ -47,6 +51,7 @@ function base(kind: Kind, options: FakeBase, extra: Record<string, unknown>): In
   const guildId = options.guildId === undefined ? DEFAULT_GUILD : options.guildId;
   const roles = options.roles === undefined ? ['200000000000000001'] : options.roles;
   const state = { deferred: false, replied: false };
+  const channel = options.channel ?? { id: DEFAULT_CHANNEL };
 
   const record = (entry: Response): void => {
     responses.push(entry);
@@ -65,6 +70,13 @@ function base(kind: Kind, options: FakeBase, extra: Record<string, unknown>): In
     guild: guildId ? { id: guildId, name: 'Test Guild', preferredLocale: options.guildLocale ?? 'en-US' } : null,
     guildLocale: options.guildLocale ?? 'en-US',
     locale: options.locale ?? 'en-US',
+    channelId: channel.id,
+    channel: {
+      id: channel.id,
+      isThread: () => channel.thread ?? false,
+      parentId: channel.parentId ?? null,
+      ownerId: channel.ownerId ?? null,
+    },
     client: {
       users: {
         fetch: async (id: string) => ({
@@ -192,7 +204,12 @@ export function fakeUserMenu(
 export function fakeMessageMenu(input: { name: string; content?: string } & FakeBase): Interaction & FakeRecord {
   return base('message', input, {
     commandName: input.name,
-    targetMessage: { id: '400000000000000001', content: input.content ?? '', author: DEFAULT_USER },
+    targetMessage: {
+      id: '400000000000000001',
+      channelId: input.channel?.id ?? DEFAULT_CHANNEL,
+      content: input.content ?? '',
+      author: DEFAULT_USER,
+    },
   });
 }
 

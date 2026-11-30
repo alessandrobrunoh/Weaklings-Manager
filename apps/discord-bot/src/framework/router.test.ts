@@ -160,6 +160,31 @@ test('ctx.require refuses inside a handler with the same notice', async () => {
   assert.match(textOf(interaction.of('editReply')[0]), /admin\.settings\.manage/);
 });
 
+test('ctx.channel tells a handler which thread it was used in', async () => {
+  const seen: unknown[] = [];
+  const module = defineModule({
+    key: 'test',
+    commands: [
+      defineCommand({
+        name: 'help',
+        module: 'dashboard',
+        description: 'help.command.description',
+        access: member(),
+        run: async (ctx) => {
+          seen.push(ctx.channel);
+        },
+      }),
+    ],
+  });
+  const { router } = testRouter({ modules: [module] });
+  await router.dispatch(fakeCommand({ name: 'help', channel: { id: '9', thread: true, parentId: '8', ownerId: '7' } }) as Fake);
+  await router.dispatch(fakeCommand({ name: 'help' }) as Fake);
+  assert.deepEqual(seen, [
+    { id: '9', isThread: true, parentId: '8', ownerId: '7' },
+    { id: '500000000000000001', isThread: false, parentId: null, ownerId: null },
+  ]);
+});
+
 test('a destructive action waits for the confirm click, then re-checks and runs', async () => {
   const api = new FakeActorApi().on('POST', 'api/warns/{id}/revoke', { id: 57 });
   const { router, confirmations } = testRouter({ api, caps: { permissions: ['warns.issue'] } });

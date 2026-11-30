@@ -10,7 +10,7 @@ export { defineComponent } from './component.js';
 export type { ComponentAck, ComponentDef, ComponentKind, ComponentSpec } from './component.js';
 export { defineModule } from './registry.js';
 export type { FrameworkModule } from './registry.js';
-export type { BaseCtx, CommandCtx, CommandOptions, ComponentCtx, MemberLike } from './context.js';
+export type { BaseCtx, ChannelInfo, CommandCtx, CommandOptions, ComponentCtx, MemberLike } from './context.js';
 
 // Backend errors (to tell a 409 from a real failure); the client itself stays out of reach.
 export { ApiError } from '../api/client.js';

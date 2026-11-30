@@ -21,6 +21,17 @@ export type CommandOptions = Omit<ChatInputCommandInteraction['options'], 'getFo
 /** The parts of a member the framework reads; a cached `GuildMember` or the raw API member. */
 export type MemberLike = GuildMember | { roles: string[] | { cache: { keys(): IterableIterator<string> } }; nick?: string | null };
 
+/** The channel an interaction was used in, as far as a handler needs it. */
+export interface ChannelInfo {
+  readonly id: string;
+  /** Whether it is a thread (including a forum post). */
+  readonly isThread: boolean;
+  /** The parent channel of a thread; `null` otherwise or when Discord did not send it. */
+  readonly parentId: string | null;
+  /** Who started the thread; `null` otherwise or when Discord did not send it. */
+  readonly ownerId: string | null;
+}
+
 /** What every handler receives. Built by the router once tenant, module and access passed. */
 export interface BaseCtx {
   /** The member's own backend client. The system client is not reachable from here. */
@@ -53,6 +64,8 @@ export interface BaseCtx {
    * `caps` and the backend. `forget()` drops the cache after the member changed a setting.
    */
   readonly settings: { read(): Promise<GuildSettingsView>; forget(): void };
+  /** Where the interaction was used (e.g. to find the event an event thread belongs to). */
+  readonly channel: ChannelInfo | null;
   /** The member's highest role name, when Discord sent the full member. */
   readonly roleName: string | null;
   /** Short id shown in error notices and written with the log line. */
