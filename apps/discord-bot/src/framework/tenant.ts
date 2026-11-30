@@ -3,6 +3,7 @@ import { createActorApi } from '../api/actor-api.js';
 import type { ApiClient } from '../api/client.js';
 import { discordRoleIdsFromMember } from '../api/discord-role-ids.js';
 import { publicLocale, resolveLocale, translator } from '../copy/index.js';
+import { getSettingsService } from '../services/settings.js';
 import { fetchTenantStatus, registrationLink } from '../services/tenant-gate.js';
 import { createKit } from '../ui/kit.js';
 import { correlationId, errorNotice } from './errors.js';
@@ -10,14 +11,28 @@ import type { FrameworkDeps, TenantScope } from './router.js';
 
 type MemberShape = Parameters<typeof discordRoleIdsFromMember>[0];
 
+/** Reads a server's `discord_locale` setting; `null`/`undefined` means "not set". */
+export type LocaleSettingReader = (guildId: string) => Promise<string | null | undefined>;
+
+const settingsLocale: LocaleSettingReader = async (guildId) =>
+  (await getSettingsService(guildId).get()).discord_locale;
+
 /**
  * The production tenant gate: the interaction must come from a member of a registered server.
  * Answers with the "server only" / "not linked yet" notice otherwise.
  *
  * `api` is the bot's system client; it is used here only to read the registration and is never
  * handed to a handler. Handlers get {@link TenantScope.actorApi}, which always carries the member.
+ *
+ * `readLocale` returns the server's `discord_locale` setting (`it`, `en` or `auto`). By default it
+ * reads the cached server settings. It is best-effort: when it fails, the public language
+ * falls back to the guild's preferred locale.
  */
-export function tenantGate(api: ApiClient, frontendUrl: string): FrameworkDeps['tenant'] {
+export function tenantGate(
+  api: ApiClient,
+  frontendUrl: string,
+  readLocale: LocaleSettingReader = settingsLocale,
+): FrameworkDeps['tenant'] {
   return async (interaction, { silent }) => {
     const locale = resolveLocale(interaction.locale);
     const ui = createKit({ brand: interaction.guild?.name ?? '', t: translator(locale), frontendUrl });
@@ -57,13 +72,20 @@ export function tenantGate(api: ApiClient, frontendUrl: string): FrameworkDeps['
       return null;
     }
 
+    let localeSetting: string | null | undefined;
+    try {
+      localeSetting = await readLocale(guildId);
+    } catch (error) {
+      console.warn(`[Framework] discord_locale for guild ${guildId} unavailable, using the server language:`, error);
+    }
+
     const guildApi = api.withGuild(guildId);
     const user = interaction.user;
     const member = interaction.member as MemberShape;
     return {
       guildId,
       brand: status.name?.trim() || interaction.guild?.name || guildId,
-      publicLocale: publicLocale(interaction.guild ?? { preferredLocale: interaction.guildLocale }),
+      publicLocale: publicLocale(interaction.guild ?? { preferredLocale: interaction.guildLocale }, localeSetting),
       actorApi: () =>
         createActorApi(guildApi, {
           discordId: user.id,

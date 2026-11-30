@@ -75,7 +75,7 @@ the card lists it in `mentions`.
 - **Registration** per guild: legacy commands as before, framework commands filtered by the tenant document (`GET /api/tenants/{id}/capabilities`): a command or subcommand of a switched-off module is not registered. If the document cannot be read, every framework command is registered; each still checks its module when used.
 - **Destructive actions** set `confirm`. The member sees an action-specific prompt (`confirm: { render }`) or the generic one (`'destructive'`); the action runs only after their own click within 60 seconds, and access is checked again at that moment.
 - **Errors**: anything a handler throws becomes a notice. `permission_denied` from the backend becomes the denied notice built from `details`; 404 info; 409 and 400/422 warnings; timeouts and everything else an error with a correlation id. Backend text goes to the log, never to the member.
-- **Language**: ephemeral replies use `interaction.locale`; public messages and DMs use the server's language (`guild.preferredLocale`, later the `discord_locale` setting). Only Italian and English; anything else is English.
+- **Language**: ephemeral replies use `interaction.locale`; public messages and DMs use the server's `discord_locale` setting when it is `it` or `en`, and the server's language (`guild.preferredLocale`) when it is `auto` or cannot be read. Only Italian and English; anything else is English.
 - **No guild name in code or copy.** The header line is `-# ⚔ {brand} · {area}` with the tenant's registered name.
 
 ## Side Effects
