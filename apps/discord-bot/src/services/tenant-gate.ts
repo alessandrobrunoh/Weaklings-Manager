@@ -2,8 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  type ChatInputCommandInteraction,
-  type MessageContextMenuCommandInteraction,
+  type RepliableInteraction,
 } from 'discord.js';
 import type { ApiClient } from '../api/client.js';
 import { config } from '../config.js';
@@ -98,9 +97,11 @@ export async function isRegisteredTenant(api: ApiClient, guildId: string): Promi
 /**
  * If this Discord guild is not a registered tenant, reply with the onboarding
  * link and return null. Otherwise return an API client stamped with X-Guild-Id.
+ *
+ * Commands, buttons, menus and form submissions all pass through here.
  */
 export async function requireRegisteredTenant(
-  interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction,
+  interaction: RepliableInteraction,
   api: ApiClient,
 ): Promise<ApiClient | null> {
   const guildId = interaction.guildId;

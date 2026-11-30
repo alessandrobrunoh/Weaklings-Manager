@@ -1,4 +1,12 @@
-import { Client, GatewayIntentBits, Events, type Interaction } from "discord.js";
+import {
+  Client,
+  GatewayIntentBits,
+  Events,
+  type ButtonInteraction,
+  type Interaction,
+  type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
+} from "discord.js";
 import { config } from "./config.js";
 import { ApiClient } from "./api/client.js";
 import type {
@@ -19,7 +27,12 @@ import {
   executeMessageContextCommand,
   executeSlashCommand,
 } from "./services/command-gate.js";
-import { fetchTenantStatus, isRegisteredTenant, tenantBrandName } from "./services/tenant-gate.js";
+import {
+  fetchTenantStatus,
+  isRegisteredTenant,
+  requireRegisteredTenant,
+  tenantBrandName,
+} from "./services/tenant-gate.js";
 import { createResponseEmbed } from "./embeds/theme.js";
 import { withBrandName } from "./embeds/branding.js";
 import { safeErrorReply } from "./services/interaction-reply.js";
@@ -67,6 +80,33 @@ async function main(): Promise<void> {
   });
 
   // ── Interaction handler ──────────────────────────────────────────────────
+  /**
+   * The guild client for a button, menu or form, or null when the interaction was answered here
+   * (outside a server, an unregistered server, or a failed registration lookup).
+   */
+  const componentGuildApi = async (
+    interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction,
+  ): Promise<ApiClient | null> => {
+    if (!interaction.guildId) return null;
+    try {
+      return await requireRegisteredTenant(interaction, api);
+    } catch (err) {
+      console.error(`[Bot] Registration check failed for ${interaction.customId}:`, err);
+      await safeErrorReply(interaction, {
+        embeds: [
+          createResponseEmbed(
+            "error",
+            "Server check failed",
+            "The bot could not confirm this server's registration. Try again in a few seconds.",
+            "BOT SYSTEM",
+          ),
+        ],
+        flags: ["Ephemeral"],
+      });
+      return null;
+    }
+  };
+
   const dispatchInteraction = async (interaction: Interaction): Promise<void> => {
     if (interaction.isMessageContextMenuCommand()) {
       const command = messageCommands.get(interaction.commandName);
@@ -134,27 +174,26 @@ async function main(): Promise<void> {
       return;
     }
 
-    // Button interactions
+    // Buttons, menus and forms pass the same registration gate as commands: a card
+    // left in a server that is no longer registered answers with the setup link.
     if (interaction.isButton()) {
-      if (!interaction.guildId) return;
-      const actorApi = actorApiFor(interaction, api.withGuild(interaction.guildId));
-      await handleButton(interaction, actorApi);
+      const guildApi = await componentGuildApi(interaction);
+      if (!guildApi) return;
+      await handleButton(interaction, actorApiFor(interaction, guildApi));
       return;
     }
 
-    // Select menu interactions
     if (interaction.isStringSelectMenu()) {
-      if (!interaction.guildId) return;
-      const actorApi = actorApiFor(interaction, api.withGuild(interaction.guildId));
-      await handleSelectMenu(interaction, actorApi);
+      const guildApi = await componentGuildApi(interaction);
+      if (!guildApi) return;
+      await handleSelectMenu(interaction, actorApiFor(interaction, guildApi));
       return;
     }
 
-    // Modal submissions (Discord forms opened by a button)
     if (interaction.isModalSubmit()) {
-      if (!interaction.guildId) return;
-      const actorApi = actorApiFor(interaction, api.withGuild(interaction.guildId));
-      await handleModal(interaction, actorApi);
+      const guildApi = await componentGuildApi(interaction);
+      if (!guildApi) return;
+      await handleModal(interaction, actorApiFor(interaction, guildApi));
       return;
     }
   };
