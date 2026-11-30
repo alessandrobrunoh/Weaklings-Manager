@@ -351,6 +351,12 @@ impl IntoResponse for AppError {
             ),
         };
 
+        // Without this, a 5xx reaches the access log as a bare status and its
+        // cause is only in the response body.
+        if status.is_server_error() {
+            tracing::error!(status = status.as_u16(), title, detail = %detail, "request failed");
+        }
+
         let problem = ProblemDetails {
             type_uri,
             title,
