@@ -90,6 +90,31 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
         <ng-template dataTableCell="kill_fame" let-row>
           <span class="mono">{{ fmt.compact(row.kill_fame) }}</span>
         </ng-template>
+        <ng-template dataTableCell="build" let-row>
+          @if (row.build_compliance.rate === null) {
+            <span class="text-xs" style="color: var(--color-text-tertiary)" [attr.title]="t('intel.pl.buildNone')">—</span>
+          } @else {
+            <span
+              class="chip mono"
+              [class]="fmt.rateChip(row.build_compliance.rate)"
+              [attr.title]="complianceTitle(row)"
+            >
+              {{ fmt.pct(row.build_compliance.rate) }}
+            </span>
+          }
+        </ng-template>
+        <ng-template dataTableCell="survival" let-row>
+          <span class="mono">{{ fmt.pct(row.survival_rate) }}</span>
+        </ng-template>
+        <ng-template dataTableCell="assists" let-row>
+          <span class="mono">{{ fmt.int(row.assists) }}</span>
+        </ng-template>
+        <ng-template dataTableCell="damage" let-row>
+          <span class="mono">{{ row.damage_done > 0 ? fmt.compact(row.damage_done) : '—' }}</span>
+        </ng-template>
+        <ng-template dataTableCell="healing" let-row>
+          <span class="mono">{{ row.healing_done > 0 ? fmt.compact(row.healing_done) : '—' }}</span>
+        </ng-template>
         <ng-template dataTableCell="ip" let-row>
           <span class="mono">{{ fmt.int(row.avg_item_power) }}</span>
         </ng-template>
@@ -151,6 +176,11 @@ export class IntelPlayersPage {
     { key: 'kd', label: 'intel.kd', sortable: true, accessor: (r) => r.kd_ratio ?? -1, align: 'right' },
     { key: 'kills', label: 'intel.kills', sortable: true, accessor: (r) => r.kills, align: 'right' },
     { key: 'deaths', label: 'intel.col.deaths', sortable: true, accessor: (r) => r.deaths, align: 'right' },
+    { key: 'assists', label: 'intel.col.assists', sortable: true, accessor: (r) => r.assists, align: 'right' },
+    { key: 'survival', label: 'intel.col.survival', sortable: true, accessor: (r) => r.survival_rate ?? -1, align: 'right' },
+    { key: 'build', label: 'intel.col.onBuild', sortable: true, accessor: (r) => r.build_compliance.rate ?? -1, align: 'right' },
+    { key: 'damage', label: 'intel.col.damage', sortable: true, accessor: (r) => r.damage_done, align: 'right' },
+    { key: 'healing', label: 'intel.col.healing', sortable: true, accessor: (r) => r.healing_done, align: 'right' },
     { key: 'kill_fame', label: 'intel.killFame', sortable: true, accessor: (r) => r.kill_fame, align: 'right' },
     { key: 'ip', label: 'intel.avgIp', sortable: true, accessor: (r) => r.avg_item_power ?? -1, align: 'right' },
     { key: 'weapons', label: 'intel.pl.weapons', accessor: (r) => this.weaponsLabel(r) },
@@ -183,6 +213,16 @@ export class IntelPlayersPage {
         queryParams: this.period.queryParams(),
       });
     }
+  }
+
+  protected complianceTitle(row: IntelRosterMember): string {
+    const c = row.build_compliance;
+    return this.t('intel.pl.buildTitle', {
+      matched: c.matched,
+      secondary: c.secondary,
+      mismatched: c.mismatched,
+      unobserved: c.unobserved,
+    });
   }
 
   protected weaponsLabel(row: IntelRosterMember): string {

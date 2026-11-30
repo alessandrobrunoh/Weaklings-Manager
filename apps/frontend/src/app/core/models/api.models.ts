@@ -1349,6 +1349,14 @@ export interface BattlePlayer {
   item_power: number;
   /** Backend verdict: the player's guild fights on the requesting tenant's side. */
   is_friendly?: boolean;
+  /** Damage dealt toward kills, from the kill feed's participants. */
+  damage_done?: number;
+  /** Healing done toward kills, from the kill feed's participants. */
+  healing_done?: number;
+  /** Kills taken part in without the final blow. */
+  assists?: number;
+  /** Main-hand item type last seen on the player. */
+  main_weapon?: string | null;
 }
 
 export interface BattleKillParticipant {
@@ -3055,6 +3063,48 @@ export interface IntelRosterMember {
   main_role: string | null;
   last_fight_at: string | null;
   last_fight_id: number | null;
+  /** Damage dealt toward kills over the period (gameinfo records only kill participation). */
+  damage_done: number;
+  /** Healing done toward kills over the period. */
+  healing_done: number;
+  /** Kills taken part in without the final blow. */
+  assists: number;
+  /** Percentage 0..100 of attended fights survived without a death. */
+  survival_rate: number | null;
+  build_compliance: IntelBuildCompliance;
+}
+
+/** Whether the member fought with the weapon of the build they signed up with. */
+export interface IntelBuildCompliance {
+  checked: number;
+  matched: number;
+  secondary: number;
+  mismatched: number;
+  unobserved: number;
+  /** Percentage 0..100 of judged fights on build; unobserved fights are left out. */
+  rate: number | null;
+}
+
+export type IntelBuildVerdict = 'match' | 'secondary' | 'mismatch' | 'unobserved';
+
+/** One member's record with one weapon (`weapon` is the tier-less item id). */
+export interface IntelWeaponPerformance {
+  weapon: string;
+  fights: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  win_rate: number | null;
+  kills: number;
+  deaths: number;
+  kd_ratio: number | null;
+  kill_fame: number;
+  death_fame: number;
+  survival_rate: number | null;
+  avg_item_power: number | null;
+  damage_done: number;
+  healing_done: number;
+  assists: number;
 }
 
 export interface IntelUnlinkedPlayer {
@@ -3102,6 +3152,14 @@ export interface IntelPlayerFight {
   avg_item_power: number | null;
   weapon: string | null;
   role: string | null;
+  damage_done: number;
+  healing_done: number;
+  assists: number;
+  /** The primary build signed up with for this fight's event. */
+  planned_build: string | null;
+  /** That build's tier-less weapon id. */
+  planned_weapon: string | null;
+  build_verdict: IntelBuildVerdict | null;
 }
 
 export interface IntelBuildUse {
@@ -3128,9 +3186,72 @@ export interface IntelPlayer {
   weekly: IntelPlayerWeek[];
   fights: IntelPlayerFight[];
   weapons: WeaponShare[];
+  /** Record per weapon, most-played first. */
+  weapon_stats: IntelWeaponPerformance[];
   roles: IntelRoleShare[];
   builds: IntelBuildUse[];
   comps: IntelPlayerComp[];
+}
+
+/** One minute of a fight's momentum, from our side. */
+export interface FightTimelineMinute {
+  minute: number;
+  at: string;
+  our_kills: number;
+  our_deaths: number;
+  our_fame: number;
+  enemy_fame: number;
+  /** Running fame taken minus fame given. */
+  fame_diff: number;
+  /** Running kills minus deaths. */
+  kill_diff: number;
+}
+
+export type FightLead = 'ours' | 'theirs' | 'even';
+
+export interface FightMomentumPhase {
+  start_minute: number;
+  end_minute: number;
+  lead: FightLead;
+  fame_swing: number;
+}
+
+export type FightMomentumVerdict =
+  | 'no_data'
+  | 'dominant'
+  | 'comeback'
+  | 'back_and_forth'
+  | 'ahead'
+  | 'even'
+  | 'behind'
+  | 'collapse'
+  | 'outclassed';
+
+export interface FightMomentumSummary {
+  verdict: FightMomentumVerdict;
+  minutes: number;
+  minutes_leading: number;
+  minutes_trailing: number;
+  /** Percentage 0..100 of minutes we led. */
+  leading_share: number | null;
+  peak_lead: number;
+  peak_lead_minute: number | null;
+  /** Negative, or 0 when we never trailed. */
+  peak_deficit: number;
+  peak_deficit_minute: number | null;
+  lead_changes: number;
+  final_fame_diff: number;
+  final_kill_diff: number;
+  best_minute: number | null;
+  worst_minute: number | null;
+}
+
+/** `GET /api/fight-analytics/{fight_id}/timeline`. */
+export interface FightTimeline {
+  fight_id: number;
+  minutes: FightTimelineMinute[];
+  phases: FightMomentumPhase[];
+  summary: FightMomentumSummary;
 }
 
 /** One split that could not be completed in a batch, and why. */

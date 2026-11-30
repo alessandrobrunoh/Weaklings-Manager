@@ -36,6 +36,11 @@ function member(over: Partial<IntelRosterMember>): IntelRosterMember {
     main_role: 'tank',
     last_fight_at: '2026-11-10T19:00:00Z',
     last_fight_id: 9,
+    damage_done: 120_000,
+    healing_done: 0,
+    assists: 14,
+    survival_rate: 50,
+    build_compliance: { checked: 6, matched: 4, secondary: 1, mismatched: 1, unobserved: 0, rate: 83.3 },
     ...over,
   };
 }

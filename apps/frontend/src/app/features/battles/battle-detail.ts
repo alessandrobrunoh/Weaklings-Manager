@@ -463,6 +463,18 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
               <ng-template dataTableCell="estimated_loss" let-row>
                 <span class="mono">{{ row.estimatedLoss > 0 ? formatCompact(row.estimatedLoss) : '—' }}</span>
               </ng-template>
+
+              <ng-template dataTableCell="damage_done" let-row>
+                <span class="mono">{{ row.damage_done ? formatCompact(row.damage_done) : '—' }}</span>
+              </ng-template>
+
+              <ng-template dataTableCell="healing_done" let-row>
+                <span class="mono">{{ row.healing_done ? formatCompact(row.healing_done) : '—' }}</span>
+              </ng-template>
+
+              <ng-template dataTableCell="assists" let-row>
+                <span class="mono">{{ row.assists ?? 0 }}</span>
+              </ng-template>
             </app-data-table>
           </section>
 
@@ -1259,7 +1271,9 @@ export class BattleDetailPage {
       const isOurAlliance = p.is_friendly === true;
       // `ourGuildName` is the backend-flagged own guild, not the tenant name.
       const isOurGuild = isOurAlliance && p.guild_name.toLowerCase() === ourGuildName;
-      const weaponType = this.findPlayerWeaponType(p.name, detail.kills);
+      // The backend reads the main hand off the whole kill feed; the local scan is a fallback
+      // for battles stored before it did.
+      const weaponType = p.main_weapon || this.findPlayerWeaponType(p.name, detail.kills);
       const role = this.inferRoleFromWeapon(weaponType);
       const netFame = p.kill_fame - p.death_fame;
       const kdRatio = p.deaths === 0 ? (p.kills > 0 ? p.kills : 0) : p.kills / p.deaths;
@@ -2031,6 +2045,30 @@ export class BattleDetailPage {
       sortable: true,
       accessor: (p) => p.deaths,
       comparator: (a, b) => a.deaths - b.deaths,
+      align: 'right',
+    },
+    {
+      key: 'assists',
+      label: 'battles.assists',
+      sortable: true,
+      accessor: (p) => p.assists ?? 0,
+      comparator: (a, b) => (a.assists ?? 0) - (b.assists ?? 0),
+      align: 'right',
+    },
+    {
+      key: 'damage_done',
+      label: 'battles.damage_done',
+      sortable: true,
+      accessor: (p) => p.damage_done ?? 0,
+      comparator: (a, b) => (a.damage_done ?? 0) - (b.damage_done ?? 0),
+      align: 'right',
+    },
+    {
+      key: 'healing_done',
+      label: 'battles.healing_done',
+      sortable: true,
+      accessor: (p) => p.healing_done ?? 0,
+      comparator: (a, b) => (a.healing_done ?? 0) - (b.healing_done ?? 0),
       align: 'right',
     },
     {

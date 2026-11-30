@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import type { IntelPlayer } from '../../core/models/api.models';
+import type { IntelBuildVerdict, IntelPlayer, IntelPlayerFight } from '../../core/models/api.models';
 import { ApiError } from '../../core/services/api.service';
 import { IntelService } from '../../core/services/intel.service';
 import { ThemeService } from '../../core/services/theme.service';
@@ -53,6 +53,20 @@ import { OutcomeChip } from './outcome-chip';
       display: block;
       color: var(--color-text);
     }
+    .weapon-share {
+      display: block;
+      height: 3px;
+      margin-top: 0.25rem;
+      border-radius: var(--radius-full);
+      background: var(--color-border);
+      overflow: hidden;
+    }
+    .weapon-share > span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--color-primary);
+    }
   `,
   template: `
     <a
@@ -81,6 +95,23 @@ import { OutcomeChip } from './outcome-chip';
             <app-stat-card [label]="t('intel.winRate')" [value]="fmt.pct(d.member.win_rate)" [sub]="recordSub()" />
             <app-stat-card [label]="t('intel.kd')" [value]="fmt.ratio(d.member.kd_ratio)" [sub]="fmt.int(d.member.kills) + ' / ' + fmt.int(d.member.deaths)" />
             <app-stat-card [label]="t('intel.killFame')" [value]="fmt.compact(d.member.kill_fame)" [sub]="t('intel.col.deathFame') + ' ' + fmt.compact(d.member.death_fame)" />
+            <app-stat-card
+              [label]="t('intel.col.onBuild')"
+              [value]="fmt.pct(d.member.build_compliance.rate)"
+              [sub]="complianceSub()"
+              [tone]="complianceTone()"
+            />
+            <app-stat-card [label]="t('intel.col.survival')" [value]="fmt.pct(d.member.survival_rate)" [sub]="t('intel.pd.survivalSub')" />
+            <app-stat-card
+              [label]="t('intel.col.damage')"
+              [value]="d.member.damage_done > 0 ? fmt.compact(d.member.damage_done) : '—'"
+              [sub]="t('intel.pd.assistsSub', { n: fmt.int(d.member.assists) })"
+            />
+            <app-stat-card
+              [label]="t('intel.col.healing')"
+              [value]="d.member.healing_done > 0 ? fmt.compact(d.member.healing_done) : '—'"
+              [sub]="t('intel.pd.killFeedSub')"
+            />
           </div>
 
           @if (d.member.fights === 0) {
@@ -102,26 +133,59 @@ import { OutcomeChip } from './outcome-chip';
               }
             </section>
 
-            <div class="mt-4 grid gap-4 lg:grid-cols-2">
-              <section class="card p-4" aria-labelledby="intel-pd-weapons">
-                <h2 class="eyebrow mb-3" id="intel-pd-weapons">{{ t('intel.pd.weapons') }}</h2>
-                @if (d.weapons.length === 0) {
-                  <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</p>
-                } @else {
-                  <div class="space-y-2">
-                    @for (weapon of d.weapons; track weapon.weapon) {
-                      <app-meter
-                        [label]="fmt.weapon(weapon.weapon)"
-                        [value]="weapon.count"
-                        [max]="d.weapons[0].count"
-                        [display]="fmt.int(weapon.count)"
-                        tone="primary"
-                      />
-                    }
-                  </div>
-                }
-              </section>
+            <section class="card mt-4 p-4" aria-labelledby="intel-pd-weapons">
+              <h2 class="eyebrow" id="intel-pd-weapons">{{ t('intel.pd.weaponStats') }}</h2>
+              <p class="mb-3 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.pd.weaponStatsHint') }}</p>
+              @if (d.weapon_stats.length === 0) {
+                <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</p>
+              } @else {
+                <div class="overflow-x-auto">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ t('intel.pd.weapon') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.col.record') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.winRate') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.kd') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.col.survival') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.col.assists') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.col.damage') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.col.healing') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.killFame') }}</th>
+                        <th scope="col" class="text-right">{{ t('intel.avgIp') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (weapon of d.weapon_stats; track weapon.weapon) {
+                        <tr>
+                          <th scope="row" class="min-w-40 font-medium">
+                            <span class="block">{{ fmt.weapon(weapon.weapon) }}</span>
+                            <span class="weapon-share" aria-hidden="true">
+                              <span [style.width.%]="weaponShare(weapon.fights)"></span>
+                            </span>
+                          </th>
+                          <td class="mono text-right">{{ fmt.int(weapon.fights) }}</td>
+                          <td class="mono whitespace-nowrap text-right">{{ weapon.wins }} / {{ weapon.losses }} / {{ weapon.draws }}</td>
+                          <td class="text-right">
+                            <span class="chip mono" [class]="fmt.rateChip(weapon.win_rate)">{{ fmt.pct(weapon.win_rate) }}</span>
+                          </td>
+                          <td class="mono text-right">{{ fmt.ratio(weapon.kd_ratio) }}</td>
+                          <td class="mono text-right">{{ fmt.pct(weapon.survival_rate) }}</td>
+                          <td class="mono text-right">{{ fmt.int(weapon.assists) }}</td>
+                          <td class="mono text-right">{{ weapon.damage_done > 0 ? fmt.compact(weapon.damage_done) : '—' }}</td>
+                          <td class="mono text-right">{{ weapon.healing_done > 0 ? fmt.compact(weapon.healing_done) : '—' }}</td>
+                          <td class="mono text-right">{{ fmt.compact(weapon.kill_fame) }}</td>
+                          <td class="mono text-right">{{ fmt.int(weapon.avg_item_power) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </section>
 
+            <div class="mt-4 grid gap-4 lg:grid-cols-3">
               <section class="card p-4" aria-labelledby="intel-pd-roles">
                 <h2 class="eyebrow mb-3" id="intel-pd-roles">{{ t('intel.pd.roles') }}</h2>
                 @if (d.roles.length === 0) {
@@ -204,8 +268,12 @@ import { OutcomeChip } from './outcome-chip';
                       <th scope="col">{{ t('intel.col.outcome') }}</th>
                       <th scope="col">{{ t('intel.col.comp') }}</th>
                       <th scope="col">{{ t('intel.pd.weapon') }}</th>
+                      <th scope="col">{{ t('intel.pd.build') }}</th>
                       <th scope="col" class="text-right">{{ t('intel.kills') }}</th>
                       <th scope="col" class="text-right">{{ t('intel.col.deaths') }}</th>
+                      <th scope="col" class="text-right">{{ t('intel.col.assists') }}</th>
+                      <th scope="col" class="text-right">{{ t('intel.col.damage') }}</th>
+                      <th scope="col" class="text-right">{{ t('intel.col.healing') }}</th>
                       <th scope="col" class="text-right">{{ t('intel.killFame') }}</th>
                       <th scope="col" class="text-right">{{ t('intel.avgIp') }}</th>
                     </tr>
@@ -222,8 +290,20 @@ import { OutcomeChip } from './outcome-chip';
                         <td><app-outcome-chip [outcome]="fight.outcome" /></td>
                         <td>{{ fight.comp_name ?? '—' }}</td>
                         <td>{{ fmt.weapon(fight.weapon) }}</td>
+                        <td>
+                          @if (fight.build_verdict; as verdict) {
+                            <span class="chip whitespace-nowrap" [class]="fmt.verdictChip(verdict)" [attr.title]="buildTitle(fight)">
+                              {{ t(verdictKey(verdict)) }}
+                            </span>
+                          } @else {
+                            <span class="text-xs" style="color: var(--color-text-tertiary)">{{ t('intel.pd.noSignup') }}</span>
+                          }
+                        </td>
                         <td class="mono text-right">{{ fmt.int(fight.kills) }}</td>
                         <td class="mono text-right">{{ fmt.int(fight.deaths) }}</td>
+                        <td class="mono text-right">{{ fmt.int(fight.assists) }}</td>
+                        <td class="mono text-right">{{ fight.damage_done > 0 ? fmt.compact(fight.damage_done) : '—' }}</td>
+                        <td class="mono text-right">{{ fight.healing_done > 0 ? fmt.compact(fight.healing_done) : '—' }}</td>
                         <td class="mono text-right">{{ fmt.compact(fight.kill_fame) }}</td>
                         <td class="mono text-right">{{ fmt.int(fight.avg_item_power) }}</td>
                       </tr>
@@ -279,6 +359,46 @@ export class IntelPlayerDetailPage {
     const member = this.data()?.member;
     return member ? `${member.wins} / ${member.losses} / ${member.draws}` : '';
   });
+
+  protected readonly complianceSub = computed(() => {
+    const c = this.data()?.member.build_compliance;
+    if (!c) {
+      return '';
+    }
+    if (c.rate === null) {
+      return this.t('intel.pl.buildNone');
+    }
+    return this.t('intel.pd.complianceSub', {
+      on: c.matched + c.secondary,
+      judged: c.matched + c.secondary + c.mismatched,
+    });
+  });
+
+  protected readonly complianceTone = computed<'default' | 'success' | 'warning' | 'danger'>(() => {
+    const rate = this.data()?.member.build_compliance.rate;
+    if (rate === null || rate === undefined) {
+      return 'default';
+    }
+    return rate >= 80 ? 'success' : rate >= 50 ? 'warning' : 'danger';
+  });
+
+  /** A weapon's fights as a share of the most-played weapon's, for the usage bar. */
+  protected weaponShare(fights: number): number {
+    const top = this.data()?.weapon_stats[0]?.fights ?? 0;
+    return top > 0 ? (fights / top) * 100 : 0;
+  }
+
+  protected verdictKey(verdict: IntelBuildVerdict): TranslationKey {
+    return `intel.build.${verdict}` as TranslationKey;
+  }
+
+  protected buildTitle(fight: IntelPlayerFight): string {
+    return this.t('intel.pd.buildTitle', {
+      build: fight.planned_build ?? '—',
+      planned: this.fmt.weapon(fight.planned_weapon),
+      used: this.fmt.weapon(fight.weapon),
+    });
+  }
 
   protected readonly trend = computed(() => {
     const d = this.data();

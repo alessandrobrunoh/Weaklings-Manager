@@ -45,6 +45,7 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { FightMomentum } from './fight-momentum';
 
 export type FightTab = 'overview' | 'guilds' | 'players' | 'roster' | 'segments';
 
@@ -127,6 +128,7 @@ type PendingFightMutation =
     Dialog,
     EntityHeader,
     ErrorState,
+    FightMomentum,
     FilterBar,
     Loading,
     Menu,
@@ -213,6 +215,8 @@ type PendingFightMutation =
         <!-- ================= OVERVIEW ================= -->
         @if (tab() === 'overview') {
           <div class="fight-overview">
+            <app-fight-momentum [fightId]="detail.id" />
+
             <section class="card p-4" aria-labelledby="fight-head-to-head">
               <h2 id="fight-head-to-head" class="section-title">{{ t('fights.tacticalComparison') }}</h2>
               <div class="table-scroll">

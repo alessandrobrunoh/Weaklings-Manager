@@ -3229,6 +3229,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fight-analytics/{fight_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one fight's minute-by-minute momentum
+         * @description Buckets the stored kill feed of every battle in the fight per minute, from our side (allies included): kills and fame taken and given, the running fame and kill difference, phases of who led, and a summary naming the fight's shape (dominant, comeback, back and forth, collapse, outclassed...). Kills between two other sides are left out.
+         */
+        get: operations["get_fight_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fights": {
         parameters: {
             query?: never;
@@ -7130,6 +7150,16 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` schema wrapper for one fight's momentum timeline. */
+        ApiResponseFightTimeline: {
+            /** @description Fight timeline. */
+            data: components["schemas"]["FightTimeline"];
+            /**
+             * @description Indicates the outcome of the request, always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for one fingerprint's detail. */
         ApiResponseFingerprintDetail: {
             /** @description Fingerprint detail. */
@@ -8539,6 +8569,8 @@ export interface components {
                 roles: components["schemas"]["RoleShare"][];
                 /** Format: int64 */
                 total_fights: number;
+                /** @description Record per weapon, most-played first. */
+                weapon_stats: components["schemas"]["WeaponPerformance"][];
                 weapons: components["schemas"]["WeaponShare"][];
                 /** @description One bucket per week, oldest first, quiet weeks included. */
                 weekly: components["schemas"]["PlayerWeek"][];
@@ -10889,6 +10921,16 @@ export interface components {
             alliance_name?: string | null;
             /**
              * Format: int64
+             * @description Kills the player took part in without landing the final blow.
+             */
+            assists?: number;
+            /**
+             * Format: double
+             * @description Damage dealt toward kills, summed from the kill feed's participants.
+             */
+            damage_done?: number;
+            /**
+             * Format: int64
              * @description Death fame.
              */
             death_fame: number;
@@ -10901,6 +10943,11 @@ export interface components {
             guild_id: string;
             /** @description Guild name. */
             guild_name: string;
+            /**
+             * Format: double
+             * @description Healing done toward kills, summed from the kill feed's participants.
+             */
+            healing_done?: number;
             /** @description Player id. */
             id: string;
             /**
@@ -10923,6 +10970,8 @@ export interface components {
              * @description Kills.
              */
             kills: number;
+            /** @description Main-hand item type last seen on the player (for example `T8_2H_BOW@2`). */
+            main_weapon?: string | null;
             /** @description Player name. */
             name: string;
         };
@@ -11121,6 +11170,40 @@ export interface components {
             name: string;
             /** @description A URL-friendly slug for the build category. */
             slug: string;
+        };
+        /** @description How often a member fought with the weapon of the build they signed up with. */
+        BuildCompliance: {
+            /**
+             * Format: int64
+             * @description Attended fights of an event the member signed up for with a build that has a weapon.
+             */
+            checked: number;
+            /**
+             * Format: int64
+             * @description Fights fought with the primary build's weapon.
+             */
+            matched: number;
+            /**
+             * Format: int64
+             * @description Fights fought with neither build's weapon.
+             */
+            mismatched: number;
+            /**
+             * Format: double
+             * @description `(matched + secondary) / (matched + secondary + mismatched)` as a percentage; fights with
+             *     an unobserved weapon are left out. `None` when no fight could be judged.
+             */
+            rate?: number | null;
+            /**
+             * Format: int64
+             * @description Fights fought with the secondary build's weapon instead.
+             */
+            secondary: number;
+            /**
+             * Format: int64
+             * @description Fights where the kill feed never showed the member's weapon.
+             */
+            unobserved: number;
         };
         /** @description A build's full detail, including items. */
         BuildDetail: components["schemas"]["BuildSummary"] & {
@@ -11419,6 +11502,11 @@ export interface components {
             name: string;
             role: string;
         };
+        /**
+         * @description Whether a member's weapon in one fight matched the build they signed up with.
+         * @enum {string}
+         */
+        BuildVerdict: "match" | "secondary" | "mismatch" | "unobserved";
         /**
          * @description One sibling version of a build, for the version switcher.
          * @example {
@@ -14592,6 +14680,15 @@ export interface components {
             score: number;
             started_at: string;
         };
+        /** @description `GET /api/fight-analytics/{fight_id}/timeline`. */
+        FightTimeline: {
+            /** Format: int64 */
+            fight_id: number;
+            /** @description One entry per minute from the first to the last kill, quiet minutes included. */
+            minutes: components["schemas"]["TimelineMinute"][];
+            phases: components["schemas"]["MomentumPhase"][];
+            summary: components["schemas"]["MomentumSummary"];
+        };
         FightTrendCoverage: {
             /** Format: int64 */
             fights_with_snapshots: number;
@@ -15326,6 +15423,8 @@ export interface components {
             roles: components["schemas"]["RoleShare"][];
             /** Format: int64 */
             total_fights: number;
+            /** @description Record per weapon, most-played first. */
+            weapon_stats: components["schemas"]["WeaponPerformance"][];
             weapons: components["schemas"]["WeaponShare"][];
             /** @description One bucket per week, oldest first, quiet weeks included. */
             weekly: components["schemas"]["PlayerWeek"][];
@@ -15494,6 +15593,11 @@ export interface components {
              */
             unit_price: string;
         };
+        /**
+         * @description Who held the running lead over a stretch of minutes.
+         * @enum {string}
+         */
+        Lead: "ours" | "theirs" | "even";
         /** @description Members ranked on a single measure. */
         LeaderboardEntry: {
             /** Format: int64 */
@@ -15844,6 +15948,69 @@ export interface components {
             /** @description `own`, or `aggregate` for alliances seeing member-guild data. */
             scope: string;
         };
+        /** @description A stretch of consecutive minutes with the same leader. */
+        MomentumPhase: {
+            /** Format: int64 */
+            end_minute: number;
+            /**
+             * Format: int64
+             * @description Fame swing within the phase (positive in our favour).
+             */
+            fame_swing: number;
+            lead: components["schemas"]["Lead"];
+            /** Format: int64 */
+            start_minute: number;
+        };
+        /** @description The fight's momentum in figures. */
+        MomentumSummary: {
+            /**
+             * Format: int64
+             * @description The minute with the best and the worst net fame for us.
+             */
+            best_minute?: number | null;
+            /** Format: int64 */
+            final_fame_diff: number;
+            /** Format: int64 */
+            final_kill_diff: number;
+            /**
+             * Format: int64
+             * @description How often the running lead passed from one side to the other.
+             */
+            lead_changes: number;
+            /**
+             * Format: double
+             * @description Share of minutes we led, as a percentage. `None` without minutes.
+             */
+            leading_share?: number | null;
+            /** Format: int64 */
+            minutes: number;
+            /** Format: int64 */
+            minutes_leading: number;
+            /** Format: int64 */
+            minutes_trailing: number;
+            /**
+             * Format: int64
+             * @description Worst running fame deficit as a negative number (0 if we never trailed).
+             */
+            peak_deficit: number;
+            /** Format: int64 */
+            peak_deficit_minute?: number | null;
+            /**
+             * Format: int64
+             * @description Best running fame lead (0 if we never led) and the minute it was reached.
+             */
+            peak_lead: number;
+            /** Format: int64 */
+            peak_lead_minute?: number | null;
+            verdict: components["schemas"]["MomentumVerdict"];
+            /** Format: int64 */
+            worst_minute?: number | null;
+        };
+        /**
+         * @description The shape of the fight in one word.
+         * @enum {string}
+         */
+        MomentumVerdict: "no_data" | "dominant" | "comeback" | "back_and_forth" | "ahead" | "even" | "behind" | "collapse" | "outclassed";
         /** @description Request to move one Battle segment from the fight in the path to another fight. */
         MoveBattleRequest: {
             /**
@@ -17311,11 +17478,16 @@ export interface components {
         };
         /** @description One fight a member took part in. */
         PlayerFightRow: {
+            /** Format: int64 */
+            assists: number;
             /** Format: double */
             avg_item_power?: number | null;
+            build_verdict?: null | components["schemas"]["BuildVerdict"];
             /** Format: int64 */
             comp_id?: number | null;
             comp_name?: string | null;
+            /** Format: double */
+            damage_done: number;
             /** Format: int64 */
             death_fame: number;
             /** Format: int64 */
@@ -17323,12 +17495,18 @@ export interface components {
             event_title?: string | null;
             /** Format: int64 */
             fight_id: number;
+            /** Format: double */
+            healing_done: number;
             /** Format: int64 */
             kill_fame: number;
             /** Format: int64 */
             kills: number;
             opponent?: string | null;
             outcome: components["schemas"]["BattleOutcome"];
+            /** @description The primary build the member signed up with for this fight's event. */
+            planned_build?: string | null;
+            /** @description That build's weapon (tier stripped), when it has one. */
+            planned_weapon?: string | null;
             role?: string | null;
             started_at: string;
             /** @description The weapon the member used most in this fight. */
@@ -18090,12 +18268,24 @@ export interface components {
             /** @description The linked Albion character, when the member has linked one. */
             albion_name?: string | null;
             /**
+             * Format: int64
+             * @description Kills taken part in without the final blow.
+             */
+            assists: number;
+            /**
              * Format: double
              * @description `fights / fights with a computed rollup`, as a percentage. `None` when there were none.
              */
             attendance_rate?: number | null;
             /** Format: double */
             avg_item_power?: number | null;
+            /** @description Whether the member brought the weapon of the build they signed up with. */
+            build_compliance: components["schemas"]["BuildCompliance"];
+            /**
+             * Format: double
+             * @description Damage dealt toward kills, summed over the period.
+             */
+            damage_done: number;
             /** Format: int64 */
             death_fame: number;
             /** Format: int64 */
@@ -18107,6 +18297,11 @@ export interface components {
              * @description Fights the member took part in.
              */
             fights: number;
+            /**
+             * Format: double
+             * @description Healing done toward kills, summed over the period.
+             */
+            healing_done: number;
             is_officer: boolean;
             /** Format: double */
             kd_ratio?: number | null;
@@ -18123,6 +18318,11 @@ export interface components {
             /** @description Most-played role (`dps`, `healer`, ...), when any role was observed. */
             main_role?: string | null;
             role: string;
+            /**
+             * Format: double
+             * @description Share of attended fights the member survived without dying, as a percentage.
+             */
+            survival_rate?: number | null;
             /** Format: int64 */
             user_id: number;
             username: string;
@@ -19069,6 +19269,40 @@ export interface components {
             /** @description `battle`, `event` or `scout`. */
             kind: string;
             title: string;
+        };
+        /** @description One minute of the fight. */
+        TimelineMinute: {
+            /** @description RFC 3339 start of the minute. */
+            at: string;
+            /**
+             * Format: int64
+             * @description Fame of our players the enemy killed this minute.
+             */
+            enemy_fame: number;
+            /**
+             * Format: int64
+             * @description Running `our fame - enemy fame` up to the end of this minute.
+             */
+            fame_diff: number;
+            /**
+             * Format: int64
+             * @description Running `our kills - our deaths` up to the end of this minute.
+             */
+            kill_diff: number;
+            /**
+             * Format: int64
+             * @description Minutes since the first kill, starting at 0.
+             */
+            minute: number;
+            /** Format: int64 */
+            our_deaths: number;
+            /**
+             * Format: int64
+             * @description Fame of the enemies we killed this minute.
+             */
+            our_fame: number;
+            /** Format: int64 */
+            our_kills: number;
         };
         /** @description Filters that can be applied when listing transactions. */
         TransactionFilters: {
@@ -20333,6 +20567,47 @@ export interface components {
             count: number;
             /** @description Raw upstream item type id of the main-hand weapon. */
             main_hand_item_id: string;
+        };
+        /** @description One member's record with one weapon. */
+        WeaponPerformance: {
+            /** Format: int64 */
+            assists: number;
+            /** Format: double */
+            avg_item_power?: number | null;
+            /** Format: double */
+            damage_done: number;
+            /** Format: int64 */
+            death_fame: number;
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            draws: number;
+            /**
+             * Format: int64
+             * @description Fights in which the member was seen with this weapon.
+             */
+            fights: number;
+            /** Format: double */
+            healing_done: number;
+            /** Format: double */
+            kd_ratio?: number | null;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** Format: int64 */
+            losses: number;
+            /**
+             * Format: double
+             * @description Share of those fights without a death, as a percentage.
+             */
+            survival_rate?: number | null;
+            /** @description Main-hand item id with the tier stripped (for example `2H_HOLYSTAFF`). */
+            weapon: string;
+            /** Format: double */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
         };
         /**
          * @description How well a member says they play a weapon. The UI labels are Main and Base.
@@ -29597,6 +29872,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseFightAnalytics"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing the fights.view permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No fight exists with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_fight_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical fight id */
+                fight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fight timeline retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseFightTimeline"];
                 };
             };
             /** @description Unauthorized - no active session */
