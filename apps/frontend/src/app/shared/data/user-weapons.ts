@@ -19,8 +19,8 @@ import { albionBaseIdentifier, deduplicateAlbionCombatCatalog } from './albion-e
  * page. A weapon key is `weapon:{BASE}` (tier-less base identifier).
  */
 
-/** Proficiencies from strongest to weakest. */
-export const WEAPON_PROFICIENCIES: readonly WeaponProficiency[] = ['main', 'good', 'basic'];
+/** Proficiencies from strongest to weakest (`basic` is labelled "Base"). */
+export const WEAPON_PROFICIENCIES: readonly WeaponProficiency[] = ['main', 'basic'];
 
 /** Sort rank of a proficiency; an undeclared row ranks after every declared one. */
 export function proficiencyRank(proficiency: WeaponProficiency | null): number {
@@ -33,12 +33,18 @@ export function weaponKeyForIdentifier(identifier: string): string {
   return `weapon:${albionBaseIdentifier(identifier).split('@')[0]}`;
 }
 
-/** An editable weapon row. `proficiency: null` with `locked` is a lock-only row (never declared). */
+/**
+ * An editable weapon row. `proficiency: null` with `locked` or `certified` is a row the member
+ * never declared. `certified` is server-owned: it changes only through the certification endpoint
+ * and is never sent with a list save.
+ */
 export interface WeaponDraft {
   weapon_key: string;
   weapon_name: string;
   proficiency: WeaponProficiency | null;
   locked: boolean;
+  certified?: boolean;
+  certified_by_name?: string | null;
 }
 
 export function draftsFromWeapons(rows: readonly UserWeapon[]): WeaponDraft[] {
@@ -48,11 +54,40 @@ export function draftsFromWeapons(rows: readonly UserWeapon[]): WeaponDraft[] {
       weapon_name: row.weapon_name,
       proficiency: row.proficiency,
       locked: row.locked,
+      certified: row.certified ?? false,
+      certified_by_name: row.certified_by_name ?? null,
     })),
   );
 }
 
-/** Main, good, basic, then lock-only rows; alphabetical inside each level. */
+/**
+ * Applies the server's answer to a certification change to one weapon of a list, leaving every
+ * other weapon (and this weapon's unsaved level and lock) untouched. `row` is the weapon's row in
+ * the server's answer, absent when the server dropped it. `source: 'server'` takes the row as the
+ * whole truth (the saved list); `source: 'draft'` only takes the certification from it.
+ */
+export function withCertification(
+  drafts: readonly WeaponDraft[],
+  weaponKey: string,
+  row: UserWeapon | undefined,
+  source: 'server' | 'draft',
+): WeaponDraft[] {
+  const rest = drafts.filter((draft) => draft.weapon_key !== weaponKey);
+  if (source === 'server') return row ? [...rest, ...draftsFromWeapons([row])] : rest;
+  const existing = drafts.find((draft) => draft.weapon_key === weaponKey);
+  const certified = row?.certified ?? false;
+  const next: WeaponDraft = {
+    weapon_key: weaponKey,
+    weapon_name: existing?.weapon_name ?? row?.weapon_name ?? weaponKey,
+    proficiency: existing?.proficiency ?? null,
+    locked: existing?.locked ?? false,
+    certified,
+    certified_by_name: certified ? (row?.certified_by_name ?? null) : null,
+  };
+  return next.proficiency === null && !next.locked && !next.certified ? rest : [...rest, next];
+}
+
+/** Main, basic, then rows with no level; alphabetical inside each level. */
 export function sortWeaponDrafts(drafts: readonly WeaponDraft[]): WeaponDraft[] {
   return [...drafts].sort(
     (left, right) =>
@@ -125,11 +160,11 @@ export function groupWeaponDrafts(drafts: readonly WeaponDraft[]): WeaponGroup[]
     }));
 }
 
-/** How many weapons sit at each level, and how many an officer locked. */
+/** How many weapons sit at each level, and how many an officer certified or locked. */
 export interface WeaponSummary {
   readonly main: number;
-  readonly good: number;
   readonly basic: number;
+  readonly certified: number;
   readonly locked: number;
 }
 
@@ -138,8 +173,8 @@ export function summarizeWeaponDrafts(drafts: readonly WeaponDraft[]): WeaponSum
     drafts.filter((draft) => draft.proficiency === level).length;
   return {
     main: count('main'),
-    good: count('good'),
     basic: count('basic'),
+    certified: drafts.filter((draft) => draft.certified).length,
     locked: drafts.filter((draft) => draft.locked).length,
   };
 }
@@ -177,6 +212,9 @@ export interface WeaponEntry {
   readonly family: WeaponFamilyId;
   readonly proficiency: WeaponProficiency | null;
   readonly locked: boolean;
+  readonly certified: boolean;
+  /** Officer who certified it, when certified and known. */
+  readonly certifiedBy: string | null;
   /** Lower-cased name, so a keystroke filter does no string work per row. */
   readonly search: string;
 }
@@ -199,6 +237,8 @@ export function buildWeaponEntries(
       family: option.family,
       proficiency: draft?.proficiency ?? null,
       locked: draft?.locked ?? false,
+      certified: draft?.certified ?? false,
+      certifiedBy: draft?.certified_by_name ?? null,
       search: option.name.toLowerCase(),
     };
   });
@@ -209,6 +249,8 @@ export function buildWeaponEntries(
       family: weaponFamilyOfKey(draft.weapon_key),
       proficiency: draft.proficiency,
       locked: draft.locked,
+      certified: draft.certified ?? false,
+      certifiedBy: draft.certified_by_name ?? null,
       search: draft.weapon_name.toLowerCase(),
     });
   }
@@ -216,7 +258,13 @@ export function buildWeaponEntries(
 }
 
 /** Which weapons the grid shows, by declaration. */
-export type WeaponLevelFilter = 'all' | 'declared' | WeaponProficiency | 'undeclared' | 'locked';
+export type WeaponLevelFilter =
+  | 'all'
+  | 'declared'
+  | WeaponProficiency
+  | 'certified'
+  | 'undeclared'
+  | 'locked';
 
 export interface WeaponFilters {
   readonly query: string;
@@ -234,11 +282,13 @@ function matchesLevel(entry: WeaponEntry, level: WeaponLevelFilter): boolean {
     case 'all':
       return true;
     case 'declared':
-      return entry.proficiency !== null;
+      return entry.proficiency !== null || entry.certified;
     case 'undeclared':
       return entry.proficiency === null;
     case 'locked':
       return entry.locked;
+    case 'certified':
+      return entry.certified;
     default:
       return entry.proficiency === level;
   }
@@ -282,7 +332,7 @@ export function groupWeaponEntries(entries: readonly WeaponEntry[]): WeaponEntry
       return {
         family,
         entries: members,
-        declared: members.filter((entry) => entry.proficiency !== null).length,
+        declared: members.filter((entry) => entry.proficiency !== null || entry.certified).length,
       };
     });
 }
@@ -308,20 +358,21 @@ export type WeaponFit =
   | 'not_declared'
   | 'locked';
 
+/** Sort weight of a fit; a certified level sorts half a step ahead of the same level uncertified. */
 const WEAPON_FIT_RANK: Readonly<Record<WeaponFit, number>> = {
   main: 0,
-  good: 1,
   basic: 2,
-  no_declarations: 3,
-  not_declared: 4,
-  locked: 5,
+  no_declarations: 4,
+  not_declared: 5,
+  locked: 6,
 };
 
 /**
  * A member's fit for a seat's weapon. `null` when the seat has no weapon, because there is then
- * nothing to compare. A locked weapon always wins over a declared level. A member with no
- * declaration at all is `no_declarations` (not yet using the feature), distinct from one who
- * declared other weapons but not this one.
+ * nothing to compare. A locked weapon always wins over a declared level. A weapon an officer
+ * certified but the member never declared counts as `basic`. A member with no declaration at all
+ * is `no_declarations` (not yet using the feature), distinct from one who declared other weapons
+ * but not this one.
  */
 export function weaponFit(
   weapons: readonly ParticipantWeapon[] | null | undefined,
@@ -332,7 +383,18 @@ export function weaponFit(
   const row = rows.find((candidate) => candidate.weapon_key === weaponKey);
   if (row?.locked) return 'locked';
   if (row?.proficiency) return row.proficiency;
+  if (row?.certified) return 'basic';
   return rows.some((candidate) => candidate.proficiency) ? 'not_declared' : 'no_declarations';
+}
+
+/** Whether an officer certified the member on this weapon (never true for a locked weapon). */
+export function weaponCertified(
+  weapons: readonly ParticipantWeapon[] | null | undefined,
+  weaponKey: string | null | undefined,
+): boolean {
+  if (!weaponKey) return false;
+  const row = (weapons ?? []).find((candidate) => candidate.weapon_key === weaponKey);
+  return Boolean(row?.certified && !row.locked);
 }
 
 /** Board warning for the member sitting on a seat: danger when locked, warning when not declared. */
@@ -347,16 +409,21 @@ export function seatWeaponWarning(
 }
 
 /**
- * Orders the waiting list for a seat: main, good, basic, no declarations, not declared, locked.
- * Stable, so members of the same fit keep their signup order. Without a seat weapon the list is
- * returned as-is.
+ * Orders the waiting list for a seat: certified main, main, certified basic, basic, no
+ * declarations, not declared, locked. Stable, so members of the same fit keep their signup order.
+ * Without a seat weapon the list is returned as-is.
  */
 export function sortBenchForWeapon<T extends { weapons?: readonly ParticipantWeapon[] | null }>(
   bench: readonly T[],
   weaponKey: string | null | undefined,
 ): T[] {
   if (!weaponKey) return [...bench];
-  const rank = (member: T) => WEAPON_FIT_RANK[weaponFit(member.weapons, weaponKey) ?? 'no_declarations'];
+  const rank = (member: T) => {
+    const fit = weaponFit(member.weapons, weaponKey) ?? 'no_declarations';
+    const uncertifiedLevel =
+      (fit === 'main' || fit === 'basic') && !weaponCertified(member.weapons, weaponKey);
+    return WEAPON_FIT_RANK[fit] + (uncertifiedLevel ? 1 : 0);
+  };
   return bench
     .map((member, index) => ({ member, index, rank: rank(member) }))
     .sort((left, right) => left.rank - right.rank || left.index - right.index)

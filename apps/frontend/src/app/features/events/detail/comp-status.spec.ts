@@ -33,8 +33,9 @@ function level(
   weaponKey: string,
   proficiency: ParticipantWeapon['proficiency'],
   locked = false,
+  certified = false,
 ): ParticipantWeapon {
-  return { weapon_key: weaponKey, proficiency, locked };
+  return { weapon_key: weaponKey, proficiency, locked, certified };
 }
 
 function seat(
@@ -69,7 +70,7 @@ describe('seatedFitCounts', () => {
   it('counts seated players by their level on the seat weapon, skipping open and weaponless seats', () => {
     const counts = seatedFitCounts([
       seat('a', { occupant: member(1, 'Main', [level(ARCANE, 'main')]) }),
-      seat('b', { occupant: member(2, 'Other', [level(HALLOW, 'good')]) }),
+      seat('b', { occupant: member(2, 'Other', [level(HALLOW, 'basic')]) }),
       seat('c', { occupant: member(3, 'Locked', [level(ARCANE, 'main', true)]) }),
       seat('d', { occupant: member(4, 'Nothing') }),
       seat('e', { weapon: null, occupant: member(5, 'Mount') }),
@@ -78,7 +79,6 @@ describe('seatedFitCounts', () => {
 
     expect(counts).toEqual({
       main: 1,
-      good: 0,
       basic: 0,
       no_declarations: 1,
       not_declared: 1,
@@ -88,26 +88,38 @@ describe('seatedFitCounts', () => {
 });
 
 describe('benchMatches', () => {
-  it('pairs each open seat with one waiting player at Main or Good, best level first, in board order', () => {
+  it('pairs each open seat with one waiting player at Main or certified, best first, in board order', () => {
     const seats = [
       seat('arcane-1', { position: 1 }),
       seat('arcane-2', { position: 2 }),
       seat('hallow', { weapon: HALLOW, role: 'healer', buildId: 2, position: 3 }),
     ];
     const bench = [
-      member(1, 'GoodArcane', [level(ARCANE, 'good')]),
+      member(1, 'CertifiedArcane', [level(ARCANE, 'basic', false, true)]),
       member(2, 'MainArcane', [level(ARCANE, 'main'), level(HALLOW, 'main')]),
-      member(3, 'BasicArcane', [level(ARCANE, 'basic')]),
+      member(3, 'BaseArcane', [level(ARCANE, 'basic')]),
     ];
 
     const matches = benchMatches(seats, bench);
 
-    // The healer seat sorts first on the board, so the Main player takes it and the Good one
-    // gets the first arcane seat; nobody suggests the Basic player.
-    expect(matches.map((match) => [match.username, match.seat.key, match.proficiency])).toEqual([
-      ['MainArcane', 'hallow', 'main'],
-      ['GoodArcane', 'arcane-1', 'good'],
+    // The healer seat sorts first on the board, so the Main player takes it and the certified
+    // Base one gets the first arcane seat; nobody suggests the uncertified Base player.
+    expect(
+      matches.map((match) => [match.username, match.seat.key, match.proficiency, match.certified]),
+    ).toEqual([
+      ['MainArcane', 'hallow', 'main', false],
+      ['CertifiedArcane', 'arcane-1', 'basic', true],
     ]);
+  });
+
+  it('suggests a certified Main ahead of a plain Main for the same seat', () => {
+    const seats = [seat('arcane')];
+    const bench = [
+      member(1, 'Main', [level(ARCANE, 'main')]),
+      member(2, 'CertifiedMain', [level(ARCANE, 'main', false, true)]),
+    ];
+
+    expect(benchMatches(seats, bench).map((match) => match.username)).toEqual(['CertifiedMain']);
   });
 
   it('prefers the player who signed up for the seat build when levels tie', () => {
@@ -132,10 +144,10 @@ describe('compAdvice', () => {
   it('lists locked, then undeclared, then bench matches, then missing roles', () => {
     const seats = [
       seat('tank', { role: 'tank', weapon: EARTH, occupant: member(1, 'Undeclared', [level(HALLOW, 'main')]) }),
-      seat('dps', { position: 2, occupant: member(2, 'Locked', [level(ARCANE, 'good', true)]) }),
+      seat('dps', { position: 2, occupant: member(2, 'Locked', [level(ARCANE, 'basic', true)]) }),
       seat('healer', { role: 'healer', weapon: HALLOW, position: 3 }),
     ];
-    const bench = [member(3, 'Healer', [level(HALLOW, 'good')])];
+    const bench = [member(3, 'Healer', [level(HALLOW, 'main')])];
 
     expect(compAdvice(seats, bench).map((item) => item.kind)).toEqual([
       'locked',
@@ -169,14 +181,18 @@ describe('carriedWeaponGroups', () => {
         level(HALLOW, 'main'),
         level(ARCANE, 'main'),
         level(EARTH, 'basic', true),
-        level('weapon:MAIN_SWORD', 'good'),
+        level('weapon:MAIN_SWORD', 'basic'),
+        level('weapon:MAIN_AXE', null, false, true),
       ],
       (base) => base,
     );
 
     expect(groups.main.map((weapon) => weapon.name)).toEqual(['2H_HOLYSTAFF_UNDEAD', 'MAIN_ARCANESTAFF']);
-    expect(groups.good.map((weapon) => weapon.base)).toEqual(['MAIN_SWORD']);
-    expect(groups.basic).toEqual([]);
+    // A certified weapon the member never declared sits with Base.
+    expect(groups.basic.map((weapon) => [weapon.base, weapon.certified])).toEqual([
+      ['MAIN_AXE', true],
+      ['MAIN_SWORD', false],
+    ]);
     expect(groups.locked.map((weapon) => weapon.key)).toEqual([EARTH]);
   });
 });

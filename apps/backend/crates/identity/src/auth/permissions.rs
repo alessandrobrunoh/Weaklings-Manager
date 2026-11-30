@@ -106,6 +106,9 @@ pub enum Permission {
     /// Edit another member's declared weapons, including officer locks. Admin-only.
     #[strum(serialize = "users.weapons.manage")]
     UsersWeaponsManage,
+    /// Certify that another member can play a weapon. Officer+.
+    #[strum(serialize = "users.weapons.certify")]
+    UsersWeaponsCertify,
     /// Create, update, link, and delete gestionale roles. Distinct from editing the matrix.
     #[strum(serialize = "roles.manage")]
     RolesManage,

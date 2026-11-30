@@ -32,6 +32,7 @@ export type IconName =
   | 'search'
   | 'settings'
   | 'shield'
+  | 'shield-check'
   | 'sparkles'
   | 'sun'
   | 'swords'
@@ -242,6 +243,10 @@ export type IconName =
         }
         @case ('shield') {
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+        }
+        @case ('shield-check') {
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+          <path d="m9 12 2 2 4-4" />
         }
         @case ('sparkles') {
           <path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z" />

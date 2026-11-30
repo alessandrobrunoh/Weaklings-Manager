@@ -169,15 +169,16 @@ fn resolve_assigned_build_name(
 /// How a member's weapons answer for a build carrying `weapon_key`, for self-service signup.
 ///
 /// A build without a weapon is never gated. A weapon an officer locked is refused outright; once
-/// the member declared at least one weapon, only declared weapons are allowed. A member with no
-/// declarations yet is not limited, which keeps signup working until they fill in their weapons.
+/// the member declared at least one weapon, only declared or officer-certified weapons are
+/// allowed. A member with no declarations yet is not limited, which keeps signup working until
+/// they fill in their weapons.
 fn signup_availability(weapons: &UserWeaponSet, weapon_key: Option<&str>) -> SignupAvailability {
     let Some(weapon_key) = weapon_key else {
         return SignupAvailability::Allowed;
     };
     if weapons.is_locked(weapon_key) {
         SignupAvailability::Locked
-    } else if weapons.has_declarations() && weapons.proficiency(weapon_key).is_none() {
+    } else if weapons.has_declarations() && !weapons.plays(weapon_key) {
         SignupAvailability::NotDeclared
     } else {
         SignupAvailability::Allowed
@@ -242,6 +243,7 @@ fn participant_weapon_views(rows: Option<&Vec<weapons::Model>>) -> Vec<Participa
                 .as_deref()
                 .and_then(weapons::WeaponProficiency::parse),
             locked: row.locked,
+            certified: row.certified && !row.locked,
         })
         .collect();
     views.sort_by(|left, right| left.weapon_key.cmp(&right.weapon_key));
@@ -8292,7 +8294,7 @@ mod tests {
         let both = insert_user(&db, "declared-and-locked", "both@example.com").await;
         insert_member_weapon(&db, declared, HAMMER_KEY, Some("main"), false).await;
         insert_member_weapon(&db, lock_only, SWORD_KEY, None, true).await;
-        insert_member_weapon(&db, both, HAMMER_KEY, Some("good"), true).await;
+        insert_member_weapon(&db, both, HAMMER_KEY, Some("basic"), true).await;
 
         // No declarations: everything is allowed, and the hint flag says why.
         let options = service
@@ -8337,6 +8339,27 @@ mod tests {
         assert!(options.has_declared_weapons);
         assert_eq!(availability_of(&options, w.hammer), SignupAvailability::Locked);
         assert_eq!(availability_of(&options, w.sword), SignupAvailability::NotDeclared);
+
+        // An officer certified the sword the member never declared: it counts as theirs.
+        let vouched = insert_user(&db, "vouched", "vouched@example.com").await;
+        insert_member_weapon(&db, vouched, HAMMER_KEY, Some("main"), false).await;
+        weapons::ActiveModel {
+            user_id: Set(vouched),
+            weapon_key: Set(SWORD_KEY.to_string()),
+            proficiency: Set(None),
+            locked: Set(false),
+            certified: Set(true),
+            updated_at: Set(ts()),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("failed to insert certified weapon");
+        let options = service
+            .get_event_signup_options(&db, w.event_id, vouched)
+            .await
+            .unwrap();
+        assert_eq!(availability_of(&options, w.sword), SignupAvailability::Allowed);
     }
 
     #[tokio::test]

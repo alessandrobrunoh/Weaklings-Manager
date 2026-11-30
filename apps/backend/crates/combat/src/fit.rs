@@ -63,6 +63,10 @@ impl Preference {
 /// Score of a member who declared no weapons at all: unknown, but still placeable.
 const UNKNOWN_SCORE: f64 = 0.5;
 
+/// Bonus for a weapon an officer certified the member on. Half the step between Base and Main, so
+/// a certified Base player ranks above an uncertified Base one but below any Main.
+const CERTIFIED_BONUS: f64 = 0.5;
+
 /// Score of a member who declared weapons, none of them the seat's: possible as a last resort.
 const OTHER_WEAPON_SCORE: f64 = 0.1;
 
@@ -74,6 +78,7 @@ const OTHER_WEAPON_SCORE: f64 = 0.1;
 pub struct MemberWeapons {
     levels: HashMap<String, WeaponProficiency>,
     locked: HashSet<String>,
+    certified: HashSet<String>,
 }
 
 impl MemberWeapons {
@@ -88,8 +93,17 @@ impl MemberWeapons {
             if standing.locked {
                 weapons.locked.insert(key.to_string());
             }
+            if standing.certified {
+                weapons.certified.insert(key.to_string());
+            }
         }
         weapons
+    }
+
+    /// Whether an officer certified the member on this weapon.
+    #[must_use]
+    pub fn is_certified(&self, weapon_key: &str) -> bool {
+        self.certified.contains(weapon_key)
     }
 
     /// Whether an officer locked this weapon for the member.
@@ -156,13 +170,17 @@ pub struct FitScore {
     /// The level the member declared on the seat's weapon, `None` when they did not declare it
     /// (or the seat has no recognisable weapon).
     pub proficiency: Option<WeaponProficiency>,
+    /// Whether an officer certified the member on the seat's weapon.
+    #[serde(default)]
+    pub certified: bool,
     /// The member's signup preference for this seat's build.
     pub preference: Preference,
     /// Reasons this pairing cannot be made, empty when it can.
     pub blocking: Vec<String>,
-    /// Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 3, `good`
-    /// 2, `basic` 1; a member who declared no weapons at all scores 0.5 and one who declared only
-    /// other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.
+    /// Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 2 and
+    /// `basic` 1, and an officer certification adds 0.5 (a certified weapon the member did not
+    /// declare counts as `basic`); a member who declared no weapons at all scores 0.5 and one who
+    /// declared only other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.
     pub score: f64,
 }
 
@@ -200,16 +218,21 @@ pub fn score(member: &Member, seat: &Seat) -> FitScore {
     }
 
     let mut proficiency = None;
+    let mut certified = false;
     let base = if let Some(weapon_key) = seat.weapon_key() {
         // A weapon an officer locked for the member is a hard rule.
         if member.weapons.is_locked(&weapon_key) {
             blocking.push("an officer locked this weapon for the member".to_string());
         }
         proficiency = member.weapons.proficiency(&weapon_key);
-        match proficiency {
-            Some(level) => f64::from(level.rank()),
-            None if member.weapons.has_declared_any() => OTHER_WEAPON_SCORE,
-            None => UNKNOWN_SCORE,
+        certified = member.weapons.is_certified(&weapon_key);
+        match (proficiency, certified) {
+            (Some(level), _) => {
+                f64::from(level.rank()) + if certified { CERTIFIED_BONUS } else { 0.0 }
+            }
+            (None, true) => f64::from(WeaponProficiency::Basic.rank()) + CERTIFIED_BONUS,
+            (None, false) if member.weapons.has_declared_any() => OTHER_WEAPON_SCORE,
+            (None, false) => UNKNOWN_SCORE,
         }
     } else {
         UNKNOWN_SCORE
@@ -217,6 +240,7 @@ pub fn score(member: &Member, seat: &Seat) -> FitScore {
 
     FitScore {
         proficiency,
+        certified,
         preference,
         blocking,
         score: base + preference.bonus(),
@@ -559,11 +583,22 @@ mod fit_tests {
             locked_by_user_id: None,
             updated_at: chrono::Utc::now().into(),
             updated_by_user_id: None,
+            certified: false,
+            certified_by_user_id: None,
+            certified_at: None,
         }
     }
 
     fn declared(user_id: i64, key: &str, level: WeaponProficiency) -> Member {
         with_weapons(member(user_id, None), &[(key, level)], &[])
+    }
+
+    fn certified(user_id: i64, key: &str, level: Option<&str>) -> Member {
+        let mut member = member(user_id, None);
+        let mut certified_row = row(key, level, false);
+        certified_row.certified = true;
+        member.weapons = MemberWeapons::from_set(&UserWeaponSet::from_rows(&[certified_row]));
+        member
     }
 
     fn assert_close(actual: f64, expected: f64) {
@@ -577,16 +612,34 @@ mod fit_tests {
     fn declared_proficiency_on_the_seats_weapon_decides_the_score() {
         let seat = polehammer_seat("build:1:1", 1);
         let main = score(&declared(1, HAMMER, WeaponProficiency::Main), &seat);
-        let good = score(&declared(2, HAMMER, WeaponProficiency::Good), &seat);
         let basic = score(&declared(3, HAMMER, WeaponProficiency::Basic), &seat);
 
-        assert_close(main.score, 3.0);
-        assert_close(good.score, 2.0);
+        assert_close(main.score, 2.0);
         assert_close(basic.score, 1.0);
         assert_eq!(main.proficiency, Some(WeaponProficiency::Main));
+        assert!(!main.certified);
         assert!(main.blocking.is_empty());
-        assert!(main.combined() > good.combined());
-        assert!(good.combined() > basic.combined());
+        assert!(main.combined() > basic.combined());
+    }
+
+    #[test]
+    fn a_certification_ranks_above_the_same_level_but_below_a_better_one() {
+        let seat = polehammer_seat("build:1:1", 1);
+        let main = score(&declared(1, HAMMER, WeaponProficiency::Main), &seat);
+        let certified_main = score(&certified(2, HAMMER, Some("main")), &seat);
+        let certified_basic = score(&certified(3, HAMMER, Some("basic")), &seat);
+        let certified_only = score(&certified(4, HAMMER, None), &seat);
+        let basic = score(&declared(5, HAMMER, WeaponProficiency::Basic), &seat);
+
+        assert!(certified_main.certified);
+        assert_close(certified_main.score, 2.5);
+        assert_close(certified_basic.score, 1.5);
+        // An officer vouching for an undeclared weapon counts as a certified Base.
+        assert_close(certified_only.score, 1.5);
+        assert_eq!(certified_only.proficiency, None);
+        assert!(certified_main.combined() > main.combined());
+        assert!(main.combined() > certified_basic.combined());
+        assert!(certified_basic.combined() > basic.combined());
     }
 
     #[test]
@@ -658,10 +711,10 @@ mod fit_tests {
     #[test]
     fn a_preference_adds_to_the_score_and_breaks_a_tie() {
         let seat = polehammer_seat("build:1:1", 1);
-        let plain = declared(1, HAMMER, WeaponProficiency::Good);
-        let mut secondary = declared(2, HAMMER, WeaponProficiency::Good);
+        let plain = declared(1, HAMMER, WeaponProficiency::Main);
+        let mut secondary = declared(2, HAMMER, WeaponProficiency::Main);
         secondary.secondary_build_id = Some(1);
-        let mut primary = declared(3, HAMMER, WeaponProficiency::Good);
+        let mut primary = declared(3, HAMMER, WeaponProficiency::Main);
         primary.primary_build_id = Some(1);
 
         let plain_fit = score(&plain, &seat);
@@ -680,17 +733,17 @@ mod fit_tests {
     #[test]
     fn a_preference_does_not_outweigh_a_better_declared_level() {
         let seat = polehammer_seat("build:1:1", 1);
-        let mut good_but_asked = declared(1, HAMMER, WeaponProficiency::Good);
-        good_but_asked.primary_build_id = Some(1);
+        let mut basic_but_asked = declared(1, HAMMER, WeaponProficiency::Basic);
+        basic_but_asked.primary_build_id = Some(1);
         let main = declared(2, HAMMER, WeaponProficiency::Main);
 
-        let result = assign(&[good_but_asked, main], std::slice::from_ref(&seat));
+        let result = assign(&[basic_but_asked, main], std::slice::from_ref(&seat));
         assert_eq!(result.placements[0].user_id, 2);
     }
 
     #[test]
     fn best_fit_keeps_the_specialist_on_their_only_seat() {
-        // Member 1 only plays the staff; member 2 is good on both. A first-fit that considers
+        // Member 1 only plays the staff; member 2 plays both at Base. A first-fit that considers
         // member 2 first for the staff seat would strand member 1 on a seat they never declared.
         let hammer_seat = polehammer_seat("build:1:1", 1);
         let astral_seat = staff_seat("build:2:1", 2);
@@ -699,8 +752,8 @@ mod fit_tests {
         let generalist = with_weapons(
             member(2, None),
             &[
-                (HAMMER, WeaponProficiency::Good),
-                (STAFF, WeaponProficiency::Good),
+                (HAMMER, WeaponProficiency::Basic),
+                (STAFF, WeaponProficiency::Basic),
             ],
             &[],
         );
@@ -759,8 +812,8 @@ mod fit_tests {
     fn assignment_is_deterministic_regardless_of_input_order() {
         let hammer = polehammer_seat("build:1:1", 1);
         let astral = staff_seat("build:2:1", 2);
-        let a = declared(1, HAMMER, WeaponProficiency::Good);
-        let b = declared(2, STAFF, WeaponProficiency::Good);
+        let a = declared(1, HAMMER, WeaponProficiency::Basic);
+        let b = declared(2, STAFF, WeaponProficiency::Basic);
 
         let forward = assign(&[a.clone(), b.clone()], &[hammer.clone(), astral.clone()]);
         let reversed = assign(&[b, a], &[astral, hammer]);

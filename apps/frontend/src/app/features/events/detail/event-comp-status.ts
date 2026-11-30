@@ -17,6 +17,7 @@ import {
   carriedWeaponGroups,
   compAdvice,
   seatedFitCounts,
+  strongWeaponFit,
   WEAPON_FIT_CHIP,
   WEAPON_FIT_ORDER,
   type CarriedWeapon,
@@ -74,6 +75,14 @@ const ADVICE_LIMIT = 8;
                         <li>
                           <img [src]="weaponIcon(weapon)" alt="" loading="lazy" />
                           <span>{{ weapon.name }}</span>
+                          @if (weapon.certified) {
+                            <app-icon
+                              name="shield-check"
+                              size="0.75rem"
+                              [attr.title]="t('weapons.certified')"
+                            />
+                            <span class="sr-only">{{ t('weapons.certified') }}</span>
+                          }
                         </li>
                       }
                     </ul>
@@ -548,20 +557,18 @@ export class EventCompStatus {
     const groups = carriedWeaponGroups(member.weapons, (base) =>
       normalizeAlbionEquipmentName(base),
     );
-    return (['main', 'good', 'basic', 'locked'] as const)
+    return (['main', 'basic', 'locked'] as const)
       .filter((key) => groups[key].length > 0)
       .map((key) => ({ key, weapons: groups[key], ...WEAPON_FIT_CHIP[key] }));
   });
 
-  /** Open seats the moved member plays at Main or Good. */
+  /** Open seats the moved member plays at Main or is certified on. */
   protected readonly carriedOpenFits = computed(() => {
     const member = this.carried();
     if (!member) return 0;
-    return this.seats().filter((seat) => {
-      if (seat.participant !== null) return false;
-      const fit = weaponFit(member.weapons, seat.weapon_key);
-      return fit === 'main' || fit === 'good';
-    }).length;
+    return this.seats().filter(
+      (seat) => seat.participant === null && strongWeaponFit(member.weapons, seat.weapon_key),
+    ).length;
   });
 
   protected readonly t = (key: TranslationKey, params?: Record<string, string | number>) =>
@@ -637,7 +644,11 @@ export class EventCompStatus {
       case 'bench_match':
         return this.t('events.compStatus.adviceBenchMatch', {
           name: item.username,
-          level: this.t(WEAPON_FIT_CHIP[item.proficiency].labelKey),
+          level: item.certified
+            ? this.t('weapons.levelCertified', {
+                level: this.t(WEAPON_FIT_CHIP[item.proficiency].labelKey),
+              })
+            : this.t(WEAPON_FIT_CHIP[item.proficiency].labelKey),
           build: item.seat.build_name,
           party: this.partyName(item.seat.party_number),
         });

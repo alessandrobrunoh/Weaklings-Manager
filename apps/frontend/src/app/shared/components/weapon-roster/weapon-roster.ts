@@ -11,6 +11,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 
 import type {
+  CertifyWeaponRequest,
   OpenAlbionItem,
   UserWeapon,
   WeaponProficiency,
@@ -37,6 +38,7 @@ import {
   updateMyWeaponsRequest,
   weaponFiltersActive,
   weaponOptionsFromCatalog,
+  withCertification,
   type WeaponDraft,
   type WeaponEntry,
   type WeaponLevelFilter,
@@ -49,16 +51,29 @@ import { Loading } from '../loading/loading';
 
 const PROFICIENCY_LABEL: Readonly<Record<WeaponProficiency, TranslationKey>> = {
   main: 'weapons.proficiency.main',
-  good: 'weapons.proficiency.good',
   basic: 'weapons.proficiency.basic',
 };
 
 /** Same tones the event bench uses for these levels, so a level reads the same everywhere. */
 const PROFICIENCY_TONE: Readonly<Record<WeaponProficiency, 'success' | 'info' | 'neutral'>> = {
   main: 'success',
-  good: 'info',
-  basic: 'neutral',
+  basic: 'info',
 };
+
+/** One line of the legend above the list: what a level or a mark means. */
+interface LegendItem {
+  readonly id: 'none' | WeaponProficiency | 'certified' | 'locked';
+  readonly label: TranslationKey;
+  readonly text: TranslationKey;
+}
+
+const LEGEND: readonly LegendItem[] = [
+  { id: 'none', label: 'weapons.proficiency.none', text: 'weapons.legend.none' },
+  { id: 'basic', label: 'weapons.proficiency.basic', text: 'weapons.legend.basic' },
+  { id: 'main', label: 'weapons.proficiency.main', text: 'weapons.legend.main' },
+  { id: 'certified', label: 'weapons.certified', text: 'weapons.legend.certified' },
+  { id: 'locked', label: 'weapons.locked', text: 'weapons.legend.locked' },
+];
 
 /** One choice of a weapon's rating control, weakest first; `none` clears the declaration. */
 interface LevelChoice {
@@ -70,7 +85,6 @@ interface LevelChoice {
 const LEVEL_CHOICES: readonly LevelChoice[] = [
   { id: 'none', level: null, label: 'weapons.proficiency.none' },
   { id: 'basic', level: 'basic', label: 'weapons.proficiency.basic' },
-  { id: 'good', level: 'good', label: 'weapons.proficiency.good' },
   { id: 'main', level: 'main', label: 'weapons.proficiency.main' },
 ];
 
@@ -79,8 +93,8 @@ const LEVEL_FILTERS: readonly { id: WeaponLevelFilter; label: TranslationKey }[]
   { id: 'all', label: 'weapons.filter.levelAll' },
   { id: 'declared', label: 'weapons.filter.levelDeclared' },
   { id: 'main', label: 'weapons.proficiency.main' },
-  { id: 'good', label: 'weapons.proficiency.good' },
   { id: 'basic', label: 'weapons.proficiency.basic' },
+  { id: 'certified', label: 'weapons.certified' },
   { id: 'undeclared', label: 'weapons.notDeclared' },
 ];
 
@@ -88,14 +102,17 @@ let nextRosterId = 0;
 
 /**
  * "My weapons": every weapon of the catalog at once, grouped by family, each with an inline
- * None / Basic / Good / Main rating the member sets with one click. A filter bar (name search,
- * family, level, "declared only") narrows the grid client-side.
+ * None / Base / Main rating the member sets with one click. A legend on top says what each level,
+ * a certification and a lock mean. A filter bar (name search, family, level, "declared only")
+ * narrows the grid client-side.
  *
- * Only declared or locked weapons are stored; the catalog supplies the rest. The API replaces the
- * whole list, so edits are drafts saved together from a sticky bar that counts unsaved changes
- * (there is no per-weapon endpoint). Weapons are alphabetical inside a family, so changing a level
- * never moves a row. `self` mode edits the signed-in member's list. `manage` mode is the officer
- * view of another member: it adds a per-weapon lock and is read-only unless `editable` is set.
+ * Only declared, certified or locked weapons are stored; the catalog supplies the rest. The API
+ * replaces the whole list, so level and lock edits are drafts saved together from a sticky bar
+ * that counts unsaved changes. Weapons are alphabetical inside a family, so changing a level never
+ * moves a row. `self` mode edits the signed-in member's list. `manage` mode is the officer view of
+ * another member: it adds a per-weapon lock (with `editable`) and a per-weapon Certify toggle
+ * (with `canCertify`). A certification is saved at once through its own endpoint, never with the
+ * draft, and leaves unsaved level edits alone.
  */
 @Component({
   selector: 'app-weapon-roster',
@@ -137,6 +154,122 @@ let nextRosterId = 0;
       font-family: var(--font-mono);
       font-weight: 700;
       color: var(--color-text-heading);
+    }
+
+    .wr__legend {
+      margin: 0 0 1rem;
+      padding: 0.75rem 0.875rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: var(--color-surface-muted);
+    }
+    .wr__legend-title {
+      margin: 0 0 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--color-text-secondary);
+    }
+    .wr__legend-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+      gap: 0.5rem 1rem;
+      margin: 0;
+    }
+    .wr__legend-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      min-width: 0;
+    }
+    .wr__legend-item dt {
+      flex: none;
+      width: 6.5rem;
+    }
+    .wr__legend-item dd {
+      margin: 0;
+      font-size: 0.75rem;
+      line-height: 1.4;
+      color: var(--color-text);
+    }
+    .wr__swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      min-height: 1.5rem;
+      padding: 0.125rem 0.5rem;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface);
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .wr__swatch--none {
+      font-weight: 500;
+      color: var(--color-text-secondary);
+    }
+    .wr__swatch--basic {
+      background: var(--color-info-container);
+      box-shadow: inset 0 -2px 0 var(--color-info);
+    }
+    .wr__swatch--main {
+      background: var(--color-success-container);
+      box-shadow: inset 0 -2px 0 var(--color-success);
+    }
+    .wr__swatch--certified {
+      border-color: var(--color-success);
+      color: var(--color-success);
+    }
+    .wr__swatch--locked {
+      border-style: dashed;
+      color: var(--color-text-secondary);
+    }
+
+    .wr__certified {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--color-success);
+    }
+    .wr__row--certified {
+      border-inline-start-color: var(--color-success);
+    }
+    .wr__certify {
+      display: inline-flex;
+      flex: none;
+      min-height: 2rem;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0 0.5rem;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .wr__certify:hover:not(:disabled) {
+      background: var(--color-surface-hover);
+      color: var(--color-text);
+    }
+    .wr__certify[aria-pressed='true'] {
+      border-color: var(--color-success);
+      background: var(--color-success-container);
+      color: var(--color-success);
+    }
+    .wr__certify:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+    .wr__certify:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
     }
 
     .wr__hint {
@@ -381,13 +514,9 @@ let nextRosterId = 0;
       --wr-tone: var(--color-success);
       --wr-tone-bg: var(--color-success-container);
     }
-    .wr__level--good {
+    .wr__level--basic {
       --wr-tone: var(--color-info);
       --wr-tone-bg: var(--color-info-container);
-    }
-    .wr__level--basic {
-      --wr-tone: var(--color-text-secondary);
-      --wr-tone-bg: var(--color-surface-2);
     }
     .wr__level--on,
     .wr__level--on:hover {
@@ -480,7 +609,7 @@ let nextRosterId = 0;
       }
       .wr__levels {
         order: 3;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         flex: 1 1 100%;
       }
       .wr__level {
@@ -508,6 +637,7 @@ let nextRosterId = 0;
     @media (prefers-reduced-motion: no-preference) {
       .wr__level,
       .wr__lock,
+      .wr__certify,
       .wr__group-toggle {
         transition: background-color var(--motion-fast), color var(--motion-fast);
       }
@@ -533,6 +663,12 @@ let nextRosterId = 0;
                 </span>
               </li>
             }
+            <li>
+              <span class="chip chip--success">
+                <app-icon name="shield-check" size="0.75rem" />
+                {{ t('weapons.certified') }} <strong>{{ summary().certified }}</strong>
+              </span>
+            </li>
             @if (summary().locked > 0) {
               <li>
                 <span class="chip chip--neutral">
@@ -545,6 +681,29 @@ let nextRosterId = 0;
         }
       </header>
 
+      <section class="wr__legend" [attr.aria-labelledby]="legendId">
+        <h3 class="wr__legend-title" [id]="legendId">{{ t('weapons.legend.title') }}</h3>
+        <dl class="wr__legend-list">
+          @for (item of legend; track item.id) {
+            <div class="wr__legend-item">
+              <dt>
+                <span [class]="'wr__swatch wr__swatch--' + item.id">
+                  @if (item.id === 'certified') {
+                    <app-icon name="shield-check" size="0.75rem" />
+                  } @else if (item.id === 'locked') {
+                    <app-icon name="lock" size="0.75rem" />
+                  } @else if (item.id !== 'none') {
+                    <app-icon name="check" size="0.75rem" />
+                  }
+                  {{ t(item.label) }}
+                </span>
+              </dt>
+              <dd>{{ t(item.text) }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+
       @if (loading()) {
         <app-loading [label]="t('common.loading')" />
       } @else if (loadFailed()) {
@@ -553,7 +712,10 @@ let nextRosterId = 0;
           [retryLabel]="t('common.retry')"
           (retry)="load()"
         />
-      } @else if (entries().length === 0 || (!editable() && declaredCount() === 0 && summary().locked === 0)) {
+      } @else if (
+        entries().length === 0 ||
+        (!editable() && !canCertify() && declaredCount() === 0 && summary().locked === 0 && summary().certified === 0)
+      ) {
         <div class="wr__empty">
           <app-empty-state
             [message]="entries().length === 0 ? t('weapons.catalogEmpty') : t('weapons.emptyAdmin')"
@@ -561,10 +723,15 @@ let nextRosterId = 0;
           />
         </div>
       } @else {
-        @if (editable()) {
+        @if (isManage() && (editable() || canCertify())) {
           <p class="wr__hint">
             <app-icon name="info" size="0.875rem" />
-            {{ isManage() ? t('weapons.levelsHintAdmin') : t('weapons.levelsHint') }}
+            {{ canCertify() ? t('weapons.certifyHint') : t('weapons.levelsHintAdmin') }}
+          </p>
+        } @else if (editable()) {
+          <p class="wr__hint">
+            <app-icon name="info" size="0.875rem" />
+            {{ t('weapons.levelsHint') }}
           </p>
         }
 
@@ -685,6 +852,7 @@ let nextRosterId = 0;
                         class="wr__row"
                         [class.wr__row--on]="entry.proficiency !== null"
                         [class.wr__row--locked]="entry.locked"
+                        [class.wr__row--certified]="entry.certified"
                       >
                         <span class="wr__tile" aria-hidden="true">
                           @if (isIconBroken(entry.key)) {
@@ -704,6 +872,16 @@ let nextRosterId = 0;
                         </span>
                         <div class="wr__who">
                           <span class="wr__name">{{ entry.name }}</span>
+                          @if (entry.certified) {
+                            <span class="wr__certified">
+                              <app-icon name="shield-check" size="0.75rem" />
+                              {{
+                                entry.certifiedBy
+                                  ? t('weapons.certifiedBy', { name: entry.certifiedBy })
+                                  : t('weapons.certified')
+                              }}
+                            </span>
+                          }
                           @if (entry.locked) {
                             <span class="wr__state">
                               <app-icon name="lock" size="0.75rem" />
@@ -737,6 +915,24 @@ let nextRosterId = 0;
                           }
                         </fieldset>
 
+                        @if (isManage() && canCertify()) {
+                          <button
+                            type="button"
+                            class="wr__certify"
+                            [attr.aria-pressed]="entry.certified"
+                            [attr.aria-label]="
+                              entry.certified
+                                ? t('weapons.uncertifyFor', { name: entry.name })
+                                : t('weapons.certifyFor', { name: entry.name })
+                            "
+                            [attr.title]="entry.locked ? t('weapons.certifyLocked') : null"
+                            [disabled]="entry.locked || certifying().has(entry.key)"
+                            (click)="toggleCertified(entry)"
+                          >
+                            <app-icon name="shield-check" size="0.875rem" />
+                            {{ entry.certified ? t('weapons.certified') : t('weapons.certify') }}
+                          </button>
+                        }
                         @if (isManage() && editable()) {
                           <button
                             type="button"
@@ -805,10 +1001,16 @@ export class WeaponRoster {
   readonly userId = input<number | null>(null);
   /** False renders the list read-only (an officer without the manage permission). */
   readonly editable = input(true);
+  /** `manage` mode only: shows a Certify toggle per weapon (`users.weapons.certify`). */
+  readonly canCertify = input(false);
 
   protected readonly headingId = `weapon-roster-heading-${this.uid}`;
+  protected readonly legendId = `weapon-roster-legend-${this.uid}`;
   protected readonly proficiencies = Object.keys(PROFICIENCY_LABEL) as WeaponProficiency[];
   protected readonly levelChoices = LEVEL_CHOICES;
+  protected readonly legend = LEGEND;
+  /** Weapons whose certification request is in flight. */
+  protected readonly certifying = signal<ReadonlySet<string>>(new Set());
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly saving = signal(false);
@@ -827,9 +1029,13 @@ export class WeaponRoster {
   private readonly collapsed = signal<ReadonlySet<WeaponFamilyId>>(new Set());
 
   protected readonly isManage = computed(() => this.mode() === 'manage');
-  /** A read-only view starts on the declared weapons: the rest are all "none". */
+  /**
+   * A read-only view starts on the declared weapons: the rest are all "none". An officer who can
+   * certify sees everything, since any weapon can be certified.
+   */
   protected readonly levelFilter = computed<WeaponLevelFilter>(
-    () => this.levelOverride() ?? (this.editable() ? 'all' : 'declared'),
+    () =>
+      this.levelOverride() ?? (this.editable() || this.canCertify() ? 'all' : 'declared'),
   );
   protected readonly dirty = computed(() => this.changeCount() > 0);
   protected readonly changeCount = computed(() =>
@@ -1029,11 +1235,49 @@ export class WeaponRoster {
         weapon_name: existing?.weapon_name ?? this.optionNames().get(weaponKey) ?? weaponKey,
         proficiency: existing?.proficiency ?? null,
         locked: existing?.locked ?? false,
+        certified: existing?.certified ?? false,
+        certified_by_name: existing?.certified_by_name ?? null,
         ...change,
       };
       const rest = current.filter((draft) => draft.weapon_key !== weaponKey);
-      return next.proficiency === null && !next.locked ? rest : [...rest, next];
+      return next.proficiency === null && !next.locked && !next.certified ? rest : [...rest, next];
     });
+  }
+
+  /**
+   * Certifies a weapon, or withdraws its certification, at once. Only this weapon's certification
+   * is taken from the answer, so unsaved level and lock edits stay in the draft.
+   */
+  protected async toggleCertified(entry: WeaponEntry): Promise<void> {
+    const id = this.userId();
+    if (!this.isManage() || !this.canCertify() || id === null || entry.locked) return;
+    if (this.certifying().has(entry.key)) return;
+    const certified = !entry.certified;
+    this.certifying.update((current) => new Set(current).add(entry.key));
+    try {
+      const rows = await firstValueFrom(
+        this.api.put<UserWeapon[]>(`api/users/${id}/weapons/certification`, {
+          weapon_key: entry.key,
+          certified,
+        } satisfies CertifyWeaponRequest),
+      );
+      const row = (Array.isArray(rows) ? rows : []).find((item) => item.weapon_key === entry.key);
+      this.saved.update((current) => withCertification(current, entry.key, row, 'server'));
+      this.drafts.update((current) => withCertification(current, entry.key, row, 'draft'));
+      const message = certified
+        ? this.t('weapons.certifySaved', { name: entry.name })
+        : this.t('weapons.uncertifySaved', { name: entry.name });
+      this.announcement.set(message);
+      this.toasts.success(message);
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
+    } finally {
+      this.certifying.update((current) => {
+        const next = new Set(current);
+        next.delete(entry.key);
+        return next;
+      });
+    }
   }
 
   protected async save(): Promise<void> {
