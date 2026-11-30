@@ -7,6 +7,19 @@ fn default_event_delivery() -> String {
     "calendar".to_string()
 }
 
+/// `it` and `en` pin the language of public Discord messages; `auto` follows the Discord
+/// server's preferred locale.
+pub fn normalize_discord_locale(value: &str) -> Result<&'static str, String> {
+    match value.trim() {
+        "it" => Ok("it"),
+        "en" => Ok("en"),
+        "auto" => Ok("auto"),
+        other => Err(format!(
+            "discord_locale must be it, en, or auto, got '{other}'"
+        )),
+    }
+}
+
 /// `calendar` updates the single channel calendar. `message` posts one channel
 /// message and thread. `forum` opens a forum post and applies the configured tags.
 pub fn normalize_discord_delivery(value: &str) -> Result<&'static str, String> {
@@ -180,6 +193,11 @@ pub struct GuildSettingsView {
     pub trial_duration_days: Option<i32>,
     /// Channel for application open/closed announcements.
     pub discord_applications_status_channel_id: Option<String>,
+    /// Role pinged by the application open/closed announcement; `null` pings `@everyone`.
+    pub discord_applications_status_role_id: Option<String>,
+    /// Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred
+    /// locale, English when Discord cannot be asked).
+    pub discord_locale: String,
     /// Whether new applications are accepted.
     pub discord_applications_open: bool,
     /// Application panel title.
@@ -284,6 +302,8 @@ impl GuildSettingsView {
             trial_role_id: model.trial_role_id,
             trial_duration_days: model.trial_duration_days,
             discord_applications_status_channel_id: model.discord_applications_status_channel_id,
+            discord_applications_status_role_id: model.discord_applications_status_role_id,
+            discord_locale: model.discord_locale,
             discord_applications_open: model.discord_applications_open,
             discord_applications_panel_title: model.discord_applications_panel_title,
             discord_applications_panel_message: model.discord_applications_panel_message,
@@ -471,6 +491,10 @@ pub struct UpdateGuildSettingsRequest {
     pub discord_applications_accepted_role_id: Option<String>,
     /// New application status channel; empty clears it.
     pub discord_applications_status_channel_id: Option<String>,
+    /// Role pinged by the application status announcement; empty clears it (pings `@everyone`).
+    pub discord_applications_status_role_id: Option<String>,
+    /// Language of public Discord messages: `it`, `en`, or `auto`. Omit to leave unchanged.
+    pub discord_locale: Option<String>,
     /// New application open state.
     pub discord_applications_open: Option<bool>,
     /// New panel title.
