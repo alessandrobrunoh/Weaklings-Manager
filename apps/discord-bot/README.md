@@ -117,7 +117,7 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs migrated commands and components: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds the modules on the framework (`/help`, `/warn`).
+- `src/modules/` holds the modules on the framework (`/help`, `/warn`, applications and tickets with `/admin applications`, giveaways with `/giveaway`).
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
@@ -139,9 +139,12 @@ Legacy button handlers split custom IDs on `:` and dispatch by namespace and act
 ```
 
 Examples:
-- `ticket:create` — Start a ticket
-- `ticket:close:42` — Close ticket #42
-- `application:manage:42` — Open management controls for application #42
+- `event:undo-flash:42` — Undo flash mass #42 during its grace period
+- `bank:…` — Guild bank actions
+
+Messages posted before a module moved to the framework keep their old ids. The module claims
+them with a `legacy` parser, so `ticket:create`, `ticket:close:42`, `application:manage:42` or
+`giveaway:join:7` still work on panels, threads and cards already in Discord.
 
 ## Polling State
 
