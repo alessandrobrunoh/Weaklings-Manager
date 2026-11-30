@@ -6,11 +6,13 @@ import { fakeCapabilities } from '../../testing/fake-caps.js';
 import { fakeCommand, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { testRouter } from '../../testing/harness.js';
 import { createKit } from '../../ui/kit.js';
-import { frameworkCommands } from '../index.js';
+import { frameworkCommands as allCommands } from '../index.js';
 import { helpListing } from './view.js';
 
 type Fake = Interaction & FakeRecord;
 const ui = createKit({ brand: 'Iron Wolves', t: translator('en'), frontendUrl: 'https://guild.example' });
+/** /help and /warn only, so feature modules added later do not change these counts. */
+const frameworkCommands = () => allCommands().filter((c) => c.module === 'dashboard' || c.module === 'warns');
 
 test('/help lists only what the member can use and counts the rest', () => {
   const member = helpListing(frameworkCommands(), fakeCapabilities(), ui);
