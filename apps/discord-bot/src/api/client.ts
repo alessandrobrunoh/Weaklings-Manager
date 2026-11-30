@@ -107,46 +107,64 @@ export class ApiClient {
     }
   }
 
+  /**
+   * A `GET` revalidated with `If-None-Match`: `notModified` when the backend answers 304, so the
+   * caller keeps its cached copy. Used by the capability caches.
+   */
+  async getConditional<T>(
+    path: string,
+    discordId: string | undefined,
+    etag?: string,
+  ): Promise<ConditionalResult<T>> {
+    const url = this.buildUrl(path);
+    const extra: Record<string, string> = etag ? { 'If-None-Match': etag } : {};
+    const res = await this.send('GET', url, undefined, discordId, extra);
+    const nextEtag = res.headers.get('ETag') ?? undefined;
+    if (res.status === 304) {
+      return { notModified: true, etag: nextEtag ?? etag };
+    }
+    if (!res.ok) {
+      throw await apiErrorFrom(res);
+    }
+    const json = (await res.json()) as ApiResponse<T>;
+    return { notModified: false, data: json.data, etag: nextEtag };
+  }
+
+  private async send(
+    method: string,
+    url: string,
+    body: unknown,
+    discordId: string | undefined,
+    extraHeaders: Record<string, string> = {},
+  ): Promise<Response> {
+    const headers = { ...(this.headers(discordId) as Record<string, string>), ...extraHeaders };
+
+    const init: RequestInit = { method, headers, signal: AbortSignal.timeout(API_REQUEST_TIMEOUT_MS) };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+        throw new ApiError(504, `Backend did not answer ${method} ${new URL(url).pathname} in time`, TIMEOUT_CODE);
+      }
+      throw error;
+    }
+  }
+
   private async request<T>(
     method: string,
     url: string,
     body?: unknown,
     discordId?: string,
   ): Promise<T> {
-    const headers = this.headers(discordId);
-
-    const init: RequestInit = { method, headers, signal: AbortSignal.timeout(API_REQUEST_TIMEOUT_MS) };
-    if (body !== undefined) {
-      (headers as Record<string, string>)['Content-Type'] = 'application/json';
-      init.body = JSON.stringify(body);
-    }
-
-    let res: Response;
-    try {
-      res = await fetch(url, init);
-    } catch (error) {
-      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-        throw new ApiError(504, `Backend did not answer ${method} ${new URL(url).pathname} in time`);
-      }
-      throw error;
-    }
+    const res = await this.send(method, url, body, discordId);
 
     if (!res.ok) {
-      let detail: string = res.statusText;
-      let code: string | undefined;
-      try {
-        const err = (await res.json()) as { detail?: string; message?: string; code?: string };
-        detail = err.detail ?? err.message ?? detail;
-        code = err.code;
-      } catch {
-        // ignore JSON parse errors
-      }
-      if (res.status === 403 && code === ACCOUNT_BLOCKED_CODE) {
-        // Every command surfaces `error.message`, so one clear sentence reaches the member
-        // whichever command they ran.
-        throw new ApiError(res.status, ACCOUNT_BLOCKED_MESSAGE, code);
-      }
-      throw new ApiError(res.status, detail, code);
+      throw await apiErrorFrom(res);
     }
 
     // 204 No Content
@@ -189,12 +207,53 @@ export class ApiClient {
   }
 }
 
+/** Result of {@link ApiClient.getConditional}. */
+export type ConditionalResult<T> =
+  | { notModified: true; etag?: string }
+  | { notModified: false; data: T; etag?: string };
+
+/** `ApiError.code` the client sets itself when the backend does not answer in time. */
+export const TIMEOUT_CODE = 'timeout';
+
+/** Problem code the backend sends (HTTP 403) when a permission check refused the request. */
+export const PERMISSION_DENIED_CODE = 'permission_denied';
+
+/** Problem code the backend sends (HTTP 403) when the module is not offered to the tenant. */
+export const MODULE_UNAVAILABLE_CODE = 'module_unavailable';
+
+async function apiErrorFrom(res: Response): Promise<ApiError> {
+  let detail: string = res.statusText;
+  let code: string | undefined;
+  let details: Record<string, unknown> | undefined;
+  try {
+    const err = (await res.json()) as {
+      detail?: string;
+      message?: string;
+      code?: string;
+      details?: Record<string, unknown>;
+    };
+    detail = err.detail ?? err.message ?? detail;
+    code = err.code;
+    details = err.details && typeof err.details === 'object' ? err.details : undefined;
+  } catch {
+    // ignore JSON parse errors
+  }
+  if (res.status === 403 && code === ACCOUNT_BLOCKED_CODE) {
+    // Legacy commands surface `error.message`, so one clear sentence reaches the member
+    // whichever command they ran.
+    return new ApiError(res.status, ACCOUNT_BLOCKED_MESSAGE, code, details);
+  }
+  return new ApiError(res.status, detail, code, details);
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
     /** Stable machine-readable problem code from the backend, e.g. `account_blocked`. */
     public readonly code?: string,
+    /** Code-specific extra data, e.g. `{ permission: 'warns.issue' }` for `permission_denied`. */
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
