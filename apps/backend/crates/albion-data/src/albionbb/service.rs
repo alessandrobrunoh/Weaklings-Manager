@@ -8,7 +8,7 @@
 //!   two minutes while it is still running (its totals keep changing).
 //! * Guild info: cached for a day.
 //! * Guild battle catalogs (the list pages the battles module pages through):
-//!   cached for a minute, single-flight per query.
+//!   cached for four minutes, single-flight per query.
 //! * Battle list and kill feed reads are not cached.
 
 use std::collections::HashSet;
@@ -33,7 +33,11 @@ const IN_PROGRESS_BATTLE_TTL: Duration = Duration::from_mins(2);
 /// for a while after the end time.
 const BATTLE_SETTLE_WINDOW: chrono::Duration = chrono::Duration::minutes(15);
 /// How long a guild battle catalog is reused.
-const CATALOG_CACHE_TTL: Duration = Duration::from_mins(1);
+///
+/// A catalog is up to 20 upstream pages. At one minute the sync worker (every two minutes)
+/// refetched all of them on every tick, which is what kept `AlbionBB` answering 429. Four
+/// minutes still beats the battle list's five-minute refresh.
+const CATALOG_CACHE_TTL: Duration = Duration::from_mins(4);
 /// Entries kept per cache before the oldest is evicted.
 const MAX_CACHE_ENTRIES: usize = 2_000;
 
