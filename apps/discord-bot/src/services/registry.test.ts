@@ -7,21 +7,23 @@ import { fakeCapabilitiesDoc } from '../testing/fake-caps.js';
 import { commandPayload, frameworkCommandJson } from './registry.js';
 
 type Json = { name: string; type?: number; options?: Array<{ name: string }> };
+/** `/help` and `/warn` only: the lists below must not move when another module is added. */
+const helpAndWarn = () => frameworkCommands().filter((c) => c.module === 'dashboard' || c.module === 'warns');
 
 test('framework commands of a switched-off module are not registered', () => {
-  const on = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc()) as Json[];
+  const on = frameworkCommandJson(helpAndWarn(), fakeCapabilitiesDoc()) as Json[];
   assert.deepEqual(on.map((c) => c.name).sort(), ['Warn', 'help', 'warn']);
   assert.deepEqual(
     on.find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
     ['ack', 'issue', 'list', 'revoke'],
   );
 
-  const off = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
+  const off = frameworkCommandJson(helpAndWarn(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
   assert.deepEqual(off.map((c) => c.name), ['help']);
 });
 
 test('without a capabilities document every framework command is registered', () => {
-  assert.equal(frameworkCommandJson(frameworkCommands(), null).length, 3);
+  assert.equal(frameworkCommandJson(frameworkCommands(), null).length, frameworkCommands().length);
 });
 
 test('legacy and framework commands are registered together, and the old warn commands are gone', async () => {
