@@ -90,10 +90,16 @@ pub async fn persist_enemy_facts(
     let mut player_ids: HashMap<String, (i64, i64)> = HashMap::new();
     for player in &facts.players {
         let Some(&enemy_guild_id) = guild_ids.get(&player.guild_key) else {
-            // Should not happen structurally: aggregate_battle always emits a
-            // guild fact for every guild that fields an enemy player. Skip
-            // rather than fail the whole transaction or insert a row that
-            // would violate the NOT NULL FK constraint.
+            // A guildless player has no guild to point at, and `enemy_players`
+            // requires one: an ordinary case, skipped quietly.
+            if player.guild_key == "name:" {
+                tracing::debug!(player_key = %player.player_key, "skipping guildless enemy player");
+                continue;
+            }
+            // Otherwise it should not happen: aggregate_battle emits a guild
+            // fact for every guild that fields an enemy player. Skip rather
+            // than fail the whole transaction or insert a row that would
+            // violate the NOT NULL FK constraint.
             tracing::warn!(
                 guild_key = %player.guild_key,
                 player_key = %player.player_key,

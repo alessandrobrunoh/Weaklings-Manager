@@ -124,6 +124,28 @@ pub struct AlbionDataApiClient {
     http: reqwest::Client,
     /// Overrides the regional host; tests point it at a local fake upstream.
     base_url_override: Option<String>,
+    /// Waits before each retry of a rate-limited or failed request, when the
+    /// upstream sends no `Retry-After`. Its length is the retry budget.
+    retry_delays: &'static [Duration],
+}
+
+/// Default waits between retries of a 429/5xx price request.
+const RETRY_DELAYS: &[Duration] = &[Duration::from_secs(5), Duration::from_secs(20)];
+
+/// Longest `Retry-After` honoured, so one throttled lookup cannot stall a worker for minutes.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+/// The upstream's `Retry-After` in seconds, capped at [`MAX_RETRY_AFTER`].
+fn retry_after(response: &reqwest::Response) -> Option<Duration> {
+    response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .map(|seconds| Duration::from_secs(seconds).min(MAX_RETRY_AFTER))
 }
 
 impl AlbionDataApiClient {
@@ -147,14 +169,17 @@ impl AlbionDataApiClient {
         Self {
             http,
             base_url_override: None,
+            retry_delays: RETRY_DELAYS,
         }
     }
 
-    /// Sends every request to `base_url` instead of the regional host.
+    /// Sends every request to `base_url` instead of the regional host, and retries without
+    /// waiting so tests stay fast.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn with_base_url(mut self, base_url: String) -> Self {
         self.base_url_override = Some(base_url);
+        self.retry_delays = &[Duration::ZERO, Duration::ZERO];
         self
     }
 
@@ -204,10 +229,34 @@ impl AlbionDataApiClient {
         self.get_json(&url).await
     }
 
+    /// GETs `url` and decodes the JSON body.
+    ///
+    /// The public API rate-limits per client (429), and the battle sync prices several battles
+    /// in a row, so a 429 or 5xx is retried a few times, waiting for `Retry-After` when present.
     async fn get_json<T: for<'de> Deserialize<'de>>(&self, url: &str) -> Result<T, AppError> {
-        let response = self.http.get(url).send().await.map_err(|error| {
-            AppError::UpstreamService(format!("Failed to contact Albion Online Data API: {error}"))
-        })?;
+        let mut attempt = 0;
+        let response = loop {
+            let response = self.http.get(url).send().await.map_err(|error| {
+                AppError::UpstreamService(format!(
+                    "Failed to contact Albion Online Data API: {error}"
+                ))
+            })?;
+            let status = response.status();
+            let retryable =
+                status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
+            if !retryable || attempt >= self.retry_delays.len() {
+                break response;
+            }
+            let delay = retry_after(&response).unwrap_or(self.retry_delays[attempt]);
+            tracing::warn!(
+                attempt = attempt + 1,
+                status = status.as_u16(),
+                delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+                "Albion Online Data request failed transiently, retrying"
+            );
+            tokio::time::sleep(delay).await;
+            attempt += 1;
+        };
 
         if !response.status().is_success() {
             return Err(AppError::UpstreamService(format!(

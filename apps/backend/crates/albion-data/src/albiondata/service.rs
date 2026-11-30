@@ -72,6 +72,16 @@ impl AlbionDataService {
         }
     }
 
+    /// A service whose market requests all go to `base_url` (a local fake upstream).
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_base_url(base_url: String) -> Self {
+        Self {
+            client: AlbionDataApiClient::new(None).with_base_url(base_url),
+            ..Self::new("europe".to_string(), None)
+        }
+    }
+
     /// Same client, with the tenant's region as the default server.
     #[must_use]
     pub fn with_default_server(&self, default_server: String) -> Self {
