@@ -2012,8 +2012,8 @@ function modulesRefusedHarness(refused: { battles: boolean; giveaways: boolean }
     id: "events-channel",
     isTextBased: () => true,
     isDMBased: () => false,
-    send: async (payload: { content?: string; embeds?: Array<{ data?: { footer?: { text?: string } } }> }) => {
-      const battle = /Battle #(\d+)/.exec(payload.embeds?.[0]?.data?.footer?.text ?? "");
+    send: async (payload: { content?: string }) => {
+      const battle = /v1:battle:scout:(\d+)/.exec(JSON.stringify(payload));
       sent.push(battle ? `battle:${battle[1]}` : `event:${payload.content ?? ""}`);
       return {
         id: "message",
@@ -2341,6 +2341,7 @@ test("battle announcements do not skip a higher id that is sorted onto a later p
       guilds: [],
     });
     const announced: number[] = [];
+    const payloads: unknown[] = [];
     const api = {
       guildId: "100000000000000001",
       get: async (path: string, _discordId?: string, params?: Record<string, string | number>) => {
@@ -2370,19 +2371,32 @@ test("battle announcements do not skip a higher id that is sorted onto a later p
       id: "battles-channel",
       isTextBased: () => true,
       isDMBased: () => false,
-      send: async (payload: { embeds?: Array<{ data?: { footer?: { text?: string } } }> }) => {
-        const footer = payload.embeds?.[0]?.data?.footer?.text ?? "";
-        const match = /Battle #(\d+)/.exec(footer);
+      send: async (payload: unknown) => {
+        payloads.push(payload);
+        const match = /v1:battle:scout:(\d+)/.exec(JSON.stringify(payload));
         if (match) announced.push(Number(match[1]));
         return { id: "battle-msg" };
       },
     };
     const client = {
       channels: { fetch: async () => channel },
+      guilds: { cache: { get: () => ({ preferredLocale: "it" }) } },
     } as unknown as Client;
     const poller = new Poller(client, api, settings, 60_000, directory);
     await poller.pollNow();
     assert.deepEqual(announced.sort((a, b) => a - b), [2, 9]);
+
+    // The report is a Components V2 card in the server's language, with the website link and
+    // the scout button (checked against whoever clicks it).
+    const report = payloads[0] as { flags: number; embeds?: unknown; content?: unknown };
+    assert.ok(report.flags & (1 << 15), "Components V2");
+    assert.equal(report.embeds, undefined);
+    assert.equal(report.content, undefined);
+    const text = JSON.stringify(report);
+    assert.match(text, / · Battaglia/);
+    assert.match(text, /Dettaglio sul sito/);
+    assert.match(text, /\/battles\/2"/);
+    assert.match(text, /"custom_id":"v1:battle:scout:2"/);
     const saved = JSON.parse(
       readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),
     ) as { lastBattleId: number };

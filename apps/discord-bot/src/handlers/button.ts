@@ -14,7 +14,6 @@ import type {
   EventSignupOptionsView,
   PaginatedData,
   EventView,
-  BattleSummary,
   GiveawayDetailView,
 } from "../api/types.js";
 import {
@@ -26,7 +25,6 @@ import {
   buildEventReminderMessage,
   buildEventSummaryEmbed,
 } from "../embeds/event.embed.js";
-import { buildBattleListEmbed } from "../embeds/battle.embed.js";
 import { createResponseEmbed } from '../embeds/theme.js';
 import { formatSilver } from '../format.js';
 import { FLASH_UNDO_WINDOW_MS, getPoller } from "../services/poller.js";
@@ -91,8 +89,6 @@ export async function handleButton(
       await handleGiveawayButton(interaction, api, action, rest);
     } else if (ns === "events") {
       await handleEventsNav(interaction, api, action, rest);
-    } else if (ns === "battles") {
-      await handleBattlesNav(interaction, api, action, rest);
     } else if (ns === "bank") {
       await handleBankButton(interaction, api, action, rest);
     } else if (ns === "application") {
@@ -886,50 +882,6 @@ async function handleEventsNav(
       .setDisabled(newPage <= 1),
     new ButtonBuilder()
       .setCustomId(`events:next:${newPage}`)
-      .setLabel("Next ▶")
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(newPage >= result.total_pages),
-  );
-
-  await interaction.editReply({ embeds: [embed], components: [navRow] });
-}
-
-async function handleBattlesNav(
-  interaction: ButtonInteraction,
-  api: ApiClient,
-  action: string,
-  rest: string[],
-): Promise<void> {
-  const currentPage = Number(rest[0]) ?? 1;
-  const newPage =
-    action === "next" ? currentPage + 1 : Math.max(1, currentPage - 1);
-
-  await interaction.deferUpdate();
-
-  const result = await api.get<PaginatedData<BattleSummary>>(
-    "api/battles",
-    interaction.user.id,
-    { page: newPage, limit: 10 },
-  );
-
-  const embed = buildBattleListEmbed(
-    result.items,
-    result.current_page,
-    result.total_pages,
-  );
-
-  const { ActionRowBuilder, ButtonBuilder, ButtonStyle } =
-    await import("discord.js");
-  const navRow = new ActionRowBuilder<
-    InstanceType<typeof ButtonBuilder>
-  >().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`battles:prev:${newPage}`)
-      .setLabel("◀ Prev")
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(newPage <= 1),
-    new ButtonBuilder()
-      .setCustomId(`battles:next:${newPage}`)
       .setLabel("Next ▶")
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(newPage >= result.total_pages),

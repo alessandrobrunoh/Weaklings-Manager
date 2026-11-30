@@ -36,8 +36,10 @@ import {
   buildGiveawayActionRow,
   buildGiveawayWinnerMessage,
 } from "../embeds/giveaway.embed.js";
-import { buildBattleEmbed } from "../embeds/battle.embed.js";
-import { withBrandName } from "../embeds/branding.js";
+import { battleAnnouncement } from "../modules/battles/index.js";
+import { publicLocale, translator } from "../copy/index.js";
+import { createKit } from "../ui/kit.js";
+import { brandName, withBrandName } from "../embeds/branding.js";
 import { tenantBrandName } from "./tenant-gate.js";
 import {
   buildApplicationPanelMessage,
@@ -2462,9 +2464,14 @@ export class Poller {
       const channel = await this.getTextChannel(battlesChannelId);
       if (!channel) return;
 
+      // A public post: the server's language and the tenant's name, as every channel message.
+      const ui = createKit({
+        brand: brandName(),
+        t: translator(publicLocale(this.client.guilds?.cache?.get(this.guildId))),
+        frontendUrl: config.FRONTEND_URL,
+      });
       for (const battle of newBattles) {
-        const embed = buildBattleEmbed(battle);
-        await channel.send({ embeds: [embed] });
+        await channel.send(battleAnnouncement(ui, battle));
         console.log(`[Poller] Announced battle #${battle.battle_id}`);
         // Advance per item (the list is sorted ascending) so a later failure
         // cannot make the next tick re-send battles that already reached Discord.

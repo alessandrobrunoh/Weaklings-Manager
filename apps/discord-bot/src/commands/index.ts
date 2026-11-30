@@ -28,7 +28,6 @@ import * as eventCalendarRefresh from './event-calendar-refresh.js';
 import * as flash from './flash.js';
 import * as balance from './balance.js';
 import * as balanceRequest from './balance-request.js';
-import * as battles from './battles.js';
 import * as users from './users.js';
 import * as link from './link.js';
 import * as register from './register.js';
@@ -57,7 +56,6 @@ export const commands = new Map<string, BotCommand>([
   ['flash', flash],
   ['balance', balance],
   ['balance-request', balanceRequest],
-  ['battles', battles],
   ['users', users],
   ['link', link],
   ['register', register],
