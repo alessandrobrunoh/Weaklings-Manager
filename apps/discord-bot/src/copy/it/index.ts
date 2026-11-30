@@ -9,6 +9,7 @@ import { warn } from './warn.js';
 import { battles } from './battles.js';
 import { comps } from './comps.js';
 import { intel } from './intel.js';
+import { notifications } from './notifications.js';
 
 export const it: Copy = {
   common,
@@ -17,4 +18,5 @@ export const it: Copy = {
   battles,
   comps,
   intel,
+  notifications,
 };

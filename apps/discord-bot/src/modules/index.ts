@@ -4,6 +4,7 @@ import { warnModule } from './warn/index.js';
 import { battlesModule } from './battles/index.js';
 import { compsModule } from './comps/index.js';
 import { intelModule } from './intel/index.js';
+import { notificationsModule } from './notifications/index.js';
 
 /**
  * Feature modules on the framework. A slice that migrates a module adds one line here (and
@@ -11,7 +12,7 @@ import { intelModule } from './intel/index.js';
  */
 const featureModules: readonly FrameworkModule[] = [
   warnModule,
-  battlesModule, intelModule, compsModule,
+  battlesModule, intelModule, compsModule, notificationsModule,
 ];
 
 /** Every framework command, `/help` included. */

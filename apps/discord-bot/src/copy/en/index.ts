@@ -10,6 +10,7 @@ import { warn } from './warn.js';
 import { battles } from './battles.js';
 import { comps } from './comps.js';
 import { intel } from './intel.js';
+import { notifications } from './notifications.js';
 
 export const en = {
   common,
@@ -18,4 +19,5 @@ export const en = {
   battles,
   comps,
   intel,
+  notifications,
 } as const;
