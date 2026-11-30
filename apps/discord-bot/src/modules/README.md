@@ -11,6 +11,7 @@ menus and components) and its tests.
 - `index.ts` exports `frameworkModules` (registration order) and `frameworkCommands()`. A slice adds its module to `featureModules`.
 - `help/`: `/help`, the commands the member can use grouped by module, a "details" select and the count of hidden entries. `LEGACY_COMMANDS_REMAIN` adds a line about commands not migrated yet.
 - `warn/`: `/warn issue|list|revoke|ack`, the user menu `Apps → Warn` and its form, the page buttons, the revoke select and the "Take charge" button.
+- `bank/`: `/bank balance|withdraw|history|pending|approve|reject` and `/bank tx add|edit|delete`, the withdrawal form, the Movements pages, the private review card and the staff card's `v1:bank:approve|reject:{txId}` buttons (legacy `bank:accept|reject:{id}` and `bank:request_all` included). `amount.ts` parses `2m`, `500k`, `2.000.000` and `all`/`tutto`.
 
 ## Invariants
 
@@ -18,6 +19,7 @@ menus and components) and its tests.
 - Every rule matches the backend catalogue (`testing/catalogue.test.ts`) and every guarded entry is in the generated permission matrix.
 - A warn is saved before its direct message. The DM is in the server's language and says that at the threshold the officers review the case; nothing happens automatically.
 - `/warn revoke` and the revoke select ask for confirmation. The revoke select and "Take charge" are shown only to members who may use them.
+- A withdrawal is decided before the card changes; the card then shows who decided and when (a rejection in the denied tone) and the member's DM is best effort. The backend withdraws whole credits, so an amount requests the oldest credits that fit and the reply states the real total.
 
 ## Side Effects
 

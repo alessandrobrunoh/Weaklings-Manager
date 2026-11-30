@@ -4,6 +4,7 @@
  * One file per module. A new module adds its file next to these and one line below; the
  * Italian index gets the same line.
  */
+import { bank } from './bank.js';
 import { common } from './common.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
@@ -12,4 +13,5 @@ export const en = {
   common,
   help,
   warn,
+  bank,
 } as const;

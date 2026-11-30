@@ -14,8 +14,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Refresh event calendars | `/event-calendar-refresh` (`events.edit`) |
 | Join Event by Role | `/event-join [event_id]` + role/build select menus |
 | Leave Event | `/event-leave [event_id]` |
-| View Balance | `/balance` |
-| Request Withdrawal | `/balance-request` |
+| Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
 | View Battles | `/battles [page]` |
 | View Build | `/build [nome]` — uses `Nome Categoria Creatore` without hyphens and sends one item-collage image |
 | View Members | `/users [search] [page]` |
@@ -130,7 +129,8 @@ The runtime entrypoint is `src/index.ts`; its child-module boundaries are summar
 
 Framework components use `v1:{namespace}:{action}[:{param}…]`, at most 100 characters, with
 typed params (`v1:warn:page:41:222222222222222222:2`). The router owns every `v1:` id; one this
-build does not know answers "this button no longer works".
+build does not know answers "this button no longer works". A component may also accept a
+legacy id still on old messages (`bank:accept:482` runs `v1:bank:approve:482`).
 
 Legacy button handlers split custom IDs on `:` and dispatch by namespace and action. Remaining parts are action-specific; not every ID has an entity ID.
 

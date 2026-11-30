@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ Nessun credito sta in 100.000\nI crediti si richiedono interi e il più piccolo vale 620.000. Chiedi almeno quella cifra, oppure `tutto`."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

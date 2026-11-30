@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Request sent\n**1,470,000** silver. The bank staff see it in the transactions channel, and we will message you privately once they decide.\nCredits are requested whole: the closest total within 2,000,000 is 1,470,000."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

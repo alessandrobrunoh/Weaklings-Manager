@@ -1,0 +1,20 @@
+{
+  "custom_id": "v1:bank:withdraw-form",
+  "title": "Withdrawal request",
+  "components": [
+    {
+      "type": 18,
+      "label": "Amount",
+      "description": "For example 2m, 500k or all",
+      "component": {
+        "type": 4,
+        "custom_id": "amount",
+        "style": 1,
+        "required": true,
+        "value": "2m",
+        "placeholder": "For example 2m, 500k or all",
+        "max_length": 20
+      }
+    }
+  ]
+}

@@ -20,6 +20,10 @@
         },
         {
           "type": 10,
+          "content": "**Banca**\n`/bank balance` `/bank withdraw` `/bank history`"
+        },
+        {
+          "type": 10,
           "content": "**Moderazione**\n`/warn issue` `/warn list` `/warn revoke` `/warn ack` `Apps › Warn`"
         },
         {
@@ -42,6 +46,10 @@
                 {
                   "label": "/warn",
                   "value": "warn"
+                },
+                {
+                  "label": "/bank",
+                  "value": "bank"
                 }
               ]
             }
@@ -49,7 +57,7 @@
         },
         {
           "type": 10,
-          "content": "-# Altri comandi sono in aggiornamento: scrivi / per vederli tutti."
+          "content": "-# 6 comandi nascosti perché richiedono permessi che non hai.\n-# Altri comandi sono in aggiornamento: scrivi / per vederli tutti."
         }
       ]
     }
