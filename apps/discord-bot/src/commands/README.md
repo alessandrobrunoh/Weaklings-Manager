@@ -24,7 +24,7 @@ This directory defines the bot's slash-command interface plus registered message
 ## Side Effects
 
 - Commands respond to Discord interactions and may call backend APIs or mutate Discord messages and channels.
-- `applications-panel` sends the configured panel and persists its message ID through the API.
+- `applications-panel` reads the settings as the invoking member first, so a member without `admin.settings.manage` gets the backend's 403 before anything is posted; it then sends the panel and persists its message ID as that member.
 - Event calendar refresh delegates to the poller; balance, moderation, and progression commands submit their corresponding API operations. Automated poller lifecycle jobs remain bot-driven.
 - A warning is persisted before its best-effort direct message; failure to DM does not undo the warning.
 
