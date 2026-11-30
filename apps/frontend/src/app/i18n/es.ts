@@ -2276,7 +2276,9 @@ export const es: TranslationDict = {
   'admin.applications.archiveCategoryHint': 'Canal de texto opcional para enlaces a hilos resueltos.',
   'admin.applications.manageRole': 'Rol gestor',
   'admin.applications.manageRoleHint':
-    'Rol de Discord autorizado a aceptar, rechazar o cerrar candidaturas.',
+    'Rol de Discord mencionado y añadido a los hilos de candidaturas y tickets. Para aceptar, rechazar o cerrar hace falta el permiso applications.manage en el sitio.',
+  'admin.applications.manageRoleUnlinked':
+    'Este rol de Discord no está vinculado a ningún rol del sitio con applications.manage, así que sus miembros no pueden decidir candidaturas. Vincúlalo en Admin → Roles.',
   'admin.applications.acceptedRole': 'Rol de aceptación',
   'admin.applications.acceptedRoleHint':
     'Rol de Discord asignado al miembro cuando su candidatura es aceptada.',

@@ -2582,7 +2582,9 @@ export const en = {
   'admin.applications.archiveCategoryHint': 'Optional text channel for links to resolved threads.',
   'admin.applications.manageRole': 'Manager role',
   'admin.applications.manageRoleHint':
-    'Discord role allowed to accept, decline, or close applications.',
+    'Discord role pinged and added to application and ticket threads. Accepting, declining, or closing them needs the applications.manage permission on the site.',
+  'admin.applications.manageRoleUnlinked':
+    'This Discord role is not linked to any site role with applications.manage, so its members cannot decide applications. Link it in Admin → Roles.',
   'admin.applications.acceptedRole': 'Role on acceptance',
   'admin.applications.acceptedRoleHint':
     'Discord role assigned to the member when their application is accepted.',

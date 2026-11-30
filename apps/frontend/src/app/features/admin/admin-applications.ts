@@ -7,6 +7,8 @@ import type {
   DiscordChannelView,
   DiscordRoleView,
   GuildSettingsView,
+  PermissionMatrix,
+  RolePermissionsView,
   UpdateGuildSettingsRequest,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
@@ -427,6 +429,15 @@ type StatusTab = (typeof STATUS_TABS)[number];
                 <span class="hint mt-1 block">
                   {{ t('admin.applications.manageRoleHint') }}
                 </span>
+                @if (manageRoleUnlinked()) {
+                  <p
+                    class="mt-2 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-container)] p-3 text-sm text-[var(--color-text)]"
+                    role="status"
+                    data-testid="manage-role-unlinked"
+                  >
+                    {{ t('admin.applications.manageRoleUnlinked') }}
+                  </p>
+                }
               </label>
               <label>
                 <span class="label">{{ t('admin.applications.acceptedRole') }}</span>
@@ -588,6 +599,20 @@ export class AdminApplications {
   protected readonly draft = signal<ApplicationsDraft>({ ...EMPTY_DRAFT });
   protected readonly discordRoles = signal<DiscordRoleView[]>([]);
   protected readonly discordChannels = signal<DiscordChannelView[]>([]);
+  /** Site roles with their permissions; `null` when the reader cannot see the permission matrix. */
+  protected readonly siteRoles = signal<RolePermissionsView[] | null>(null);
+  /**
+   * The Discord manager role decides nothing on its own: only `applications.manage` does. Warn when
+   * the chosen role is not the Discord role of any site role that grants that permission.
+   */
+  protected readonly manageRoleUnlinked = computed(() => {
+    const roleId = this.draft().discord_applications_manage_role_id.trim();
+    const roles = this.siteRoles();
+    if (!roleId || roles === null) return false;
+    return !roles.some(
+      (role) => role.discord_role_id === roleId && role.permissions.includes('applications.manage'),
+    );
+  });
 
   protected readonly loaded = computed(() => !this.loading());
   protected readonly isOpen = computed(() => this.draft().discord_applications_open === 'true');
@@ -691,8 +716,18 @@ export class AdminApplications {
 
   private async load(): Promise<void> {
     this.loading.set(true);
-    await Promise.all([this.loadSettings(), this.loadCatalog()]);
+    await Promise.all([this.loadSettings(), this.loadCatalog(), this.loadSiteRoles()]);
     this.loading.set(false);
+  }
+
+  /** Best effort: the matrix needs `permissions.reload`; without it the warning stays hidden. */
+  private async loadSiteRoles(): Promise<void> {
+    try {
+      const matrix = await firstValueFrom(this.api.get<PermissionMatrix>('api/admin/permissions'));
+      this.siteRoles.set(matrix.roles);
+    } catch {
+      this.siteRoles.set(null);
+    }
   }
 
   private async loadSettings(): Promise<void> {

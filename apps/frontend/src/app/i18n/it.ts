@@ -2280,7 +2280,9 @@ export const it: TranslationDict = {
   'admin.applications.archiveCategoryHint': 'Canale testuale opzionale per i collegamenti ai thread chiusi.',
   'admin.applications.manageRole': 'Ruolo gestore',
   'admin.applications.manageRoleHint':
-    'Ruolo Discord autorizzato ad accettare, rifiutare o chiudere le candidature.',
+    'Ruolo Discord menzionato e aggiunto ai thread di candidature e ticket. Per accettare, rifiutare o chiudere serve il permesso applications.manage sul sito.',
+  'admin.applications.manageRoleUnlinked':
+    'Questo ruolo Discord non è collegato a nessun ruolo del sito con applications.manage: chi lo ha non può decidere le candidature. Collegalo in Admin → Ruoli.',
   'admin.applications.acceptedRole': 'Ruolo ad accettazione',
   'admin.applications.acceptedRoleHint':
     'Ruolo Discord assegnato al membro quando la sua candidatura viene accettata.',

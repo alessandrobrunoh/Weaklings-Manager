@@ -2447,7 +2447,10 @@ export const uk: TranslationDict = {
   'admin.applications.archiveCategory': 'Канал архіву',
   'admin.applications.archiveCategoryHint': 'Необов\'язковий текстовий канал для посилань на закриті гілки.',
   'admin.applications.manageRole': 'Роль менеджера',
-  'admin.applications.manageRoleHint': 'Роль Discord, яка дозволяє приймати, відхиляти або закривати заявки.',
+  'admin.applications.manageRoleHint':
+    'Роль Discord, яку згадують і додають до гілок заявок і тікетів. Щоб приймати, відхиляти або закривати, потрібен дозвіл applications.manage на сайті.',
+  'admin.applications.manageRoleUnlinked':
+    "Ця роль Discord не пов'язана з жодною роллю сайту з applications.manage, тож її учасники не можуть ухвалювати рішення щодо заявок. Пов'яжіть її в Адмін → Ролі.",
   'admin.applications.acceptedRole': 'Роль при прийнятті',
   'admin.applications.acceptedRoleHint': 'Роль Discord, яку отримує учасник після прийняття заявки.',
   'admin.applications.statusChannel': 'Канал оголошення статусу',

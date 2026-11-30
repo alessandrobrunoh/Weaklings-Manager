@@ -2451,7 +2451,10 @@ export const fr: TranslationDict = {
   'admin.applications.archiveCategory': 'Canal d’archive',
   'admin.applications.archiveCategoryHint': 'Canal textuel facultatif pour les liens vers les fils résolus.',
   'admin.applications.manageRole': 'Rôle gestionnaire',
-  'admin.applications.manageRoleHint': 'Rôle Discord autorisé à accepter, refuser ou clôturer les candidatures.',
+  'admin.applications.manageRoleHint':
+    'Rôle Discord mentionné et ajouté aux fils des candidatures et des tickets. Accepter, refuser ou clôturer demande la permission applications.manage sur le site.',
+  'admin.applications.manageRoleUnlinked':
+    "Ce rôle Discord n'est lié à aucun rôle du site ayant applications.manage : ses membres ne peuvent pas décider des candidatures. Liez-le dans Admin → Rôles.",
   'admin.applications.acceptedRole': 'Rôle à l’acceptation',
   'admin.applications.acceptedRoleHint': 'Rôle Discord attribué au membre lorsque sa candidature est acceptée.',
   'admin.applications.statusChannel': 'Salon des annonces d’état',
