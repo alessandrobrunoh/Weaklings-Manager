@@ -10,10 +10,11 @@ import type {
   SplitDiscordSync,
   UpdateSplitDiscordSyncState,
 } from "../api/types.js";
-import {
-  buildSplitSummary,
-  buildSplitThreadName,
-} from "./split-summary.js";
+import { config } from "../config.js";
+import { publicLocale, translator } from "../copy/index.js";
+import { brandName } from "../embeds/branding.js";
+import { splitForumPost, splitThreadName } from "../modules/splits/forum.js";
+import { createKit, type Kit } from "../ui/index.js";
 import { getSettingsService } from "./settings.js";
 import {
   isUnknownDiscordChannel,
@@ -21,13 +22,29 @@ import {
   withUnarchivedThread,
 } from "./discord-thread.js";
 
-/** Creates and maintains Discord Forum posts. It never creates message-based text-channel threads. */
+/**
+ * Creates and maintains the split Forum posts. It never creates message-based text-channel threads.
+ *
+ * The post itself is drawn by the splits module (`modules/splits/forum.ts`) with the kit, in the
+ * server's language and with the tenant's name; this adapter owns only the Discord side and the
+ * backend cursors, with the system client the poller hands it.
+ */
 export class SplitForumAdapter {
   constructor(
     private readonly client: Client,
     private readonly api: ApiClient,
     private readonly forumChannelId: string,
+    /** Tests pass their own kit; the poller lets the adapter build it for the tenant. */
+    private readonly kitOverride?: Kit,
   ) {}
+
+  /** The kit of the post: the tenant's name (the poll tick's brand) and the server's language. */
+  private kit(): Kit {
+    if (this.kitOverride) return this.kitOverride;
+    const guildId = this.api.guildId;
+    const guild = guildId ? this.client.guilds?.cache?.get(guildId) : undefined;
+    return createKit({ brand: brandName(), t: translator(publicLocale(guild)), frontendUrl: config.FRONTEND_URL });
+  }
 
   async sync(item: SplitDiscordSync): Promise<boolean> {
     let thread: ThreadChannel | null;
@@ -129,9 +146,10 @@ export class SplitForumAdapter {
 
       // In a Forum Channel Discord creates the starter message and its Forum post atomically.
       // This is intentionally not Message#startThread(), which belongs to regular text channels.
+      const kit = this.kit();
       return await forum.threads.create({
-        name: buildSplitThreadName(item.detail),
-        message: buildSplitSummary(item.detail),
+        name: splitThreadName(kit, item.detail),
+        message: splitForumPost(kit, item.detail),
         ...(appliedTags ? { appliedTags } : {}),
         reason: `Create split #${item.split_id} Forum post`,
       });
@@ -160,17 +178,22 @@ export class SplitForumAdapter {
     item: SplitDiscordSync,
   ): Promise<boolean> {
     try {
+      const kit = this.kit();
+      const name = splitThreadName(kit, item.detail);
       await withUnarchivedThread(
         thread,
         `Update split #${item.split_id} Forum post`,
         async (active) => {
           const message = await active.messages.fetch(messageId);
-          await message.edit(buildSplitSummary(item.detail));
-          if (active.name !== buildSplitThreadName(item.detail)) {
-            await active.setName(
-              buildSplitThreadName(item.detail),
-              `Update split #${item.split_id} Forum post`,
-            );
+          // A post from before Components V2 is converted in place: Discord refuses the V2 flag
+          // while the old embed or the old mention line is still on the message.
+          await message.edit({
+            ...splitForumPost(kit, item.detail),
+            embeds: [],
+            ...(message.content ? { content: "" } : {}),
+          });
+          if (active.name !== name) {
+            await active.setName(name, `Update split #${item.split_id} Forum post`);
           }
         },
       );

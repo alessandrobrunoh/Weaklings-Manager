@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Client, ThreadChannel } from "discord.js";
+import { ChannelType, MessageFlags, type Client, type ThreadChannel } from "discord.js";
 import type { ApiClient } from "../api/client.js";
 import type {
   SplitDiscordSync,
   UpdateSplitDiscordSyncState,
 } from "../api/types.js";
+import { translator } from "../copy/index.js";
+import { createKit } from "../ui/index.js";
 import { SplitForumAdapter } from "./split-forum.js";
 
 const detail = {
@@ -325,4 +327,96 @@ test("split sync closes an archived Forum post when Discord rejects the delete",
   assert.equal(thread.locked, true);
   assert.equal(thread.archived, true);
   assert.deepEqual(archiveCalls, [true]);
+});
+
+const italianKit = createKit({ brand: "Iron Wolves", t: translator("it"), frontendUrl: "https://guild.example" });
+
+const roster = {
+  ...detail,
+  event_id: 7,
+  event_title: "ZvZ Mercoledì",
+  estimated_market_value: "48300000.00",
+  market_tax: "6",
+  fee: "15",
+  net_value: "35420000.00",
+  created_at: "2026-12-03T20:00:00Z",
+  participants: [
+    { user_id: 1, username: "kaelthar", discord_id: "222222222222222222", weight: 1, share_amount: "1540000.00" },
+    { user_id: 2, username: "nyx", discord_id: null, weight: 1, share_amount: "1540000.00" },
+  ],
+};
+
+test("an old embed post is converted in place to the kit post, in the server's language", async () => {
+  const edits: Array<Record<string, unknown>> = [];
+  const names: string[] = [];
+  const thread = {
+    id: "123456789012345678",
+    parentId: "forum-channel",
+    name: "Split #42 — ZvZ Mercoledì",
+    isThread: () => true,
+    messages: {
+      fetch: async () => ({
+        content: "<@222222222222222222>",
+        edit: async (payload: Record<string, unknown>) => edits.push(payload),
+      }),
+    },
+    setName: async (name: string) => names.push(name),
+  } as unknown as ThreadChannel;
+  const client = { channels: { fetch: async () => thread } } as unknown as Client;
+  const api = { put: async () => undefined } as unknown as ApiClient;
+
+  const result = await new SplitForumAdapter(client, api, "forum-channel", italianKit).sync({ ...syncItem(), detail: roster });
+
+  assert.equal(result, true);
+  assert.equal(edits.length, 1, "the same message is edited, no new post");
+  const [payload] = edits;
+  assert.deepEqual(payload.embeds, [], "the old embed is removed");
+  assert.equal(payload.content, "", "the old mention line is removed");
+  assert.equal(payload.flags, MessageFlags.IsComponentsV2);
+  const text = JSON.stringify(payload);
+  assert.match(text, /⚔ Iron Wolves · Split #42 · In attesa/);
+  assert.match(text, /Totale \*\*48\.300\.000\*\* · tassa di gilda 15% · tassa di mercato 6%/);
+  assert.match(text, /A testa \*\*1\.540\.000\*\* · 2 partecipanti/);
+  assert.match(text, /<@222222222222222222> \*\*nyx\*\*/);
+  assert.deepEqual(names, ["Split #42 · ZvZ Mercoledì · 3 dic"]);
+});
+
+test("a new split gets a kit Forum post that pings who took part", async () => {
+  const creates: Array<Record<string, unknown>> = [];
+  const forum = {
+    id: "forum-channel",
+    type: ChannelType.GuildForum,
+    flags: { has: () => false },
+    availableTags: [],
+    permissionsFor: () => ({ has: () => true }),
+    threads: {
+      create: async (options: Record<string, unknown>) => {
+        creates.push(options);
+        return {
+          id: "323456789012345678",
+          name: options.name,
+          appliedTags: [],
+          fetchStarterMessage: async () => ({ id: "323456789012345678" }),
+          messages: { fetch: async () => ({ content: "", edit: async () => undefined }) },
+          setName: async () => undefined,
+        };
+      },
+    },
+  };
+  const client = { user: {}, channels: { fetch: async () => forum } } as unknown as Client;
+  const api = { put: async () => undefined } as unknown as ApiClient;
+
+  const result = await new SplitForumAdapter(client, api, "forum-channel", italianKit).sync({
+    ...syncItem(),
+    thread_id: null,
+    summary_message_id: null,
+    detail: roster,
+  });
+
+  assert.equal(result, true);
+  assert.equal(creates.length, 1);
+  assert.equal(creates[0].name, "Split #42 · ZvZ Mercoledì · 3 dic");
+  const message = creates[0].message as { flags: number; allowedMentions: { users: string[] } };
+  assert.equal(message.flags, MessageFlags.IsComponentsV2);
+  assert.deepEqual(message.allowedMentions.users, ["222222222222222222"]);
 });

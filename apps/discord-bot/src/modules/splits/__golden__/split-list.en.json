@@ -1,0 +1,78 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Loot splits\n### Loot splits · 12\n**#118** ZvZ Wednesday · Pending · 38,591,700 · 23 participants · <t:1796328000:d>\n**#117** No event · Completed · 38,591,700 · 4 participants · <t:1796328000:d>"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:split:open",
+              "placeholder": "Open a split…",
+              "options": [
+                {
+                  "label": "Loot split #118 · ZvZ Wednesday",
+                  "value": "118",
+                  "description": "Pending"
+                },
+                {
+                  "label": "Loot split #117 · No event",
+                  "value": "117",
+                  "description": "Completed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "◀",
+              "custom_id": "v1:split:page:all:0",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Page 1 of 2",
+              "custom_id": "v1:split:page:all:1",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "▶",
+              "custom_id": "v1:split:page:all:2"
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Open on the website",
+              "url": "https://guild.example/splits"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "custom_id": "v1:split:create-form",
+  "title": "New split",
+  "components": [
+    {
+      "type": 18,
+      "label": "Island and tab of the loot",
+      "component": {
+        "type": 3,
+        "custom_id": "tab",
+        "placeholder": "Island and tab of the loot",
+        "options": [
+          {
+            "label": "Wolf Den · Loot",
+            "value": "5"
+          },
+          {
+            "label": "Wolf Den · Bags",
+            "value": "6"
+          }
+        ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "Market value",
+      "component": {
+        "type": 4,
+        "custom_id": "value",
+        "style": 1,
+        "required": true,
+        "placeholder": "For example 48m",
+        "max_length": 20
+      }
+    },
+    {
+      "type": 18,
+      "label": "Repairs",
+      "component": {
+        "type": 4,
+        "custom_id": "repairs",
+        "style": 1,
+        "required": false,
+        "placeholder": "Optional, for example 1.2m",
+        "max_length": 20
+      }
+    },
+    {
+      "type": 18,
+      "label": "Event id",
+      "component": {
+        "type": 4,
+        "custom_id": "event",
+        "style": 1,
+        "required": false,
+        "placeholder": "Optional: the participants come from its sign-ups",
+        "max_length": 12
+      }
+    },
+    {
+      "type": 18,
+      "label": "Note",
+      "component": {
+        "type": 4,
+        "custom_id": "note",
+        "style": 1,
+        "required": false,
+        "placeholder": "Optional, for example the boss or the item",
+        "max_length": 200
+      }
+    }
+  ]
+}
