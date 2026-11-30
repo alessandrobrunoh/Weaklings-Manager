@@ -1,6 +1,8 @@
 # Discord bot: rifacimento di comandi, interazioni e messaggi
 
-> Stato: **proposta**, nessuna implementazione. Modalità: Full (cross-component, sicurezza, molti messaggi persistenti).
+> Stato: **implementato** (slice 0–7) sul branch `feat/discord-bot-overhaul`, unito in `main` in locale; verifica manuale su un server Discord di test ancora da fare. Le deviazioni dal catalogo sono in §9.
+>
+> Stato originale: **proposta**, nessuna implementazione. Modalità: Full (cross-component, sicurezza, molti messaggi persistenti).
 > Fonti: ispezione di `apps/discord-bot`, `apps/backend`, `apps/frontend` (30-11-2026). I percorsi sono relativi a `apps/`.
 
 ## 1. Obiettivo
@@ -320,3 +322,25 @@ Gli slice 3–6 sono indipendenti fra loro dopo l'1 e possono andare in parallel
 5. **Rischio:** chi conosce i vecchi nomi (`/event-create`, `/warns`) non li trova più. `/help` e un annuncio nel server per ogni slice compensano.
 6. **Rischio:** `X-Discord-Role-Ids` è fidato senza ri-verifica (`rbac.rs:406`). È accettabile perché protetto dal secret, ma va documentato.
 7. **Rischio:** il poller (`services/poller.ts`, ~2.7k righe) mescola rendering e logica. Lo slice 2 estrae solo i builder, senza ristrutturare il ciclo.
+
+## 9. Esito dell'implementazione (30-11-2026)
+
+Tutti i comandi, bottoni, menu e form sono sul framework. `src/commands/`, `src/handlers/`, l'allowlist d'alleanza e `LEGACY_COMMANDS_REMAIN` sono stati rimossi: i server d'alleanza restano limitati dai moduli che il backend offre loro. I vecchi custom ID sui messaggi già pubblicati sono instradati dai parser `legacy` dei componenti.
+
+### Deviazioni dal catalogo e dal piano
+
+- **Permessi allineati alle rotte:** `/battle scout` richiede `intel.create`, perché la rotta di scout controlla quello; `/admin applications open|close` richiedono `admin.settings.manage`, perché scrivono le impostazioni.
+- **Eventi:** card e roster raggruppano per build, perché l'API non dà ruoli né party; lista e calendario non mostrano il numero di iscritti; un solo link al sito (`/events/{id}`); il richiamo della mass menziona ruoli e partecipanti, l'avviso di start nessuno; il promemoria conta i minuti fino alla mass; ci si può iscrivere anche a evento live.
+- **Banca:** il prelievo parziale chiede i crediti interi più vecchi che ci stanno, e la risposta dice il totale reale. Se il credito è su più gilde d'alleanza, il bot rimanda al sito.
+- **Split:** `/split participant` è un solo sottocomando con scelta add/remove, come nel catalogo backend.
+- **Regear:** solo morti degli ultimi 7 giorni; Approva paga la stima (un altro importo si imposta sul sito); la coda mostra 5 richieste, per restare sotto il limite di 40 componenti di Discord; le morti non richiedibili sono righe di testo con il motivo.
+- **Persone:** la certificazione arma è sì/no; il livello dichiarato resta del membro. `/xp adjust` è un solo sottocomando con scelta della modalità. `/users` non ha un successore.
+- **Candidature:** il menu di decisione mostra "Candidatura #id" e l'orario, non il candidato: manca una rotta GET per ID. I template `no_permission`, `error_message` e `final_title` non sono più usati.
+- **Giveaway:** il form non ha premi a oggetti né numero di vincitori (il backend ne ha uno). La card arriva al tick successivo del poller.
+- **Lingua:** solo italiano e inglese. Con "Automatico" un server in un'altra lingua riceve l'inglese.
+
+### Da fare
+
+- Verifica manuale su un server Discord di test (message, calendar, forum, flash, link d'alleanza, card persistenti).
+- La regola del canale flash è in due posti (`modules/events/runtime.ts` e `SettingsService.eventChannelRoutes`).
+- Un membro senza `giveaways.view` che apre "⋯" su un giveaway riceve l'avviso di accesso al modulo invece del 🔒 `giveaways.manage`.
