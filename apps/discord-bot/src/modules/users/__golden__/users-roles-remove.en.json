@@ -1,0 +1,41 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Roles of <@222222222222222222>\nNow: **Staff** (staff, automatic), **Member**\nPick the role to remove."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:member:roles-pick:41:222222222222222222:remove",
+              "placeholder": "Role to remove…",
+              "options": [
+                {
+                  "label": "Member",
+                  "value": "member",
+                  "description": "Linked Discord role"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Changing a site role also changes the linked Discord role."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

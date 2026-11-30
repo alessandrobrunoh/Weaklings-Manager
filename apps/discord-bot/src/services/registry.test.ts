@@ -22,6 +22,12 @@ test('framework commands of a switched-off module are not registered', () => {
   for (const name of ['Warn', 'warn']) assert.ok(!off.some((c) => c.name === name), name);
 });
 
+test('a subcommand of a switched-off module is dropped, the rest of the command stays', () => {
+  const json = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['bank'] })) as Json[];
+  const me = json.find((c) => c.name === 'me')!;
+  assert.deepEqual(me.options!.map((o) => o.name).sort(), ['events', 'profile', 'rank', 'vod']);
+});
+
 test('without a capabilities document every framework command is registered', () => {
   assert.equal(frameworkCommandJson(frameworkCommands(), null).length, frameworkCommands().length);
 });

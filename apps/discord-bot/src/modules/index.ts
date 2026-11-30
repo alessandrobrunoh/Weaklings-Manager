@@ -1,6 +1,7 @@
 import type { CommandDef, FrameworkModule } from '../framework/index.js';
 import { createHelpModule } from './help/index.js';
 import { warnModule } from './warn/index.js';
+import { usersModule } from './users/index.js';
 import { albionModule } from './albion/index.js';
 import { progressionModule } from './progression/index.js';
 
@@ -10,6 +11,7 @@ import { progressionModule } from './progression/index.js';
  */
 const featureModules: readonly FrameworkModule[] = [
   warnModule,
+  usersModule,
   albionModule,
   progressionModule,
 ];

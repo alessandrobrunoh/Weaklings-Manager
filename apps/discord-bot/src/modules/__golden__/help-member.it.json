@@ -20,6 +20,22 @@
         },
         {
           "type": 10,
+          "content": "**Membri**\n`/me profile`"
+        },
+        {
+          "type": 10,
+          "content": "**Banca**\n`/me balance`"
+        },
+        {
+          "type": 10,
+          "content": "**Progressione**\n`/me rank`"
+        },
+        {
+          "type": 10,
+          "content": "**Eventi**\n`/me events` `/me vod`"
+        },
+        {
+          "type": 10,
           "content": "**Albion**\n`/albion register` `/albion link` `/albion unlink` `/albion player` `/albion roster`"
         },
         {
@@ -40,6 +56,10 @@
                   "value": "help"
                 },
                 {
+                  "label": "/me",
+                  "value": "me"
+                },
+                {
                   "label": "/albion",
                   "value": "albion"
                 }
@@ -49,7 +69,7 @@
         },
         {
           "type": 10,
-          "content": "-# 8 comandi nascosti perché richiedono permessi che non hai.\n-# Altri comandi sono in aggiornamento: scrivi / per vederli tutti."
+          "content": "-# 15 comandi nascosti perché richiedono permessi che non hai.\n-# Altri comandi sono in aggiornamento: scrivi / per vederli tutti."
         }
       ]
     }

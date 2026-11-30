@@ -29,8 +29,6 @@ import * as flash from './flash.js';
 import * as balance from './balance.js';
 import * as balanceRequest from './balance-request.js';
 import * as battles from './battles.js';
-import * as users from './users.js';
-import * as me from './me.js';
 import * as eventRoster from './event-roster.js';
 import * as vod from './vod.js';
 import * as applicationsPanel from './applications-panel.js';
@@ -51,8 +49,6 @@ export const commands = new Map<string, BotCommand>([
   ['balance', balance],
   ['balance-request', balanceRequest],
   ['battles', battles],
-  ['users', users],
-  ['me', me],
   ['event-roster', eventRoster],
   ['vod', vod],
   ['applications-panel', applicationsPanel],
