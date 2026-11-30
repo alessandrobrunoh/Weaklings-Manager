@@ -115,6 +115,12 @@ pub mod battle_player_stat {
         pub role_confidence: Option<String>,
         /// Row creation time.
         pub created_at: DateTimeWithTimeZone,
+        /// Damage dealt toward kills, from the kill feed's participants.
+        pub damage_done: f64,
+        /// Healing done toward kills, from the kill feed's participants.
+        pub healing_done: f64,
+        /// Kills taken part in without the final blow.
+        pub assists: i32,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

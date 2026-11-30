@@ -2432,6 +2432,25 @@
         ],
         "type": "object"
       },
+      "ApiResponseFightTimeline": {
+        "description": "`OpenAPI` schema wrapper for one fight's momentum timeline.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FightTimeline",
+            "description": "Fight timeline."
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseFingerprintDetail": {
         "description": "`OpenAPI` schema wrapper for one fingerprint's detail.",
         "properties": {
@@ -5394,6 +5413,13 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "weapon_stats": {
+                "description": "Record per weapon, most-played first.",
+                "items": {
+                  "$ref": "#/components/schemas/WeaponPerformance"
+                },
+                "type": "array"
+              },
               "weapons": {
                 "items": {
                   "$ref": "#/components/schemas/WeaponShare"
@@ -5415,6 +5441,7 @@
               "weekly",
               "fights",
               "weapons",
+              "weapon_stats",
               "roles",
               "builds",
               "comps"
@@ -10696,6 +10723,52 @@
         ],
         "type": "object"
       },
+      "BuildCompliance": {
+        "description": "How often a member fought with the weapon of the build they signed up with.",
+        "properties": {
+          "checked": {
+            "description": "Attended fights of an event the member signed up for with a build that has a weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "matched": {
+            "description": "Fights fought with the primary build's weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mismatched": {
+            "description": "Fights fought with neither build's weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate": {
+            "description": "`(matched + secondary) / (matched + secondary + mismatched)` as a percentage; fights with\nan unobserved weapon are left out. `None` when no fight could be judged.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "secondary": {
+            "description": "Fights fought with the secondary build's weapon instead.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unobserved": {
+            "description": "Fights where the kill feed never showed the member's weapon.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "matched",
+          "secondary",
+          "mismatched",
+          "unobserved"
+        ],
+        "type": "object"
+      },
       "BuildDetail": {
         "allOf": [
           {
@@ -11211,6 +11284,16 @@
           "events"
         ],
         "type": "object"
+      },
+      "BuildVerdict": {
+        "description": "Whether a member's weapon in one fight matched the build they signed up with.",
+        "enum": [
+          "match",
+          "secondary",
+          "mismatch",
+          "unobserved"
+        ],
+        "type": "string"
       },
       "BuildVersionRef": {
         "description": "One sibling version of a build, for the version switcher.",
@@ -17047,6 +17130,38 @@
         ],
         "type": "object"
       },
+      "FightTimeline": {
+        "description": "`GET /api/fight-analytics/{fight_id}/timeline`.",
+        "properties": {
+          "fight_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minutes": {
+            "description": "One entry per minute from the first to the last kill, quiet minutes included.",
+            "items": {
+              "$ref": "#/components/schemas/TimelineMinute"
+            },
+            "type": "array"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/MomentumPhase"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/MomentumSummary"
+          }
+        },
+        "required": [
+          "fight_id",
+          "minutes",
+          "phases",
+          "summary"
+        ],
+        "type": "object"
+      },
       "FightTrendCoverage": {
         "properties": {
           "fights_with_snapshots": {
@@ -18867,6 +18982,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "weapon_stats": {
+            "description": "Record per weapon, most-played first.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponPerformance"
+            },
+            "type": "array"
+          },
           "weapons": {
             "items": {
               "$ref": "#/components/schemas/WeaponShare"
@@ -18888,6 +19010,7 @@
           "weekly",
           "fights",
           "weapons",
+          "weapon_stats",
           "roles",
           "builds",
           "comps"
@@ -19171,6 +19294,15 @@
           "city"
         ],
         "type": "object"
+      },
+      "Lead": {
+        "description": "Who held the running lead over a stretch of minutes.",
+        "enum": [
+          "ours",
+          "theirs",
+          "even"
+        ],
+        "type": "string"
       },
       "LeaderboardEntry": {
         "description": "Members ranked on a single measure.",
@@ -19829,6 +19961,141 @@
           "grants"
         ],
         "type": "object"
+      },
+      "MomentumPhase": {
+        "description": "A stretch of consecutive minutes with the same leader.",
+        "properties": {
+          "end_minute": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fame_swing": {
+            "description": "Fame swing within the phase (positive in our favour).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/Lead"
+          },
+          "start_minute": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_minute",
+          "end_minute",
+          "lead",
+          "fame_swing"
+        ],
+        "type": "object"
+      },
+      "MomentumSummary": {
+        "description": "The fight's momentum in figures.",
+        "properties": {
+          "best_minute": {
+            "description": "The minute with the best and the worst net fame for us.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "final_fame_diff": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "final_kill_diff": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lead_changes": {
+            "description": "How often the running lead passed from one side to the other.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "leading_share": {
+            "description": "Share of minutes we led, as a percentage. `None` without minutes.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minutes_leading": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minutes_trailing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_deficit": {
+            "description": "Worst running fame deficit as a negative number (0 if we never trailed).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_deficit_minute": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "peak_lead": {
+            "description": "Best running fame lead (0 if we never led) and the minute it was reached.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_lead_minute": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/MomentumVerdict"
+          },
+          "worst_minute": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "verdict",
+          "minutes",
+          "minutes_leading",
+          "minutes_trailing",
+          "peak_lead",
+          "peak_deficit",
+          "lead_changes",
+          "final_fame_diff",
+          "final_kill_diff"
+        ],
+        "type": "object"
+      },
+      "MomentumVerdict": {
+        "description": "The shape of the fight in one word.",
+        "enum": [
+          "no_data",
+          "dominant",
+          "comeback",
+          "back_and_forth",
+          "ahead",
+          "even",
+          "behind",
+          "collapse",
+          "outclassed"
+        ],
+        "type": "string"
       },
       "MoveBattleRequest": {
         "description": "Request to move one Battle segment from the fight in the path to another fight.",
@@ -22444,11 +22711,26 @@
       "PlayerFightRow": {
         "description": "One fight a member took part in.",
         "properties": {
+          "assists": {
+            "format": "int64",
+            "type": "integer"
+          },
           "avg_item_power": {
             "format": "double",
             "type": [
               "number",
               "null"
+            ]
+          },
+          "build_verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BuildVerdict",
+                "description": "Whether the weapon seen matched the build; `None` without a build to check against."
+              }
             ]
           },
           "comp_id": {
@@ -22463,6 +22745,10 @@
               "string",
               "null"
             ]
+          },
+          "damage_done": {
+            "format": "double",
+            "type": "number"
           },
           "death_fame": {
             "format": "int64",
@@ -22482,6 +22768,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "healing_done": {
+            "format": "double",
+            "type": "number"
+          },
           "kill_fame": {
             "format": "int64",
             "type": "integer"
@@ -22498,6 +22788,20 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/BattleOutcome"
+          },
+          "planned_build": {
+            "description": "The primary build the member signed up with for this fight's event.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planned_weapon": {
+            "description": "That build's weapon (tier stripped), when it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "role": {
             "type": [
@@ -22523,7 +22827,10 @@
           "kills",
           "deaths",
           "kill_fame",
-          "death_fame"
+          "death_fame",
+          "damage_done",
+          "healing_done",
+          "assists"
         ],
         "type": "object"
       },
@@ -24063,6 +24370,11 @@
               "null"
             ]
           },
+          "assists": {
+            "description": "Kills taken part in without the final blow.",
+            "format": "int64",
+            "type": "integer"
+          },
           "attendance_rate": {
             "description": "`fights / fights with a computed rollup`, as a percentage. `None` when there were none.",
             "format": "double",
@@ -24077,6 +24389,15 @@
               "number",
               "null"
             ]
+          },
+          "build_compliance": {
+            "$ref": "#/components/schemas/BuildCompliance",
+            "description": "Whether the member brought the weapon of the build they signed up with."
+          },
+          "damage_done": {
+            "description": "Damage dealt toward kills, summed over the period.",
+            "format": "double",
+            "type": "number"
           },
           "death_fame": {
             "format": "int64",
@@ -24094,6 +24415,11 @@
             "description": "Fights the member took part in.",
             "format": "int64",
             "type": "integer"
+          },
+          "healing_done": {
+            "description": "Healing done toward kills, summed over the period.",
+            "format": "double",
+            "type": "number"
           },
           "is_officer": {
             "type": "boolean"
@@ -24143,6 +24469,14 @@
           "role": {
             "type": "string"
           },
+          "survival_rate": {
+            "description": "Share of attended fights the member survived without dying, as a percentage.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "user_id": {
             "format": "int64",
             "type": "integer"
@@ -24185,7 +24519,11 @@
           "deaths",
           "kill_fame",
           "death_fame",
-          "weapons"
+          "weapons",
+          "damage_done",
+          "healing_done",
+          "assists",
+          "build_compliance"
         ],
         "type": "object"
       },
@@ -26236,6 +26574,59 @@
           "kind",
           "title",
           "detail"
+        ],
+        "type": "object"
+      },
+      "TimelineMinute": {
+        "description": "One minute of the fight.",
+        "properties": {
+          "at": {
+            "description": "RFC 3339 start of the minute.",
+            "type": "string"
+          },
+          "enemy_fame": {
+            "description": "Fame of our players the enemy killed this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fame_diff": {
+            "description": "Running `our fame - enemy fame` up to the end of this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_diff": {
+            "description": "Running `our kills - our deaths` up to the end of this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "minute": {
+            "description": "Minutes since the first kill, starting at 0.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_fame": {
+            "description": "Fame of the enemies we killed this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_kills": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minute",
+          "at",
+          "our_kills",
+          "our_deaths",
+          "our_fame",
+          "enemy_fame",
+          "fame_diff",
+          "kill_diff"
         ],
         "type": "object"
       },
@@ -28708,6 +29099,104 @@
         "required": [
           "main_hand_item_id",
           "count"
+        ],
+        "type": "object"
+      },
+      "WeaponPerformance": {
+        "description": "One member's record with one weapon.",
+        "properties": {
+          "assists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "avg_item_power": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "damage_done": {
+            "format": "double",
+            "type": "number"
+          },
+          "death_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "draws": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "description": "Fights in which the member was seen with this weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "healing_done": {
+            "format": "double",
+            "type": "number"
+          },
+          "kd_ratio": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "losses": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "survival_rate": {
+            "description": "Share of those fights without a death, as a percentage.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weapon": {
+            "description": "Main-hand item id with the tier stripped (for example `2H_HOLYSTAFF`).",
+            "type": "string"
+          },
+          "win_rate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weapon",
+          "fights",
+          "wins",
+          "losses",
+          "draws",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "death_fame",
+          "damage_done",
+          "healing_done",
+          "assists"
         ],
         "type": "object"
       },
@@ -42217,6 +42706,77 @@
           }
         ],
         "summary": "Get one fight's persisted analytics",
+        "tags": [
+          "fight_analytics"
+        ]
+      }
+    },
+    "/api/fight-analytics/{fight_id}/timeline": {
+      "get": {
+        "description": "Buckets the stored kill feed of every battle in the fight per minute, from our side (allies included): kills and fame taken and given, the running fame and kill difference, phases of who led, and a summary naming the fight's shape (dominant, comeback, back and forth, collapse, outclassed...). Kills between two other sides are left out.",
+        "operationId": "get_fight_timeline",
+        "parameters": [
+          {
+            "description": "Canonical fight id",
+            "in": "path",
+            "name": "fight_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseFightTimeline"
+                }
+              }
+            },
+            "description": "Fight timeline retrieved successfully"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing the fights.view permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No fight exists with this id"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "fights.view"
+            ]
+          }
+        ],
+        "summary": "Get one fight's minute-by-minute momentum",
         "tags": [
           "fight_analytics"
         ]

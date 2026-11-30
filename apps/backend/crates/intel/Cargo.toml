@@ -17,6 +17,7 @@ backend-core.workspace = true
 backend-entities.workspace = true
 backend-identity.workspace = true
 backend-battles.workspace = true
+backend-combat.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

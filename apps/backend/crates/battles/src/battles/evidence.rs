@@ -99,6 +99,12 @@ pub struct PlayerStatRow {
     /// Which tier resolved `role`: `"curated"`, `"heuristic"`, or
     /// `"unobserved"`.
     pub role_confidence: Option<&'static str>,
+    /// Damage dealt toward kills.
+    pub damage_done: f64,
+    /// Healing done toward kills.
+    pub healing_done: f64,
+    /// Kills taken part in without the final blow.
+    pub assists: i32,
 }
 
 /// One equipment item stack recovered from a kill event's victim equipment.
@@ -326,6 +332,9 @@ pub fn normalize(
                 main_hand_item_id,
                 role,
                 role_confidence,
+                damage_done: player.damage_done,
+                healing_done: player.healing_done,
+                assists: saturating_i32(player.assists),
             }
         })
         .collect();

@@ -140,6 +140,9 @@ pub async fn persist_evidence(
                 main_hand_item_id: Set(player.main_hand_item_id.clone()),
                 role: Set(player.role.clone()),
                 role_confidence: Set(player.role_confidence.map(ToString::to_string)),
+                damage_done: Set(player.damage_done),
+                healing_done: Set(player.healing_done),
+                assists: Set(player.assists),
                 created_at: Set(now.into()),
                 ..Default::default()
             })
@@ -267,6 +270,9 @@ mod tests {
             main_hand_item_id: Some("T8_2H_HOLYSTAFF".to_string()),
             role: Some("healer".to_string()),
             role_confidence: Some("curated"),
+            damage_done: 1_200.0,
+            healing_done: 40_000.0,
+            assists: 3,
         }
     }
 

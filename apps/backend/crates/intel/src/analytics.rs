@@ -454,6 +454,72 @@ pub struct RosterMember {
     pub main_role: Option<String>,
     pub last_fight_at: Option<String>,
     pub last_fight_id: Option<i64>,
+    /// Damage dealt toward kills, summed over the period.
+    pub damage_done: f64,
+    /// Healing done toward kills, summed over the period.
+    pub healing_done: f64,
+    /// Kills taken part in without the final blow.
+    pub assists: i64,
+    /// Share of attended fights the member survived without dying, as a percentage.
+    pub survival_rate: Option<f64>,
+    /// Whether the member brought the weapon of the build they signed up with.
+    pub build_compliance: BuildCompliance,
+}
+
+/// How often a member fought with the weapon of the build they signed up with.
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+pub struct BuildCompliance {
+    /// Attended fights of an event the member signed up for with a build that has a weapon.
+    pub checked: i64,
+    /// Fights fought with the primary build's weapon.
+    pub matched: i64,
+    /// Fights fought with the secondary build's weapon instead.
+    pub secondary: i64,
+    /// Fights fought with neither build's weapon.
+    pub mismatched: i64,
+    /// Fights where the kill feed never showed the member's weapon.
+    pub unobserved: i64,
+    /// `(matched + secondary) / (matched + secondary + mismatched)` as a percentage; fights with
+    /// an unobserved weapon are left out. `None` when no fight could be judged.
+    pub rate: Option<f64>,
+}
+
+/// Whether a member's weapon in one fight matched the build they signed up with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildVerdict {
+    /// The primary build's weapon was seen.
+    Match,
+    /// Only the secondary build's weapon was seen.
+    Secondary,
+    /// Neither build's weapon was seen; another weapon was.
+    Mismatch,
+    /// The kill feed never showed the member's weapon.
+    Unobserved,
+}
+
+/// One member's record with one weapon.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WeaponPerformance {
+    /// Main-hand item id with the tier stripped (for example `2H_HOLYSTAFF`).
+    pub weapon: String,
+    /// Fights in which the member was seen with this weapon.
+    pub fights: i64,
+    pub wins: i64,
+    pub losses: i64,
+    pub draws: i64,
+    pub win_rate: Option<f64>,
+    pub kills: i64,
+    pub deaths: i64,
+    pub kd_ratio: Option<f64>,
+    pub kill_fame: i64,
+    pub death_fame: i64,
+    /// Share of those fights without a death, as a percentage.
+    pub survival_rate: Option<f64>,
+    pub avg_item_power: Option<f64>,
+    pub damage_done: f64,
+    pub healing_done: f64,
+    pub assists: i64,
 }
 
 /// A character seen fighting for us that no member has linked.
@@ -514,6 +580,15 @@ pub struct PlayerFightRow {
     /// The weapon the member used most in this fight.
     pub weapon: Option<String>,
     pub role: Option<String>,
+    pub damage_done: f64,
+    pub healing_done: f64,
+    pub assists: i64,
+    /// The primary build the member signed up with for this fight's event.
+    pub planned_build: Option<String>,
+    /// That build's weapon (tier stripped), when it has one.
+    pub planned_weapon: Option<String>,
+    /// Whether the weapon seen matched the build; `None` without a build to check against.
+    pub build_verdict: Option<BuildVerdict>,
 }
 
 /// A build the member signed up with for events they then fought in.
@@ -548,6 +623,8 @@ pub struct IntelPlayer {
     /// Newest first, capped.
     pub fights: Vec<PlayerFightRow>,
     pub weapons: Vec<WeaponShare>,
+    /// Record per weapon, most-played first.
+    pub weapon_stats: Vec<WeaponPerformance>,
     pub roles: Vec<RoleShare>,
     pub builds: Vec<BuildUse>,
     pub comps: Vec<PlayerCompUse>,
@@ -1308,8 +1385,151 @@ struct Appearance {
     death_fame: i64,
     ip_sum: f64,
     ip_count: i64,
+    damage: f64,
+    healing: f64,
+    assists: i64,
     weapons: HashMap<String, i64>,
     roles: HashMap<String, i64>,
+    /// The same figures split by the weapon held in each battle of the fight.
+    by_weapon: HashMap<String, WeaponLine>,
+}
+
+/// One member's figures with one weapon in one fight.
+#[derive(Debug, Default, Clone)]
+struct WeaponLine {
+    kills: i64,
+    deaths: i64,
+    kill_fame: i64,
+    death_fame: i64,
+    ip_sum: f64,
+    ip_count: i64,
+    damage: f64,
+    healing: f64,
+    assists: i64,
+}
+
+impl WeaponLine {
+    fn add(&mut self, other: &Self) {
+        self.kills += other.kills;
+        self.deaths += other.deaths;
+        self.kill_fame += other.kill_fame;
+        self.death_fame += other.death_fame;
+        self.ip_sum += other.ip_sum;
+        self.ip_count += other.ip_count;
+        self.damage += other.damage;
+        self.healing += other.healing;
+        self.assists += other.assists;
+    }
+}
+
+/// The builds each member signed up with, per event, reduced to their weapons.
+#[derive(Debug, Default)]
+struct BuildPlans {
+    /// `(user id, event id)` -> plan
+    by_signup: HashMap<(i64, i64), BuildPlan>,
+}
+
+#[derive(Debug, Clone)]
+struct BuildPlan {
+    primary_name: Option<String>,
+    /// Tier-less weapon base (`2H_HOLYSTAFF`) of the primary build.
+    primary_weapon: Option<String>,
+    secondary_weapon: Option<String>,
+}
+
+impl BuildPlans {
+    /// Loads the sign-ups of the facts' events and their builds' weapons.
+    async fn load(db: &DatabaseConnection, facts: &[FightFact]) -> Result<Self, AppError> {
+        let mut event_ids: Vec<i64> = facts.iter().filter_map(|fact| fact.event_id).collect();
+        event_ids.sort_unstable();
+        event_ids.dedup();
+        let mut signups = Vec::new();
+        for chunk in chunks(&event_ids) {
+            signups.extend(
+                event_participation::Entity::find()
+                    .filter(event_participation::Column::EventId.is_in(chunk))
+                    .all(db)
+                    .await?,
+            );
+        }
+        let mut build_ids: Vec<i64> = signups
+            .iter()
+            .flat_map(|row| [row.primary_build_id, row.secondary_build_id])
+            .flatten()
+            .collect();
+        build_ids.sort_unstable();
+        build_ids.dedup();
+        if build_ids.is_empty() {
+            return Ok(Self::default());
+        }
+        let weapons = backend_combat::seats::main_weapon_keys(db, &build_ids).await?;
+        let names: HashMap<i64, String> = build::Entity::find()
+            .filter(build::Column::Id.is_in(build_ids))
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|row| (row.id, row.name))
+            .collect();
+        let weapon_of = |build_id: Option<i64>| {
+            build_id
+                .and_then(|id| weapons.get(&id))
+                .map(|key| key.trim_start_matches("weapon:").to_ascii_uppercase())
+        };
+        let by_signup = signups
+            .into_iter()
+            .map(|row| {
+                let plan = BuildPlan {
+                    primary_name: row.primary_build_id.and_then(|id| names.get(&id).cloned()),
+                    primary_weapon: weapon_of(row.primary_build_id),
+                    secondary_weapon: weapon_of(row.secondary_build_id),
+                };
+                ((row.user_id, row.event_id), plan)
+            })
+            .collect();
+        Ok(Self { by_signup })
+    }
+
+    fn plan(&self, user_id: i64, fact: &FightFact) -> Option<&BuildPlan> {
+        self.by_signup.get(&(user_id, fact.event_id?))
+    }
+}
+
+/// Judges the weapons seen on a member in one fight against their build plan.
+///
+/// `None` when the plan names no weapon to check against.
+fn build_verdict(plan: &BuildPlan, line: &Appearance) -> Option<BuildVerdict> {
+    if plan.primary_weapon.is_none() && plan.secondary_weapon.is_none() {
+        return None;
+    }
+    if line.weapons.is_empty() {
+        return Some(BuildVerdict::Unobserved);
+    }
+    let seen = |weapon: &Option<String>| {
+        weapon
+            .as_deref()
+            .is_some_and(|weapon| line.weapons.contains_key(weapon))
+    };
+    Some(if seen(&plan.primary_weapon) {
+        BuildVerdict::Match
+    } else if seen(&plan.secondary_weapon) {
+        BuildVerdict::Secondary
+    } else {
+        BuildVerdict::Mismatch
+    })
+}
+
+impl BuildCompliance {
+    fn record(&mut self, verdict: BuildVerdict) {
+        self.checked += 1;
+        match verdict {
+            BuildVerdict::Match => self.matched += 1,
+            BuildVerdict::Secondary => self.secondary += 1,
+            BuildVerdict::Mismatch => self.mismatched += 1,
+            BuildVerdict::Unobserved => self.unobserved += 1,
+        }
+        let judged = self.matched + self.secondary + self.mismatched;
+        self.rate = (judged > 0).then(|| ratio_percent(self.matched + self.secondary, judged));
+    }
 }
 
 /// Friendly player lines, grouped by who they belong to.
@@ -1397,21 +1617,38 @@ async fn collect_appearances(
                 .or_default()
                 .entry(fight_id)
                 .or_default();
-            line.kills += i64::from(row.kills);
-            line.deaths += i64::from(row.deaths);
-            line.kill_fame += row.kill_fame;
-            line.death_fame += row.death_fame;
-            if row.item_power > 0.0 {
-                line.ip_sum += row.item_power;
-                line.ip_count += 1;
-            }
+            let row_line = WeaponLine {
+                kills: i64::from(row.kills),
+                deaths: i64::from(row.deaths),
+                kill_fame: row.kill_fame,
+                death_fame: row.death_fame,
+                ip_sum: if row.item_power > 0.0 {
+                    row.item_power
+                } else {
+                    0.0
+                },
+                ip_count: i64::from(row.item_power > 0.0),
+                damage: row.damage_done,
+                healing: row.healing_done,
+                assists: i64::from(row.assists),
+            };
+            line.kills += row_line.kills;
+            line.deaths += row_line.deaths;
+            line.kill_fame += row_line.kill_fame;
+            line.death_fame += row_line.death_fame;
+            line.ip_sum += row_line.ip_sum;
+            line.ip_count += row_line.ip_count;
+            line.damage += row_line.damage;
+            line.healing += row_line.healing;
+            line.assists += row_line.assists;
             if let Some(weapon) = row
                 .main_hand_item_id
                 .as_deref()
                 .map(normalize_item_id)
                 .filter(|weapon| !weapon.is_empty())
             {
-                *line.weapons.entry(weapon).or_insert(0) += 1;
+                *line.weapons.entry(weapon.clone()).or_insert(0) += 1;
+                line.by_weapon.entry(weapon).or_default().add(&row_line);
             }
             if let Some(role) = row
                 .role
@@ -1447,10 +1684,13 @@ fn member_row(
     lines: Option<&HashMap<i64, Appearance>>,
     facts_by_id: &HashMap<i64, &FightFact>,
     attendance_base: i64,
+    plans: &BuildPlans,
 ) -> RosterMember {
     let mut attended = Tally::default();
     let (mut kills, mut deaths, mut kill_fame, mut death_fame) = (0, 0, 0, 0);
     let (mut ip_sum, mut ip_count) = (0.0_f64, 0_i64);
+    let (mut damage, mut healing, mut assists, mut deathless) = (0.0_f64, 0.0_f64, 0_i64, 0_i64);
+    let mut compliance = BuildCompliance::default();
     let mut weapons: HashMap<String, i64> = HashMap::new();
     let mut roles: HashMap<String, i64> = HashMap::new();
     let mut last: Option<&FightFact> = None;
@@ -1466,6 +1706,16 @@ fn member_row(
         death_fame += line.death_fame;
         ip_sum += line.ip_sum;
         ip_count += line.ip_count;
+        damage += line.damage;
+        healing += line.healing;
+        assists += line.assists;
+        deathless += i64::from(line.deaths == 0);
+        if let Some(verdict) = plans
+            .plan(account.id, fact)
+            .and_then(|plan| build_verdict(plan, line))
+        {
+            compliance.record(verdict);
+        }
         for (weapon, count) in &line.weapons {
             *weapons.entry(weapon.clone()).or_insert(0) += count;
         }
@@ -1505,7 +1755,65 @@ fn member_row(
         main_role: top_counts(roles, 1).into_iter().next().map(|(role, _)| role),
         last_fight_at: last.map(|fact| fact.started_at.to_rfc3339()),
         last_fight_id: last.map(|fact| fact.id),
+        damage_done: damage,
+        healing_done: healing,
+        assists,
+        survival_rate: (attended.fights > 0).then(|| ratio_percent(deathless, attended.fights)),
+        build_compliance: compliance,
     }
+}
+
+/// One member's record per weapon across the fights they attended, most-played first.
+fn weapon_performance(attended: &[(&FightFact, &Appearance)]) -> Vec<WeaponPerformance> {
+    #[derive(Default)]
+    struct Acc {
+        tally: Tally,
+        line: WeaponLine,
+        deathless: i64,
+    }
+    let mut by_weapon: HashMap<&str, Acc> = HashMap::new();
+    for (fact, appearance) in attended {
+        for (weapon, line) in &appearance.by_weapon {
+            let acc = by_weapon.entry(weapon.as_str()).or_default();
+            acc.tally.add(fact);
+            acc.line.add(line);
+            acc.deathless += i64::from(line.deaths == 0);
+        }
+    }
+    let mut rows: Vec<WeaponPerformance> = by_weapon
+        .into_iter()
+        .map(|(weapon, acc)| {
+            let fights = acc.tally.fights;
+            #[allow(clippy::cast_precision_loss)]
+            let avg_item_power =
+                (acc.line.ip_count > 0).then(|| acc.line.ip_sum / acc.line.ip_count as f64);
+            WeaponPerformance {
+                weapon: weapon.to_string(),
+                fights,
+                wins: acc.tally.wins,
+                losses: acc.tally.losses,
+                draws: acc.tally.draws,
+                win_rate: acc.tally.win_rate(),
+                kills: acc.line.kills,
+                deaths: acc.line.deaths,
+                kd_ratio: (fights > 0).then(|| kill_death_ratio(acc.line.kills, acc.line.deaths)),
+                kill_fame: acc.line.kill_fame,
+                death_fame: acc.line.death_fame,
+                survival_rate: (fights > 0).then(|| ratio_percent(acc.deathless, fights)),
+                avg_item_power,
+                damage_done: acc.line.damage,
+                healing_done: acc.line.healing,
+                assists: acc.line.assists,
+            }
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        b.fights
+            .cmp(&a.fights)
+            .then(b.kill_fame.cmp(&a.kill_fame))
+            .then_with(|| a.weapon.cmp(&b.weapon))
+    });
+    rows
 }
 
 /// The accounts and their Albion links.
@@ -1540,6 +1848,7 @@ pub async fn build_roster(
     let appearances = collect_appearances(db, &facts, &identity).await?;
     let facts_by_id: HashMap<i64, &FightFact> = facts.iter().map(|fact| (fact.id, fact)).collect();
     let base = tally_of(&facts).with_stats;
+    let plans = BuildPlans::load(db, &facts).await?;
 
     let mut members: Vec<RosterMember> = people
         .users
@@ -1552,6 +1861,7 @@ pub async fn build_roster(
                 appearances.by_user.get(&account.id),
                 &facts_by_id,
                 base,
+                &plans,
             )
         })
         .filter(|member| only_user.is_some() || member.active || member.fights > 0)
@@ -1606,7 +1916,15 @@ pub async fn build_player(
     let base = tally_of(&facts).with_stats;
     let lines = appearances.by_user.get(&user_id);
 
-    let member = member_row(account, people.link_of(account), lines, &facts_by_id, base);
+    let plans = BuildPlans::load(db, &facts).await?;
+    let member = member_row(
+        account,
+        people.link_of(account),
+        lines,
+        &facts_by_id,
+        base,
+        &plans,
+    );
     let names = comp_names(db, &facts).await?;
 
     // The fights this member attended, newest first.
@@ -1665,6 +1983,7 @@ pub async fn build_player(
                 .map(|(role, _)| role);
             #[allow(clippy::cast_precision_loss)]
             let avg_item_power = (line.ip_count > 0).then(|| line.ip_sum / line.ip_count as f64);
+            let plan = plans.plan(user_id, fact);
             PlayerFightRow {
                 fight_id: fact.id,
                 started_at: fact.started_at.to_rfc3339(),
@@ -1680,9 +1999,16 @@ pub async fn build_player(
                 avg_item_power,
                 weapon,
                 role,
+                damage_done: line.damage,
+                healing_done: line.healing,
+                assists: line.assists,
+                planned_build: plan.and_then(|plan| plan.primary_name.clone()),
+                planned_weapon: plan.and_then(|plan| plan.primary_weapon.clone()),
+                build_verdict: plan.and_then(|plan| build_verdict(plan, line)),
             }
         })
         .collect();
+    let weapon_stats = weapon_performance(&attended);
 
     let mut weapon_totals: HashMap<String, i64> = HashMap::new();
     let mut role_totals: HashMap<String, i64> = HashMap::new();
@@ -1723,6 +2049,7 @@ pub async fn build_player(
         weekly,
         fights: fight_rows,
         weapons: weapon_shares(weapon_totals, PLAYER_WEAPONS_LIMIT),
+        weapon_stats,
         roles: top_counts(role_totals, usize::MAX)
             .into_iter()
             .map(|(role, count)| RoleShare { role, count })
@@ -2547,7 +2874,74 @@ mod tests {
         assert_eq!(detail.weekly.len(), 3);
         assert_eq!(detail.weekly.iter().map(|w| w.fights).sum::<i64>(), 1);
         assert_eq!(detail.weekly.iter().map(|w| w.kills).sum::<i64>(), 4);
+        assert_eq!(detail.weapon_stats.len(), 1);
+        let sword = &detail.weapon_stats[0];
+        assert_eq!(sword.weapon, "MAIN_SWORD");
+        assert_eq!(
+            (sword.fights, sword.wins, sword.kills, sword.deaths),
+            (1, 1, 4, 1)
+        );
+        assert_eq!(
+            sword.survival_rate,
+            Some(0.0),
+            "the one fight ended in a death"
+        );
+        assert_eq!(detail.member.survival_rate, Some(0.0));
+        assert_eq!(
+            detail.member.build_compliance.checked, 0,
+            "no sign-up, nothing to check"
+        );
         assert!(build_player(&db, &window, 9_999).await.unwrap().is_none());
+    }
+
+    fn appearance_with(weapons: &[&str]) -> Appearance {
+        Appearance {
+            weapons: weapons.iter().map(|w| ((*w).to_string(), 1)).collect(),
+            ..Appearance::default()
+        }
+    }
+
+    #[test]
+    fn build_verdict_checks_primary_then_secondary_weapon() {
+        let plan = BuildPlan {
+            primary_name: Some("Holy".to_string()),
+            primary_weapon: Some("2H_HOLYSTAFF".to_string()),
+            secondary_weapon: Some("MAIN_HOLYSTAFF".to_string()),
+        };
+        let verdict = |weapons: &[&str]| build_verdict(&plan, &appearance_with(weapons));
+        assert_eq!(verdict(&["2H_HOLYSTAFF"]), Some(BuildVerdict::Match));
+        assert_eq!(verdict(&["MAIN_HOLYSTAFF"]), Some(BuildVerdict::Secondary));
+        assert_eq!(verdict(&["2H_BOW"]), Some(BuildVerdict::Mismatch));
+        assert_eq!(verdict(&[]), Some(BuildVerdict::Unobserved));
+
+        let mount_only = BuildPlan {
+            primary_name: Some("Mount".to_string()),
+            primary_weapon: None,
+            secondary_weapon: None,
+        };
+        assert_eq!(
+            build_verdict(&mount_only, &appearance_with(&["2H_BOW"])),
+            None
+        );
+    }
+
+    #[test]
+    fn compliance_rate_leaves_unobserved_fights_out() {
+        let mut compliance = BuildCompliance::default();
+        for verdict in [
+            BuildVerdict::Match,
+            BuildVerdict::Secondary,
+            BuildVerdict::Mismatch,
+            BuildVerdict::Unobserved,
+        ] {
+            compliance.record(verdict);
+        }
+        assert_eq!(compliance.checked, 4);
+        let rate = compliance.rate.expect("three fights judged");
+        assert!(
+            (rate - 200.0 / 3.0).abs() < 0.01,
+            "2 of 3 judged, got {rate}"
+        );
     }
 
     // ---- handlers and permissions -------------------------------------------------------

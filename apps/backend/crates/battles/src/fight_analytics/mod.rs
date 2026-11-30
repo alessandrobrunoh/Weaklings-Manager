@@ -33,6 +33,7 @@ pub mod compute;
 pub mod router;
 pub mod schemas;
 pub mod service;
+pub mod timeline;
 pub mod writer;
 
 pub use router::router;
