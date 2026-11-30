@@ -30,19 +30,13 @@ import {
   buildEventEmbed,
   buildEventThreadActionRows,
 } from "../embeds/event.embed.js";
-import {
-  buildGiveawayAnnouncementMessage,
-  buildGiveawayEmbed,
-  buildGiveawayActionRow,
-  buildGiveawayWinnerMessage,
-} from "../embeds/giveaway.embed.js";
 import { buildBattleEmbed } from "../embeds/battle.embed.js";
-import { withBrandName } from "../embeds/branding.js";
+import { brandName, withBrandName } from "../embeds/branding.js";
 import { tenantBrandName } from "./tenant-gate.js";
-import {
-  buildApplicationPanelMessage,
-  buildApplicationStatusAnnouncement,
-} from "../embeds/application.embed.js";
+import { publicLocale, translator } from "../copy/index.js";
+import { createKit, type Kit } from "../ui/kit.js";
+import { applicationsPanelMessage, applicationsStatusMessage } from "../modules/applications/index.js";
+import { giveawayCardMessage, giveawayWinnerMessage } from "../modules/giveaways/index.js";
 import { config } from "../config.js";
 import type { SettingsService } from "./settings.js";
 import { flashCopy } from "./flash-copy.js";
@@ -90,6 +84,14 @@ import {
  * announcements. Guilds are Discord snowflakes, so the name needs no escaping,
  * but it is asserted here rather than assumed.
  */
+/**
+ * An edit that turns a message posted before Components V2 (an embed panel or giveaway card)
+ * into the new one: Discord refuses the V2 flag while the old content or embeds stay.
+ */
+function inPlace<T extends object>(message: T): T & { content: null; embeds: [] } {
+  return { ...message, content: null, embeds: [] };
+}
+
 function stateFileName(guildId: string): string {
   if (!/^[0-9]+$/.test(guildId)) {
     throw new Error(`Refusing to build a poller state file for guild id "${guildId}".`);
@@ -962,7 +964,7 @@ export class Poller {
       }
       const channel = await this.client.channels.fetch(channelId);
       if (!channel?.isTextBased() || channel.isDMBased()) return;
-      await channel.send(buildApplicationStatusAnnouncement(settings));
+      await channel.send(applicationsStatusMessage(this.publicKit(), settings));
       this.save();
     } catch (error) {
       console.warn('[Poller] Could not announce application status:', error);
@@ -977,16 +979,17 @@ export class Poller {
       const channel = await this.client.channels.fetch(channelId);
       if (!channel?.isTextBased() || channel.isDMBased() || !('messages' in channel)) return;
       const message = await channel.messages.fetch(messageId);
-      // Clearing embeds is required when converting a legacy panel to
-      // Components V2; Discord rejects an edit that leaves the old embed in
-      // place while setting IS_COMPONENTS_V2.
-      await message.edit({
-        ...buildApplicationPanelMessage(settings),
-        embeds: [],
-      });
+      await message.edit(inPlace(applicationsPanelMessage(this.publicKit(), settings)));
     } catch (error) {
       console.warn('[Poller] Could not update application panel:', error);
     }
+  }
+
+  /** The kit for public messages: the tenant's name and the server's language. */
+  private publicKit(): Kit {
+    // Test fakes of the client have no guild cache.
+    const guild = this.client.guilds?.cache?.get(this.guildId);
+    return createKit({ brand: brandName(), t: translator(publicLocale(guild)), frontendUrl: config.FRONTEND_URL });
   }
 
   /**
@@ -2529,7 +2532,7 @@ export class Poller {
         try {
           if (!this.state.postedGiveawayIds.includes(summary.id)) {
             const detail = await this.api.get<GiveawayDetailView>(`api/giveaways/${summary.id}`);
-            const message = await channel.send(buildGiveawayAnnouncementMessage(detail, roleId));
+            const message = await channel.send(giveawayCardMessage(this.publicKit(), detail, roleId));
             this.state.postedGiveawayIds.push(detail.id);
             this.state.unackedGiveawayMessages[String(detail.id)] = {
               message_id: message.id,
@@ -2599,12 +2602,10 @@ export class Poller {
               })
             : null;
           if (message) {
-            await message.edit({
-              embeds: [buildGiveawayEmbed(detail)],
-              components: [buildGiveawayActionRow(detail)],
-            });
+            const ui = this.publicKit();
+            await message.edit(inPlace(giveawayCardMessage(ui, detail)));
             if (detail.status === "drawn") {
-              await channel?.send(buildGiveawayWinnerMessage(detail)).catch((error: unknown) => {
+              await channel?.send(giveawayWinnerMessage(ui, detail)).catch((error: unknown) => {
                 console.warn(`[Poller] Could not post winner message for giveaway #${giveawayId}:`, error);
               });
             }

@@ -3274,3 +3274,116 @@ test("pollNow during a running cycle queues one follow-up instead of running con
   }
 });
 
+/** A text channel that records what is sent, with messages that record their edits. */
+function recordingChannel(id: string, existing: Record<string, { edits: unknown[] }> = {}) {
+  const sent: unknown[] = [];
+  return {
+    sent,
+    channel: {
+      id,
+      isTextBased: () => true,
+      isDMBased: () => false,
+      send: async (payload: unknown) => {
+        sent.push(payload);
+        return { id: `${id}-message-${sent.length}` };
+      },
+      messages: {
+        fetch: async (messageId: string) => {
+          const message = existing[messageId];
+          if (!message) throw new Error("Unknown Message");
+          return { edit: async (payload: unknown) => message.edits.push(payload) };
+        },
+      },
+    },
+  };
+}
+
+test("an applications open/close change updates the panel in place and announces it with the new card", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    writeHotfixState(directory, { applicationsOpen: false });
+    const panelMessage = { edits: [] as unknown[] };
+    const panel = recordingChannel("panel-channel", { "panel-message": panelMessage });
+    const status = recordingChannel("status-channel");
+    const settings = {
+      ...hotfixSettings,
+      applicationsSettings: async () => ({
+        discord_applications_open: true,
+        discord_applications_channel_id: "panel-channel",
+        discord_applications_panel_message_id: "panel-message",
+        discord_applications_status_channel_id: "status-channel",
+      }),
+    } as unknown as SettingsService;
+    const client = {
+      channels: { fetch: async (id: string) => (id === "panel-channel" ? panel.channel : status.channel) },
+    } as unknown as Client;
+    const poller = new Poller(client, { guildId: HOTFIX_GUILD } as unknown as ApiClient, settings, 60_000, directory);
+    const run = () => (poller as unknown as { checkApplicationStatus(): Promise<void> }).checkApplicationStatus();
+    await run();
+
+    const [edit] = panelMessage.edits as Array<Record<string, unknown>>;
+    assert.equal(edit.content, null, "a legacy embed panel becomes the new card");
+    assert.deepEqual(edit.embeds, []);
+    assert.match(JSON.stringify(edit), /Applications 🟢/);
+    assert.equal(status.sent.length, 1);
+    const announcement = status.sent[0] as { allowedMentions: { parse: string[] } };
+    assert.match(JSON.stringify(announcement), /@everyone[\s\S]*Applications open/);
+    assert.deepEqual(announcement.allowedMentions.parse, ["everyone"], "no status role set: @everyone, as before");
+
+    await run();
+    assert.equal(status.sent.length, 1, "only a change is announced");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a drawn giveaway gets its card updated in place and one winner message", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    writeHotfixState(directory, { postedGiveawayIds: [11], announcedGiveawayDraws: [] });
+    const cardMessage = { edits: [] as unknown[] };
+    const giveaways = recordingChannel("giveaways-channel", { "card-message": cardMessage });
+    const drawn = {
+      id: 11,
+      title: "Raffle",
+      description: null,
+      ends_at: "2030-01-01T00:00:00Z",
+      status: "drawn",
+      created_by: 1,
+      created_by_username: "Officer",
+      created_at: "2029-12-01T00:00:00Z",
+      entry_count: 3,
+      prizes: [],
+      silver_amount: "1000000",
+      winner_discord_id: "222222222222222222",
+      discord_channel_id: "giveaways-channel",
+      discord_message_id: "card-message",
+      entries: [],
+    };
+    const api = {
+      guildId: HOTFIX_GUILD,
+      get: async (path: string) => {
+        if (path === "api/giveaways/11") return drawn;
+        throw new Error(`unexpected GET ${path}`);
+      },
+    } as unknown as ApiClient;
+    const client = { channels: { fetch: async () => giveaways.channel } } as unknown as Client;
+    const poller = new Poller(client, api, hotfixSettings, 60_000, directory);
+    const run = () => (poller as unknown as { checkGiveawayResults(): Promise<void> }).checkGiveawayResults();
+    await run();
+    await run();
+
+    assert.equal(cardMessage.edits.length, 1);
+    const edit = cardMessage.edits[0] as Record<string, unknown>;
+    assert.equal(edit.content, null);
+    assert.deepEqual(edit.embeds, []);
+    assert.match(JSON.stringify(edit), /"disabled":true/, "Join and Withdraw are disabled");
+    assert.equal(giveaways.sent.length, 1, "the winner is announced once");
+    const winner = giveaways.sent[0] as { allowedMentions: { users: string[] } };
+    assert.match(JSON.stringify(winner), /<@222222222222222222> wins/);
+    assert.deepEqual(winner.allowedMentions.users, ["222222222222222222"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
