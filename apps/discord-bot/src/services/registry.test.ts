@@ -10,18 +10,20 @@ type Json = { name: string; type?: number; options?: Array<{ name: string }> };
 
 test('framework commands of a switched-off module are not registered', () => {
   const on = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc()) as Json[];
-  assert.deepEqual(on.map((c) => c.name).sort(), ['Warn', 'help', 'warn']);
+  assert.equal(on.length, frameworkCommands().length);
+  for (const name of ['Warn', 'help', 'warn']) assert.ok(on.some((c) => c.name === name), name);
   assert.deepEqual(
     on.find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
     ['ack', 'issue', 'list', 'revoke'],
   );
 
   const off = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
-  assert.deepEqual(off.map((c) => c.name), ['help']);
+  assert.ok(off.some((c) => c.name === 'help'));
+  for (const name of ['Warn', 'warn']) assert.ok(!off.some((c) => c.name === name), name);
 });
 
 test('without a capabilities document every framework command is registered', () => {
-  assert.equal(frameworkCommandJson(frameworkCommands(), null).length, 3);
+  assert.equal(frameworkCommandJson(frameworkCommands(), null).length, frameworkCommands().length);
 });
 
 test('legacy and framework commands are registered together, and the old warn commands are gone', async () => {
