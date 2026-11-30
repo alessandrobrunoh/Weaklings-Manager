@@ -1,0 +1,49 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Evento organizzato · Concluso\n### Castle Fight\nDurata 1 h 42 min · 3 partecipanti · 1 battaglia collegata"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "Partecipa",
+              "custom_id": "v1:ev:join:42",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Esci",
+              "custom_id": "v1:ev:leave:42",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Report sul sito",
+              "url": "https://guild.example/events/42"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Thread chiuso e archiviato."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

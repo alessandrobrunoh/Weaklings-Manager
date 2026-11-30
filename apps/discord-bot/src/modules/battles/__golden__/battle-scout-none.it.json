@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 5793266,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ℹ️ Niente da registrare nella battaglia #9\nTutte le gilde presenti combattono dalla nostra parte."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

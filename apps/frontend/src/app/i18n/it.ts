@@ -2280,12 +2280,17 @@ export const it: TranslationDict = {
   'admin.applications.archiveCategoryHint': 'Canale testuale opzionale per i collegamenti ai thread chiusi.',
   'admin.applications.manageRole': 'Ruolo gestore',
   'admin.applications.manageRoleHint':
-    'Ruolo Discord autorizzato ad accettare, rifiutare o chiudere le candidature.',
+    'Ruolo Discord menzionato e aggiunto ai thread di candidature e ticket. Per accettare, rifiutare o chiudere serve il permesso applications.manage sul sito.',
+  'admin.applications.manageRoleUnlinked':
+    'Questo ruolo Discord non è collegato a nessun ruolo del sito con applications.manage: chi lo ha non può decidere le candidature. Collegalo in Admin → Ruoli.',
   'admin.applications.acceptedRole': 'Ruolo ad accettazione',
   'admin.applications.acceptedRoleHint':
     'Ruolo Discord assegnato al membro quando la sua candidatura viene accettata.',
   'admin.applications.statusChannel': 'Canale annunci di stato',
   'admin.applications.statusChannelHint': 'Canale di testo per gli annunci di apertura e chiusura.',
+  'admin.applications.statusRole': 'Ruolo annunci di stato',
+  'admin.applications.statusRoleEveryone': '@everyone',
+  'admin.applications.statusRoleHint': 'Ruolo menzionato dall\'annuncio di apertura e chiusura. Lascialo vuoto per menzionare @everyone.',
   'admin.applications.panelCardTitle': 'Pannello Discord',
   'admin.applications.panelCardHint':
     'Card pubblica nel canale del pannello. I membri la usano per avviare una candidatura.',
@@ -3711,6 +3716,13 @@ export const it: TranslationDict = {
   'admin.discord.notConnected': 'Non connesso',
   'admin.discord.checking': 'Verifica della connessione',
   'admin.discord.connectionFailed': 'Il bot non riesce a leggere questo server Discord. Controlla che sia stato invitato, poi riprova. Le impostazioni salvate non cambiano.',
+  'admin.discord.sectionLanguage': 'Lingua',
+  'admin.discord.sectionLanguageHint': 'La lingua dei messaggi che il bot e il sito pubblicano nei canali pubblici.',
+  'admin.discord.locale': 'Lingua dei messaggi',
+  'admin.discord.localeHint': 'Automatica segue la lingua del server Discord e usa l\'inglese se non è né italiano né inglese. Le risposte visibili solo a te restano nella lingua Discord di ciascun membro.',
+  'admin.discord.localeAuto': 'Automatica (lingua del server Discord)',
+  'admin.discord.localeIt': 'Italiano',
+  'admin.discord.localeEn': 'English',
   'admin.discord.sectionEvents': 'Annunci eventi',
   'admin.discord.sectionEventsHint': 'Dove il bot pubblica eventi organizzati e battaglie, e come vengono pubblicati gli eventi.',
   'admin.discord.sectionVoice': 'Voce eventi',

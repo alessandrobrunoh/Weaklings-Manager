@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ The notification is empty\nWrite a title and a message, then send it again."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

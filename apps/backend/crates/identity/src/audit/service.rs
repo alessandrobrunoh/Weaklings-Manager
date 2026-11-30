@@ -1,4 +1,9 @@
+use super::discord::{
+    AuditFacts, Person, TransactionFacts, WithdrawReview, audit_line, details_amount,
+    transaction_line, withdraw_review_card,
+};
 use crate::admin::service::AdminService;
+use crate::discord_ui::{PostContext, decimal_from_json};
 use backend_core::config::Config;
 use backend_core::errors::AppError;
 use backend_core::pagination::{PaginatedData, PaginationParams, SortOrder, resolve_sort_key};
@@ -11,28 +16,56 @@ use sea_orm::{
 
 pub struct AuditService;
 
-/// Maximum bytes of pretty-printed details echoed into a Discord embed field.
-const DETAILS_EMBED_MAX_BYTES: usize = 1000;
+/// A configured channel id, `None` when unset or blank.
+fn channel(id: Option<&String>) -> Option<String> {
+    id.map(|id| id.trim().to_owned()).filter(|id| !id.is_empty())
+}
 
-/// Marker appended when details were cut for the embed.
-const TRUNCATION_MARKER: &str = "\n... (truncated)";
+/// The member a site user id names, for a message. Unknown ids still read as `#id`.
+async fn load_person(db: &DatabaseConnection, user_id: i64) -> Person {
+    match backend_entities::users::Entity::find_by_id(user_id).one(db).await {
+        Ok(Some(user)) => Person {
+            discord_id: user.discord_id,
+            username: user.username,
+        },
+        _ => Person {
+            discord_id: None,
+            username: format!("#{user_id}"),
+        },
+    }
+}
 
-/// Shortens `details` to at most `max_bytes` bytes of content, cutting on a char boundary.
-///
-/// `String::truncate` panics when the cut lands inside a multi-byte character (accents,
-/// Cyrillic, emoji), and this runs after the audited mutation has already committed. The cut
-/// moves back to the previous boundary so the text stays valid UTF-8 and no character is split.
-fn truncate_details(mut details: String, max_bytes: usize) -> String {
-    if details.len() <= max_bytes {
-        return details;
-    }
-    let mut cut = max_bytes;
-    while !details.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    details.truncate(cut);
-    details.push_str(TRUNCATION_MARKER);
-    details
+/// The member an audited action is about: the explicit target in the details, the giveaway
+/// winner, the recipient of a transaction, or the user row itself.
+fn target_user_id(
+    entity_type: Option<&str>,
+    entity_id: Option<i64>,
+    details: Option<&serde_json::Value>,
+    transaction: Option<&backend_entities::bank::Model>,
+) -> Option<i64> {
+    let from_details = |key: &str| {
+        details
+            .and_then(|details| details.get(key))
+            .and_then(serde_json::Value::as_i64)
+    };
+    from_details("target_user_id")
+        .or_else(|| from_details("winner_user_id"))
+        .or_else(|| transaction.map(|transaction| transaction.to_user_id))
+        .or_else(|| from_details("to_user_id"))
+        .or_else(|| (entity_type == Some("USER")).then_some(entity_id).flatten())
+}
+
+/// Title of the event behind a split, best-effort.
+async fn split_event_title(db: &DatabaseConnection, split_id: i64) -> Option<String> {
+    let split = backend_entities::splits::split::Entity::find_by_id(split_id)
+        .one(db)
+        .await
+        .ok()??;
+    let event = backend_entities::events::event::Entity::find_by_id(split.event_id?)
+        .one(db)
+        .await
+        .ok()??;
+    Some(event.title).filter(|title| !title.trim().is_empty())
 }
 
 /// Filters for `GET /api/audit`.
@@ -200,6 +233,11 @@ impl AuditService {
 
     /// Best-effort Discord echo of an audit row that was already written. Call it after the
     /// surrounding transaction committed, so a Discord failure never affects the change.
+    ///
+    /// The audit-log channel gets a readable line ([`super::discord::audit_line`]); for a
+    /// `TRANSACTION` row the transaction channel gets the movement line, or the review card with
+    /// the bot's Approve and Reject buttons for a new withdrawal request.
+    #[allow(clippy::too_many_lines)]
     pub async fn announce(
         db: &DatabaseConnection,
         inserted: &entities::Model,
@@ -221,201 +259,112 @@ impl AuditService {
                 return;
             }
         };
-        let guild_settings = AdminService::get_guild_settings(db).await.ok();
+        let Some(token) = cfg
+            .discord_bot_token
+            .clone()
+            .filter(|token| !token.trim().is_empty())
+        else {
+            return;
+        };
+        let Ok(settings) = AdminService::get_guild_settings(db).await else {
+            return;
+        };
+        let audit_channel = channel(settings.discord_audit_log_channel_id.as_ref());
+        let transaction_channel = channel(settings.discord_transaction_spam_channel_id.as_ref())
+            .filter(|_| entity_type == Some("TRANSACTION"));
+        if audit_channel.is_none() && transaction_channel.is_none() {
+            return;
+        }
 
-        let mut user_display = String::from("System");
-        if let Some(uid) = user_id {
-            if let Ok(Some(u)) = backend_entities::users::Entity::find_by_id(uid)
+        let post = PostContext::resolve(db, &cfg, &settings.discord_locale).await;
+        let at = inserted.created_at.with_timezone(&chrono::Utc);
+        let details = details.as_ref();
+        let transaction = match (entity_type, entity_id) {
+            (Some("TRANSACTION"), Some(id)) => backend_entities::bank::Entity::find_by_id(id)
                 .one(db)
                 .await
-            {
-                let discord_tag = u.discord_id.as_deref().unwrap_or("No Discord");
-                user_display = format!("{} (<@{}>)", u.username, discord_tag);
-            } else {
-                user_display = format!("User ID {uid}");
-            }
-        }
-
-        let mut target_display = String::new();
-        if let Some(details_val) = &details
-            && let Some(target_uid_val) = details_val.get("target_user_id")
-            && let Some(t_uid) = target_uid_val.as_i64()
-            && let Ok(Some(u)) = backend_entities::users::Entity::find_by_id(t_uid)
-                .one(db)
-                .await
-        {
-            let discord_tag = u.discord_id.as_deref().unwrap_or("No Discord");
-            target_display = format!("\n**Target User:** {} (<@{}>)", u.username, discord_tag);
-        }
-
-        let entity_type_display = entity_type.unwrap_or("—");
-        let entity_id_display = entity_id.map_or_else(|| "—".to_string(), |id| id.to_string());
-
-        // Send to Discord audit log channel if configured
-        let audit_channel_id = guild_settings
+                .ok()
+                .flatten(),
+            _ => None,
+        };
+        let actor = match user_id {
+            Some(id) => Some(load_person(db, id).await),
+            None => None,
+        };
+        let target = match target_user_id(entity_type, entity_id, details, transaction.as_ref()) {
+            Some(id) => Some(load_person(db, id).await),
+            None => None,
+        };
+        // The ledger row holds the current amount; a deleted row only survives in the details.
+        let amount = transaction
             .as_ref()
-            .and_then(|s| s.discord_audit_log_channel_id.as_ref());
-        if let Some(channel_id) = audit_channel_id
-            && let Some(token) = &cfg.discord_bot_token
-        {
-            let color = if action.contains("REVOKE")
-                || action.contains("DELETE")
-                || action.contains("CANCEL")
-                || action.contains("FAIL")
-            {
-                15548997 // Crimson Red
-            } else if action.contains("WARN") || action.contains("REJECT") {
-                16705372 // Amber Yellow
-            } else {
-                12951641 // Albion Gold / Brand
+            .map(|transaction| transaction.amount)
+            .or_else(|| details_amount(details));
+
+        if let Some(channel_id) = audit_channel {
+            let facts = AuditFacts {
+                action,
+                entity_type,
+                entity_id,
+                actor: actor.clone(),
+                target: target.clone(),
+                amount,
+                details,
+                at,
             };
-
-            let mut fields = vec![
-                serde_json::json!({
-                    "name": "👤 Operator",
-                    "value": user_display,
-                    "inline": true
-                }),
-                serde_json::json!({
-                    "name": "🎯 Entity",
-                    "value": format!("`{}` (ID: {})", entity_type_display, entity_id_display),
-                    "inline": true
-                }),
-            ];
-
-            if !target_display.trim().is_empty() {
-                fields.push(serde_json::json!({
-                    "name": "🎯 Target User",
-                    "value": target_display.replace("\n**Target User:** ", ""),
-                    "inline": true
-                }));
-            }
-
-            if let Some(det) = &details {
-                let det_str = truncate_details(
-                    serde_json::to_string_pretty(det).unwrap_or_default(),
-                    DETAILS_EMBED_MAX_BYTES,
-                );
-                fields.push(serde_json::json!({
-                    "name": "📝 Details",
-                    "value": format!("```json\n{}\n```", det_str),
-                    "inline": false
-                }));
-            }
-
-            let embed = serde_json::json!({
-                "author": { "name": "⚔️ WEAKLINGS — AUDIT LOG" },
-                "title": format!("🛡️ Action: `{}`", action),
-                "description": format!("*Audit trail entry for `{}` (ID: {})*", entity_type_display, entity_id_display),
-                "color": color,
-                "fields": fields,
-                "footer": { "text": format!("Audit Log #{} • Weaklings Security", inserted.id) },
-                "timestamp": chrono::Utc::now().to_rfc3339()
-            });
-
-            let payload = serde_json::json!({ "embeds": [embed] });
-            Self::send_discord_payload(channel_id, token, payload).await;
+            Self::send_discord_payload(&channel_id, &token, audit_line(&facts, post.locale)).await;
         }
 
-        // Send transaction spam to Discord if configured
-        let spam_channel_id = guild_settings
-            .as_ref()
-            .and_then(|s| s.discord_transaction_spam_channel_id.as_ref());
-        if let Some(channel_id) = spam_channel_id
-            && let Some(token) = &cfg.discord_bot_token
-            && entity_type == Some("TRANSACTION")
-        {
-            let is_withdraw = action == "WITHDRAW_REQUESTED";
-            let title = if is_withdraw {
-                format!("💸 Withdrawal Request #{entity_id_display}")
-            } else {
-                format!("💰 Vault Transaction: `{action}`")
+        let (Some(channel_id), Some(transaction_id)) = (transaction_channel, entity_id) else {
+            return;
+        };
+        let payload = if action == "WITHDRAW_REQUESTED" {
+            let review = WithdrawReview {
+                transaction_id,
+                member: target,
+                member_user_id: transaction.as_ref().map(|transaction| transaction.to_user_id),
+                amount,
+                balance: details
+                    .and_then(|details| details.get("balance"))
+                    .and_then(decimal_from_json),
             };
-
-            let color = if is_withdraw {
-                16705372 // Amber
-            } else if action.contains("ACCEPT") || action.contains("COMPLETE") {
-                3066993 // Green
-            } else if action.contains("REJECT") {
-                15548997 // Red
-            } else {
-                12951641 // Gold
-            };
-
-            let mut fields = vec![serde_json::json!({
-                "name": "👤 Member",
-                "value": user_display,
-                "inline": true
-            })];
-
-            if let Some(amount_val) = details
+            withdraw_review_card(&review, &post)
+        } else {
+            let split_id = transaction
                 .as_ref()
-                .and_then(|d| d.get("amount"))
-                .and_then(serde_json::Value::as_i64)
-            {
-                fields.push(serde_json::json!({
-                    "name": "💵 Amount",
-                    "value": format!("**{}** Silver", amount_val),
-                    "inline": true
-                }));
-            }
-
-            if !target_display.trim().is_empty() {
-                fields.push(serde_json::json!({
-                    "name": "🎯 Target",
-                    "value": target_display.replace("\n**Target User:** ", ""),
-                    "inline": true
-                }));
-            }
-
-            if let Some(det) = &inserted.details {
-                let det_str = truncate_details(
-                    serde_json::to_string_pretty(det).unwrap_or_default(),
-                    DETAILS_EMBED_MAX_BYTES,
-                );
-                fields.push(serde_json::json!({
-                    "name": "📋 Transaction Details",
-                    "value": format!("```json\n{}\n```", det_str),
-                    "inline": false
-                }));
-            }
-
-            let embed = serde_json::json!({
-                "author": { "name": "⚔️ WEAKLINGS — GUILD VAULT" },
-                "title": title,
-                "description": format!("*Transaction Activity: `{}` · Entity #{}*", action, entity_id_display),
-                "color": color,
-                "fields": fields,
-                "footer": { "text": format!("Transaction #{} • Automated Banking Alert", entity_id_display) },
-                "timestamp": chrono::Utc::now().to_rfc3339()
-            });
-
-            let mut payload = serde_json::json!({ "embeds": [embed] });
-
-            if is_withdraw {
-                payload["components"] = serde_json::json!([{
-                    "type": 1,
-                    "components": [
-                        {
-                            "type": 2,
-                            "style": 3,
-                            "custom_id": format!("bank:accept:{}", entity_id.unwrap_or(0)),
-                            "label": "Accept",
-                            "emoji": { "name": "✅" }
-                        },
-                        {
-                            "type": 2,
-                            "style": 4,
-                            "custom_id": format!("bank:reject:{}", entity_id.unwrap_or(0)),
-                            "label": "Reject",
-                            "emoji": { "name": "❌" }
-                        }
-                    ]
-                }]);
-            }
-
-            Self::send_discord_payload(channel_id, token, payload).await;
-        }
+                .and_then(|transaction| transaction.split_id)
+                .or_else(|| {
+                    details
+                        .and_then(|details| details.get("split_id"))
+                        .and_then(serde_json::Value::as_i64)
+                });
+            let event_title = match split_id {
+                Some(split_id) => split_event_title(db, split_id).await,
+                None => None,
+            };
+            let kind = transaction
+                .as_ref()
+                .map(|transaction| transaction.r#type.clone())
+                .or_else(|| {
+                    details
+                        .and_then(|details| details.get("type"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(ToOwned::to_owned)
+                });
+            let facts = TransactionFacts {
+                transaction_id,
+                action,
+                amount,
+                member: target,
+                actor,
+                kind: kind.as_deref(),
+                split_id,
+                event_title,
+                at,
+            };
+            transaction_line(&facts, post.locale)
+        };
+        Self::send_discord_payload(&channel_id, &token, payload).await;
     }
 
     /// Sends a payload to a Discord channel via the bot REST API, retrying on rate limits.
@@ -491,39 +440,16 @@ mod tests {
     }
 
     #[test]
-    fn truncate_details_keeps_short_text_untouched() {
-        let text = "{\"reason\": \"ok\"}".to_string();
-        assert_eq!(truncate_details(text.clone(), 1000), text);
-    }
-
-    #[test]
-    fn truncate_details_does_not_split_an_emoji_at_the_cut() {
-        // 998 ASCII bytes then a 4-byte emoji: byte 1000 is inside the emoji.
-        let text = format!("{}{}tail", "a".repeat(998), "\u{1F525}");
-        assert!(!text.is_char_boundary(1000));
-        let out = truncate_details(text, 1000);
-        assert_eq!(out, format!("{}{}", "a".repeat(998), TRUNCATION_MARKER));
-    }
-
-    #[test]
-    fn truncate_details_keeps_an_emoji_that_ends_exactly_on_the_cut() {
-        let text = format!("{}{}tail", "a".repeat(996), "\u{1F525}");
-        assert!(text.is_char_boundary(1000));
-        let out = truncate_details(text, 1000);
+    fn the_target_comes_from_the_details_then_the_ledger_then_the_user_row() {
+        let details = serde_json::json!({ "target_user_id": 7, "to_user_id": 9 });
         assert_eq!(
-            out,
-            format!("{}{}{}", "a".repeat(996), "\u{1F525}", TRUNCATION_MARKER)
+            target_user_id(Some("TRANSACTION"), Some(1), Some(&details), None),
+            Some(7)
         );
-    }
-
-    #[test]
-    fn truncate_details_handles_accents_and_cyrillic_at_every_offset() {
-        for pad in 990..1000 {
-            let text = format!("{}{}", "a".repeat(pad), "\u{e8}\u{416}\u{1F525}".repeat(10));
-            let out = truncate_details(text, 1000);
-            assert!(out.ends_with(TRUNCATION_MARKER));
-            assert!(out.len() <= 1000 + TRUNCATION_MARKER.len());
-        }
+        let winner = serde_json::json!({ "winner_user_id": 4 });
+        assert_eq!(target_user_id(Some("GIVEAWAY"), Some(1), Some(&winner), None), Some(4));
+        assert_eq!(target_user_id(Some("USER"), Some(12), None, None), Some(12));
+        assert_eq!(target_user_id(Some("EVENT"), Some(12), None, None), None);
     }
 
     #[tokio::test]

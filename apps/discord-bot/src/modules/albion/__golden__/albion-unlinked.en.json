@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Character unlinked\nLink another one with `/albion register` or `/albion link`."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

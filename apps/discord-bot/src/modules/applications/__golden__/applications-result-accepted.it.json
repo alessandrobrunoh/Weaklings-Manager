@@ -1,0 +1,26 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Candidatura accettata\n<@222222222222222222> entra come <@&600000000000000002>. Ha deciso <@100000000000000001>."
+        },
+        {
+          "type": 10,
+          "content": "-# Il thread viene archiviato."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222"
+    ],
+    "roles": []
+  }
+}

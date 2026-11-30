@@ -1,144 +1,85 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ThreadChannel } from "discord.js";
-import type { EventDetailView } from "../api/types.js";
+import { MessageFlags, type ThreadChannel } from "discord.js";
+import { EVENT_IDS } from "../modules/events/index.js";
+import type { UiMessage } from "../ui/index.js";
 import {
-  createStandaloneEventThread,
   deleteEventAnnouncement,
   refreshEventSignupCard,
-  resolveEventReminderThread,
+  sendEventSignupMessage,
 } from "./event-announcement-thread.js";
-import type { EventView } from "../api/types.js";
 
-function thread(id: string): ThreadChannel {
-  return { id, isThread: () => true } as unknown as ThreadChannel;
-}
+const CARD: UiMessage = {
+  flags: MessageFlags.IsComponentsV2,
+  components: [],
+  allowedMentions: { parse: [], users: [], roles: [] },
+};
 
-test("Ping from the event thread stays in that thread", () => {
-  const discussion = thread("thread-event");
-  const resolved = resolveEventReminderThread({
-    channel: discussion,
-    message: { thread: null },
-  });
-  assert.equal(resolved, discussion);
-});
-
-test("Ping on the parent starter message is redirected into the linked thread", () => {
-  const discussion = thread("thread-event");
-  const resolved = resolveEventReminderThread({
-    channel: { isThread: () => false },
-    message: { thread: discussion },
-  });
-  assert.equal(resolved, discussion);
-});
-
-test("Ping without a discussion thread is rejected instead of posting in the parent channel", () => {
-  assert.throws(
-    () =>
-      resolveEventReminderThread({
-        channel: { isThread: () => false },
-        message: { thread: null },
-      }),
-    { message: "Event reminders can only be sent from the event thread." },
-  );
-});
-
-test("refreshEventSignupCard edits the join-button message in the thread", async () => {
-  const edits: unknown[] = [];
-  const signup = {
-    id: "signup-42",
-    components: [{ components: [{ customId: "event:join:42" }] }],
+/** A thread whose recent messages are `messages`; `edit` records what each message became. */
+function threadWith(messages: { id: string; components: unknown }[]) {
+  const edits: Array<{ id: string; payload: unknown }> = [];
+  const stored = messages.map((message) => ({
+    ...message,
     edit: async (payload: unknown) => {
-      edits.push(payload);
-      return signup;
+      edits.push({ id: message.id, payload });
+      return message;
     },
-  };
+  }));
   const thread = {
     id: "thread-42",
     isThread: () => true,
     archived: false,
     messages: {
       fetch: async (arg: unknown) => {
-        if (arg === "signup-42") return signup;
-        return new Map([[signup.id, signup]]);
+        if (typeof arg === "string") {
+          const found = stored.find((message) => message.id === arg);
+          if (!found) throw new Error("Unknown Message");
+          return found;
+        }
+        return new Map(stored.map((message) => [message.id, message]));
       },
     },
   } as unknown as ThreadChannel;
+  return { thread, edits };
+}
 
-  const event = {
-    id: 42,
-    title: "Castle Fight",
-    description: null,
-    call_to_arms: false,
-    discord_role_ids: [],
-    regear: false,
-    comp_id: 7,
-    comp_name: "Main ZvZ",
-    created_by: 1,
-    created_by_username: "Officer",
-    event_date_utc: "2026-09-01T20:00:00Z",
-    created_at: "2026-09-01T10:00:00Z",
-    updated_at: "2026-09-01T10:00:00Z",
-    roster_version: 4,
-    status: "scheduled",
-    started_at: null,
-    stopped_at: null,
-    auto_stop_deadline: null,
-    link_status: "pending",
-    discord_voice_channel_id: null,
-    active_comp_id: 7,
-    active_comp_name: "Main ZvZ",
-    active_comp_capacity: 1,
-    comp_builds: [{ build_id: 10, name: "Main Tank", quantity: 1 }],
-    participants: [
-      {
-        user_id: 1,
-        username: "Tank",
-        discord_id: "333",
-        primary_build_id: 10,
-        primary_build_name: "Main Tank",
-        secondary_build_id: null,
-        secondary_build_name: null,
-        assigned_build_id: 10,
-        assigned_build_name: "Main Tank",
-      },
-    ],
-  } as EventDetailView;
-
-  const messageId = await refreshEventSignupCard(thread, event, "Test", "signup-42");
+test("refreshEventSignupCard turns a pre-migration card into the new one in place", async () => {
+  const { thread, edits } = threadWith([
+    { id: "chatter", components: [] },
+    { id: "signup-42", components: [{ components: [{ customId: "event:join:42" }] }] },
+  ]);
+  const messageId = await refreshEventSignupCard(thread, { id: 42 }, CARD, "Test", "signup-42");
   assert.equal(messageId, "signup-42");
-  assert.equal(edits.length, 1);
-  const payload = edits[0] as { embeds: unknown[]; components: unknown[] };
-  assert.equal(payload.embeds.length, 1);
-  assert.ok(Array.isArray(payload.components));
+  assert.deepEqual(edits, [{ id: "signup-42", payload: { ...CARD, content: null, embeds: [] } }]);
 });
 
-test("organized events announce in the parent channel and open a public thread", async () => {
-  let privateCreates = 0;
-  const channel = {
-    threads: {
-      create: async () => {
-        privateCreates++;
-        return { id: "private" };
-      },
+test("refreshEventSignupCard finds a Components V2 card by its framework join button", async () => {
+  const joinId = EVENT_IDS.join(42);
+  const { thread, edits } = threadWith([
+    { id: "other-event", components: [{ data: { components: [{ custom_id: EVENT_IDS.join(7) }] } }] },
+    { id: "card", components: [{ components: [{ components: [{ customId: joinId }] }] }] },
+  ]);
+  const messageId = await refreshEventSignupCard(thread, { id: 42 }, CARD, "Test", "gone");
+  assert.equal(messageId, "card");
+  assert.equal(edits.length, 1);
+});
+
+test("refreshEventSignupCard reports a thread without a card", async () => {
+  const { thread, edits } = threadWith([{ id: "chatter", components: [] }]);
+  assert.equal(await refreshEventSignupCard(thread, { id: 42 }, CARD, "Test"), null);
+  assert.equal(edits.length, 0);
+});
+
+test("sendEventSignupMessage posts the card it is given", async () => {
+  const sent: unknown[] = [];
+  const thread = {
+    send: async (payload: unknown) => {
+      sent.push(payload);
+      return { id: "card-1" };
     },
-    send: async () => ({
-      id: "public-msg",
-      startThread: async (options: { type?: number }) => {
-        assert.equal(options.type, undefined);
-        return { id: "public-thread" };
-      },
-    }),
-  };
-  const event = {
-    id: 3,
-    title: "Public mass",
-    discord_role_ids: [],
-    event_kind: "organized",
-  } as unknown as EventView;
-  const thread = await createStandaloneEventThread(channel as never, event, "Test");
-  assert.equal(thread?.id, "public-thread");
-  assert.equal(privateCreates, 0);
+  } as unknown as ThreadChannel;
+  assert.equal(await sendEventSignupMessage(thread, { id: 42 }, CARD, "Test"), "card-1");
+  assert.deepEqual(sent, [CARD]);
 });
 
 test("deleteEventAnnouncement removes the parent starter message", async () => {

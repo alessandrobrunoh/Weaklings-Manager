@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Richiesta inviata\n**1.470.000** silver. Lo staff della banca la vede nel canale delle transazioni e ti scriviamo in privato quando decide.\nI crediti si richiedono interi: il totale più vicino a 2.000.000 senza superarlo è 1.470.000."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

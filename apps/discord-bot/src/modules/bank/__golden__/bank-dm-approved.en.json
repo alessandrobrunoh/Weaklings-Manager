@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Bank\n### Withdrawal approved\nYour request for **2,000,000** silver was approved by <@100000000000000001>."
+        },
+        {
+          "type": 10,
+          "content": "-# Your balance is always in /bank balance."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

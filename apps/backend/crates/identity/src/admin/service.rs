@@ -214,6 +214,14 @@ impl AdminService {
             active.discord_applications_status_channel_id =
                 Set(normalize_discord_snowflake(value)?);
         }
+        if let Some(value) = &req.discord_applications_status_role_id {
+            active.discord_applications_status_role_id = Set(normalize_discord_snowflake(value)?);
+        }
+        if let Some(value) = &req.discord_locale {
+            let locale = crate::admin::models::normalize_discord_locale(value)
+                .map_err(AppError::Validation)?;
+            active.discord_locale = Set(locale.to_string());
+        }
         if let Some(value) = req.discord_applications_open {
             active.discord_applications_open = Set(value);
         }
@@ -417,6 +425,8 @@ impl AdminService {
                 "discord_applications_manage_role_id": req.discord_applications_manage_role_id,
                 "discord_applications_accepted_role_id": req.discord_applications_accepted_role_id,
                 "discord_applications_status_channel_id": req.discord_applications_status_channel_id,
+                "discord_applications_status_role_id": req.discord_applications_status_role_id,
+                "discord_locale": req.discord_locale,
                 "discord_applications_open": req.discord_applications_open,
                 "discord_applications_panel_title": req.discord_applications_panel_title,
                 "discord_applications_panel_message": req.discord_applications_panel_message,
@@ -1519,6 +1529,90 @@ mod tests {
         )
         .await
         .expect_err("empty timezone must be rejected");
+        assert!(matches!(error, AppError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn guild_settings_server_language_defaults_to_auto_and_round_trips() {
+        let db = seed_db().await;
+        let initial = AdminService::get_guild_settings(&db).await.expect("load");
+        assert_eq!(initial.discord_locale, "auto");
+
+        let saved = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_locale: Some("it".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("save locale");
+        assert_eq!(saved.discord_locale, "it");
+
+        let error = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_locale: Some("fr".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("an unsupported locale must be rejected");
+        assert!(matches!(error, AppError::Validation(_)));
+        assert_eq!(
+            AdminService::get_guild_settings(&db)
+                .await
+                .expect("reload")
+                .discord_locale,
+            "it"
+        );
+    }
+
+    #[tokio::test]
+    async fn guild_settings_application_status_role_is_optional() {
+        let db = seed_db().await;
+        let initial = AdminService::get_guild_settings(&db).await.expect("load");
+        assert_eq!(initial.discord_applications_status_role_id, None);
+
+        let saved = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_applications_status_role_id: Some("123456789012345678".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("save role");
+        assert_eq!(
+            saved.discord_applications_status_role_id.as_deref(),
+            Some("123456789012345678")
+        );
+
+        let cleared = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_applications_status_role_id: Some(String::new()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("clear role");
+        assert_eq!(cleared.discord_applications_status_role_id, None);
+
+        let error = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_applications_status_role_id: Some("everyone".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("a non-snowflake must be rejected");
         assert!(matches!(error, AppError::Validation(_)));
     }
 

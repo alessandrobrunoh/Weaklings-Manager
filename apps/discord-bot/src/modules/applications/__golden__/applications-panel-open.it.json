@@ -1,0 +1,46 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Reclutamento\n### Entra in Iron Wolves\nCandidati per entrare in gilda, oppure apri un ticket se ti serve lo staff."
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "Candidature 🟢 **aperte**"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "Candidati",
+              "custom_id": "v1:application:open"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Apri un ticket",
+              "custom_id": "v1:ticket:open"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

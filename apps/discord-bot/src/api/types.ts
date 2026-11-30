@@ -549,6 +549,10 @@ export interface GuildSettingsView {
   discord_applications_manage_role_id: string | null;
   discord_applications_accepted_role_id?: string | null;
   discord_applications_status_channel_id: string | null;
+  /** Role pinged by the open/closed announcement; `null` pings `@everyone`. Older backends omit it. */
+  discord_applications_status_role_id?: string | null;
+  /** Language of public messages: `it`, `en`, or `auto` (the server's preferred locale). Older backends omit it. */
+  discord_locale?: 'auto' | 'it' | 'en';
   discord_applications_open: boolean;
   discord_applications_panel_title: string;
   discord_applications_panel_message: string;

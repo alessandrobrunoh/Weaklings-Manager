@@ -2582,12 +2582,17 @@ export const en = {
   'admin.applications.archiveCategoryHint': 'Optional text channel for links to resolved threads.',
   'admin.applications.manageRole': 'Manager role',
   'admin.applications.manageRoleHint':
-    'Discord role allowed to accept, decline, or close applications.',
+    'Discord role pinged and added to application and ticket threads. Accepting, declining, or closing them needs the applications.manage permission on the site.',
+  'admin.applications.manageRoleUnlinked':
+    'This Discord role is not linked to any site role with applications.manage, so its members cannot decide applications. Link it in Admin → Roles.',
   'admin.applications.acceptedRole': 'Role on acceptance',
   'admin.applications.acceptedRoleHint':
     'Discord role assigned to the member when their application is accepted.',
   'admin.applications.statusChannel': 'Status announcement channel',
   'admin.applications.statusChannelHint': 'Text channel for open/closed announcements.',
+  'admin.applications.statusRole': 'Status announcement role',
+  'admin.applications.statusRoleEveryone': '@everyone',
+  'admin.applications.statusRoleHint': 'Role pinged by the open/closed announcement. Leave it empty to ping @everyone.',
   'admin.applications.panelCardTitle': 'Discord panel',
   'admin.applications.panelCardHint':
     'Public card posted in the panel channel. Members click it to start an application.',
@@ -3699,6 +3704,13 @@ export const en = {
   'admin.discord.notConnected': 'Not connected',
   'admin.discord.checking': 'Checking connection',
   'admin.discord.connectionFailed': 'The bot cannot read this Discord server. Check that it has been invited, then retry. Saved settings are unchanged.',
+  'admin.discord.sectionLanguage': 'Language',
+  'admin.discord.sectionLanguageHint': 'The language of the messages the bot and the site post in public channels.',
+  'admin.discord.locale': 'Message language',
+  'admin.discord.localeHint': 'Automatic follows the Discord server\'s language, and uses English when it is neither Italian nor English. Replies only you can see keep each member\'s own Discord language.',
+  'admin.discord.localeAuto': 'Automatic (Discord server language)',
+  'admin.discord.localeIt': 'Italiano',
+  'admin.discord.localeEn': 'English',
   'admin.discord.sectionEvents': 'Event announcements',
   'admin.discord.sectionEventsHint': 'Where the bot posts organized events and battles, and how events are published.',
   'admin.discord.sectionVoice': 'Event voice',

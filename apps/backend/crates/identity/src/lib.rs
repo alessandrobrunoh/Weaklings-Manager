@@ -17,6 +17,7 @@ pub mod audit;
 pub mod auth;
 pub mod capabilities;
 pub mod discord_api;
+pub mod discord_ui;
 pub mod members;
 pub mod notifications;
 pub mod platform;

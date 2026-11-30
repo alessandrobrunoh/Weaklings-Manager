@@ -1,0 +1,42 @@
+{
+  "custom_id": "v1:warn:form:222222222222222222:rek",
+  "title": "Warn a Rek",
+  "components": [
+    {
+      "type": 18,
+      "label": "Motivo",
+      "component": {
+        "type": 4,
+        "custom_id": "reason",
+        "style": 2,
+        "required": true,
+        "placeholder": "Cos'è successo, in una o due frasi",
+        "max_length": 500
+      }
+    },
+    {
+      "type": 18,
+      "label": "Gravità",
+      "component": {
+        "type": 3,
+        "custom_id": "severity",
+        "placeholder": "Gravità",
+        "options": [
+          {
+            "label": "Nota",
+            "value": "note"
+          },
+          {
+            "label": "Avvertimento",
+            "value": "warn",
+            "default": true
+          },
+          {
+            "label": "Grave",
+            "value": "strike"
+          }
+        ]
+      }
+    }
+  ]
+}

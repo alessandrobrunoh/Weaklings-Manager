@@ -1,0 +1,43 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Battaglia\n### 💀 Sconfitta · <t:1796244000:f>\nDurata 1 h 42 min · 64 giocatori · 4 gilde\nEvento **ZvZ Wednesday**"
+        },
+        {
+          "type": 10,
+          "content": "```\nIron Wolves    ████████████  42 uccisioni\nNebbia         █████░░░░░░░  17 uccisioni\nIron Pact of … ███░░░░░░░░░  9 uccisioni\n```"
+        },
+        {
+          "type": 10,
+          "content": "Fama uccisioni **12,4 M** · morti **6** · miglior giocatore **Kaelthar**"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Dettaglio sul sito",
+              "url": "https://guild.example/battles/1234567"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Battaglia #1234567"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

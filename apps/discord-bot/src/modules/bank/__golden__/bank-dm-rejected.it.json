@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Banca\n### Prelievo rifiutato\nLa tua richiesta di **2.000.000** silver è stata rifiutata da <@100000000000000001>. L’importo torna nel tuo saldo e puoi richiederlo di nuovo."
+        },
+        {
+          "type": 10,
+          "content": "-# Il tuo saldo è sempre in /bank balance."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

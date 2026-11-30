@@ -24,7 +24,7 @@ interface EnsureMemberResult {
  * Returns `null` when the target is not a server member or the backend refuses.
  */
 export async function resolveInternalUserId(
-  api: ApiClient,
+  api: Pick<ApiClient, 'post'> | { post<T>(path: string, body: unknown): Promise<T> },
   target: ResolveTarget,
   isGuildMember: boolean,
 ): Promise<number | null> {

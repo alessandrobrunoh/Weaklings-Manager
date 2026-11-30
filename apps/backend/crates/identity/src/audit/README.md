@@ -21,7 +21,12 @@ The audit module exposes an audit-log listing endpoint and service operations fo
 
 ## Side Effects
 
-Listing reads counts and the selected database page. `AuditService::log` inserts a row and may send a Discord embed when its channel and bot token are configured. Its notification call result is not propagated at the call site. Transaction audit entries can enter a transaction-spam notification branch.
+Listing reads counts and the selected database page. `AuditService::log` inserts a row, then `AuditService::announce` posts it to Discord when the bot token and a channel are configured. The payloads live in `discord.rs` (Components V2, built with `crate::discord_ui`, in the server language of `guild_settings.discord_locale`):
+
+- the audit-log channel gets one readable line per action, with the time and the action key as small text; it pings nobody;
+- for a `TRANSACTION` row, the transaction channel gets a movement line, or, for `WITHDRAW_REQUESTED`, a review card whose Approve and Reject buttons carry `v1:bank:approve:{id}` and `v1:bank:reject:{id}` for the bot.
+
+Discord failures are logged and never reach the caller.
 
 ## Verification
 

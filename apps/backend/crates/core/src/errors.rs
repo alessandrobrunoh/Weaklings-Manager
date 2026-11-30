@@ -140,6 +140,42 @@ pub enum AppError {
     Internal(String),
 }
 
+/// Start of the `detail` of a missing-permission 403. A [`AppError::Forbidden`] whose message
+/// is this prefix followed by permission keys joined with ` or ` is answered with problem
+/// code `permission_denied`, so clients can name the missing permission. Build it with
+/// [`AppError::missing_permission`] rather than by hand.
+pub const MISSING_PERMISSION_PREFIX: &str = "Missing permission: ";
+
+impl AppError {
+    /// 403 for a caller who holds none of `permissions` (stable keys such as `warns.issue`).
+    ///
+    /// It stays a [`Self::Forbidden`], so existing matches keep working; the response adds
+    /// `code: "permission_denied"` and `details: { permission, any_of }`.
+    #[must_use]
+    pub fn missing_permission(permissions: &[&str]) -> Self {
+        Self::Forbidden(format!(
+            "{MISSING_PERMISSION_PREFIX}{}",
+            permissions.join(" or ")
+        ))
+    }
+}
+
+/// The permission keys of a missing-permission message, or `None` for any other 403.
+fn missing_permissions(detail: &str) -> Option<Vec<&str>> {
+    let keys: Vec<&str> = detail
+        .strip_prefix(MISSING_PERMISSION_PREFIX)?
+        .split(" or ")
+        .collect();
+    keys.iter()
+        .all(|key| {
+            !key.is_empty()
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_')
+        })
+        .then_some(keys)
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let mut code = None;
@@ -204,13 +240,19 @@ impl IntoResponse for AppError {
                 msg,
                 None,
             ),
-            Self::Forbidden(msg) => (
-                StatusCode::FORBIDDEN,
-                "/errors/forbidden",
-                "Access Forbidden",
-                msg,
-                None,
-            ),
+            Self::Forbidden(msg) => {
+                if let Some(keys) = missing_permissions(&msg) {
+                    code = Some("permission_denied");
+                    details = Some(json!({ "permission": keys[0], "any_of": keys }));
+                }
+                (
+                    StatusCode::FORBIDDEN,
+                    "/errors/forbidden",
+                    "Access Forbidden",
+                    msg,
+                    None,
+                )
+            }
             Self::Validation(msg) => (
                 StatusCode::BAD_REQUEST,
                 "/errors/validation-error",
@@ -374,6 +416,56 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_slice(&bytes).expect("problem+json body parses");
         assert_eq!(json["code"], "account_blocked");
+    }
+
+    async fn json_of(err: AppError) -> (StatusCode, serde_json::Value) {
+        let response = err.into_response();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body reads");
+        (
+            status,
+            serde_json::from_slice(&bytes).expect("problem+json body parses"),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_missing_permission_is_a_403_with_a_stable_code_and_the_permission() {
+        let (status, json) = json_of(AppError::missing_permission(&["warns.issue"])).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(json["code"], "permission_denied");
+        assert_eq!(json["details"]["permission"], "warns.issue");
+        assert_eq!(json["details"]["any_of"], json!(["warns.issue"]));
+        assert_eq!(json["detail"], "Missing permission: warns.issue");
+    }
+
+    #[tokio::test]
+    async fn an_any_of_permission_lists_every_alternative() {
+        let (_, json) = json_of(AppError::missing_permission(&[
+            "warns.issue",
+            "progression.settings.manage",
+        ]))
+        .await;
+        assert_eq!(json["details"]["permission"], "warns.issue");
+        assert_eq!(
+            json["details"]["any_of"],
+            json!(["warns.issue", "progression.settings.manage"])
+        );
+    }
+
+    #[tokio::test]
+    async fn other_forbidden_messages_keep_no_code() {
+        for message in [
+            "member_inactive",
+            "Missing permission to manage tenant features",
+            "Missing permission: Not A Key",
+        ] {
+            let (status, json) = json_of(AppError::Forbidden(message.to_owned())).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            assert!(json.get("code").is_none(), "{message} got a code");
+            assert_eq!(json["detail"], message);
+        }
     }
 
     /// An unclassified `DbErr` (not a FK/unique violation `sea_orm` can name —

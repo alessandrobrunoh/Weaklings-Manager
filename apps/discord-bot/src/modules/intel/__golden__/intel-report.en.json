@@ -1,0 +1,40 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Guild report · <t:1793577600:d> – <t:1796169600:d>\nFights **4** · won **3**, lost **1** · win rate **75%**\nKills **120** · deaths **60** · K/D **2** · kill fame **45.2 M**\nAverage IP **1,320** against **1,291** · silver lost **12,000,000** · win streak **2**"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "**Top threats**\n**Nebbia ZvZ** (Nebbia) · 3–1 · last seen <t:1796244000:d>\n**Ash** (Nebbia) · 3–1 · last seen <t:1796244000:d>\n\nBest fight <t:1796244000:d> against Nebbia · 42–6"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Open the report",
+              "url": "https://guild.example/intel"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

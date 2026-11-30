@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Regears\n### Regear approved\nFallen Keeper of <t:1796328900:d>: **1,410,000** credited in your bank balance. Withdraw it with `/bank withdraw`."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

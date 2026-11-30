@@ -4,7 +4,7 @@
 //! facts (tenant row, features, the actor's granted permissions) and hands them
 //! to [`build`], which is therefore testable in isolation.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
@@ -110,21 +110,62 @@ pub struct ModuleEntry {
 }
 
 /// One Discord command and whether this tenant gets it.
+///
+/// A command with `subcommands` is a container: its own `rule` is `member` and each
+/// subcommand carries the rule of the route it calls. The command is `accessible` when at
+/// least one subcommand is.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
 pub struct CommandEntry {
     /// Command name as registered with Discord.
     pub name: String,
     /// Module that provides it.
     pub module: String,
+    /// `slash`, or `user` / `message` for a context-menu entry.
+    pub kind: String,
     /// The tenant gets the command.
     pub enabled: bool,
-    /// Enabled and the actor may use it. Absent for the bot document.
+    /// Enabled and the actor may use it (for a container: some subcommand). Absent for the
+    /// bot document.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accessible: Option<bool>,
     /// The module's view permission, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_permission: Option<String>,
+    /// `member`, `permission` (any of `required_permissions`) or `owner_or` (the row's author,
+    /// or any of `required_permissions`).
+    pub rule: String,
+    /// Permissions of the rule, any one of which is enough. Empty for `member`.
+    pub required_permissions: Vec<String>,
+    /// For `owner_or`: permissions an author usually holds, used only to decide whether the
+    /// command is listed. Empty means every member may be an author.
+    pub owner_permissions: Vec<String>,
+    /// Subcommands, empty for a plain command.
+    pub subcommands: Vec<SubcommandEntry>,
     /// Why the command is not enabled or not accessible.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
+}
+
+/// One subcommand of a [`CommandEntry`]. A subcommand in a group is named `group sub`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct SubcommandEntry {
+    /// Name, or `group subcommand`.
+    pub name: String,
+    /// Module that gates it (usually the command's own).
+    pub module: String,
+    /// The tenant gets the subcommand: its module is enabled.
+    pub enabled: bool,
+    /// Enabled, the actor can see the module and the rule holds (`owner_or`: might hold).
+    /// Absent for the bot document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accessible: Option<bool>,
+    /// `member`, `permission` or `owner_or`.
+    pub rule: String,
+    /// Permissions of the rule, any one of which is enough.
+    pub required_permissions: Vec<String>,
+    /// For `owner_or`: permissions an author usually holds (listing only).
+    pub owner_permissions: Vec<String>,
+    /// Why the subcommand is not enabled or not accessible.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
 }
@@ -226,6 +267,29 @@ fn document_version(
     digest(&parts)
 }
 
+/// What one module means for the commands it gates.
+#[derive(Debug, Clone, Copy)]
+struct ModuleGate {
+    /// Tenant kind, status and feature flags allow it.
+    enabled: bool,
+    /// The actor holds the module's view permission (or it has none).
+    viewable: bool,
+    /// Why it is not enabled.
+    reason: Option<&'static str>,
+}
+
+impl ModuleGate {
+    fn reason_code(self, has_actor: bool, accessible: bool) -> Option<String> {
+        self.reason.map(str::to_owned).or_else(|| {
+            (has_actor && self.enabled && !accessible).then(|| "permission_missing".to_owned())
+        })
+    }
+}
+
+fn keys(permissions: &[Permission]) -> Vec<String> {
+    permissions.iter().map(|p| p.as_str().to_owned()).collect()
+}
+
 /// Builds the document for `tenant`, for `actor` when there is one.
 #[must_use]
 #[allow(
@@ -240,11 +304,13 @@ pub fn build(tenant: &TenantFacts, actor: Option<&ActorFacts>) -> Capabilities {
     let granted = |permission: Option<Permission>| {
         actor.is_some_and(|a| permission.is_none_or(|p| a.granted.contains(&p)))
     };
+    let has = |permission: Permission| actor.is_some_and(|a| a.granted.contains(&permission));
 
     let mut modules = Vec::new();
     let mut nav = Vec::new();
     let mut commands = Vec::new();
     let mut enabled_commands = BTreeSet::new();
+    let mut gates: HashMap<&'static str, ModuleGate> = HashMap::new();
 
     for module in MODULES {
         let supported = module.supports_kind(kind);
@@ -257,6 +323,18 @@ pub fn build(tenant: &TenantFacts, actor: Option<&ActorFacts>) -> Capabilities {
         } else {
             None
         };
+        gates.insert(
+            module.key,
+            ModuleGate {
+                enabled,
+                viewable: granted(module.view),
+                reason: if supported {
+                    reason
+                } else {
+                    Some("kind_unsupported")
+                },
+            },
+        );
 
         if supported {
             let accessible = enabled && granted(module.view);
@@ -291,29 +369,64 @@ pub fn build(tenant: &TenantFacts, actor: Option<&ActorFacts>) -> Capabilities {
             }
         }
 
-        for name in module.commands {
-            let command_enabled = enabled;
-            let command_accessible = command_enabled && granted(module.view);
-            let reason_code = if supported {
-                reason
+    }
+
+    // Second pass: commands, whose subcommands may be gated by another module (`/me rank`).
+    let gate = |key: &str| {
+        gates.get(key).copied().unwrap_or(ModuleGate {
+            enabled: false,
+            viewable: false,
+            reason: Some("kind_unsupported"),
+        })
+    };
+    for module in MODULES {
+        for command in module.commands {
+            let own = gate(module.key);
+            let subcommands: Vec<SubcommandEntry> = command
+                .subcommands
+                .iter()
+                .map(|sub| {
+                    let key = sub.module.unwrap_or(module.key);
+                    let state = gate(key);
+                    let accessible = state.enabled && state.viewable && sub.access.offered(has);
+                    SubcommandEntry {
+                        name: sub.name.to_owned(),
+                        module: key.to_owned(),
+                        enabled: state.enabled,
+                        accessible: actor.map(|_| accessible),
+                        rule: sub.access.rule().to_owned(),
+                        required_permissions: keys(sub.access.any_of()),
+                        owner_permissions: keys(sub.access.owner_hint()),
+                        reason_code: state.reason_code(actor.is_some(), accessible),
+                    }
+                })
+                .collect();
+
+            let command_enabled = own.enabled
+                && (subcommands.is_empty() || subcommands.iter().any(|s| s.enabled));
+            let command_accessible = if subcommands.is_empty() {
+                command_enabled && own.viewable && command.access.offered(has)
             } else {
-                Some("kind_unsupported")
-            }
-            .map(str::to_owned)
-            .or_else(|| {
-                (actor.is_some() && command_enabled && !command_accessible)
-                    .then(|| "permission_missing".to_owned())
-            });
+                subcommands.iter().any(|s| s.accessible == Some(true))
+            };
             if command_enabled {
-                enabled_commands.insert((*name).to_owned());
+                enabled_commands.insert(command.name.to_owned());
+                for sub in subcommands.iter().filter(|s| s.enabled) {
+                    enabled_commands.insert(format!("{} {}", command.name, sub.name));
+                }
             }
             commands.push(CommandEntry {
-                name: (*name).to_owned(),
+                name: command.name.to_owned(),
                 module: module.key.to_owned(),
+                kind: command.kind.as_str().to_owned(),
                 enabled: command_enabled,
                 accessible: actor.map(|_| command_accessible),
                 required_permission: module.view.map(|p| p.as_str().to_owned()),
-                reason_code,
+                rule: command.access.rule().to_owned(),
+                required_permissions: keys(command.access.any_of()),
+                owner_permissions: keys(command.access.owner_hint()),
+                subcommands,
+                reason_code: own.reason_code(actor.is_some(), command_accessible),
             });
         }
     }
@@ -426,6 +539,128 @@ mod tests {
             .expect("warn is in the catalogue");
         assert!(!warn.enabled);
         assert_eq!(warn.reason_code.as_deref(), Some("kind_unsupported"));
+    }
+
+    fn command<'a>(caps: &'a Capabilities, name: &str) -> &'a CommandEntry {
+        caps.commands
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("command {name} listed"))
+    }
+
+    fn subcommand<'a>(entry: &'a CommandEntry, name: &str) -> &'a SubcommandEntry {
+        entry
+            .subcommands
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("subcommand {name} listed"))
+    }
+
+    #[test]
+    fn warn_subcommands_follow_their_own_permission() {
+        let caps = build(
+            &tenant("guild", &["warns"]),
+            Some(&member(&[Permission::WarnsView])),
+        );
+        let warn = command(&caps, "warn");
+        assert_eq!(warn.kind, "slash");
+        assert_eq!(warn.rule, "member");
+        assert_eq!(warn.accessible, Some(true), "list is enough to list /warn");
+        let list = subcommand(warn, "list");
+        assert_eq!(list.accessible, Some(true));
+        assert_eq!(list.rule, "permission");
+        assert_eq!(list.required_permissions, vec!["warns.view".to_owned()]);
+        let issue = subcommand(warn, "issue");
+        assert_eq!(issue.accessible, Some(false));
+        assert_eq!(issue.reason_code.as_deref(), Some("permission_missing"));
+        let ack = subcommand(warn, "ack");
+        assert_eq!(
+            ack.required_permissions,
+            vec!["warns.issue".to_owned(), "progression.settings.manage".to_owned()]
+        );
+
+        let officer = build(
+            &tenant("guild", &["warns"]),
+            Some(&member(&[
+                Permission::WarnsView,
+                Permission::ProgressionSettingsManage,
+            ])),
+        );
+        assert_eq!(
+            subcommand(command(&officer, "warn"), "ack").accessible,
+            Some(true),
+            "either permission acknowledges"
+        );
+    }
+
+    #[test]
+    fn a_member_without_any_subcommand_does_not_get_the_command() {
+        let caps = build(&tenant("guild", &["warns"]), Some(&member(&[])));
+        let warn = command(&caps, "warn");
+        assert_eq!(warn.accessible, Some(false));
+        assert_eq!(warn.reason_code.as_deref(), Some("permission_missing"));
+    }
+
+    #[test]
+    fn subcommands_of_another_module_follow_that_module() {
+        let caps = build(&tenant("alliance", &[]), Some(&member(&[])));
+        let me = command(&caps, "me");
+        assert!(me.enabled);
+        assert!(subcommand(me, "profile").enabled);
+        let rank = subcommand(me, "rank");
+        assert!(!rank.enabled);
+        assert_eq!(rank.module, "progression");
+        assert_eq!(rank.reason_code.as_deref(), Some("kind_unsupported"));
+    }
+
+    #[test]
+    fn owner_or_rules_are_offered_to_authors_and_managers() {
+        let creator = build(
+            &tenant("guild", &["events"]),
+            Some(&member(&[Permission::EventsView, Permission::EventsCreate])),
+        );
+        let cancel = subcommand(command(&creator, "event"), "cancel");
+        assert_eq!(cancel.rule, "owner_or");
+        assert_eq!(cancel.required_permissions, vec!["events.manage".to_owned()]);
+        assert_eq!(cancel.owner_permissions, vec!["events.create".to_owned()]);
+        assert_eq!(cancel.accessible, Some(true));
+
+        let viewer = build(
+            &tenant("guild", &["events"]),
+            Some(&member(&[Permission::EventsView])),
+        );
+        let event = command(&viewer, "event");
+        assert_eq!(subcommand(event, "cancel").accessible, Some(false));
+        assert_eq!(subcommand(event, "list").accessible, Some(true));
+    }
+
+    #[test]
+    fn a_subcommand_of_a_disabled_module_moves_the_commands_hash() {
+        let without_intel = build(&tenant("guild", &["battles"]), None);
+        let with_intel = build(&tenant("guild", &["battles", "intel"]), None);
+        assert!(!subcommand(command(&without_intel, "battle"), "scout").enabled);
+        assert!(subcommand(command(&with_intel, "battle"), "scout").enabled);
+        assert_ne!(without_intel.commands_hash, with_intel.commands_hash);
+        assert!(
+            with_intel
+                .commands
+                .iter()
+                .flat_map(|c| &c.subcommands)
+                .all(|s| s.accessible.is_none())
+        );
+    }
+
+    #[test]
+    fn context_menu_entries_carry_their_kind() {
+        let caps = build(&tenant("guild", &["events", "warns"]), None);
+        let kinds: Vec<(&str, &str)> = caps
+            .commands
+            .iter()
+            .filter(|c| c.kind != "slash")
+            .map(|c| (c.name.as_str(), c.kind.as_str()))
+            .collect();
+        assert!(kinds.contains(&("Flash mass", "message")));
+        assert!(kinds.contains(&("Warn", "user")));
     }
 
     #[test]

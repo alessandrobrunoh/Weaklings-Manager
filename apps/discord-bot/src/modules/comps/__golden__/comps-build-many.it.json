@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ Più build corrispondono\nScegline una dalla lista, oppure scrivi il nome completo:\n• `Fire ZvZ Player0`\n• `Fire ZvZ Player1`\n• `Fire ZvZ Player2`\n• `Fire ZvZ Player3`\n• `Fire ZvZ Player4`\n• `Fire ZvZ Player5`\n• `Fire ZvZ Player6`\n• `Fire ZvZ Player7`\n• `Fire ZvZ Player8`\n• `Fire ZvZ Player9`\n• `Fire ZvZ Player10`\n• `Fire ZvZ Player11`\n• `Fire ZvZ Player12`\n• `Fire ZvZ Player13`\n• `Fire ZvZ Player14`\n…e altre 2."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ Candidatura accettata\nL’esito è in <#500000000000000010> e il thread è archiviato.\nNon sono riuscito a cambiare i ruoli di <@222222222222222222>: controlla che il ruolo del bot stia sopra quei ruoli."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

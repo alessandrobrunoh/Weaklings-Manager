@@ -1,0 +1,281 @@
+import type { SlashCommandSubcommandBuilder } from 'discord.js';
+import {
+  defineCommand,
+  defineComponent,
+  defineModule,
+  describe,
+  int,
+  member,
+  perm,
+  type BaseCtx,
+  type ComponentCtx,
+} from '../../framework/index.js';
+import type { Kit, UiMessage } from '../../ui/index.js';
+import { closeGiveaway, createGiveaway, giveaway, openGiveaways, setEntered, type Giveaway } from './api.js';
+import {
+  FORM_FIELDS,
+  cancelConfirmCopy,
+  closedView,
+  createFormView,
+  createdView,
+  drawConfirmCopy,
+  giveawayCardView,
+  giveawayWinnerView,
+  invalidView,
+  joinedView,
+  listView,
+  managerMenuView,
+} from './view.js';
+import { DEFAULT_ZONE, parseWhen } from './when.js';
+
+const VIEW = perm('giveaways.view');
+const CREATE = perm('giveaways.create');
+/** Drawing and cancelling; the backend checks the same permission. */
+const MANAGE = perm('giveaways.manage');
+
+/** The legacy id `giveaway:{action}:{id}` as params. */
+function legacyId(action: string): (customId: string) => { id: number } | undefined {
+  const pattern = new RegExp(`^giveaway:${action}:(\\d{1,15})$`);
+  return (customId) => {
+    const id = Number(pattern.exec(customId)?.[1] ?? 0);
+    return id > 0 ? { id } : undefined;
+  };
+}
+
+/**
+ * An edit that also turns a card posted before Components V2 (an embed) into the new one:
+ * Discord refuses the V2 flag while the old content or embeds stay.
+ */
+function inPlace(message: UiMessage): UiMessage {
+  return { ...message, content: null, embeds: [] } as UiMessage;
+}
+
+// ── The card ────────────────────────────────────────────────────────────────
+
+async function enter(ctx: ComponentCtx, id: number, entered: boolean): Promise<UiMessage> {
+  const updated = await setEntered(ctx.api, id, entered);
+  await ctx.followUp(joinedView(ctx.ui, updated, entered));
+  // The click came from the public card: refresh it for everyone, in the server language.
+  return inPlace(giveawayCardMessage(ctx.uiPublic, updated));
+}
+
+/** "Join" on the card (legacy `giveaway:join:{id}`). */
+export const giveawayJoin = defineComponent({
+  id: 'giveaway:join',
+  module: 'giveaways',
+  kind: 'button',
+  params: { id: int() },
+  access: member(),
+  ackMode: 'update',
+  // Any member may enter; `giveaways.view` (listing them) is an officer permission.
+  withoutModuleView: true,
+  legacy: legacyId('join'),
+  run: async (ctx, { id }) => enter(ctx, id, true),
+});
+
+/** "Withdraw" on the card (legacy `giveaway:leave:{id}`). */
+export const giveawayLeave = defineComponent({
+  id: 'giveaway:leave',
+  module: 'giveaways',
+  kind: 'button',
+  params: { id: int() },
+  access: member(),
+  ackMode: 'update',
+  withoutModuleView: true,
+  legacy: legacyId('leave'),
+  run: async (ctx, { id }) => enter(ctx, id, false),
+});
+
+/** Edits the posted card after a draw or a cancel. Best effort: the poller edits it too. */
+async function refreshCard(ctx: BaseCtx, updated: Giveaway): Promise<void> {
+  const guild = ctx.guild;
+  const channelId = updated.discord_channel_id;
+  const messageId = updated.discord_message_id;
+  if (!guild || !channelId || !messageId) return;
+  const channel = guild.channels.cache.get(channelId) ?? (await guild.channels.fetch(channelId).catch(() => null));
+  if (!channel || !channel.isTextBased() || !('messages' in channel)) return;
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  await message?.edit(inPlace(giveawayCardMessage(ctx.uiPublic, updated))).catch(() => undefined);
+}
+
+/**
+ * Draws or cancels, then refreshes the card. The winner announcement stays with the poller, so it
+ * goes out once whether the draw came from Discord, the website or the deadline.
+ */
+async function close(ctx: BaseCtx, id: number, action: 'draw' | 'cancel'): Promise<UiMessage> {
+  const updated = await closeGiveaway(ctx.api, id, action);
+  await refreshCard(ctx, updated);
+  return closedView(ctx.ui, updated);
+}
+
+const titleOf = async (ctx: BaseCtx, id: number) => ctx.ui.plain((await giveaway(ctx.api, id)).title, 120);
+
+export const giveawayDraw = defineComponent({
+  id: 'giveaway:draw',
+  module: 'giveaways',
+  kind: 'button',
+  params: { id: int() },
+  access: MANAGE,
+  ackMode: 'update',
+  confirm: { render: async (ctx, { id }) => drawConfirmCopy(ctx.t, await titleOf(ctx, id)) },
+  run: async (ctx, { id }) => close(ctx, id, 'draw'),
+});
+
+export const giveawayCancel = defineComponent({
+  id: 'giveaway:cancel',
+  module: 'giveaways',
+  kind: 'button',
+  params: { id: int() },
+  access: MANAGE,
+  ackMode: 'update',
+  confirm: { render: async (ctx, { id }) => cancelConfirmCopy(ctx.t, await titleOf(ctx, id)) },
+  run: async (ctx, { id }) => close(ctx, id, 'cancel'),
+});
+
+/** "⋯" on the card: the private manager menu. */
+export const giveawayMenu = defineComponent({
+  id: 'giveaway:menu',
+  module: 'giveaways',
+  kind: 'button',
+  params: { id: int() },
+  access: MANAGE,
+  ackMode: 'reply',
+  run: async (ctx, { id }) =>
+    managerMenuView(ctx.ui, await giveaway(ctx.api, id), {
+      draw: giveawayDraw.encode({ id }),
+      cancel: giveawayCancel.encode({ id }),
+    }),
+});
+
+// ── Creating ────────────────────────────────────────────────────────────────
+
+async function zoneAndChannel(ctx: BaseCtx): Promise<{ zone: string; channelId: string | null }> {
+  const settings = await ctx.settings.read().catch(() => null);
+  return {
+    zone: settings?.discord_event_timezone?.trim() || DEFAULT_ZONE,
+    channelId: settings?.discord_giveaways_channel_id ?? null,
+  };
+}
+
+/**
+ * `2.000.000`, `2,000,000`, `2 000 000`, `2m`, `1,5m`, `500k`; `null` when not a whole amount.
+ * Before `k` or `m` a dot or comma is a decimal point, so `1.5m` is 1,500,000, not 15,000,000.
+ */
+export function parseAmount(raw: string): number | null {
+  const value = raw.trim().toLowerCase();
+  const scaled = /^(\d{1,9}(?:[.,]\d{1,6})?) ?([km])$/.exec(value);
+  if (scaled) {
+    const amount = Math.round(Number(scaled[1].replace(',', '.')) * (scaled[2] === 'm' ? 1_000_000 : 1_000));
+    return Number.isSafeInteger(amount) ? amount : null;
+  }
+  const compact = value.replace(/[\s.,'’_]/g, '');
+  return /^\d{1,15}$/.test(compact) && Number.isSafeInteger(Number(compact)) ? Number(compact) : null;
+}
+
+export const giveawayForm = defineComponent({
+  id: 'giveaway:form',
+  module: 'giveaways',
+  kind: 'modal',
+  params: {},
+  access: CREATE,
+  ackMode: 'reply',
+  run: async (ctx) => {
+    const field = (id: string) => {
+      try {
+        return ctx.fields?.getTextInputValue(id).trim() ?? '';
+      } catch {
+        return '';
+      }
+    };
+    const { zone, channelId } = await zoneAndChannel(ctx);
+    const whenText = field(FORM_FIELDS.when);
+    const when = parseWhen(whenText, new Date(), zone);
+    if ('error' in when) return invalidView(ctx.ui, when.error === 'unreadable' ? 'when' : when.error, whenText);
+
+    const silverText = field(FORM_FIELDS.silver);
+    const silver = silverText ? parseAmount(silverText) : 0;
+    if (silver === null) return invalidView(ctx.ui, 'number', silverText);
+    const regearText = field(FORM_FIELDS.regear);
+    const regear = regearText ? parseAmount(regearText) : 0;
+    if (regear === null || regear > 1000) return invalidView(ctx.ui, 'number', regearText);
+    if (silver === 0 && regear === 0) return invalidView(ctx.ui, 'prize');
+
+    const created = await createGiveaway(ctx.api, {
+      title: field(FORM_FIELDS.prize),
+      description: field(FORM_FIELDS.description) || null,
+      ends_at: when.at.toISOString(),
+      silver_amount: silver > 0 ? String(silver) : null,
+      regear_request_bonus: regear > 0 ? regear : null,
+      prizes: [],
+    });
+    return createdView(ctx.ui, created, channelId);
+  },
+});
+
+// ── /giveaway ───────────────────────────────────────────────────────────────
+
+const idOption = (b: SlashCommandSubcommandBuilder) =>
+  b.addIntegerOption((o) => describe(o.setName('id').setRequired(true).setMinValue(1), 'giveaways.options.id'));
+
+export const giveawayCommand = defineCommand({
+  name: 'giveaway',
+  module: 'giveaways',
+  description: 'giveaways.command.description',
+  subcommands: {
+    create: {
+      description: 'giveaways.create.description',
+      access: CREATE,
+      ack: 'modal',
+      run: async (ctx) => {
+        const { zone } = await zoneAndChannel(ctx);
+        await ctx.showModal(createFormView(ctx.ui, giveawayForm.encode({}), zone));
+      },
+    },
+    list: {
+      description: 'giveaways.list.description',
+      access: VIEW,
+      run: async (ctx) => listView(ctx.ui, { ...(await openGiveaways(ctx.api)), guildId: ctx.guildId }),
+    },
+    draw: {
+      description: 'giveaways.draw.description',
+      access: MANAGE,
+      options: idOption,
+      confirm: { render: async (ctx) => drawConfirmCopy(ctx.t, await titleOf(ctx, ctx.options!.getInteger('id', true))) },
+      run: async (ctx) => close(ctx, ctx.options!.getInteger('id', true), 'draw'),
+    },
+    cancel: {
+      description: 'giveaways.cancel.description',
+      access: MANAGE,
+      options: idOption,
+      confirm: { render: async (ctx) => cancelConfirmCopy(ctx.t, await titleOf(ctx, ctx.options!.getInteger('id', true))) },
+      run: async (ctx) => close(ctx, ctx.options!.getInteger('id', true), 'cancel'),
+    },
+  },
+});
+
+// ── Public messages (also posted by the poller) ─────────────────────────────
+
+/** The giveaway card; `pingRoleId` only on the first announcement. */
+export function giveawayCardMessage(ui: Kit, item: Giveaway, pingRoleId: string | null = null): UiMessage {
+  return giveawayCardView(
+    ui,
+    item,
+    {
+      join: giveawayJoin.encode({ id: item.id }),
+      leave: giveawayLeave.encode({ id: item.id }),
+      menu: giveawayMenu.encode({ id: item.id }),
+    },
+    pingRoleId,
+  );
+}
+
+/** The winner announcement under the card. */
+export function giveawayWinnerMessage(ui: Kit, item: Giveaway): UiMessage {
+  return giveawayWinnerView(ui, item);
+}
+
+export const giveawaysModule = defineModule({
+  key: 'giveaways',
+  commands: [giveawayCommand],
+  components: [giveawayJoin, giveawayLeave, giveawayMenu, giveawayDraw, giveawayCancel, giveawayForm],
+});

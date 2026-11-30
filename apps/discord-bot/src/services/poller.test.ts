@@ -8,7 +8,28 @@ import type { Client, Message, ThreadChannel } from "discord.js";
 import { ApiError, type ApiClient } from "../api/client.js";
 import type { EventDetailView, EventView } from "../api/types.js";
 import type { SettingsService } from "./settings.js";
-import { FLASH_UNDO_WINDOW_MS, Poller } from "./poller.js";
+import { FLASH_UNDO_WINDOW_MS } from "../modules/events/index.js";
+import { Poller } from "./poller.js";
+
+/** The text of a Components V2 message (every text display, joined), for loose assertions. */
+function textOf(payload: unknown): string {
+  const out: string[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    if (typeof record.content === "string") out.push(record.content);
+    walk(record.components);
+    if (record.accessory) walk(record.accessory);
+  };
+  walk((payload as { components?: unknown } | null)?.components);
+  return out.join(" ");
+}
+
+/** Whether a message carries the signup buttons of an event (the framework's `ev:join`). */
+function hasJoinButton(payload: unknown, eventId: number): boolean {
+  return JSON.stringify(payload).includes(`"v1:ev:join:${eventId}"`);
+}
 
 function emptyPage() {
   return { items: [], total_items: 0, total_pages: 0, current_page: 1, limit: 50 };
@@ -481,14 +502,16 @@ test("new events announce text-only in the parent channel and put signup control
     const poller = new Poller(client, api, settings, 60_000, directory);
     await poller.pollNow();
 
+    // The announcement pings and names the event; Join, Leave and Manage live on the thread card.
     assert.equal(parentSends.length, 1);
-    assert.match(String(parentSends[0]?.content), /Castle Fight/);
-    assert.equal("embeds" in parentSends[0]!, false);
-    assert.equal("components" in parentSends[0]!, false);
+    assert.match(textOf(parentSends[0]), /Castle Fight/);
+    assert.match(textOf(parentSends[0]), /<@&111111111111111111>/);
+    assert.deepEqual((parentSends[0]?.allowedMentions as { roles: string[] }).roles, ["111111111111111111"]);
+    assert.equal(hasJoinButton(parentSends[0], 41), false);
 
     assert.equal(threadSends.length, 1);
-    assert.ok(Array.isArray(threadSends[0]?.embeds));
-    assert.ok(Array.isArray(threadSends[0]?.components));
+    assert.equal(hasJoinButton(threadSends[0], 41), true);
+    assert.deepEqual((threadSends[0]?.allowedMentions as { roles: string[] }).roles, [], "the card does not ping again");
 
     const saved = JSON.parse(
       readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),
@@ -575,7 +598,8 @@ test("flash announce retries thread creation without repeating the public role p
         },
       },
       send: async (payload: Record<string, unknown>) => {
-        if ("content" in payload) {
+        // The flash announcement is its card, buttons included; calendar pages carry none.
+        if (hasJoinButton(payload, 1)) {
           parentSends++;
           return parent;
         }
@@ -785,7 +809,7 @@ test("a shared event is announced once by its own server; the alliance announces
     await poller.pollNow();
 
     assert.equal(guildSends.length, 1);
-    assert.match(String(guildSends[0]?.content), /<@&111111111111111111>/);
+    assert.match(textOf(guildSends[0]), /<@&111111111111111111>/);
     assert.equal(allySends.length, 0, "the alliance channel is announced by the alliance bot, not this one");
     assert.deepEqual(patches, []);
   } finally {
@@ -919,7 +943,8 @@ test("a link is announced publicly with this server's own event role", async () 
     await poller.pollNow();
 
     assert.equal(guildSends.length, 1, "calendar mode still announces a link publicly");
-    assert.match(String(guildSends[0]?.content), /<@&333333333333333333>/);
+    assert.match(textOf(guildSends[0]), /<@&333333333333333333>/);
+    assert.match(textOf(guildSends[0]), /Guild A/, "a link names the server that shares it");
     assert.equal(allySends.length, 0);
     assert.deepEqual(patches, []);
   } finally {
@@ -1064,7 +1089,12 @@ test("poller rewrites the event signup card when the website roster changes", as
     await poller.pollNow();
 
     assert.equal(edits.length, 1);
+    // The card groups the roster by the build each member was assigned, and keeps its buttons.
+    assert.match(textOf(edits[0]), /\*\*Holy Healer\*\* 1\/1 · Moved/);
+    assert.equal(hasJoinButton(edits[0], 41), true);
     assert.equal(announcementEdits.length, 1, "content-only updated_at changes refresh the forum/channel announcement");
+    assert.match(textOf(announcementEdits[0]), /Castle Fight/);
+    assert.equal(thread.name, "Event: Castle Fight", "a message thread keeps its `Event:` name");
     assert.equal(splitGets.length, 1);
     const saved = JSON.parse(readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8")) as {
       eventSignupRevisions: Record<string, string>;
@@ -1289,7 +1319,14 @@ function backlogHarness(sent: string[]) {
       if (eventMatch) {
         const found = events.find((event) => event.id === Number(eventMatch[1]));
         if (!found) throw new ApiError(404, `Event ${eventMatch[1]} not found`);
-        return { ...found, roster_version: 1, participants: [], comp: null };
+        return {
+          created_by_username: "Officer",
+          event_date_utc: "2030-01-01T20:00:00Z",
+          ...found,
+          roster_version: 1,
+          participants: [],
+          comp: null,
+        };
       }
       const giveawayMatch = /^api\/giveaways\/(\d+)$/.exec(path);
       if (giveawayMatch) return { id: Number(giveawayMatch[1]), status: "open", entries: [] };
@@ -2012,9 +2049,9 @@ function modulesRefusedHarness(refused: { battles: boolean; giveaways: boolean }
     id: "events-channel",
     isTextBased: () => true,
     isDMBased: () => false,
-    send: async (payload: { content?: string; embeds?: Array<{ data?: { footer?: { text?: string } } }> }) => {
-      const battle = /Battle #(\d+)/.exec(payload.embeds?.[0]?.data?.footer?.text ?? "");
-      sent.push(battle ? `battle:${battle[1]}` : `event:${payload.content ?? ""}`);
+    send: async (payload: unknown) => {
+      const battle = /v1:battle:scout:(\d+)/.exec(JSON.stringify(payload));
+      sent.push(battle ? `battle:${battle[1]}` : `event:${textOf(payload)}`);
       return {
         id: "message",
         startThread: async () => ({
@@ -2059,7 +2096,7 @@ test("a tenant without the battles and giveaways modules still seeds and announc
 
     const posts: string[] = sent;
     assert.equal(posts.length, 1);
-    assert.match(posts[0] ?? "", /^event:.*Alliance mass/);
+    assert.match(posts[0] ?? "", /^event:[\s\S]*Alliance mass/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -2121,8 +2158,8 @@ test("an event page that is not the oldest does not skip older unannounced ids",
       isTextBased: () => true,
       isDMBased: () => false,
       threads: { create: async () => { throw new Error("private thread must not be used"); } },
-      send: async (payload: { content?: string }) => {
-        announced.push(String(payload.content));
+      send: async (payload: unknown) => {
+        announced.push(textOf(payload));
         return { id: `msg-${announced.length}`, startThread: async () => thread, edit: async () => undefined };
       },
     };
@@ -2341,6 +2378,7 @@ test("battle announcements do not skip a higher id that is sorted onto a later p
       guilds: [],
     });
     const announced: number[] = [];
+    const payloads: unknown[] = [];
     const api = {
       guildId: "100000000000000001",
       get: async (path: string, _discordId?: string, params?: Record<string, string | number>) => {
@@ -2370,19 +2408,32 @@ test("battle announcements do not skip a higher id that is sorted onto a later p
       id: "battles-channel",
       isTextBased: () => true,
       isDMBased: () => false,
-      send: async (payload: { embeds?: Array<{ data?: { footer?: { text?: string } } }> }) => {
-        const footer = payload.embeds?.[0]?.data?.footer?.text ?? "";
-        const match = /Battle #(\d+)/.exec(footer);
+      send: async (payload: unknown) => {
+        payloads.push(payload);
+        const match = /v1:battle:scout:(\d+)/.exec(JSON.stringify(payload));
         if (match) announced.push(Number(match[1]));
         return { id: "battle-msg" };
       },
     };
     const client = {
       channels: { fetch: async () => channel },
+      guilds: { cache: { get: () => ({ preferredLocale: "it" }) } },
     } as unknown as Client;
     const poller = new Poller(client, api, settings, 60_000, directory);
     await poller.pollNow();
     assert.deepEqual(announced.sort((a, b) => a - b), [2, 9]);
+
+    // The report is a Components V2 card in the server's language, with the website link and
+    // the scout button (checked against whoever clicks it).
+    const report = payloads[0] as { flags: number; embeds?: unknown; content?: unknown };
+    assert.ok(report.flags & (1 << 15), "Components V2");
+    assert.equal(report.embeds, undefined);
+    assert.equal(report.content, undefined);
+    const text = JSON.stringify(report);
+    assert.match(text, / · Battaglia/);
+    assert.match(text, /Dettaglio sul sito/);
+    assert.match(text, /\/battles\/2"/);
+    assert.match(text, /"custom_id":"v1:battle:scout:2"/);
     const saved = JSON.parse(
       readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),
     ) as { lastBattleId: number };
@@ -2491,12 +2542,12 @@ test("a transient thread fetch keeps the mapping and does not call startThread a
   }
 });
 
-test("forum delivery posts signup controls and retries a failed card without duplicating the forum post", async () => {
+test("forum delivery opens the post with the signup card and retries a failed card without duplicating the forum post", async () => {
   const directory = mkdtempSync(join(tmpdir(), "poller-forum-"));
   try {
     let creates = 0;
     let cardAttempts = 0;
-    const starterEdits: unknown[] = [];
+    const created: Array<{ name: string; message: unknown }> = [];
     const cardPayloads: unknown[] = [];
     const thread = {
       id: "forum-thread",
@@ -2504,11 +2555,10 @@ test("forum delivery posts signup controls and retries a failed card without dup
       fetchStarterMessage: async () => ({
         id: "forum-starter",
         edit: async (payload: unknown) => {
-        cardAttempts++;
-        cardPayloads.push(payload);
-        if (cardAttempts === 1) throw new Error("temporary send failure");
-        starterEdits.push(payload);
-        return { id: "forum-starter" };
+          cardAttempts++;
+          cardPayloads.push(payload);
+          if (cardAttempts === 1) throw new Error("temporary send failure");
+          return { id: "forum-starter" };
         },
       }),
       setName: async () => undefined,
@@ -2519,8 +2569,9 @@ test("forum delivery posts signup controls and retries a failed card without dup
       flags: { has: () => false },
       availableTags: [],
       threads: {
-        create: async () => {
+        create: async (options: { name: string; message: unknown }) => {
           creates++;
+          created.push(options);
           return thread;
         },
       },
@@ -2538,6 +2589,7 @@ test("forum delivery posts signup controls and retries a failed card without dup
     const poller = new Poller(client, api, settings, 60_000, directory);
     const event = {
       ...calendarEvent(99, "Forum event"),
+      discord_role_ids: ["111111111111111111"],
       event_kind: "organized",
       status: "scheduled",
       roster_version: 3,
@@ -2549,11 +2601,22 @@ test("forum delivery posts signup controls and retries a failed card without dup
       postEventForum(value: EventDetailView): Promise<boolean>;
     }).postEventForum(event);
 
+    // The post opens with the card itself, which pings the event roles; nothing is edited.
+    assert.equal(await post(), true);
+    assert.equal(creates, 1);
+    assert.equal(cardAttempts, 0);
+    assert.match(created[0]!.name, /^Forum event · /);
+    assert.equal(hasJoinButton(created[0]!.message, 99), true);
+    assert.deepEqual((created[0]!.message as { allowedMentions: { roles: string[] } }).allowedMentions.roles, ["111111111111111111"]);
+
+    // A post that already exists (an earlier attempt, or one opened before the migration) is
+    // turned into the card in place; a failed edit is retried without a second post.
     assert.equal(await post(), false);
     assert.equal(await post(), true);
     assert.equal(creates, 1);
     assert.equal(cardAttempts, 2);
-    assert.ok(cardPayloads.some((payload) => JSON.stringify(payload).includes("event:join:99")));
+    assert.ok(cardPayloads.every((payload) => hasJoinButton(payload, 99)));
+    assert.equal((cardPayloads[1] as { content: unknown }).content, null, "the old text is cleared");
     const saved = JSON.parse(
       readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),
     ) as {
@@ -3269,6 +3332,119 @@ test("pollNow during a running cycle queues one follow-up instead of running con
 
     assert.equal(maxActive, 1, "cycles never overlap");
     assert.equal(cycles, 2, "the callers that arrived mid-cycle share exactly one follow-up cycle");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+/** A text channel that records what is sent, with messages that record their edits. */
+function recordingChannel(id: string, existing: Record<string, { edits: unknown[] }> = {}) {
+  const sent: unknown[] = [];
+  return {
+    sent,
+    channel: {
+      id,
+      isTextBased: () => true,
+      isDMBased: () => false,
+      send: async (payload: unknown) => {
+        sent.push(payload);
+        return { id: `${id}-message-${sent.length}` };
+      },
+      messages: {
+        fetch: async (messageId: string) => {
+          const message = existing[messageId];
+          if (!message) throw new Error("Unknown Message");
+          return { edit: async (payload: unknown) => message.edits.push(payload) };
+        },
+      },
+    },
+  };
+}
+
+test("an applications open/close change updates the panel in place and announces it with the new card", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    writeHotfixState(directory, { applicationsOpen: false });
+    const panelMessage = { edits: [] as unknown[] };
+    const panel = recordingChannel("panel-channel", { "panel-message": panelMessage });
+    const status = recordingChannel("status-channel");
+    const settings = {
+      ...hotfixSettings,
+      applicationsSettings: async () => ({
+        discord_applications_open: true,
+        discord_applications_channel_id: "panel-channel",
+        discord_applications_panel_message_id: "panel-message",
+        discord_applications_status_channel_id: "status-channel",
+      }),
+    } as unknown as SettingsService;
+    const client = {
+      channels: { fetch: async (id: string) => (id === "panel-channel" ? panel.channel : status.channel) },
+    } as unknown as Client;
+    const poller = new Poller(client, { guildId: HOTFIX_GUILD } as unknown as ApiClient, settings, 60_000, directory);
+    const run = () => (poller as unknown as { checkApplicationStatus(): Promise<void> }).checkApplicationStatus();
+    await run();
+
+    const [edit] = panelMessage.edits as Array<Record<string, unknown>>;
+    assert.equal(edit.content, null, "a legacy embed panel becomes the new card");
+    assert.deepEqual(edit.embeds, []);
+    assert.match(JSON.stringify(edit), /Applications 🟢/);
+    assert.equal(status.sent.length, 1);
+    const announcement = status.sent[0] as { allowedMentions: { parse: string[] } };
+    assert.match(JSON.stringify(announcement), /@everyone[\s\S]*Applications open/);
+    assert.deepEqual(announcement.allowedMentions.parse, ["everyone"], "no status role set: @everyone, as before");
+
+    await run();
+    assert.equal(status.sent.length, 1, "only a change is announced");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a drawn giveaway gets its card updated in place and one winner message", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    writeHotfixState(directory, { postedGiveawayIds: [11], announcedGiveawayDraws: [] });
+    const cardMessage = { edits: [] as unknown[] };
+    const giveaways = recordingChannel("giveaways-channel", { "card-message": cardMessage });
+    const drawn = {
+      id: 11,
+      title: "Raffle",
+      description: null,
+      ends_at: "2030-01-01T00:00:00Z",
+      status: "drawn",
+      created_by: 1,
+      created_by_username: "Officer",
+      created_at: "2029-12-01T00:00:00Z",
+      entry_count: 3,
+      prizes: [],
+      silver_amount: "1000000",
+      winner_discord_id: "222222222222222222",
+      discord_channel_id: "giveaways-channel",
+      discord_message_id: "card-message",
+      entries: [],
+    };
+    const api = {
+      guildId: HOTFIX_GUILD,
+      get: async (path: string) => {
+        if (path === "api/giveaways/11") return drawn;
+        throw new Error(`unexpected GET ${path}`);
+      },
+    } as unknown as ApiClient;
+    const client = { channels: { fetch: async () => giveaways.channel } } as unknown as Client;
+    const poller = new Poller(client, api, hotfixSettings, 60_000, directory);
+    const run = () => (poller as unknown as { checkGiveawayResults(): Promise<void> }).checkGiveawayResults();
+    await run();
+    await run();
+
+    assert.equal(cardMessage.edits.length, 1);
+    const edit = cardMessage.edits[0] as Record<string, unknown>;
+    assert.equal(edit.content, null);
+    assert.deepEqual(edit.embeds, []);
+    assert.match(JSON.stringify(edit), /"disabled":true/, "Join and Withdraw are disabled");
+    assert.equal(giveaways.sent.length, 1, "the winner is announced once");
+    const winner = giveaways.sent[0] as { allowedMentions: { users: string[] } };
+    assert.match(JSON.stringify(winner), /<@222222222222222222> wins/);
+    assert.deepEqual(winner.allowedMentions.users, ["222222222222222222"]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

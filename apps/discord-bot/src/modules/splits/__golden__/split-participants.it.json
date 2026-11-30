@@ -1,0 +1,35 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Partecipanti · Split #118 · ZvZ Wednesday\n<@222222222222222222> · peso 1 · 1.677.900\n**nyx** · peso 1 · 1.677.900\n<@222222222222222224> · peso 1 · 1.677.900\n**rek** · peso 1 · 1.677.900\n<@222222222222222226> · peso 1 · 1.677.900\n**garro** · peso 1 · 1.677.900\n<@222222222222222228> · peso 1 · 1.677.900\n**lyra** · peso 1 · 1.677.900\n<@222222222222222230> · peso 1 · 1.677.900\n**mox** · peso 1 · 1.677.900\n<@222222222222222232> · peso 1 · 1.677.900\n**sable** · peso 1 · 1.677.900\n<@222222222222222234> · peso 1 · 1.677.900\n**wren** · peso 1 · 1.677.900\n<@222222222222222236> · peso 1 · 1.677.900\n**brick** · peso 1 · 1.677.900\n<@222222222222222238> · peso 1 · 1.677.900\n**dusk** · peso 1 · 1.677.900\n<@222222222222222240> · peso 1 · 1.677.900\n**fang** · peso 1 · 1.677.900\n-# e altri 3 sul sito"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Apri sul sito",
+              "url": "https://guild.example/splits/118"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Aggiungi o togli qualcuno con `/split participant`."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

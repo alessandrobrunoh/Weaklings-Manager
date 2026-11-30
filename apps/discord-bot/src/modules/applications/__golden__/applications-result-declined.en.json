@@ -1,0 +1,26 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Application declined\nDecided by <@100000000000000001>."
+        },
+        {
+          "type": 10,
+          "content": "-# The thread is being archived."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222"
+    ],
+    "roles": []
+  }
+}

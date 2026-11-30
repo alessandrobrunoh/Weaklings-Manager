@@ -1,0 +1,97 @@
+import type { Copy } from '../schema.js';
+
+export const common: Copy['common'] = {
+  denied: {
+    title: 'Non puoi farlo',
+    permission: 'Serve il permesso `{permission}`.',
+    anyOf: 'Serve uno di questi permessi: {permissions}.',
+    ownerOr: "Può farlo l'autore ({owner}) o chi ha il permesso `{permission}`.",
+    ownerOrUnknown: "Può farlo l'autore o chi ha il permesso `{permission}`.",
+    module: "Prima ti serve l'accesso a {module} (`{permission}`).",
+    moduleUnknown: "Prima ti serve l'accesso a {module}.",
+    footer: 'Se pensi che sia un errore, chiedi a un admin di controllare il tuo ruolo.',
+  },
+  blocked: {
+    title: 'Il tuo account è bloccato',
+    body: 'Gli admin di {brand} hanno bloccato il tuo account. Finché resta bloccato non puoi usare i comandi.',
+  },
+  error: {
+    title: 'Qualcosa è andato storto',
+    body: 'Riprova tra qualche secondo.',
+    timeoutTitle: 'Il server non ha risposto in tempo',
+    timeoutBody: "Controlla il risultato prima di riprovare: l'operazione potrebbe essere già andata a buon fine.",
+    footer: 'Codice {code} · comunicalo a un admin se si ripete',
+  },
+  notFound: {
+    title: 'Non trovato',
+    body: "Potrebbe essere stato eliminato, oppure l'id è sbagliato.",
+  },
+  conflict: {
+    title: 'Nel frattempo è cambiato',
+    body: "Qualcun altro l'ha modificato prima di te. Controlla lo stato attuale e riprova.",
+  },
+  invalid: {
+    title: 'Alcuni valori non sono validi',
+    body: 'Controlla quello che hai inserito e riprova.',
+  },
+  unregistered: {
+    title: 'Questo server non è ancora collegato',
+    body: 'Un admin deve registrarlo sul sito prima di usare i comandi.',
+    button: 'Registra il server',
+  },
+  serverOnly: {
+    title: 'Solo in un server',
+    body: 'Funziona dentro un server Discord, non nei messaggi diretti.',
+  },
+  moduleOff: {
+    title: 'Il modulo {module} non è attivo',
+    body: 'Gli admin possono attivarlo dal sito, in Admin → Funzionalità.',
+  },
+  stale: {
+    title: 'Questo bottone non funziona più',
+    body: 'Il messaggio non è aggiornato. Usa di nuovo il comando.',
+  },
+  confirm: {
+    genericTitle: 'Sei sicuro?',
+    genericBody: 'È difficile tornare indietro.',
+    genericButton: 'Conferma',
+    expires: 'La conferma scade tra 60 secondi.',
+    back: 'Indietro',
+    expiredTitle: 'La conferma è scaduta',
+    expiredBody: 'Non è cambiato nulla. Usa di nuovo il comando se vuoi ancora farlo.',
+    cancelledTitle: 'Annullato',
+    cancelledBody: 'Non è cambiato nulla.',
+    doneTitle: 'Fatto',
+  },
+  page: {
+    label: 'Pagina {page} di {pages}',
+  },
+  actions: {
+    openOnSite: 'Apri sul sito',
+  },
+  modules: {
+    dashboard: 'Generale',
+    users: 'Membri',
+    albion_link: 'Albion',
+    notifications: 'Notifiche',
+    audit: 'Registro azioni',
+    admin: 'Amministrazione',
+    events: 'Eventi',
+    comps: 'Comp e build',
+    splits: 'Split',
+    bank: 'Banca',
+    regears: 'Regear',
+    warns: 'Moderazione',
+    progression: 'Progressione',
+    battles: 'Battaglie',
+    intel: 'Intel',
+    tests: 'Test di combattimento',
+    siphoned: 'Energia sifonata',
+    giveaways: 'Giveaway',
+    applications: 'Candidature',
+    alliance: 'Alleanza',
+    sync: 'Sincronizzazione',
+    members: 'Membri',
+    discord: 'Discord',
+  },
+};

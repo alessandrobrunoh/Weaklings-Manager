@@ -1,0 +1,65 @@
+{
+  "custom_id": "v1:giveaway:form",
+  "title": "Nuovo giveaway",
+  "components": [
+    {
+      "type": 18,
+      "label": "Premio",
+      "description": "Cosa vince il vincitore: diventa il titolo della scheda",
+      "component": {
+        "type": 4,
+        "custom_id": "title",
+        "style": 1,
+        "required": true,
+        "max_length": 120
+      }
+    },
+    {
+      "type": 18,
+      "label": "Estrazione",
+      "description": "Ora del server (Europe/Rome): 2g, 3h30m, sab 21:00 o 24/12 21:00",
+      "component": {
+        "type": 4,
+        "custom_id": "ends_at",
+        "style": 1,
+        "required": true,
+        "max_length": 40
+      }
+    },
+    {
+      "type": 18,
+      "label": "Argento (facoltativo)",
+      "description": "Accreditato al vincitore in banca di gilda",
+      "component": {
+        "type": 4,
+        "custom_id": "silver",
+        "style": 1,
+        "required": false,
+        "max_length": 15
+      }
+    },
+    {
+      "type": 18,
+      "label": "Richieste di regear (facoltative)",
+      "description": "Si aggiungono alle richieste di regear del vincitore",
+      "component": {
+        "type": 4,
+        "custom_id": "regear",
+        "style": 1,
+        "required": false,
+        "max_length": 4
+      }
+    },
+    {
+      "type": 18,
+      "label": "Descrizione (facoltativa)",
+      "component": {
+        "type": 4,
+        "custom_id": "description",
+        "style": 2,
+        "required": false,
+        "max_length": 2000
+      }
+    }
+  ]
+}

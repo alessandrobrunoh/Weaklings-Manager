@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Warn recorded for <@222222222222222222>\nSeverity **warning** · active warns **2 of 3** · XP multiplier **×0.5** until <t:1798675200:R>\nWe sent them a direct message."
+        },
+        {
+          "type": 10,
+          "content": "-# To undo it: `/warn revoke id:57`"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

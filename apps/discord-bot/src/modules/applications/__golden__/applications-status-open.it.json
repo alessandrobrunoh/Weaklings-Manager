@@ -1,0 +1,22 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "@everyone\n### 🟢 Candidature aperte\nCerchiamo nuovi giocatori. Candidati da <#500000000000000001>."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [
+      "everyone"
+    ],
+    "users": [],
+    "roles": []
+  }
+}

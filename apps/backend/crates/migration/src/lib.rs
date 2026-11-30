@@ -176,6 +176,7 @@ pub mod m20261117_000003_rename_bank_log_permissions;
 pub mod m20261117_000004_bank_log_match_score;
 pub mod m20261130_000001_weapon_certifications;
 pub mod m20261130_000002_create_battle_repairs;
+pub mod m20261130_000003_add_discord_locale_settings;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -348,6 +349,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261117_000004_bank_log_match_score::Migration),
             Box::new(m20261130_000001_weapon_certifications::Migration),
             Box::new(m20261130_000002_create_battle_repairs::Migration),
+            Box::new(m20261130_000003_add_discord_locale_settings::Migration),
         ]
     }
 }

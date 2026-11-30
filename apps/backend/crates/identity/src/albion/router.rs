@@ -372,7 +372,7 @@ async fn claim_character(
         player.guild_id.as_deref(),
     )
     .await?;
-    super::notify::announce_link(db, cfg, &user.id, &user.username, player).await;
+    super::notify::announce_link(db, cfg, &user.id, player).await;
     Ok(AlbionLinkStatus::from(Some(link)))
 }
 

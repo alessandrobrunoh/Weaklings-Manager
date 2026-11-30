@@ -243,9 +243,10 @@ async fn ack_escalation(
         .has_permission(&perms, Permission::ProgressionSettingsManage)
         .await;
     if !can_issue && !can_settings {
-        return Err(AppError::Forbidden(
-            "requires warns.issue or progression.settings.manage".into(),
-        ));
+        return Err(AppError::missing_permission(&[
+            Permission::WarnsIssue.as_str(),
+            Permission::ProgressionSettingsManage.as_str(),
+        ]));
     }
     let view = WarnService::new()
         .acknowledge_escalation(&db, user.user_id, id)

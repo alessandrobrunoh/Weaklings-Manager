@@ -1083,6 +1083,298 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bank/log/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List bank log imports */
+        get: operations["bank_log_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a bank log import
+         * @description Deletes the rows that import stored and their links. Refused when one of them created a transaction. The reminder clock follows the remaining imports.
+         */
+        delete: operations["bank_log_delete_batch"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List bank log rows
+         * @description Newest first, with each row's confirmed links and suggestions. Filters: UTC day range, status, category, player or reason text.
+         */
+        get: operations["bank_log_list_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a bank log row */
+        get: operations["bank_log_get_entry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a bank log row
+         * @description `explained: true` needs a note. Clearing the note of an officer-explained row un-explains it.
+         */
+        patch: operations["bank_log_update_entry"];
+        trace?: never;
+    };
+    "/api/bank/log/entries/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Link candidates for a bank log row
+         * @description For a withdrawal: members' payouts (rows accepted together, and each of them alone) within `days` (default 7). For a deposit: splits created within `days` (default 7 for bags, 30 for loot sales), compared by bags value or expected sale. Each candidate has a 0-100 score from amount and time closeness; best first, at most 60.
+         */
+        get: operations["bank_log_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/entries/{id}/suggestions/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recompute the suggestions of one bank log row
+         * @description Drops the row's suggestions and proposes new ones against everything still open. Other rows keep their suggestions. Refused for linked or explained rows.
+         */
+        post: operations["bank_log_refresh_entry_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/entries/{id}/transaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a transaction from a bank log row
+         * @description A withdrawal row becomes a paid-out row for the member; a deposit row becomes the member's donation. The row is linked to it. A row creates at most one transaction, also after that transaction is deleted.
+         */
+        post: operations["bank_log_create_transaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the Albion guild bank log
+         * @description Stores the lines of the in-game JSON export (`Date`, `Player`, `Reason`, `Amount`; UTC). Identical lines in one export are numbered, so re-importing an overlapping export adds only the new lines while a real second identical movement is kept. Rows whose reason is not Deposit/Withdrawal are guild expenses, explained automatically. Suggestions are recomputed afterwards.
+         */
+        post: operations["bank_log_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link bank log rows by hand
+         * @description Creates a confirmed link between one or more rows and transactions and/or splits. Suggestions that share a row or a transaction are dropped.
+         */
+        post: operations["bank_log_create_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a bank log link */
+        delete: operations["bank_log_delete_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/links/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a bank log suggestion */
+        post: operations["bank_log_confirm_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/suggestions/best": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Best bank log suggestion of every row
+         * @description One suggestion per suggested row, best score first; a suggestion sharing a row or a transaction with a better one is left out.
+         */
+        get: operations["bank_log_best_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/suggestions/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm several bank log suggestions
+         * @description Confirms the suggestions in order in one transaction. One that is gone, already confirmed, or collides with a link confirmed before it is skipped.
+         */
+        post: operations["bank_log_confirm_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/suggestions/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recompute bank log suggestions
+         * @description Drops every unconfirmed link and proposes new ones for the rows that are neither linked nor explained. Confirmed links are kept.
+         */
+        post: operations["bank_log_refresh_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank/log/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bank log period summary
+         * @description Per category: game total, linked, explained and open. Also the Manager's own payout total for the period and the import/reminder status. Defaults to the last 28 UTC days.
+         */
+        get: operations["bank_log_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank/transactions": {
         parameters: {
             query?: never;
@@ -3613,10 +3905,7 @@ export interface paths {
         };
         /**
          * What the signed-in user may see and use in the current tenant.
-         * @description # Errors
-         *
-         *     Returns a database error if the tenant row, the alliance link or the
-         *     guild settings cannot be read.
+         * @description Modules, Discord commands (with per-subcommand rules) and navigation for the caller. Browsers authenticate with the session cookie. The bot authenticates with `X-Bot-Secret` and must send `X-Discord-Id` (and `X-Discord-Role-Ids` for a member of the server): without `X-Discord-Id` the request is the superadmin `bot_system` context and the document describes that context, not a user.
          */
         get: operations["me_capabilities"];
         put?: never;
@@ -5160,9 +5449,7 @@ export interface paths {
         };
         /**
          * The bot's view of a guild: modules and commands, no user, for command registration.
-         * @description # Errors
-         *
-         *     Returns `404` when the tenant is not registered, or a database error.
+         * @description The tenant's modules and Discord commands with no user block and no `accessible` flags: the bot registers the enabled commands and subcommands per guild. Requires `X-Bot-Secret`.
          */
         get: operations["tenant_capabilities"];
         put?: never;
@@ -5383,6 +5670,26 @@ export interface paths {
          * @description Officer endpoint: replaces every weapon row of the member, including officer locks. Rows with no level and no lock are dropped. Requires `users.weapons.manage` even for the caller's own rows, because it can clear locks. Returns the full list afterwards.
          */
         put: operations["update_user_weapons"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{user_id}/weapons/certification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Certify a member's weapon
+         * @description Officer endpoint: records that the officer vouches the member can play the weapon (`certified: true`), or withdraws that (`certified: false`). The member does not need to have declared the weapon, and declaring or clearing it later never changes the certification. A locked weapon cannot be certified. Requires `users.weapons.certify`. Only the guild owner and platform admins may certify their own weapons. Returns the member's full list afterwards.
+         */
+        put: operations["certify_user_weapon"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6433,6 +6740,66 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogBatchView[] }`. */
+        ApiResponseBankLogBatchViewList: {
+            data: components["schemas"]["BankLogBatchView"][];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogBestSuggestions }`. */
+        ApiResponseBankLogBestSuggestions: {
+            data: components["schemas"]["BankLogBestSuggestions"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogCandidateView[] }`. */
+        ApiResponseBankLogCandidateViewList: {
+            data: components["schemas"]["BankLogCandidateView"][];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogConfirmSuggestionsResult }`. */
+        ApiResponseBankLogConfirmSuggestionsResult: {
+            data: components["schemas"]["BankLogConfirmSuggestionsResult"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogDeleteBatchResult }`. */
+        ApiResponseBankLogDeleteBatchResult: {
+            data: components["schemas"]["BankLogDeleteBatchResult"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogEntryView }`. */
+        ApiResponseBankLogEntryView: {
+            data: components["schemas"]["BankLogEntryView"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogImportResult }`. */
+        ApiResponseBankLogImportResult: {
+            data: components["schemas"]["BankLogImportResult"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogLinkView }`. */
+        ApiResponseBankLogLinkView: {
+            data: components["schemas"]["BankLogLinkView"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogRefreshResult }`. */
+        ApiResponseBankLogRefreshResult: {
+            data: components["schemas"]["BankLogRefreshResult"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: BankLogSummary }`. */
+        ApiResponseBankLogSummary: {
+            data: components["schemas"]["BankLogSummary"];
+            /** @example success */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for `BatchSummary` list response (siphoned module). */
         ApiResponseBatchSummaryList: {
             /** @description The ingestion batch list payload. */
@@ -6887,6 +7254,12 @@ export interface components {
         };
         ApiResponsePaginatedAuditLogs: {
             data: components["schemas"]["PaginatedAuditLogResponse"];
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper: `{ status, data: { items: BankLogEntryView[], ... } }`. */
+        ApiResponsePaginatedBankLogEntryView: {
+            data: components["schemas"]["PaginatedBankLogEntryView"];
+            /** @example success */
             status: string;
         };
         /** @description `OpenAPI` schema wrapper for the paginated `BattleSummary` response (guild-scoped). */
@@ -7930,6 +8303,12 @@ export interface components {
              *     same as the deployment env vars this table replaced.
              */
             data: {
+                /** @description UTC day of the last import reminder sent. */
+                bank_log_reminded_on?: string | null;
+                /** @description Why the last import reminder could not be sent; `None` after a successful one. */
+                bank_log_reminder_error?: string | null;
+                /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
+                bank_log_seller_accounts: string;
                 /**
                  * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
                  *
@@ -7993,6 +8372,8 @@ export interface components {
                 discord_applications_status_closed_message: string;
                 /** @description Announcement sent when applications open. */
                 discord_applications_status_open_message: string;
+                /** @description Role pinged by the application open/closed announcement; `null` pings `@everyone`. */
+                discord_applications_status_role_id?: string | null;
                 /** @description Application welcome message. */
                 discord_applications_welcome_message: string;
                 /** @description Application welcome title. */
@@ -8001,6 +8382,8 @@ export interface components {
                 discord_audit_log_channel_id?: string | null;
                 /** @description Role assigned automatically to human members joining the Discord guild. */
                 discord_auto_role_id?: string | null;
+                /** @description Channel where the backend reminds the staff role to import the Albion bank log. */
+                discord_bank_log_channel_id?: string | null;
                 /** @description Channel where the bot/poller announces new battles. */
                 discord_battles_channel_id?: string | null;
                 /** @description Channel where call-to-arms events get their urgent announcement. */
@@ -8027,6 +8410,11 @@ export interface components {
                 discord_giveaways_channel_id?: string | null;
                 /** @description Optional role pinged on a new giveaway announcement. */
                 discord_giveaways_role_id?: string | null;
+                /**
+                 * @description Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred
+                 *     locale, English when Discord cannot be asked).
+                 */
+                discord_locale: string;
                 /** @description Forum tag applied to completed split posts. */
                 discord_split_completed_tag_id?: string | null;
                 /** @description Forum tag applied to lost split posts. */
@@ -8044,6 +8432,11 @@ export interface components {
                 discord_tickets_welcome_title: string;
                 /** @description Channel that receives transaction (bank ledger) activity. */
                 discord_transaction_spam_channel_id?: string | null;
+                /**
+                 * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
+                 * @example 6.00
+                 */
+                market_tax_percent: string;
                 /**
                  * Format: int32
                  * @description Default trial length in days; a manager can still move a single trial's deadline.
@@ -9863,6 +10256,324 @@ export interface components {
              */
             transaction_count: number;
         };
+        /** @description One import batch. */
+        BankLogBatchView: {
+            batch_id: string;
+            first_at: string;
+            imported_at: string;
+            /** Format: int64 */
+            imported_by?: number | null;
+            last_at: string;
+            /** Format: int64 */
+            rows: number;
+        };
+        /** @description The best suggestion of one or more open rows. */
+        BankLogBestSuggestionView: {
+            entries: components["schemas"]["BankLogEntryBrief"][];
+            link: components["schemas"]["BankLogLinkView"];
+        };
+        /** @description `GET /api/bank/log/suggestions/best`: what "fill all suggested" would confirm. */
+        BankLogBestSuggestions: {
+            /** @description One suggestion per row, best score first, never two sharing a row or a transaction. */
+            items: components["schemas"]["BankLogBestSuggestionView"][];
+            /**
+             * Format: int64
+             * @description Suggested rows left out because their best suggestion collides with a better one.
+             */
+            rows_left_out: number;
+        };
+        /** @description A Manager record an officer can link a row to by hand, ranked by `score`. */
+        BankLogCandidateView: {
+            /** @description The figure compared with the row: payout total, or the split's bags value / expected sale. */
+            amount: string;
+            at?: string | null;
+            /** @description Extra context: source splits of a payout, or a split's note. */
+            detail?: string | null;
+            /** @description Stable key (`p:1,2` for a payout, `s:12` for a split). */
+            key: string;
+            /** @description `payout` (a member's rows paid out together) or `split`. */
+            kind: string;
+            label: string;
+            /** @description Already part of a confirmed link. */
+            linked: boolean;
+            member_username?: string | null;
+            /**
+             * Format: int64
+             * @description Minutes from the row to the record (negative: the record came first).
+             */
+            minutes_apart?: number | null;
+            /**
+             * Format: int32
+             * @description 0-100, how likely this record is the row.
+             */
+            score: number;
+            split_bags_value?: string | null;
+            split_expected_sale?: string | null;
+            /** Format: int64 */
+            split_id?: number | null;
+            /** @description Bank rows of a payout. */
+            transaction_ids: number[];
+        };
+        /** @description Totals of one category over a period. */
+        BankLogCategoryTotals: {
+            category: string;
+            /** @description Sum of the rows marked explained. */
+            explained_total: string;
+            /** @description Sum of the game rows (signed). */
+            game_total: string;
+            /** @description Sum of the rows in confirmed links. */
+            linked_total: string;
+            /** @description What is neither linked nor explained. */
+            open_total: string;
+            /** Format: int64 */
+            rows: number;
+        };
+        /** @description `POST /api/bank/log/suggestions/confirm`. */
+        BankLogConfirmSuggestionsRequest: {
+            /** @description Suggestions to confirm, in this order. */
+            link_ids: number[];
+        };
+        /** @description What a bulk confirmation did. */
+        BankLogConfirmSuggestionsResult: {
+            /** Format: int64 */
+            confirmed: number;
+            /**
+             * Format: int64
+             * @description Gone, already confirmed, or colliding with a link confirmed before it.
+             */
+            skipped: number;
+        };
+        /** @description `POST /api/bank/log/entries/{id}/transaction`. */
+        BankLogCreateEntryTransactionRequest: {
+            /** @description Positive silver amount. Defaults to the row amount without sign. */
+            amount?: string | null;
+            /**
+             * Format: int64
+             * @description Member the transaction belongs to.
+             */
+            to_user_id: number;
+        };
+        /** @description `POST /api/bank/log/links`: a manual, confirmed link. */
+        BankLogCreateLinkRequest: {
+            entry_ids: number[];
+            /** @description `payout`, `bags`, `loot_sale` or `manual` (default). */
+            kind?: string | null;
+            split_ids?: number[];
+            transaction_ids?: number[];
+        };
+        /** @description `DELETE /api/bank/log/batches/{batch_id}`. */
+        BankLogDeleteBatchResult: {
+            /**
+             * Format: int64
+             * @description Rows deleted.
+             */
+            deleted: number;
+        };
+        /** @description A log row, briefly. */
+        BankLogEntryBrief: {
+            amount: string;
+            category: string;
+            /** Format: int64 */
+            id: number;
+            occurred_at: string;
+            player_name: string;
+            reason: string;
+        };
+        /** @description One stored log row with its links. */
+        BankLogEntryView: {
+            amount: string;
+            batch_id: string;
+            category: string;
+            /** Format: int64 */
+            created_transaction_id?: number | null;
+            explained_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            imported_at: string;
+            /** @description Confirmed links first, then suggestions. */
+            links: components["schemas"]["BankLogLinkView"][];
+            note?: string | null;
+            occurred_at: string;
+            /**
+             * Format: int32
+             * @description 1 for the first identical line of a minute, 2 for the second, ...
+             */
+            occurrence: number;
+            player_name: string;
+            reason: string;
+            /** @description `unmatched`, `suggested`, `matched` or `explained`. */
+            status: string;
+        };
+        /** @description Body of `POST /api/bank/log/import`. */
+        BankLogImportRequest: {
+            /** @description Every line of the export, in any order. */
+            rows: components["schemas"]["BankLogImportRow"][];
+        };
+        /** @description What an import stored. */
+        BankLogImportResult: {
+            /**
+             * Format: int64
+             * @description Lines already stored by an earlier import.
+             */
+            already_stored: number;
+            /** @description Id shared by the rows this import stored (empty when nothing new was stored). */
+            batch_id: string;
+            /**
+             * Format: int64
+             * @description Stored rows that are a second (or later) identical line of the same minute.
+             */
+            duplicates_kept: number;
+            /**
+             * Format: int64
+             * @description Rows stored now.
+             */
+            inserted: number;
+            /**
+             * Format: int64
+             * @description Suggestions proposed after the import.
+             */
+            suggestions: number;
+            /**
+             * Format: int64
+             * @description Lines in the request.
+             */
+            total: number;
+        };
+        /**
+         * @description One line of the Albion guild bank log, as the in-game JSON export writes it.
+         *
+         *     The export keys are capitalised (`Date`, `Player`, `Reason`, `Amount`); lowercase keys are
+         *     accepted too. `Date` is UTC, `YYYY-MM-DD HH:MM:SS`. `Amount` is a signed integer string.
+         * @example {
+         *       "Amount": "-7414881",
+         *       "Date": "2026-11-16 23:10:00",
+         *       "Player": "Galvdon",
+         *       "Reason": "Withdrawal"
+         *     }
+         */
+        BankLogImportRow: {
+            /** @description Signed silver amount, as a string or a number. */
+            amount: string;
+            date: string;
+            player: string;
+            reason: string;
+        };
+        /** @description Import status shown above the page and used by the reminder. */
+        BankLogImportStatus: {
+            /**
+             * Format: int64
+             * @description Whole UTC days since the last import.
+             */
+            days_since_import?: number | null;
+            /**
+             * Format: int64
+             * @description Days before the oldest unimported rows start leaving the 28-day game log.
+             */
+            days_until_loss?: number | null;
+            last_import_at?: string | null;
+            last_reminded_on?: string | null;
+            /**
+             * Format: int64
+             * @description Reminders start on this day after the last import.
+             */
+            reminder_after_days: number;
+            reminder_channel_set: boolean;
+            reminder_error?: string | null;
+            staff_role_set: boolean;
+        };
+        /** @description A Manager record a log row is linked to. */
+        BankLogLinkTargetView: {
+            /** @description The amount this target stands for (payout amount, bags value, expected sale). */
+            amount?: string | null;
+            /** @description When the Manager record happened (payout time, split creation). */
+            at?: string | null;
+            /** @description Short label (`Payout to Alice`, `Split #12 bags`). `Removed` when the record is gone. */
+            label: string;
+            /** @description Member who received a payout. */
+            member_username?: string | null;
+            /**
+             * Format: int64
+             * @description Split a payout's credit came from.
+             */
+            source_split_id?: number | null;
+            /**
+             * Format: int64
+             * @description Split, for bags and loot sales.
+             */
+            split_id?: number | null;
+            /**
+             * Format: int64
+             * @description Bank transaction, for payouts and created transactions.
+             */
+            transaction_id?: number | null;
+        };
+        /** @description A link between log rows and Manager records. */
+        BankLogLinkView: {
+            /** @description `false` while it is a suggestion. */
+            confirmed: boolean;
+            /** @description Sum of the log rows in the link (signed). */
+            entries_total: string;
+            /** @description Every log row in the link. */
+            entry_ids: number[];
+            /** Format: int64 */
+            id: number;
+            /** @description `payout`, `bags`, `loot_sale` or `manual`. */
+            kind: string;
+            /**
+             * Format: int32
+             * @description How likely a suggestion is, 0-100 (amount and time closeness). `None` for manual links.
+             */
+            score?: number | null;
+            targets: components["schemas"]["BankLogLinkTargetView"][];
+        };
+        /** @description `POST /api/bank/log/suggestions/refresh`. */
+        BankLogRefreshResult: {
+            /**
+             * Format: int64
+             * @description Suggestions proposed.
+             */
+            suggestions: number;
+        };
+        /** @description `GET /api/bank/log/summary`. */
+        BankLogSummary: {
+            categories: components["schemas"]["BankLogCategoryTotals"][];
+            /** @description First imported game row in the period (RFC 3339), `None` when there is none. */
+            covered_from?: string | null;
+            /** @description Last imported game row in the period (RFC 3339), `None` when there is none. */
+            covered_to?: string | null;
+            /** Format: int64 */
+            explained: number;
+            from: string;
+            game_in: string;
+            /** @description Game in + out. */
+            game_net: string;
+            game_out: string;
+            /** @description Game withdrawals categorised as payouts in the period (as a positive number). */
+            game_payouts: string;
+            import: components["schemas"]["BankLogImportStatus"];
+            /**
+             * @description Payouts the Manager paid out between the first and the last imported game row of the
+             *     period (its own total, independent of the links). Zero when the period has no rows.
+             */
+            manager_payouts: string;
+            /** Format: int64 */
+            matched: number;
+            seller_accounts: string[];
+            /** Format: int64 */
+            suggested: number;
+            to: string;
+            /** Format: int64 */
+            unmatched: number;
+        };
+        /** @description `PATCH /api/bank/log/entries/{id}`. */
+        BankLogUpdateEntryRequest: {
+            /** @description New category. */
+            category?: string | null;
+            /** @description `true` marks the row explained (needs a note), `false` clears it. */
+            explained?: boolean | null;
+            /** @description New note. Empty clears it (and un-explains the row). */
+            note?: string | null;
+        };
         /** @description One split that could not be completed, and why. */
         BatchFailure: {
             /** @description Human-readable reason. */
@@ -10824,6 +11535,13 @@ export interface components {
             /** @description `action` or `direct`. */
             transport: string;
         };
+        /** @description Certifies, or withdraws the certification of, one of a member's weapons. */
+        CertifyWeaponRequest: {
+            /** @description `true` certifies the weapon, `false` withdraws the certification. */
+            certified: boolean;
+            /** @description Canonical weapon key, for example `weapon:2H_POLEHAMMER`. */
+            weapon_key: string;
+        };
         /** @description Item Power across a whole loadout. */
         CharacterIpBreakdown: {
             /**
@@ -10867,20 +11585,45 @@ export interface components {
             /** @description Spells reachable from those items. */
             spells: number;
         };
-        /** @description One Discord command and whether this tenant gets it. */
+        /**
+         * @description One Discord command and whether this tenant gets it.
+         *
+         *     A command with `subcommands` is a container: its own `rule` is `member` and each
+         *     subcommand carries the rule of the route it calls. The command is `accessible` when at
+         *     least one subcommand is.
+         */
         CommandEntry: {
-            /** @description Enabled and the actor may use it. Absent for the bot document. */
+            /**
+             * @description Enabled and the actor may use it (for a container: some subcommand). Absent for the
+             *     bot document.
+             */
             accessible?: boolean | null;
             /** @description The tenant gets the command. */
             enabled: boolean;
+            /** @description `slash`, or `user` / `message` for a context-menu entry. */
+            kind: string;
             /** @description Module that provides it. */
             module: string;
             /** @description Command name as registered with Discord. */
             name: string;
+            /**
+             * @description For `owner_or`: permissions an author usually holds, used only to decide whether the
+             *     command is listed. Empty means every member may be an author.
+             */
+            owner_permissions: string[];
             /** @description Why the command is not enabled or not accessible. */
             reason_code?: string | null;
             /** @description The module's view permission, if it has one. */
             required_permission?: string | null;
+            /** @description Permissions of the rule, any one of which is enough. Empty for `member`. */
+            required_permissions: string[];
+            /**
+             * @description `member`, `permission` (any of `required_permissions`) or `owner_or` (the row's author,
+             *     or any of `required_permissions`).
+             */
+            rule: string;
+            /** @description Subcommands, empty for a plain command. */
+            subcommands: components["schemas"]["SubcommandEntry"][];
         };
         /** @description One build's contribution to a comp's total market price. */
         CompBuildPriceRow: {
@@ -11694,7 +12437,7 @@ export interface components {
              */
             event_id?: number | null;
             /**
-             * @description The percentage of the estimated market value retained as a split fee. Defaults to 20%.
+             * @description The percentage retained as a split fee. Defaults to the guild's default split fee.
              * @example 20.00
              */
             fee?: string | null;
@@ -11704,6 +12447,11 @@ export interface components {
              * @example 10
              */
             island_tab_id: number;
+            /**
+             * @description Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.
+             * @example 6.00
+             */
+            market_tax?: string | null;
             /**
              * @description An optional free-text note (e.g. boss/item name).
              * @example Ancient Avalon boss drop
@@ -14056,14 +14804,17 @@ export interface components {
         FitScore: {
             /** @description Reasons this pairing cannot be made, empty when it can. */
             blocking: string[];
+            /** @description Whether an officer certified the member on the seat's weapon. */
+            certified?: boolean;
             /** @description The member's signup preference for this seat's build. */
             preference: components["schemas"]["Preference"];
             proficiency?: null | components["schemas"]["WeaponProficiency"];
             /**
              * Format: double
-             * @description Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 3, `good`
-             *     2, `basic` 1; a member who declared no weapons at all scores 0.5 and one who declared only
-             *     other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.
+             * @description Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 2 and
+             *     `basic` 1, and an officer certification adds 0.5 (a certified weapon the member did not
+             *     declare counts as `basic`); a member who declared no weapons at all scores 0.5 and one who
+             *     declared only other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.
              */
             score: number;
         };
@@ -14293,6 +15044,12 @@ export interface components {
          *     same as the deployment env vars this table replaced.
          */
         GuildSettingsView: {
+            /** @description UTC day of the last import reminder sent. */
+            bank_log_reminded_on?: string | null;
+            /** @description Why the last import reminder could not be sent; `None` after a successful one. */
+            bank_log_reminder_error?: string | null;
+            /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
+            bank_log_seller_accounts: string;
             /**
              * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
              *
@@ -14356,6 +15113,8 @@ export interface components {
             discord_applications_status_closed_message: string;
             /** @description Announcement sent when applications open. */
             discord_applications_status_open_message: string;
+            /** @description Role pinged by the application open/closed announcement; `null` pings `@everyone`. */
+            discord_applications_status_role_id?: string | null;
             /** @description Application welcome message. */
             discord_applications_welcome_message: string;
             /** @description Application welcome title. */
@@ -14364,6 +15123,8 @@ export interface components {
             discord_audit_log_channel_id?: string | null;
             /** @description Role assigned automatically to human members joining the Discord guild. */
             discord_auto_role_id?: string | null;
+            /** @description Channel where the backend reminds the staff role to import the Albion bank log. */
+            discord_bank_log_channel_id?: string | null;
             /** @description Channel where the bot/poller announces new battles. */
             discord_battles_channel_id?: string | null;
             /** @description Channel where call-to-arms events get their urgent announcement. */
@@ -14390,6 +15151,11 @@ export interface components {
             discord_giveaways_channel_id?: string | null;
             /** @description Optional role pinged on a new giveaway announcement. */
             discord_giveaways_role_id?: string | null;
+            /**
+             * @description Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred
+             *     locale, English when Discord cannot be asked).
+             */
+            discord_locale: string;
             /** @description Forum tag applied to completed split posts. */
             discord_split_completed_tag_id?: string | null;
             /** @description Forum tag applied to lost split posts. */
@@ -14407,6 +15173,11 @@ export interface components {
             discord_tickets_welcome_title: string;
             /** @description Channel that receives transaction (bank ledger) activity. */
             discord_transaction_spam_channel_id?: string | null;
+            /**
+             * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
+             * @example 6.00
+             */
+            market_tax_percent: string;
             /**
              * Format: int32
              * @description Default trial length in days; a manager can still move a single trial's deadline.
@@ -14836,7 +15607,10 @@ export interface components {
         };
         /** @description Replaces every weapon row of a member, locks included. */
         ManageUserWeaponsRequest: {
-            /** @description The complete list of rows. Entries with no proficiency and no lock are dropped. */
+            /**
+             * @description The complete list of rows. Entries with no proficiency and no lock are dropped, except that
+             *     a certified weapon keeps its certification. Locking a certified weapon withdraws it.
+             */
             weapons: components["schemas"]["ManageWeaponInput"][];
         };
         /** @description One weapon row an officer sets for a member. */
@@ -15563,6 +16337,18 @@ export interface components {
             /** Format: int64 */
             total_pages: number;
         };
+        /** @description A page of log rows. */
+        PaginatedBankLogEntryView: {
+            /** Format: int64 */
+            current_page: number;
+            items: components["schemas"]["BankLogEntryView"][];
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            total_items: number;
+            /** Format: int64 */
+            total_pages: number;
+        };
         /** @description Concrete paginated `BattleSummary` response schema for `OpenAPI`. */
         PaginatedBattleSummary: {
             /**
@@ -16237,6 +17023,8 @@ export interface components {
         };
         /** @description One weapon row of an event participant: a declared level and/or an officer lock. */
         ParticipantWeaponView: {
+            /** @description Whether an officer certified that the participant can play this weapon. */
+            certified: boolean;
             /** @description Whether an officer locked this weapon for the participant. */
             locked: boolean;
             proficiency?: null | components["schemas"]["WeaponProficiency"];
@@ -17897,6 +18685,11 @@ export interface components {
              */
             completed_count: number;
             /**
+             * @description Guild market tax percentage copied onto newly created splits.
+             * @example 6.00
+             */
+            default_market_tax: string;
+            /**
              * @description Default fee percentage for newly created splits.
              * @example 20.00
              */
@@ -18027,6 +18820,12 @@ export interface components {
             /** @description Tab display name. */
             island_tab_name?: string | null;
             /**
+             * @description Albion market tax percentage taken from the loot value before the fee (0 on splits created
+             *     before the tax existed).
+             * @example 6.00
+             */
+            market_tax: string;
+            /**
              * @description The net value distributed among participants, set only once completed.
              * @example 75.00
              */
@@ -18066,6 +18865,28 @@ export interface components {
          * @enum {string}
          */
         Style: "primary" | "neutral" | "danger";
+        /** @description One subcommand of a [`CommandEntry`]. A subcommand in a group is named `group sub`. */
+        SubcommandEntry: {
+            /**
+             * @description Enabled, the actor can see the module and the rule holds (`owner_or`: might hold).
+             *     Absent for the bot document.
+             */
+            accessible?: boolean | null;
+            /** @description The tenant gets the subcommand: its module is enabled. */
+            enabled: boolean;
+            /** @description Module that gates it (usually the command's own). */
+            module: string;
+            /** @description Name, or `group subcommand`. */
+            name: string;
+            /** @description For `owner_or`: permissions an author usually holds (listing only). */
+            owner_permissions: string[];
+            /** @description Why the subcommand is not enabled or not accessible. */
+            reason_code?: string | null;
+            /** @description Permissions of the rule, any one of which is enough. */
+            required_permissions: string[];
+            /** @description `member`, `permission` or `owner_or`. */
+            rule: string;
+        };
         /** @description Body of `POST /api/vods`. */
         SubmitVodRequest: {
             /** @description Discord message id associated with the claim. */
@@ -18697,6 +19518,8 @@ export interface components {
          *     empty), so there is no real case where a client needs `null` specifically.
          */
         UpdateGuildSettingsRequest: {
+            /** @description Comma-separated seller account names; empty clears them. */
+            bank_log_seller_accounts?: string | null;
             /**
              * @description New default split fee percentage. Must be between 0 and 100.
              * @example 20.00
@@ -18754,6 +19577,8 @@ export interface components {
             discord_applications_status_closed_message?: string | null;
             /** @description New open announcement message. */
             discord_applications_status_open_message?: string | null;
+            /** @description Role pinged by the application status announcement; empty clears it (pings `@everyone`). */
+            discord_applications_status_role_id?: string | null;
             /** @description New application welcome message. */
             discord_applications_welcome_message?: string | null;
             /** @description New application welcome title. */
@@ -18762,6 +19587,8 @@ export interface components {
             discord_audit_log_channel_id?: string | null;
             /** @description Base guild role assigned on Discord join. Omit to leave unchanged; send `""` to clear. */
             discord_auto_role_id?: string | null;
+            /** @description Channel for the Albion bank log import reminder; empty clears it. */
+            discord_bank_log_channel_id?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_battles_channel_id?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
@@ -18787,6 +19614,8 @@ export interface components {
             discord_giveaways_channel_id?: string | null;
             /** @description Giveaway ping role. Omit to leave unchanged; send `""` to clear. */
             discord_giveaways_role_id?: string | null;
+            /** @description Language of public Discord messages: `it`, `en`, or `auto`. Omit to leave unchanged. */
+            discord_locale?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_split_completed_tag_id?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
@@ -18805,6 +19634,11 @@ export interface components {
             discord_tickets_welcome_title?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_transaction_spam_channel_id?: string | null;
+            /**
+             * @description New Albion market tax percentage for new splits. Must be between 0 and 100.
+             * @example 6.00
+             */
+            market_tax_percent?: string | null;
         };
         /** @description Request body to rename an island or move it to another city. */
         UpdateIslandRequest: {
@@ -18825,7 +19659,10 @@ export interface components {
         };
         /** @description Replaces the caller's declared weapons. */
         UpdateMyWeaponsRequest: {
-            /** @description The complete list of declared weapons. Weapons locked by an officer are left untouched. */
+            /**
+             * @description The complete list of declared weapons. Weapons locked by an officer are left untouched,
+             *     and a certified weapon missing from the list keeps its certification.
+             */
             weapons: components["schemas"]["DeclareWeaponInput"][];
         };
         /** @description Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged. */
@@ -19036,6 +19873,11 @@ export interface components {
              * @example 10
              */
             island_tab_id?: number | null;
+            /**
+             * @description New market tax percentage. Omit to keep the current value.
+             * @example 6.00
+             */
+            market_tax?: string | null;
             /** @description New free-text note. Send an empty string to clear it. */
             note?: string | null;
             /**
@@ -19346,6 +20188,20 @@ export interface components {
         };
         /** @description One weapon of a member, as returned to clients. */
         UserWeaponView: {
+            /** @description Whether an officer certified that the member can play this weapon. */
+            certified: boolean;
+            /**
+             * Format: date-time
+             * @description When the weapon was certified, when certified.
+             */
+            certified_at?: string | null;
+            /** @description Name of the officer that certified it, when certified and the officer still exists. */
+            certified_by_name?: string | null;
+            /**
+             * Format: int64
+             * @description Internal id of the officer that certified it, when certified.
+             */
+            certified_by_user_id?: number | null;
             /** @description Whether an officer locked this weapon for the member. */
             locked: boolean;
             proficiency?: null | components["schemas"]["WeaponProficiency"];
@@ -19479,10 +20335,10 @@ export interface components {
             main_hand_item_id: string;
         };
         /**
-         * @description How well a member says they play a weapon.
+         * @description How well a member says they play a weapon. The UI labels are Main and Base.
          * @enum {string}
          */
-        WeaponProficiency: "main" | "good" | "basic";
+        WeaponProficiency: "main" | "basic";
         /** @description One weapon's share of a force. */
         WeaponShare: {
             /** Format: int64 */
@@ -22311,6 +23167,730 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseGuildBankSummary"];
+                };
+            };
+        };
+    };
+    bank_log_batches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Imports, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogBatchViewList"];
+                };
+            };
+            /** @description Requires banklog.view on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_delete_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import id */
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rows deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogDeleteBatchResult"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such import */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A row created a transaction */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_list_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page: number | null;
+                limit: number | null;
+                /** @description Inclusive UTC day, `YYYY-MM-DD`. */
+                from: string | null;
+                /** @description Inclusive UTC day, `YYYY-MM-DD`. */
+                to: string | null;
+                status: string | null;
+                category: string | null;
+                /** @description Matches player name or reason. */
+                search: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePaginatedBankLogEntryView"];
+                };
+            };
+            /** @description Unknown filter value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Requires banklog.view on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_get_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The row */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogEntryView"];
+                };
+            };
+            /** @description Requires banklog.view on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_update_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** @description Fields to change. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankLogUpdateEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated row */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogEntryView"];
+                };
+            };
+            /** @description Unknown category or missing note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: number;
+                /** @description Member name, transaction or split id, or split note. */
+                search: string | null;
+                /** @description Days around the row to look in (1-60). Defaults to 7 for withdrawals, 14 for deposits. */
+                days: number | null;
+                /** @description For deposits: compare splits by `bags` or `loot_sale`. Defaults from the row category. */
+                value: string | null;
+                /** @description Also list records already in a confirmed link. */
+                include_linked: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogCandidateViewList"];
+                };
+            };
+            /** @description Requires banklog.view on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_refresh_entry_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The row with its new suggestions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogEntryView"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The row is linked or explained */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_create_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** @description Member and amount. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankLogCreateEntryTransactionRequest"];
+            };
+        };
+        responses: {
+            /** @description The linked row */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogEntryView"];
+                };
+            };
+            /** @description Requires banklog.manage and bank.transactions.create */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such row or member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The row already created a transaction or is linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The export lines. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankLogImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Import counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogImportResult"];
+                };
+            };
+            /** @description A line cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A concurrent import stored the same rows */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_create_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Rows and records. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankLogCreateLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogLinkView"];
+                };
+            };
+            /** @description Empty link or unknown kind */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A row or record does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A row or transaction is already linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_delete_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Link id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_confirm_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Link id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The confirmed link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogLinkView"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No such link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already confirmed, or a row or transaction is linked elsewhere */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_best_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Best suggestions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogBestSuggestions"];
+                };
+            };
+            /** @description Requires banklog.view on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_confirm_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Suggestion ids. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankLogConfirmSuggestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Confirmed and skipped counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogConfirmSuggestionsResult"];
+                };
+            };
+            /** @description No ids, or too many */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_refresh_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggestions proposed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogRefreshResult"];
+                };
+            };
+            /** @description Requires banklog.manage on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bank_log_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Inclusive UTC day, `YYYY-MM-DD`. Defaults to 28 days ago. */
+                from: string | null;
+                /** @description Inclusive UTC day, `YYYY-MM-DD`. Defaults to today. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBankLogSummary"];
+                };
+            };
+            /** @description Bad day */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Requires banklog.view on a guild */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -29808,7 +31388,16 @@ export interface operations {
     me_capabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Bot only: Discord guild id of the tenant */
+                "X-Guild-Id"?: string | null;
+                /** @description Bot only: Discord id of the member the document is for */
+                "X-Discord-Id"?: string | null;
+                /** @description Bot only: comma-separated Discord role ids of that member in this server */
+                "X-Discord-Role-Ids"?: string | null;
+                /** @description ETag of a cached document; a match answers 304 */
+                "If-None-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33687,7 +35276,10 @@ export interface operations {
     tenant_capabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description ETag of a cached document; a match answers 304 */
+                "If-None-Match"?: string | null;
+            };
             path: {
                 /** @description Discord guild id */
                 id: string;
@@ -33711,6 +35303,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The guild is not a registered tenant */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
@@ -34389,6 +35999,69 @@ export interface operations {
                 };
             };
             /** @description Unknown or duplicate weapon */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    certify_user_weapon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Internal user ID */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertifyWeaponRequest"];
+            };
+        };
+        responses: {
+            /** @description The member's weapons after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseUserWeapons"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing users.weapons.certify, or certifying oneself without being the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unknown or locked weapon */
             422: {
                 headers: {
                     [name: string]: unknown;
