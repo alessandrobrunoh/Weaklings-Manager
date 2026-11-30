@@ -14,7 +14,7 @@ const settings = {
   max_level: 50,
   xp_message: 1,
   xp_event_create: 25,
-  xp_event_join: 10,
+  xp_fight_attendance: 10,
   xp_event_complete: 15,
   xp_vod: 40,
   message_cooldown_secs: 60,

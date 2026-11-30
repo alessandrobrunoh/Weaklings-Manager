@@ -8961,7 +8961,7 @@ export interface components {
                 xp_base: number;
                 /**
                  * Format: int32
-                 * @description XP for still being on the roster at event stop.
+                 * @description XP for being on the roster at stop (attendance required when battle data exists).
                  */
                 xp_event_complete: number;
                 /**
@@ -8970,15 +8970,15 @@ export interface components {
                  */
                 xp_event_create: number;
                 /**
-                 * Format: int32
-                 * @description XP for joining an event.
-                 */
-                xp_event_join: number;
-                /**
                  * @description Curve exponent.
                  * @example 1.5
                  */
                 xp_exponent: string;
+                /**
+                 * Format: int32
+                 * @description XP for verified attendance in the event's linked battles.
+                 */
+                xp_fight_attendance: number;
                 /**
                  * Format: int32
                  * @description XP per eligible Discord message.
@@ -17535,7 +17535,7 @@ export interface components {
             xp_base: number;
             /**
              * Format: int32
-             * @description XP for still being on the roster at event stop.
+             * @description XP for being on the roster at stop (attendance required when battle data exists).
              */
             xp_event_complete: number;
             /**
@@ -17544,15 +17544,15 @@ export interface components {
              */
             xp_event_create: number;
             /**
-             * Format: int32
-             * @description XP for joining an event.
-             */
-            xp_event_join: number;
-            /**
              * @description Curve exponent.
              * @example 1.5
              */
             xp_exponent: string;
+            /**
+             * Format: int32
+             * @description XP for verified attendance in the event's linked battles.
+             */
+            xp_fight_attendance: number;
             /**
              * Format: int32
              * @description XP per eligible Discord message.
@@ -19709,15 +19709,15 @@ export interface components {
              */
             xp_event_create?: number | null;
             /**
-             * Format: int32
-             * @description Event-join XP rate. Must be ≥ 0.
-             */
-            xp_event_join?: number | null;
-            /**
              * Format: double
              * @description New curve exponent. Must be ≥ 1.
              */
             xp_exponent?: number | null;
+            /**
+             * Format: int32
+             * @description Verified-attendance XP rate. Must be ≥ 0.
+             */
+            xp_fight_attendance?: number | null;
             /**
              * Format: int32
              * @description Message XP rate. Must be ≥ 0.
@@ -20444,7 +20444,7 @@ export interface components {
          * @description Why a ledger row was written.
          * @enum {string}
          */
-        XpSource: "message" | "event_create" | "event_join" | "event_complete" | "vod" | "admin_adjust";
+        XpSource: "message" | "event_create" | "fight_attendance" | "event_complete" | "vod" | "admin_adjust";
     };
     responses: never;
     parameters: never;

@@ -2673,7 +2673,7 @@ export const en = {
   'admin.progression.rates': 'XP rates',
   'admin.progression.xpMessage': 'Message',
   'admin.progression.xpEventCreate': 'Create event',
-  'admin.progression.xpEventJoin': 'Join event',
+  'admin.progression.xpFightAttendance': 'Verified attendance',
   'admin.progression.xpEventComplete': 'Complete event',
   'admin.progression.xpVod': 'VOD',
   'admin.progression.cooldown': 'Message cooldown (s)',
@@ -3846,9 +3846,11 @@ export const en = {
   'admin.progression.helpXpExponent': 'Controls how fast the XP needed grows. Higher values make later levels much harder.',
   'admin.progression.helpMaxLevel': 'Highest level anyone can reach.',
   'admin.progression.helpXpMessage': 'XP for each eligible Discord message.',
-  'admin.progression.helpXpEventCreate': 'XP for creating an event.',
-  'admin.progression.helpXpEventJoin': 'XP for joining an event.',
-  'admin.progression.helpXpEventComplete': 'XP for still being on the roster when the event stops.',
+  'admin.progression.helpXpEventCreate': 'XP for the organizer when the event is stopped. A cancelled event gives no XP.',
+  'admin.progression.helpXpFightAttendance':
+    "XP for appearing in the event's linked battles, matched through the linked Albion character. Paid about 45 minutes after the event stops.",
+  'admin.progression.helpXpEventComplete':
+    'XP for being on the roster when the event stops. If the event has battles, only members who attended get it.',
   'admin.progression.helpXpVod': 'XP for a claimed VOD.',
   'admin.progression.helpCooldown': 'Minimum seconds between message XP awards for the same member.',
   'admin.progression.helpMinChars': 'Messages with fewer characters than this earn no message XP.',

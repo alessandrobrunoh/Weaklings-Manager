@@ -56,6 +56,9 @@ pub mod event {
         pub link_last_error: Option<String>,
         /// The timestamp when battle linking completed.
         pub link_battles_completed_at: Option<DateTimeWithTimeZone>,
+        /// Attendance step of completion XP: `None` when the stop wrote no completion XP,
+        /// `awaiting` until battle linking ends, `resolved` once attendance was applied.
+        pub attendance_xp_status: Option<String>,
         /// Discord voice channel created for the live event, if any.
         pub discord_voice_channel_id: Option<String>,
         /// Monotonically increasing revision of persisted roster assignments.

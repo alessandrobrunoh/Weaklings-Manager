@@ -6174,7 +6174,7 @@
                 "type": "integer"
               },
               "xp_event_complete": {
-                "description": "XP for still being on the roster at event stop.",
+                "description": "XP for being on the roster at stop (attendance required when battle data exists).",
                 "format": "int32",
                 "type": "integer"
               },
@@ -6183,15 +6183,15 @@
                 "format": "int32",
                 "type": "integer"
               },
-              "xp_event_join": {
-                "description": "XP for joining an event.",
-                "format": "int32",
-                "type": "integer"
-              },
               "xp_exponent": {
                 "description": "Curve exponent.",
                 "example": "1.5",
                 "type": "string"
+              },
+              "xp_fight_attendance": {
+                "description": "XP for verified attendance in the event's linked battles.",
+                "format": "int32",
+                "type": "integer"
               },
               "xp_message": {
                 "description": "XP per eligible Discord message.",
@@ -6210,7 +6210,7 @@
               "max_level",
               "xp_message",
               "xp_event_create",
-              "xp_event_join",
+              "xp_fight_attendance",
               "xp_event_complete",
               "xp_vod",
               "message_cooldown_secs",
@@ -22913,7 +22913,7 @@
             "type": "integer"
           },
           "xp_event_complete": {
-            "description": "XP for still being on the roster at event stop.",
+            "description": "XP for being on the roster at stop (attendance required when battle data exists).",
             "format": "int32",
             "type": "integer"
           },
@@ -22922,15 +22922,15 @@
             "format": "int32",
             "type": "integer"
           },
-          "xp_event_join": {
-            "description": "XP for joining an event.",
-            "format": "int32",
-            "type": "integer"
-          },
           "xp_exponent": {
             "description": "Curve exponent.",
             "example": "1.5",
             "type": "string"
+          },
+          "xp_fight_attendance": {
+            "description": "XP for verified attendance in the event's linked battles.",
+            "format": "int32",
+            "type": "integer"
           },
           "xp_message": {
             "description": "XP per eligible Discord message.",
@@ -22949,7 +22949,7 @@
           "max_level",
           "xp_message",
           "xp_event_create",
-          "xp_event_join",
+          "xp_fight_attendance",
           "xp_event_complete",
           "xp_vod",
           "message_cooldown_secs",
@@ -27551,19 +27551,19 @@
               "null"
             ]
           },
-          "xp_event_join": {
-            "description": "Event-join XP rate. Must be ≥ 0.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "xp_exponent": {
             "description": "New curve exponent. Must be ≥ 1.",
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "xp_fight_attendance": {
+            "description": "Verified-attendance XP rate. Must be ≥ 0.",
+            "format": "int32",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -28884,7 +28884,7 @@
         "enum": [
           "message",
           "event_create",
-          "event_join",
+          "fight_attendance",
           "event_complete",
           "vod",
           "admin_adjust"

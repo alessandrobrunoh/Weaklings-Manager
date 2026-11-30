@@ -3435,7 +3435,7 @@ export interface ProgressionSettingsView {
   max_level: number;
   xp_message: number;
   xp_event_create: number;
-  xp_event_join: number;
+  xp_fight_attendance: number;
   xp_event_complete: number;
   xp_vod: number;
   message_cooldown_secs: number;
@@ -3460,7 +3460,7 @@ export type UpdateProgressionSettingsRequest = Partial<{
   max_level: number;
   xp_message: number;
   xp_event_create: number;
-  xp_event_join: number;
+  xp_fight_attendance: number;
   xp_event_complete: number;
   xp_vod: number;
   message_cooldown_secs: number;
@@ -3504,7 +3504,7 @@ export interface ProgressionLeaderboardEntry {
 
 /** Why a progression ledger row was written. */
 export type XpSource =
-  'message' | 'event_create' | 'event_join' | 'event_complete' | 'vod' | 'admin_adjust';
+  'message' | 'event_create' | 'fight_attendance' | 'event_complete' | 'vod' | 'admin_adjust';
 
 /** One append-only XP award (or admin adjust) row. */
 export interface ProgressionLedgerRow {

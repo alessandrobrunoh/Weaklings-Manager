@@ -311,8 +311,8 @@ impl ProgressionService {
         if let Some(value) = req.xp_event_create {
             active.xp_event_create = Set(value);
         }
-        if let Some(value) = req.xp_event_join {
-            active.xp_event_join = Set(value);
+        if let Some(value) = req.xp_fight_attendance {
+            active.xp_fight_attendance = Set(value);
         }
         if let Some(value) = req.xp_event_complete {
             active.xp_event_complete = Set(value);
@@ -912,7 +912,7 @@ fn rate_for(settings: &ProgressionSettingModel, source: XpSource) -> i32 {
     match source {
         XpSource::Message => settings.xp_message,
         XpSource::EventCreate => settings.xp_event_create,
-        XpSource::EventJoin => settings.xp_event_join,
+        XpSource::FightAttendance => settings.xp_fight_attendance,
         XpSource::EventComplete => settings.xp_event_complete,
         XpSource::Vod => settings.xp_vod,
         XpSource::AdminAdjust => 0,
@@ -1125,7 +1125,7 @@ fn validate_settings_update(req: &UpdateProgressionSettingsRequest) -> Result<()
     for (label, value) in [
         ("xp_message", req.xp_message),
         ("xp_event_create", req.xp_event_create),
-        ("xp_event_join", req.xp_event_join),
+        ("xp_fight_attendance", req.xp_fight_attendance),
         ("xp_event_complete", req.xp_event_complete),
         ("xp_vod", req.xp_vod),
         ("message_cooldown_secs", req.message_cooldown_secs),
@@ -1162,7 +1162,7 @@ fn settings_view(settings: &ProgressionSettingModel) -> ProgressionSettingsView 
         max_level: settings.max_level,
         xp_message: settings.xp_message,
         xp_event_create: settings.xp_event_create,
-        xp_event_join: settings.xp_event_join,
+        xp_fight_attendance: settings.xp_fight_attendance,
         xp_event_complete: settings.xp_event_complete,
         xp_vod: settings.xp_vod,
         message_cooldown_secs: settings.message_cooldown_secs,

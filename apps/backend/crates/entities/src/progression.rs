@@ -25,11 +25,12 @@ pub mod progression_setting {
         pub max_level: i32,
         /// XP granted per eligible Discord message.
         pub xp_message: i32,
-        /// XP granted for creating an event.
+        /// XP granted to the creator of an event that is stopped (not cancelled).
         pub xp_event_create: i32,
-        /// XP granted for joining an event.
-        pub xp_event_join: i32,
-        /// XP granted for still being on the roster at event stop.
+        /// XP granted for verified attendance: appearing in the event's linked battles.
+        pub xp_fight_attendance: i32,
+        /// XP granted for being on the roster at stop; requires attendance when the event has
+        /// battle data.
         pub xp_event_complete: i32,
         /// XP granted for a claimed VOD review.
         pub xp_vod: i32,

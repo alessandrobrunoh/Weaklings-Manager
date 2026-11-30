@@ -111,9 +111,9 @@ pub struct ProgressionSettingsView {
     pub xp_message: i32,
     /// XP for creating an event.
     pub xp_event_create: i32,
-    /// XP for joining an event.
-    pub xp_event_join: i32,
-    /// XP for still being on the roster at event stop.
+    /// XP for verified attendance in the event's linked battles.
+    pub xp_fight_attendance: i32,
+    /// XP for being on the roster at stop (attendance required when battle data exists).
     pub xp_event_complete: i32,
     /// XP for a claimed VOD.
     pub xp_vod: i32,
@@ -146,8 +146,8 @@ pub struct UpdateProgressionSettingsRequest {
     pub xp_message: Option<i32>,
     /// Event-create XP rate. Must be ≥ 0.
     pub xp_event_create: Option<i32>,
-    /// Event-join XP rate. Must be ≥ 0.
-    pub xp_event_join: Option<i32>,
+    /// Verified-attendance XP rate. Must be ≥ 0.
+    pub xp_fight_attendance: Option<i32>,
     /// Event-complete XP rate. Must be ≥ 0.
     pub xp_event_complete: Option<i32>,
     /// VOD XP rate. Must be ≥ 0.

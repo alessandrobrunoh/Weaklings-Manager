@@ -14,9 +14,9 @@ pub enum XpSource {
     Message,
     /// The user created a guild event.
     EventCreate,
-    /// The user joined a guild event roster.
-    EventJoin,
-    /// The user was still on the roster when the event stopped.
+    /// The user appeared in one of the event's linked `AlbionBB` battles (verified attendance).
+    FightAttendance,
+    /// The user was on the roster at stop and, when the event had battle data, attended it.
     EventComplete,
     /// A VOD review URL claimed via `/vod`.
     Vod,
@@ -31,7 +31,7 @@ impl XpSource {
         match self {
             Self::Message => "message",
             Self::EventCreate => "event_create",
-            Self::EventJoin => "event_join",
+            Self::FightAttendance => "fight_attendance",
             Self::EventComplete => "event_complete",
             Self::Vod => "vod",
             Self::AdminAdjust => "admin_adjust",
@@ -52,7 +52,7 @@ impl FromStr for XpSource {
         match s {
             "message" => Ok(Self::Message),
             "event_create" => Ok(Self::EventCreate),
-            "event_join" => Ok(Self::EventJoin),
+            "fight_attendance" => Ok(Self::FightAttendance),
             "event_complete" => Ok(Self::EventComplete),
             "vod" => Ok(Self::Vod),
             "admin_adjust" => Ok(Self::AdminAdjust),
@@ -70,7 +70,7 @@ mod tests {
         for source in [
             XpSource::Message,
             XpSource::EventCreate,
-            XpSource::EventJoin,
+            XpSource::FightAttendance,
             XpSource::EventComplete,
             XpSource::Vod,
             XpSource::AdminAdjust,

@@ -32,7 +32,7 @@ interface ProgressionDraft {
   max_level: number;
   xp_message: number;
   xp_event_create: number;
-  xp_event_join: number;
+  xp_fight_attendance: number;
   xp_event_complete: number;
   xp_vod: number;
   message_cooldown_secs: number;
@@ -71,7 +71,7 @@ const EMPTY_PROGRESSION_DRAFT: ProgressionDraft = {
   max_level: 50,
   xp_message: 1,
   xp_event_create: 25,
-  xp_event_join: 10,
+  xp_fight_attendance: 10,
   xp_event_complete: 15,
   xp_vod: 40,
   message_cooldown_secs: 60,
@@ -199,15 +199,15 @@ const MAX_GUILD_RANKS = 20;
                 <div class="grid content-start gap-1.5">
                   <label class="grid gap-1.5">
                     <span class="label">
-                      {{ t('admin.progression.xpEventJoin') }}
+                      {{ t('admin.progression.xpFightAttendance') }}
                       <span style="color: var(--color-error)" aria-hidden="true">*</span>
                     </span>
                     <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-xp-event-join"
-                      [value]="progressionDraft().xp_event_join"
-                      (input)="updateProgressionNumber('xp_event_join', $event)" />
+                      aria-describedby="progression-help-xp-fight-attendance"
+                      [value]="progressionDraft().xp_fight_attendance"
+                      (input)="updateProgressionNumber('xp_fight_attendance', $event)" />
                   </label>
-                  <p id="progression-help-xp-event-join" class="hint">{{ t('admin.progression.helpXpEventJoin') }}</p>
+                  <p id="progression-help-xp-fight-attendance" class="hint">{{ t('admin.progression.helpXpFightAttendance') }}</p>
                 </div>
                 <div class="grid content-start gap-1.5">
                   <label class="grid gap-1.5">
@@ -791,7 +791,7 @@ export class AdminProgression {
         max_level: draft.max_level,
         xp_message: draft.xp_message,
         xp_event_create: draft.xp_event_create,
-        xp_event_join: draft.xp_event_join,
+        xp_fight_attendance: draft.xp_fight_attendance,
         xp_event_complete: draft.xp_event_complete,
         xp_vod: draft.xp_vod,
         message_cooldown_secs: draft.message_cooldown_secs,
@@ -902,7 +902,7 @@ function toProgressionDraft(settings: ProgressionSettingsView): ProgressionDraft
     max_level: settings.max_level,
     xp_message: settings.xp_message,
     xp_event_create: settings.xp_event_create,
-    xp_event_join: settings.xp_event_join,
+    xp_fight_attendance: settings.xp_fight_attendance,
     xp_event_complete: settings.xp_event_complete,
     xp_vod: settings.xp_vod,
     message_cooldown_secs: settings.message_cooldown_secs,
