@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock · Intel · Roster</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<main class="page">
+  <a class="back" href="index.html">← Mockup</a>
+  <header>
+    <h1 class="page-title">Intel</h1>
+    <p class="subtitle">Come combatte la gilda: presenza, rendimento e disciplina di build.</p>
+  </header>
+
+  <nav class="tabs" aria-label="Sezioni Intel">
+    <button class="tab" type="button">Panoramica</button>
+    <button class="tab" type="button" aria-current="page">Giocatori</button>
+    <button class="tab" type="button">Fight</button>
+    <button class="tab" type="button">Avversari</button>
+    <button class="tab" type="button">Comp</button>
+  </nav>
+
+  <div class="row spread">
+    <div class="seg" role="group" aria-label="Periodo">
+      <button type="button" aria-pressed="false">7 giorni</button>
+      <button type="button" aria-pressed="true">30 giorni</button>
+      <button type="button" aria-pressed="false">90 giorni</button>
+    </div>
+    <label class="row" style="gap:8px;font-size:13px;color:var(--color-text-secondary)">Cerca
+      <input type="search" placeholder="Nome membro" style="background:var(--color-chrome);border:1px solid var(--color-border);border-radius:var(--radius-inputs);color:#fff;font:13px var(--font-sans);padding:8px 10px;min-height:36px;width:220px">
+    </label>
+  </div>
+
+  <p class="hint">Le colonne con il nome in viola sono nuove. Passa sopra “In build” per il dettaglio: build principale, di riserva, fuori build, non rilevati.</p>
+
+  <div class="card card--flush">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col" class="sticky">Membro</th>
+          <th scope="col" class="r">Fight</th>
+          <th scope="col" class="r">Presenza</th>
+          <th scope="col" class="r">Win rate</th>
+          <th scope="col" class="r">K/D</th>
+          <th scope="col" class="r">Kill</th>
+          <th scope="col" class="r">Morti</th>
+          <th scope="col" class="r new">Assist</th>
+          <th scope="col" class="r new">Sopravvivenza</th>
+          <th scope="col" class="r new">In build ↓</th>
+          <th scope="col" class="r new">Danni</th>
+          <th scope="col" class="r new">Cure</th>
+          <th scope="col" class="r">Kill fame</th>
+          <th scope="col" class="r">IP medio</th>
+          <th scope="col">Armi</th>
+          <th scope="col">Ruolo</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <section class="card" aria-labelledby="unl">
+    <h2 class="eyebrow" id="unl">Giocatori non collegati</h2>
+    <p class="hint" style="margin:4px 0 10px">Personaggi visti nei fight dalla nostra parte senza un account collegato.</p>
+    <div class="row" style="gap:8px">
+      <span class="chip chip--neutral">GrimTally <span class="mono" style="opacity:.8">6 fight</span></span>
+      <span class="chip chip--neutral">Oskarr <span class="mono" style="opacity:.8">3 fight</span></span>
+      <span class="chip chip--neutral">LunaVeil <span class="mono" style="opacity:.8">2 fight</span></span>
+    </div>
+  </section>
+</main>
+<script>
+const tone = (v) => (v === null ? 'neutral' : v >= 80 ? 'success' : v >= 50 ? 'warning' : 'error');
+// name, alt, fights, att, wr, kd, k, d, assists, surv, build%, [main, backup, off, unseen], dmg, heal, kf, ip, weapons, role
+const rows = [
+  ['Kaelthar', '', 26, '93%', '65,4%', '2,31', 74, 32, 41, '58%', 96, [23, 1, 0, 1], '1,1M', '—', '3,1M', '1.431', 'Hammer, Grovekeeper', 'Tank'],
+  ['Vyrnna', '', 23, '82%', '65,2%', '0,90', 9, 10, 71, '57%', 87, [11, 2, 2, 0], '96K', '2,3M', '640K', '1.418', 'Hallowfall, Great Holy', 'Healer'],
+  ['Brokk', 'BrokkTheBold', 22, '79%', '59,1%', '1,74', 61, 35, 38, '45%', 84, [16, 0, 3, 3], '1,6M', '—', '2,7M', '1.402', 'Permafrost, Dual Swords', 'DPS'],
+  ['Selune', '', 19, '68%', '57,9%', '1,12', 28, 25, 52, '63%', 72, [10, 3, 5, 1], '540K', '410K', '1,2M', '1.396', 'Rootbound, Locus', 'Support'],
+  ['Draven', '', 17, '61%', '52,9%', '1,48', 40, 27, 22, '41%', 64, [9, 0, 5, 3], '1,3M', '—', '1,9M', '1.389', 'Spirithunter, Bow', 'DPS'],
+  ['Mirela', '', 15, '54%', '60,0%', '0,71', 12, 17, 33, '47%', 93, [13, 1, 1, 0], '210K', '1,4M', '420K', '1.410', 'Fallen Staff', 'Healer'],
+  ['Tobb', 'Tobbsworth', 12, '43%', '41,7%', '0,95', 19, 20, 14, '33%', 40, [4, 0, 6, 2], '480K', '—', '780K', '1.351', 'Dual Swords, Spear', 'DPS'],
+  ['Ashka', '', 9, '32%', '44,4%', '0,63', 5, 8, 19, '38%', 33, [2, 1, 6, 0], '140K', '220K', '210K', '1.344', 'Oathkeepers', 'Tank'],
+  ['Ferro', '', 0, '—', '—', '—', 0, 0, 0, '—', null, [0, 0, 0, 0], '—', '—', '0', '—', '—', '—'],
+];
+document.getElementById('rows').innerHTML = rows.map((r) => {
+  const [main, backup, off, unseen] = r[11];
+  const title = r[10] === null ? 'Ancora nessun fight con iscrizione e arma rilevata' : `${main} con la build principale · ${backup} con la build di riserva · ${off} fuori build · ${unseen} non rilevati`;
+  const build = r[10] === null ? `<span class="hint" title="${title}">—</span>` : `<span class="chip chip--${tone(r[10])} mono" title="${title}">${r[10]}%</span>`;
+  const fights = r[2] === 0 ? '<span class="hint">Nessun fight</span>' : r[2];
+  return `<tr>
+    <td class="sticky"><a href="intel-player.html" style="color:#fff;font-weight:600">${r[0]}</a>${r[1] ? ` <span class="hint" style="display:inline">${r[1]}</span>` : ''}</td>
+    <td class="r num">${fights}</td><td class="r num">${r[3]}</td><td class="r num">${r[4]}</td><td class="r num">${r[5]}</td>
+    <td class="r num">${r[6]}</td><td class="r num">${r[7]}</td><td class="r num">${r[8]}</td><td class="r num">${r[9]}</td>
+    <td class="r">${build}</td><td class="r num">${r[12]}</td><td class="r num">${r[13]}</td><td class="r num">${r[14]}</td><td class="r num">${r[15]}</td>
+    <td style="color:var(--color-text-secondary)">${r[16]}</td><td style="color:var(--color-text-secondary)">${r[17]}</td>
+  </tr>`;
+}).join('');
+</script>
+</body>
+</html>
