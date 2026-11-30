@@ -54,7 +54,7 @@ keys from `copy/`.
 - `t` and `ui`: copy and message kit in the member's language (ephemeral replies). `tPublic` and `uiPublic`: in the server's language (channel posts, threads, DMs).
 - `locale`, `publicLocale`, `guildId`, `brand`, `user`, `member`, `roleName`, `correlationId`.
 - `guild`: the Discord server, for modules that create threads, post in configured channels or edit their own cards.
-- `settings.read()`: the server's Discord configuration (channel and role ids, templates) as the bot reads it, cached for a minute; `settings.forget()` after the member changed it. It never decides access.
+- `settings.read()`: the server's Discord configuration (channel and role ids, templates) as the bot reads it, cached for a minute; `settings.forget()` after the member changed it. It never decides access. Autocomplete gets it too (for answers that show times in the server's zone).
 - `channel`: where the interaction was used (`id`, `isThread`, `parentId`, `ownerId`), e.g. to find the event an event thread belongs to.
 - `can(rule)`, `require(rule)`: decide part of a message (show the revoke select only to officers), or refuse mid-handler with the same denied notice.
 - `followUp(message, { ephemeral })`, `dm(discordUserId, message) → boolean`, `showModal(modal)`.

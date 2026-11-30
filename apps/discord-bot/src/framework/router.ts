@@ -294,6 +294,18 @@ export class FrameworkRouter {
     };
   }
 
+  /** `ctx.settings` of an autocomplete request (an answer that shows times needs the zone). */
+  private settingsFor(guildId: string): BaseCtx['settings'] {
+    return {
+      read: () => {
+        const settings = this.deps.settings;
+        if (!settings) return Promise.reject(new Error('server settings are not available here'));
+        return settings.read(guildId);
+      },
+      forget: () => this.deps.settings?.forget(guildId),
+    };
+  }
+
   private async autocomplete(interaction: AutocompleteInteraction, def: CommandDef): Promise<void> {
     const entry = def.entries.get(subcommandPath(interaction.options));
     const respond = async (choices: { name: string; value: string | number }[]): Promise<void> => {
@@ -317,6 +329,7 @@ export class FrameworkRouter {
         locale: resolveLocale(interaction.locale),
         guildId: scope.guildId,
         user: { id: interaction.user.id, username: interaction.user.username, displayName: interaction.user.globalName ?? interaction.user.username },
+        settings: this.settingsFor(scope.guildId),
         focused: interaction.options.getFocused(true),
         options: interaction.options as unknown as CommandOptions,
       });
