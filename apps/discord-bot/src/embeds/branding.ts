@@ -5,7 +5,7 @@ import { config } from '../config.js';
  * The guild name shown in embed headers and footers.
  *
  * The bot serves many tenants from one process, so the name cannot come from a global setting.
- * Each entry point (an interaction, a bang command, a poll tick) runs inside
+ * Each entry point (an interaction or a poll tick) runs inside
  * {@link withBrandName} with the tenant's registered name; code outside such a scope falls back to
  * the `GUILD_NAME` setting.
  */

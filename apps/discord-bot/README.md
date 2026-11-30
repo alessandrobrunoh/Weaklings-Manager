@@ -86,6 +86,7 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 ## Invariants
 
 - Environment configuration is validated at startup; invalid configuration logs validation issues and exits.
+- The bot is driven only by slash commands, message context actions and the components they post. It does not read `!` prefix commands; message content is used only for message XP.
 - Pollers are reconciled per registered guild and use guild-scoped API clients. Guild state and settings are isolated rather than shared across Discord servers.
 - Discord role claims are sent only when the requested Discord actor matches the client actor.
 - `event_kind` decides event routing: flash masses go only to the flash-mass channel; every organized event goes to the Call-to-arms channel. `call_to_arms` changes urgency, not destination.
