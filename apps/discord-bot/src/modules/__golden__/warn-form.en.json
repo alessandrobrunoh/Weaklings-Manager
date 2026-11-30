@@ -1,0 +1,42 @@
+{
+  "custom_id": "v1:warn:form:222222222222222222:rek",
+  "title": "Warn Rek",
+  "components": [
+    {
+      "type": 18,
+      "label": "Reason",
+      "component": {
+        "type": 4,
+        "custom_id": "reason",
+        "style": 2,
+        "required": true,
+        "placeholder": "What happened, in one or two sentences",
+        "max_length": 500
+      }
+    },
+    {
+      "type": 18,
+      "label": "Severity",
+      "component": {
+        "type": 3,
+        "custom_id": "severity",
+        "placeholder": "Severity",
+        "options": [
+          {
+            "label": "Note",
+            "value": "note"
+          },
+          {
+            "label": "Warning",
+            "value": "warn",
+            "default": true
+          },
+          {
+            "label": "Strike",
+            "value": "strike"
+          }
+        ]
+      }
+    }
+  ]
+}

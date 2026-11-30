@@ -40,9 +40,6 @@ import * as rank from './rank.js';
 import * as leaderboard from './leaderboard.js';
 import * as vod from './vod.js';
 import * as xp from './xp.js';
-import * as warn from './warn.js';
-import * as warns from './warns.js';
-import * as unwarn from './unwarn.js';
 import * as applicationsPanel from './applications-panel.js';
 import * as build from './build.js';
 import { threadActionCommands } from './event-thread-actions.js';
@@ -72,9 +69,6 @@ export const commands = new Map<string, BotCommand>([
   ['leaderboard', leaderboard],
   ['vod', vod],
   ['xp', xp],
-  ['warn', warn],
-  ['warns', warns],
-  ['unwarn', unwarn],
   ['applications-panel', applicationsPanel],
   ['build', build],
   ...threadActionCommands.map((command) => [

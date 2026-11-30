@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ Warn registrato per <@222222222222222222>\nGravità **avvertimento** · warn attivi **2 su 3** · moltiplicatore XP **×0,5** fino a <t:1798675200:R>\nGli abbiamo mandato un messaggio privato."
+        },
+        {
+          "type": 10,
+          "content": "-# Per annullarlo: `/warn revoke id:57`"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

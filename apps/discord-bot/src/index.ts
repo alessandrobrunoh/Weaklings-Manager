@@ -37,6 +37,15 @@ import { createResponseEmbed } from "./embeds/theme.js";
 import { withBrandName } from "./embeds/branding.js";
 import { safeErrorReply } from "./services/interaction-reply.js";
 import { actorApiFor } from "./services/actor.js";
+import {
+  CapabilityCache,
+  FrameworkRegistry,
+  FrameworkRouter,
+  PendingConfirmations,
+  TenantCapabilityCache,
+  tenantGate,
+} from "./framework/index.js";
+import { frameworkCommands, frameworkModules } from "./modules/index.js";
 
 const THREAD_AUTOCREATE_BUILD_MARKER = "event-thread-signup-message-2026-08-16";
 
@@ -64,6 +73,18 @@ async function main(): Promise<void> {
   initMessageXpGate(api);
 
   // Slash commands are registered per guild on ready / GuildCreate.
+
+  // Framework commands and components (src/framework, src/modules). The router answers them
+  // first; anything it does not own goes to the legacy handlers below.
+  const capabilities = new CapabilityCache();
+  const tenantCapabilities = new TenantCapabilityCache();
+  const router = new FrameworkRouter(new FrameworkRegistry(frameworkModules), {
+    tenant: tenantGate(api, config.FRONTEND_URL),
+    capabilities: (actorApi) => capabilities.get(actorApi),
+    frontendUrl: config.FRONTEND_URL,
+    confirmations: new PendingConfirmations(),
+  });
+  const registryDeps = { api, tenantCapabilities, framework: frameworkCommands() };
 
   // Message Content is a privileged intent that must be enabled in the Discord Developer Portal.
   // GuildVoiceStates is unprivileged and required to see who is in event voice channels.
@@ -198,6 +219,13 @@ async function main(): Promise<void> {
     }
   };
   client.on(Events.InteractionCreate, async (interaction) => {
+    try {
+      if (await router.dispatch(interaction)) return;
+    } catch (err) {
+      // The router answers its own failures; this only guards against a bug in it.
+      console.error("[Bot] Framework dispatch failed:", err);
+      return;
+    }
     // Embeds carry the tenant's own name. Autocomplete answers no embed and must stay fast.
     const brand =
       interaction.guildId && !interaction.isAutocomplete()
@@ -211,7 +239,7 @@ async function main(): Promise<void> {
   const pollers = new PollerManager(client, api, config.POLL_INTERVAL_MS);
 
   client.on(Events.GuildCreate, (guild) => {
-    void registerCommands(guild.id).catch((err: unknown) => {
+    void registerCommands(guild.id, registryDeps).catch((err: unknown) => {
       console.error(`[Bot] Failed to register commands for ${guild.id}:`, err);
     });
     void pollers.ensure(guild.id).catch((err: unknown) => {
@@ -221,6 +249,17 @@ async function main(): Promise<void> {
 
   client.on(Events.GuildDelete, (guild) => {
     pollers.forget(guild.id);
+    capabilities.forgetGuild(guild.id);
+    tenantCapabilities.forget(guild.id);
+  });
+
+  // A role change changes what a member may do: drop their cached capabilities.
+  client.on(Events.GuildMemberUpdate, (before, after) => {
+    const roles = (member: { roles: { cache: { keys(): IterableIterator<string> } } }): string =>
+      [...member.roles.cache.keys()].sort().join(",");
+    if (before.partial || roles(before) !== roles(after)) {
+      capabilities.forgetMember(after.guild.id, after.id);
+    }
   });
 
   client.on(Events.GuildMemberAdd, (member) => {
@@ -298,7 +337,7 @@ async function main(): Promise<void> {
     console.log(`✅ Logged in as ${readyClient.user.tag}`);
 
     for (const guildId of readyClient.guilds.cache.keys()) {
-      void registerCommands(guildId).catch((err: unknown) => {
+      void registerCommands(guildId, registryDeps).catch((err: unknown) => {
         console.error(`[Bot] Failed to register commands for ${guildId}:`, err);
       });
     }

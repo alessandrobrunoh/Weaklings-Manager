@@ -23,9 +23,6 @@ const ALLIANCE_COMMANDS = [
 ] as const;
 
 const GUILD_ONLY_COMMANDS = [
-  'warn',
-  'unwarn',
-  'warns',
   'vod',
   'applications-panel',
   'battles',
@@ -130,8 +127,8 @@ describe('isCommandAllowedOnTenant', () => {
 });
 
 describe('executeSlashCommand', () => {
-  it('rejects /warn on an alliance Discord with a clear ephemeral', async () => {
-    const interaction = stubInteraction({ commandName: 'warn' });
+  it('rejects /xp on an alliance Discord with a clear ephemeral', async () => {
+    const interaction = stubInteraction({ commandName: 'xp' });
     const command = stubCommand();
     const api = stubApi(allianceStatus(interaction.guildId!));
 
@@ -163,8 +160,8 @@ describe('executeSlashCommand', () => {
     }
   });
 
-  it('still runs /warn on a guild Discord', async () => {
-    const interaction = stubInteraction({ commandName: 'warn' });
+  it('still runs /xp on a guild Discord', async () => {
+    const interaction = stubInteraction({ commandName: 'xp' });
     const command = stubCommand();
     const api = stubApi(guildStatus(interaction.guildId!));
 

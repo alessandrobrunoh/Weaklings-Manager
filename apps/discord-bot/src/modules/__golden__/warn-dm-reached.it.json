@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Moderazione\n### Hai ricevuto un warn\nMotivo: «spam»\nGravità **grave**\nHai raggiunto 3 warn attivi: gli officer valuteranno il tuo caso."
+        },
+        {
+          "type": 10,
+          "content": "-# Pensi che sia un errore? Apri un ticket con gli officer."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Moderation\n### You received a warn\nReason: “absent at the \\*\\*ZvZ\\*\\*”\nSeverity **warning**\nActive warns **2 of 3**. At 3 the officers review your case."
+        },
+        {
+          "type": 10,
+          "content": "-# Think it is a mistake? Open a ticket with the officers."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}
