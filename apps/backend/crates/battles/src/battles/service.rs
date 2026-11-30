@@ -152,14 +152,18 @@ impl BattlesService {
         battle_id: i64,
         albiondata: &AlbionDataService,
     ) -> Result<(), AppError> {
-        use backend_entities::battles_evidence::{battle_guild_stat, battle_kill, battle_player_stat};
+        use backend_entities::battles_evidence::{
+            battle_guild_stat, battle_kill, battle_player_stat,
+        };
 
         let Some(snapshot) = GuildBattleSnapshotEntity::find()
             .filter(GuildBattleSnapshotColumn::BattleId.eq(battle_id))
             .one(db)
             .await?
         else {
-            return Err(AppError::NotFound(format!("battle {battle_id} is not stored")));
+            return Err(AppError::NotFound(format!(
+                "battle {battle_id} is not stored"
+            )));
         };
         let guilds = battle_guild_stat::Entity::find()
             .filter(battle_guild_stat::Column::BattleId.eq(battle_id))
@@ -564,16 +568,13 @@ impl BattlesService {
                 min_guild_players: Some(DEFAULT_MIN_GUILD_PLAYERS),
                 page: Some(upstream_page),
             };
-            let (raw_battles, _meta) = self
+            let (raw_battles, meta) = self
                 .albionbb
                 .get_battles(self.server.as_deref(), &filters)
                 .await?;
-            if raw_battles.is_empty() {
-                break;
-            }
 
             for raw in &raw_battles {
-                // Fetch detail to inspect participants. Cheap thanks to the 24h cache.
+                // The list call above just cached every battle's detail.
                 let detail = self
                     .albionbb
                     .get_battle(self.server.as_deref(), raw.id)
@@ -585,6 +586,9 @@ impl BattlesService {
                 {
                     matched.push(BattleSummary::from(&detail.summary));
                 }
+            }
+            if meta.exhausted {
+                break;
             }
         }
 

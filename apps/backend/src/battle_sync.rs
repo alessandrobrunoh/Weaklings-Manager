@@ -398,10 +398,20 @@ mod tests {
         assert!(!snapshot_needs_refresh(None, minutes_ago(now, 40), now));
     }
 
-    fn battle_json(id: i64, started: DateTime<Utc>, ended: DateTime<Utc>, detail: bool) -> String {
-        let players = if detail { r#", "players": []"# } else { "" };
+    /// A gameinfo battle-list entry with twenty `guild-1` players, keyed by id.
+    fn battle_json(id: i64, started: DateTime<Utc>, ended: DateTime<Utc>) -> String {
+        let players = (0..20)
+            .map(|n| {
+                format!(
+                    r#""p{n}": {{"id": "p{n}", "name": "P{n}", "guildId": "guild-1", "guildName": "Guild One"}}"#
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
-            r#"{{"albionId": {id}, "startedAt": "{}", "finishedAt": "{}", "totalFame": 1000, "totalKills": 5, "totalPlayers": 20, "guilds": []{players}}}"#,
+            r#"{{"id": {id}, "startTime": "{}", "endTime": "{}", "totalFame": 1000, "totalKills": 5,
+            "guilds": {{"guild-1": {{"id": "guild-1", "name": "Guild One", "killFame": 1000}}}},
+            "players": {{{players}}}}}"#,
             started.to_rfc3339(),
             ended.to_rfc3339()
         )
@@ -457,8 +467,10 @@ mod tests {
         let db = backend_migration::testkit::migrated_sqlite().await;
         let now = Utc::now();
         insert_snapshot(&db, 7, minutes_ago(now, 90), minutes_ago(now, 80), now).await;
-        for (id, name, friendly) in [("guild-1", "Weaklings", true), ("foe-1", "D R A U G R", false)]
-        {
+        for (id, name, friendly) in [
+            ("guild-1", "Weaklings", true),
+            ("foe-1", "D R A U G R", false),
+        ] {
             battle_guild_stat::ActiveModel {
                 battle_id: Set(7),
                 guild_id: Set(id.to_string()),
@@ -514,7 +526,11 @@ mod tests {
 
         repair_stored_battles(&db, &battles, &albiondata).await;
         assert_eq!(
-            enemy_player::Entity::find().all(&db).await.expect("query").len(),
+            enemy_player::Entity::find()
+                .all(&db)
+                .await
+                .expect("query")
+                .len(),
             1,
             "the name-only enemy player is stored"
         );
@@ -529,7 +545,10 @@ mod tests {
             .await
             .expect("query")
             .expect("stamp row");
-        assert_eq!(stamped.try_get_by_index::<i32>(0).expect("version"), REPAIR_VERSION);
+        assert_eq!(
+            stamped.try_get_by_index::<i32>(0).expect("version"),
+            REPAIR_VERSION
+        );
     }
 
     #[tokio::test]
@@ -545,17 +564,14 @@ mod tests {
         let old_saved = minutes_ago(now, 110);
         insert_snapshot(&db, 2, old_start, old_end, old_saved).await;
 
-        // Requests in order: catalog page 1, the empty page that ends the catalog, the detail of
-        // each listed battle (newest first), then the kill feed of the one battle refreshed.
+        // Requests in order: the catalog's only (short) page, which also caches both details,
+        // then the kill feed of the one battle refreshed.
         let upstream = serve(vec![
             json_ok(&format!(
                 "[{},{}]",
-                battle_json(1, recent_start, recent_end, false),
-                battle_json(2, old_start, old_end, false)
+                battle_json(1, recent_start, recent_end),
+                battle_json(2, old_start, old_end)
             )),
-            json_ok("[]"),
-            json_ok(&battle_json(1, recent_start, recent_end, true)),
-            json_ok(&battle_json(2, old_start, old_end, true)),
             json_ok("[]"),
         ])
         .await;
@@ -573,7 +589,7 @@ mod tests {
 
         assert_eq!(
             upstream.request_count(),
-            5,
+            2,
             "exactly one kill feed was fetched: the recent battle was refreshed, the old one not"
         );
         assert!(snapshot_fetched_at(&db, 1).await > recent_saved + ChronoDuration::minutes(30));

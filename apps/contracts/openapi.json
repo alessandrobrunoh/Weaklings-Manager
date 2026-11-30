@@ -10306,6 +10306,16 @@
               "null"
             ]
           },
+          "assists": {
+            "description": "Kills the player took part in without landing the final blow.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "damage_done": {
+            "description": "Damage dealt toward kills, summed from the kill feed's participants.",
+            "format": "double",
+            "type": "number"
+          },
           "death_fame": {
             "description": "Death fame.",
             "format": "int64",
@@ -10323,6 +10333,11 @@
           "guild_name": {
             "description": "Guild name.",
             "type": "string"
+          },
+          "healing_done": {
+            "description": "Healing done toward kills, summed from the kill feed's participants.",
+            "format": "double",
+            "type": "number"
           },
           "id": {
             "description": "Player id.",
@@ -10346,6 +10361,13 @@
             "description": "Kills.",
             "format": "int64",
             "type": "integer"
+          },
+          "main_weapon": {
+            "description": "Main-hand item type last seen on the player (for example `T8_2H_BOW@2`).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "description": "Player name.",

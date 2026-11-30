@@ -2653,6 +2653,7 @@ mod tests {
             death_fame: deaths * 10,
             item_power,
             is_friendly: false,
+            ..Default::default()
         }
     }
 
@@ -3542,6 +3543,7 @@ mod tests {
             death_fame: deaths * 10,
             item_power: 1000.0,
             is_friendly: false,
+            ..Default::default()
         }
     }
 

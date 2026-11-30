@@ -423,6 +423,7 @@ mod tests {
             death_fame: 0,
             item_power: 1300.0,
             is_friendly: false,
+            ..Default::default()
         }
     }
 

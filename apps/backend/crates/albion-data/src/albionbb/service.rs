@@ -1,6 +1,6 @@
-//! `AlbionBB` service logic module.
+//! Battle-history service logic module.
 //!
-//! `AlbionBbService` wraps the generic `AlbionBB` API client and owns the
+//! `AlbionBbService` wraps the gameinfo battle client and owns the
 //! process-wide caches for upstream lookups. Every clone shares those caches,
 //! so a service built per request or per sync tick still hits them.
 //!
@@ -8,7 +8,8 @@
 //!   two minutes while it is still running (its totals keep changing).
 //! * Guild info: cached for a day.
 //! * Guild battle catalogs (the list pages the battles module pages through):
-//!   cached for four minutes, single-flight per query.
+//!   cached for four minutes, single-flight per query. Their pages carry
+//!   every battle's players, so a catalog walk also fills the detail cache.
 //! * Battle list and kill feed reads are not cached.
 
 use std::collections::HashSet;
@@ -47,7 +48,7 @@ pub struct GuildCatalogQuery {
     pub guild_id: String,
     pub min_players: i64,
     pub min_guild_players: i64,
-    /// Upstream list pages to walk, starting at page 1. Stops early on an empty page.
+    /// Upstream list pages to walk, starting at page 1. Stops early at the last page.
     pub max_pages: u64,
 }
 
@@ -81,13 +82,30 @@ impl AlbionBbService {
     }
 
     /// Fetches battles matching the given filters (uncached — list views must
-    /// reflect new battles as they happen).
+    /// reflect new battles as they happen). Each entry also refreshes that
+    /// battle's cached detail, since the list carries the full player list.
     pub async fn get_battles(
         &self,
         server: Option<&str>,
         filters: &AlbionBbBattlesFilters,
     ) -> Result<(Vec<AlbionBbBattleSummary>, AlbionBbPageMeta), AppError> {
-        self.client.get_battles(server, filters).await
+        let server = normalize_server(server);
+        let (battles, meta) = self
+            .client
+            .get_battle_details_page(Some(&server), filters)
+            .await?;
+        let now = Utc::now();
+        let summaries = battles
+            .into_iter()
+            .map(|battle| {
+                let ttl = battle_cache_ttl(&battle, now);
+                let summary = battle.summary.clone();
+                self.battle_cache
+                    .insert((server.clone(), summary.id), Arc::new(battle), ttl);
+                summary
+            })
+            .collect();
+        Ok((summaries, meta))
     }
 
     /// Returns the battles of a guild across up to `query.max_pages` upstream
@@ -123,6 +141,7 @@ impl AlbionBbService {
                 );
                 let mut items = Vec::new();
                 let mut seen = HashSet::new();
+                let now = Utc::now();
                 for page in 1..=query.max_pages {
                     let filters = AlbionBbBattlesFilters {
                         search: None,
@@ -131,15 +150,26 @@ impl AlbionBbService {
                         min_guild_players: Some(query.min_guild_players),
                         page: Some(page),
                     };
-                    let (raw_battles, _meta) =
-                        self.client.get_battles(Some(&server), &filters).await?;
-                    if raw_battles.is_empty() {
-                        break;
-                    }
-                    for raw in raw_battles {
-                        if seen.insert(raw.id) {
-                            items.push(raw);
+                    let (battles, meta) = self
+                        .client
+                        .get_battle_details_page(Some(&server), &filters)
+                        .await?;
+                    for battle in battles {
+                        if seen.insert(battle.summary.id) {
+                            // List entries carry the full player list, so they
+                            // spare the detail views one request per battle.
+                            let ttl = battle_cache_ttl(&battle, now);
+                            let summary = battle.summary.clone();
+                            self.battle_cache.insert(
+                                (server.clone(), summary.id),
+                                Arc::new(battle),
+                                ttl,
+                            );
+                            items.push(summary);
                         }
+                    }
+                    if meta.exhausted {
+                        break;
                     }
                 }
                 Ok((Arc::new(items), CATALOG_CACHE_TTL))
@@ -291,17 +321,17 @@ mod tests {
 
     #[tokio::test]
     async fn guild_battle_catalog_is_walked_once_and_shared_by_clones() {
-        // List payloads carry `players` as a count, not as the detail's array.
-        let summary = BATTLE_JSON.replace(", \"players\": []", "");
+        // A full first page (51 entries) and a short second page that ends the walk.
         let page_one = format!(
             "[{}]",
-            summary.replace("\"albionId\": 42", "\"albionId\": 1")
+            (1..=51)
+                .map(|id| gameinfo_battle(id, 10))
+                .collect::<Vec<_>>()
+                .join(",")
         );
-        let page_two = format!(
-            "[{}]",
-            summary.replace("\"albionId\": 42", "\"albionId\": 2")
-        );
-        let upstream = serve(vec![json_ok(&page_one), json_ok(&page_two), json_ok("[]")]).await;
+        // Battle 53 has too few players and is filtered out locally.
+        let page_two = format!("[{},{}]", gameinfo_battle(52, 12), gameinfo_battle(53, 2));
+        let upstream = serve(vec![json_ok(&page_one), json_ok(&page_two)]).await;
         let service = AlbionBbService::new(AlbionBbApiClient::new(
             Some(upstream.base_url.clone()),
             None,
@@ -323,10 +353,40 @@ mod tests {
             .await
             .expect("second walk from a clone");
 
-        assert_eq!(first.iter().map(|b| b.id).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(
+            first.iter().map(|b| b.id).collect::<Vec<_>>(),
+            (1..=52).collect::<Vec<_>>()
+        );
+        assert_eq!(first[51].total_players, 12, "counted from the player map");
+        assert_eq!(first[51].guilds[0].players, 12);
         assert!(Arc::ptr_eq(&first, &second));
-        // Pages 1, 2 and the empty page 3 that ends the walk; no second walk.
-        assert_eq!(upstream.request_count(), 3);
+        // Pages 1 and 2; the short page 2 ends the walk and there is no second walk.
+        assert_eq!(upstream.request_count(), 2);
+
+        // The walk primed the detail cache, players included.
+        let detail = service.get_battle(Some("eu"), 52).await.expect("cached");
+        assert_eq!(detail.players.len(), 12);
+        assert_eq!(upstream.request_count(), 2);
+    }
+
+    /// A gameinfo battle-list entry: guilds and players keyed by id.
+    fn gameinfo_battle(id: i64, players: usize) -> String {
+        let players = (0..players)
+            .map(|n| {
+                format!(
+                    r#""p{id}-{n}": {{"id": "p{id}-{n}", "name": "P{n}", "kills": 0, "deaths": 0,
+                    "killFame": {n}, "guildName": "Guild One", "guildId": "guild-1",
+                    "allianceName": "", "allianceId": ""}}"#
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            r#"{{"id": {id}, "startTime": "2026-08-01T00:00:00Z", "endTime": "2026-08-01T00:30:00Z",
+            "totalFame": 100, "totalKills": 1, "players": {{{players}}},
+            "guilds": {{"guild-1": {{"id": "guild-1", "name": "Guild One", "kills": 1, "deaths": 0,
+            "killFame": 100, "alliance": "", "allianceId": ""}}}}, "alliances": {{}}}}"#
+        )
     }
 
     #[tokio::test]

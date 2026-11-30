@@ -1,10 +1,18 @@
-//! `AlbionBB` public API client.
+//! Battle-history client backed by the official Albion Online gameinfo API.
 //!
-//! Thin typed HTTP client for the undocumented public `AlbionBB` REST API
-//! (base URL `https://api.albionbb.com`, server segment `/{server}` with `server`
-//! in `eu`/`na`/`asia`). Upstream JSON mixes `PascalCase` and camelCase keys, so
-//! response structs use `#[serde(alias = ...)]` and `#[serde(default)]` liberally
-//! to absorb shape drift. Unknown fields are silently ignored.
+//! The types keep their `AlbionBb*` names because the `battles`, `events` and
+//! `intel` code is written against them. They used to come from the community
+//! `AlbionBB` API, which now blocks server traffic behind Cloudflare. The
+//! official API (`gameinfo[-ams|-sgp].albiononline.com/api/gameinfo`) serves the
+//! same battles, kills and guilds, with real ids for every player, guild and
+//! alliance.
+//!
+//! The official API keys `guilds` and `players` by id instead of listing them,
+//! has no player counts, and pages with `offset`/`limit` (at most 51). The
+//! response structs accept both shapes, and [`finalize_battle`] fills the
+//! counts. Upstream JSON mixes `PascalCase` and camelCase keys, so the structs
+//! use `#[serde(alias = ...)]` and `#[serde(default)]` liberally. Unknown fields
+//! are ignored.
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -17,8 +25,23 @@ use backend_core::errors::AppError;
 use backend_entities::battles::BattlePlayer;
 use backend_runtime::backoff::BackoffPolicy;
 
-/// Default base URL of the public `AlbionBB` API.
-const DEFAULT_BASE_URL: &str = "https://api.albionbb.com";
+/// Official gameinfo host per normalised server (`eu`, `na`, `asia`).
+fn official_base_url(server: &str) -> &'static str {
+    match server {
+        "na" => "https://gameinfo.albiononline.com",
+        "asia" => "https://gameinfo-sgp.albiononline.com",
+        _ => "https://gameinfo-ams.albiononline.com",
+    }
+}
+
+/// Largest `limit` the gameinfo API accepts on paged endpoints.
+pub const GAMEINFO_PAGE_SIZE: u64 = 51;
+
+/// Kill-feed pages read for one battle. 40 x 51 covers battles of 2,000 kills.
+const MAX_KILL_PAGES: u64 = 40;
+
+/// Sent with every request so the upstream can tell who is calling.
+const USER_AGENT: &str = "WeaklingsManager/1.0 (guild battle tracker)";
 
 /// Default request timeout if the caller does not specify one.
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
@@ -44,15 +67,38 @@ const MAX_RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// Pagination metadata returned alongside a list of battles.
 ///
-/// `AlbionBB`'s `/battles` endpoint currently returns a raw array, not a wrapped
-/// envelope with totals. We still keep this struct so the service layer can use
-/// a stable return type; the fields are simply `None` for now.
+/// The upstream returns a raw array, not an envelope with totals, so the totals
+/// are always `None`. `exhausted` says whether the upstream page was short, i.e.
+/// the last one. Callers must stop paging on it rather than on an empty result,
+/// because the player-count filters apply locally and can empty a full page.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AlbionBbPageMeta {
     /// Total number of results across all pages, if known.
     pub total_results: Option<i64>,
     /// Total number of pages, if known.
     pub total_pages: Option<i64>,
+    /// `true` when the upstream has no further pages.
+    #[serde(skip)]
+    pub exhausted: bool,
+}
+
+/// Accepts a list, an object keyed by id (gameinfo's shape) or `null`.
+fn vec_or_map<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged, bound = "T: Deserialize<'de>")]
+    enum VecOrMap<T> {
+        Vec(Vec<T>),
+        Map(std::collections::BTreeMap<String, T>),
+    }
+    Ok(match Option::<VecOrMap<T>>::deserialize(deserializer)? {
+        Some(VecOrMap::Vec(items)) => items,
+        Some(VecOrMap::Map(items)) => items.into_values().collect(),
+        None => Vec::new(),
+    })
 }
 
 fn deserialize_non_empty_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
@@ -220,6 +266,7 @@ impl From<&AlbionBbPlayer> for BattlePlayer {
             death_fame: p.death_fame,
             item_power: p.item_power,
             is_friendly: false,
+            ..Self::default()
         }
     }
 }
@@ -273,7 +320,12 @@ pub struct AlbionBbBattleSummary {
     #[serde(alias = "TotalFame", alias = "totalFame", alias = "fame", default)]
     pub total_fame: i64,
     /// Per-guild breakdown. May be partial on list endpoints and richer on detail.
-    #[serde(alias = "Guilds", alias = "guilds", default)]
+    #[serde(
+        alias = "Guilds",
+        alias = "guilds",
+        default,
+        deserialize_with = "vec_or_map"
+    )]
     pub guilds: Vec<AlbionBbGuild>,
 }
 
@@ -284,8 +336,83 @@ pub struct AlbionBbBattleDetail {
     #[serde(flatten)]
     pub summary: AlbionBbBattleSummary,
     /// Per-player breakdown (may be empty if upstream omits it from detail).
-    #[serde(alias = "Players", alias = "players", default)]
+    #[serde(
+        alias = "Players",
+        alias = "players",
+        default,
+        deserialize_with = "vec_or_map"
+    )]
     pub players: Vec<AlbionBbPlayer>,
+}
+
+/// Fills what gameinfo leaves out and orders what it returns unordered.
+///
+/// Gameinfo has no total or per-guild player counts, so they are counted from
+/// the player list; counts the upstream did send are kept. Guilds and players
+/// arrive as id-keyed objects, so both are sorted by kill fame, highest first.
+pub fn finalize_battle(detail: &mut AlbionBbBattleDetail) {
+    if detail.summary.total_players == 0 {
+        detail.summary.total_players = i64::try_from(detail.players.len()).unwrap_or(i64::MAX);
+    }
+    for guild in &mut detail.summary.guilds {
+        if guild.players == 0 {
+            let count = detail
+                .players
+                .iter()
+                .filter(|player| {
+                    if guild.id.is_empty() {
+                        player.guild_name.eq_ignore_ascii_case(&guild.name)
+                    } else {
+                        player.guild_id == guild.id
+                    }
+                })
+                .count();
+            guild.players = i64::try_from(count).unwrap_or(i64::MAX);
+        }
+    }
+    detail
+        .summary
+        .guilds
+        .sort_by_key(|guild| std::cmp::Reverse(guild.kill_fame));
+    detail
+        .players
+        .sort_by_key(|player| std::cmp::Reverse(player.kill_fame));
+}
+
+/// Whether a battle passes the list filters, which gameinfo cannot apply itself.
+fn battle_matches_filters(battle: &AlbionBbBattleDetail, filters: &AlbionBbBattlesFilters) -> bool {
+    let summary = &battle.summary;
+    if filters
+        .min_players
+        .is_some_and(|min| summary.total_players < min)
+    {
+        return false;
+    }
+    if let (Some(min), Some(guild_id)) = (filters.min_guild_players, filters.guild_id.as_deref())
+        && summary
+            .guilds
+            .iter()
+            .find(|guild| guild.id == guild_id)
+            .is_none_or(|guild| guild.players < min)
+    {
+        return false;
+    }
+    let Some(needle) = filters
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|needle| !needle.is_empty())
+        .map(str::to_lowercase)
+    else {
+        return true;
+    };
+    let hit = |value: &str| value.to_lowercase().contains(&needle);
+    summary.id.to_string().contains(&needle)
+        || summary
+            .guilds
+            .iter()
+            .any(|guild| hit(&guild.name) || guild.alliance_name.as_deref().is_some_and(hit))
+        || battle.players.iter().any(|player| hit(&player.name))
 }
 
 /// A kill participant (killer or victim) inside a kill event.
@@ -452,32 +579,46 @@ pub struct AlbionBbBattlesFilters {
     pub page: Option<u64>,
 }
 
-/// Thin typed HTTP client for the public `AlbionBB` API.
+/// Thin typed HTTP client for the official Albion gameinfo API.
 #[derive(Clone)]
 pub struct AlbionBbApiClient {
     http: reqwest::Client,
-    base_url: String,
+    /// One host for every server, when overridden (tests, a proxy). `None`
+    /// picks the official host of each request's server.
+    base_url: Option<String>,
     gate: Arc<Semaphore>,
     retry: BackoffPolicy,
 }
 
 impl AlbionBbApiClient {
+    /// Builds a client. An empty `base_url`, or one still pointing at the
+    /// retired `AlbionBB` API, selects the official per-server hosts.
     #[must_use]
     pub fn new(base_url: Option<String>, timeout_secs: Option<u64>) -> Self {
         let base_url = base_url
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+            .map(|url| url.trim().trim_end_matches('/').to_string())
+            .filter(|url| !url.is_empty() && !url.contains("albionbb.com"));
         let timeout = Duration::from_secs(timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS));
         let http = reqwest::Client::builder()
             .timeout(timeout)
+            .user_agent(USER_AGENT)
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
             http,
-            base_url: base_url.trim_end_matches('/').to_string(),
+            base_url,
             gate: Arc::new(Semaphore::new(MAX_CONCURRENT_REQUESTS)),
             retry: RETRY_POLICY,
         }
+    }
+
+    /// Full URL of a gameinfo `path` (starting with `/`) on `server`'s host.
+    fn url(&self, server: &str, path: &str) -> String {
+        let base = self
+            .base_url
+            .as_deref()
+            .unwrap_or_else(|| official_base_url(server));
+        format!("{base}/api/gameinfo{path}")
     }
 
     /// Replaces the retry delays, so tests do not wait on real backoff.
@@ -510,15 +651,18 @@ impl AlbionBbApiClient {
     /// failures are retried up to `MAX_RETRIES` times, waiting for the
     /// `Retry-After` header when present and for the jittered `retry` policy
     /// otherwise. A 404 maps to `NotFound`; everything else to `UpstreamService`.
-    async fn get_json<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<T, AppError> {
-        let url = format!("{}{path}", self.base_url);
+    async fn get_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        server: &str,
+        path: &str,
+    ) -> Result<T, AppError> {
+        let url = self.url(server, path);
         let mut attempt: u32 = 0;
         loop {
             let response = {
-                let _permit =
-                    self.gate.acquire().await.map_err(|_| {
-                        AppError::UpstreamService("AlbionBB gate closed".to_string())
-                    })?;
+                let _permit = self.gate.acquire().await.map_err(|_| {
+                    AppError::UpstreamService("Albion gameinfo gate closed".to_string())
+                })?;
                 self.http.get(&url).send().await
             };
 
@@ -526,20 +670,20 @@ impl AlbionBbApiClient {
                 Err(error) if error.is_connect() && attempt < MAX_RETRIES => None,
                 Err(error) => {
                     return Err(AppError::UpstreamService(format!(
-                        "Failed to contact AlbionBB API: {error}"
+                        "Failed to contact the Albion gameinfo API: {error}"
                     )));
                 }
                 Ok(response) => {
                     let status = response.status();
                     if status == reqwest::StatusCode::NOT_FOUND {
                         return Err(AppError::NotFound(format!(
-                            "AlbionBB resource not found: {url}"
+                            "Albion gameinfo resource not found: {url}"
                         )));
                     }
                     if status.is_success() {
                         return response.json::<T>().await.map_err(|e| {
                             AppError::UpstreamService(format!(
-                                "Failed to parse AlbionBB API response from {url}: {e}"
+                                "Failed to parse Albion gameinfo response from {url}: {e}"
                             ))
                         });
                     }
@@ -547,7 +691,7 @@ impl AlbionBbApiClient {
                         || status.is_server_error();
                     if !retryable || attempt >= MAX_RETRIES {
                         return Err(AppError::UpstreamService(format!(
-                            "AlbionBB API returned {status} for {url}"
+                            "Albion gameinfo API returned {status} for {url}"
                         )));
                     }
                     retry_after_header(&response)
@@ -560,40 +704,63 @@ impl AlbionBbApiClient {
                 attempt = attempt + 1,
                 delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
                 path,
-                "AlbionBB request failed transiently, retrying"
+                "Albion gameinfo request failed transiently, retrying"
             );
             tokio::time::sleep(delay).await;
             attempt += 1;
         }
     }
 
-    /// Fetches battles matching the given filters. `AlbionBB` currently returns a
-    /// raw array for this endpoint, so page metadata is unavailable.
+    /// Fetches one page of battles, with each battle's full player list.
+    ///
+    /// Gameinfo's battle list already carries every player, guild and alliance,
+    /// so these entries equal the single-battle detail and can prime its cache.
+    /// `filters.page` is 1-indexed and maps to `offset`; the player-count and
+    /// search filters apply locally, so read [`AlbionBbPageMeta::exhausted`] to
+    /// know when to stop paging.
+    pub async fn get_battle_details_page(
+        &self,
+        server: Option<&str>,
+        filters: &AlbionBbBattlesFilters,
+    ) -> Result<(Vec<AlbionBbBattleDetail>, AlbionBbPageMeta), AppError> {
+        let server = normalize_server(server);
+        let page = filters.page.unwrap_or(1).max(1);
+        let query = Self::build_query(&[
+            (
+                "offset",
+                Some(((page - 1) * GAMEINFO_PAGE_SIZE).to_string()),
+            ),
+            ("limit", Some(GAMEINFO_PAGE_SIZE.to_string())),
+            ("sort", Some("recent".to_string())),
+            ("guildId", filters.guild_id.clone()),
+        ]);
+        let mut battles: Vec<AlbionBbBattleDetail> =
+            self.get_json(&server, &format!("/battles{query}")).await?;
+        let exhausted = (battles.len() as u64) < GAMEINFO_PAGE_SIZE;
+        for battle in &mut battles {
+            finalize_battle(battle);
+        }
+        battles.retain(|battle| battle_matches_filters(battle, filters));
+        Ok((
+            battles,
+            AlbionBbPageMeta {
+                total_results: None,
+                total_pages: None,
+                exhausted,
+            },
+        ))
+    }
+
+    /// Fetches one page of battle summaries; see [`Self::get_battle_details_page`].
     pub async fn get_battles(
         &self,
         server: Option<&str>,
         filters: &AlbionBbBattlesFilters,
     ) -> Result<(Vec<AlbionBbBattleSummary>, AlbionBbPageMeta), AppError> {
-        let server = normalize_server(server);
-        let query = Self::build_query(&[
-            ("search", filters.search.clone()),
-            ("guildId", filters.guild_id.clone()),
-            ("minPlayers", filters.min_players.map(|v| v.to_string())),
-            (
-                "minGuildPlayers",
-                filters.min_guild_players.map(|v| v.to_string()),
-            ),
-            ("page", filters.page.map(|v| v.to_string())),
-        ]);
-        let path = format!("/{server}/battles{query}");
-
-        let data: Vec<AlbionBbBattleSummary> = self.get_json(&path).await?;
+        let (battles, meta) = self.get_battle_details_page(server, filters).await?;
         Ok((
-            data,
-            AlbionBbPageMeta {
-                total_results: None,
-                total_pages: None,
-            },
+            battles.into_iter().map(|battle| battle.summary).collect(),
+            meta,
         ))
     }
 
@@ -604,57 +771,53 @@ impl AlbionBbApiClient {
         battle_id: i64,
     ) -> Result<AlbionBbBattleDetail, AppError> {
         let server = normalize_server(server);
-        let path = format!("/{server}/battles/{battle_id}");
-        self.get_json(&path).await
+        let mut battle: AlbionBbBattleDetail = self
+            .get_json(&server, &format!("/battles/{battle_id}"))
+            .await?;
+        finalize_battle(&mut battle);
+        Ok(battle)
     }
 
-    /// Fetches kill events for a battle.
+    /// Fetches every kill event of a battle, paging until a short page.
     pub async fn get_battle_kills(
         &self,
         server: Option<&str>,
         battle_id: i64,
     ) -> Result<Vec<AlbionBbKillEvent>, AppError> {
         let server = normalize_server(server);
-        let query = Self::build_query(&[("ids", Some(battle_id.to_string()))]);
-        let path = format!("/{server}/battles/kills{query}");
-        let raw_items: Vec<serde_json::Value> = self.get_json(&path).await?;
-
-        raw_items
-            .into_iter()
-            .map(|raw| {
-                let mut event: AlbionBbKillEvent =
-                    serde_json::from_value(raw.clone()).map_err(|e| {
-                        AppError::UpstreamService(format!(
-                            "Failed to parse AlbionBB kill event from {path}: {e}"
-                        ))
-                    })?;
-                event.raw = raw;
-                if event.killer_item_power == 0.0 {
-                    event.killer_item_power = event.killer.average_item_power;
+        let mut events = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for page in 0..MAX_KILL_PAGES {
+            let path = format!(
+                "/events/battle/{battle_id}?offset={}&limit={GAMEINFO_PAGE_SIZE}",
+                page * GAMEINFO_PAGE_SIZE
+            );
+            let raw_items: Vec<serde_json::Value> = self.get_json(&server, &path).await?;
+            let short_page = (raw_items.len() as u64) < GAMEINFO_PAGE_SIZE;
+            for raw in raw_items {
+                let event = parse_kill_event(raw, &path)?;
+                if seen.insert(event.event_id) {
+                    events.push(event);
                 }
-                if event.victim_item_power == 0.0 {
-                    event.victim_item_power = event.victim.average_item_power;
-                }
-                Ok(event)
-            })
-            .collect()
+            }
+            if short_page {
+                break;
+            }
+        }
+        Ok(events)
     }
 
-    /// Fetches player career stats. Returned raw because the payload shape is
-    /// unstable and we don't model it yet.
+    /// Fetches a player's gameinfo profile. Returned raw because the payload is
+    /// not modelled.
     pub async fn get_player_stats(
         &self,
         server: Option<&str>,
         player_id: &str,
-        min_players: Option<i64>,
+        _min_players: Option<i64>,
     ) -> Result<serde_json::Value, AppError> {
         let server = normalize_server(server);
-        let query = Self::build_query(&[("minPlayers", min_players.map(|v| v.to_string()))]);
-        let path = format!(
-            "/{server}/stats/players/{}{query}",
-            urlencoding::encode(player_id)
-        );
-        self.get_json(&path).await
+        let path = format!("/players/{}", urlencoding::encode(player_id));
+        self.get_json(&server, &path).await
     }
 
     /// Fetches guild info.
@@ -664,9 +827,27 @@ impl AlbionBbApiClient {
         guild_id: &str,
     ) -> Result<AlbionBbGuildInfo, AppError> {
         let server = normalize_server(server);
-        let path = format!("/{server}/guilds/{}", urlencoding::encode(guild_id));
-        self.get_json(&path).await
+        let path = format!("/guilds/{}", urlencoding::encode(guild_id));
+        self.get_json(&server, &path).await
     }
+}
+
+/// Decodes one kill event, keeping the full upstream JSON in `raw` and falling
+/// back to the participants' average item power for the event-level fields.
+fn parse_kill_event(raw: serde_json::Value, path: &str) -> Result<AlbionBbKillEvent, AppError> {
+    let mut event: AlbionBbKillEvent = serde_json::from_value(raw.clone()).map_err(|e| {
+        AppError::UpstreamService(format!(
+            "Failed to parse Albion gameinfo kill event from {path}: {e}"
+        ))
+    })?;
+    event.raw = raw;
+    if event.killer_item_power == 0.0 {
+        event.killer_item_power = event.killer.average_item_power;
+    }
+    if event.victim_item_power == 0.0 {
+        event.victim_item_power = event.victim.average_item_power;
+    }
+    Ok(event)
 }
 
 /// Parses a `Retry-After` header given in seconds, capped at `MAX_RETRY_AFTER`.
@@ -690,7 +871,95 @@ impl Default for AlbionBbApiClient {
 
 #[cfg(test)]
 mod tests {
-    use super::{AlbionBbBattleDetail, AlbionBbBattleSummary, AlbionBbKillEvent};
+    use super::{
+        AlbionBbBattleDetail, AlbionBbBattleSummary, AlbionBbBattlesFilters, AlbionBbKillEvent,
+        battle_matches_filters, finalize_battle,
+    };
+
+    /// Trimmed from a real `gameinfo-ams` battle: guilds and players keyed by id,
+    /// no player counts.
+    const GAMEINFO_BATTLE: &str = r#"{
+      "id": 467740574,
+      "startTime": "2026-11-29T22:05:00.000Z",
+      "endTime": "2026-11-29T22:09:00.000Z",
+      "timeout": "2026-11-29T22:12:00.000Z",
+      "totalFame": 33997,
+      "totalKills": 16,
+      "clusterName": null,
+      "players": {
+        "4PGO5i0rQUyQw0WadY_e8w": {"name": "Heloys", "kills": 0, "deaths": 0, "killFame": 25740,
+          "guildName": "LDK-ORDINAS", "guildId": "e5jdd3ZhQh6sol3qLuWtwQ",
+          "allianceName": "Pyrmd", "allianceId": "z_QuE-cUSlekI45ykmaC1g", "id": "4PGO5i0rQUyQw0WadY_e8w"},
+        "aaaa": {"name": "Solo", "kills": 1, "deaths": 1, "killFame": 8257,
+          "guildName": "", "guildId": "", "allianceName": "", "allianceId": "", "id": "aaaa"},
+        "bbbb": {"name": "Mate", "kills": 2, "deaths": 0, "killFame": 0,
+          "guildName": "LDK-ORDINAS", "guildId": "e5jdd3ZhQh6sol3qLuWtwQ",
+          "allianceName": "Pyrmd", "allianceId": "z_QuE-cUSlekI45ykmaC1g", "id": "bbbb"}
+      },
+      "guilds": {
+        "e5jdd3ZhQh6sol3qLuWtwQ": {"name": "LDK-ORDINAS", "kills": 2, "deaths": 0, "killFame": 25740,
+          "alliance": "Pyrmd", "allianceId": "z_QuE-cUSlekI45ykmaC1g", "id": "e5jdd3ZhQh6sol3qLuWtwQ"}
+      },
+      "alliances": {
+        "z_QuE-cUSlekI45ykmaC1g": {"name": "Pyrmd", "kills": 2, "deaths": 0, "killFame": 25740,
+          "id": "z_QuE-cUSlekI45ykmaC1g"}
+      },
+      "battle_TIMEOUT": 180
+    }"#;
+
+    #[test]
+    fn deserializes_and_finalizes_a_gameinfo_battle() {
+        let mut battle: AlbionBbBattleDetail =
+            serde_json::from_str(GAMEINFO_BATTLE).expect("gameinfo battle should deserialize");
+        finalize_battle(&mut battle);
+
+        assert_eq!(battle.summary.id, 467_740_574);
+        assert_eq!(battle.summary.total_players, 3);
+        assert_eq!(battle.summary.guilds[0].players, 2);
+        assert_eq!(
+            battle.summary.guilds[0].alliance_name.as_deref(),
+            Some("Pyrmd")
+        );
+        assert_eq!(
+            battle.players[0].name, "Heloys",
+            "players sorted by kill fame"
+        );
+        assert_eq!(
+            battle.players[1].alliance_name, None,
+            "blank alliance is none"
+        );
+    }
+
+    #[test]
+    fn local_filters_replace_the_upstream_query_parameters() {
+        let mut battle: AlbionBbBattleDetail = serde_json::from_str(GAMEINFO_BATTLE).unwrap();
+        finalize_battle(&mut battle);
+        let guild = Some("e5jdd3ZhQh6sol3qLuWtwQ".to_string());
+        let filters =
+            |min_players, min_guild_players, search: Option<&str>| AlbionBbBattlesFilters {
+                search: search.map(str::to_string),
+                guild_id: guild.clone(),
+                min_players: Some(min_players),
+                min_guild_players: Some(min_guild_players),
+                page: None,
+            };
+
+        assert!(battle_matches_filters(&battle, &filters(3, 2, None)));
+        assert!(!battle_matches_filters(&battle, &filters(4, 1, None)));
+        assert!(!battle_matches_filters(&battle, &filters(1, 3, None)));
+        assert!(battle_matches_filters(
+            &battle,
+            &filters(1, 1, Some("pyrm"))
+        ));
+        assert!(battle_matches_filters(
+            &battle,
+            &filters(1, 1, Some("solo"))
+        ));
+        assert!(!battle_matches_filters(
+            &battle,
+            &filters(1, 1, Some("nobody"))
+        ));
+    }
 
     #[test]
     fn deserializes_real_battle_list_payload() {
