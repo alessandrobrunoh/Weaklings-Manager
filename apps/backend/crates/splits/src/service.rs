@@ -489,6 +489,25 @@ fn default_market_tax() -> Decimal {
     Decimal::from(DEFAULT_MARKET_TAX_PERCENT)
 }
 
+/// The guild's default `(fee, market_tax)` percentages for new splits.
+///
+/// Falls back to the product defaults when the settings row is missing. Every path that creates
+/// a split without explicit values must use this, or the row silently takes the column defaults
+/// (a 20% fee and no market tax) instead of what the guild configured.
+///
+/// # Errors
+///
+/// Returns `AppError::Database` if the settings lookup fails.
+pub async fn guild_split_defaults<C: ConnectionTrait>(
+    db: &C,
+) -> Result<(Decimal, Decimal), AppError> {
+    let settings = GuildSettingsEntity::find_by_id(1).one(db).await?;
+    Ok(settings.map_or_else(
+        || (default_split_fee(), default_market_tax()),
+        |settings| (settings.default_split_fee, settings.market_tax_percent),
+    ))
+}
+
 fn validate_market_tax(market_tax: Decimal) -> Result<(), AppError> {
     if !(Decimal::ZERO..=Decimal::from(100)).contains(&market_tax) {
         return Err(AppError::Validation(
@@ -1192,22 +1211,17 @@ impl SplitService {
                 "a split must be requested with at least one participant".to_string(),
             ));
         }
-        let settings = if req.fee.is_none() || req.market_tax.is_none() {
-            GuildSettingsEntity::find_by_id(1).one(db).await?
-        } else {
-            None
+        let (fee, market_tax) = match (req.fee, req.market_tax) {
+            (Some(fee), Some(market_tax)) => (fee, market_tax),
+            (fee, market_tax) => {
+                let (default_fee, default_tax) = guild_split_defaults(db).await?;
+                (
+                    fee.unwrap_or(default_fee),
+                    market_tax.unwrap_or(default_tax),
+                )
+            }
         };
-        let fee = req.fee.unwrap_or_else(|| {
-            settings
-                .as_ref()
-                .map_or_else(default_split_fee, |settings| settings.default_split_fee)
-        });
         validate_fee(fee)?;
-        let market_tax = req.market_tax.unwrap_or_else(|| {
-            settings
-                .as_ref()
-                .map_or_else(default_market_tax, |settings| settings.market_tax_percent)
-        });
         validate_market_tax(market_tax)?;
         if req.estimated_market_value < Decimal::ZERO {
             return Err(AppError::Validation(
@@ -1899,13 +1913,7 @@ impl SplitService {
             .all(db)
             .await?
             .len() as u64;
-        let settings = GuildSettingsEntity::find_by_id(1).one(db).await?;
-        let default_split_fee = settings
-            .as_ref()
-            .map_or_else(default_split_fee, |settings| settings.default_split_fee);
-        let default_market_tax = settings
-            .as_ref()
-            .map_or_else(default_market_tax, |settings| settings.market_tax_percent);
+        let (default_split_fee, default_market_tax) = guild_split_defaults(db).await?;
         Ok(SplitKpiSummary {
             pending_count,
             completed_count,
