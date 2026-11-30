@@ -11,17 +11,13 @@ import { fetchTenantStatus, requireRegisteredTenant } from './tenant-gate.js';
 /**
  * Slash commands that belong on an alliance Discord hub.
  *
- * Everything else is guild-only (warns, VOD, applications, roster, XP, …).
- * Event list/join/leave are allowed even if they no-op until alliance event
- * ping lands — they must not be rejected as unknown on the hub.
+ * Everything else is guild-only (applications, roster, XP, …). Framework commands (`/event`, …)
+ * are gated by the tenant's capabilities instead.
  */
 export const ALLIANCE_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   'register',
   'balance',
   'balance-request',
-  'events',
-  'event-join',
-  'event-leave',
   'me',
   'player',
 ]);

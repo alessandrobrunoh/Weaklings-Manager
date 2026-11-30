@@ -34,7 +34,7 @@ test('without a capabilities document every framework command is registered', ()
   assert.equal(frameworkCommandJson(frameworkCommands(), null).length, frameworkCommands().length);
 });
 
-test('legacy and framework commands are registered together, and the old warn commands are gone', async () => {
+test('only framework commands are registered, and the old command names are gone', async () => {
   const api = {
     async getConditional() {
       throw new Error('backend down');
@@ -46,9 +46,14 @@ test('legacy and framework commands are registered together, and the old warn co
     framework: frameworkCommands(),
   })) as Json[];
   const names = body.map((c) => c.name);
-  assert.ok(names.includes('events'), 'legacy commands stay');
-  assert.ok(names.includes('help') && names.includes('warn'));
-  for (const gone of ['warns', 'unwarn']) assert.ok(!names.includes(gone), gone);
+  assert.equal(body.length, frameworkCommands().length, 'no legacy command is left');
+  assert.ok(names.includes('help') && names.includes('warn') && names.includes('event'));
+  const gone = [
+    'warns', 'unwarn', 'events', 'event-create', 'event-join', 'event-leave', 'event-roster',
+    'event-calendar-refresh', 'vod', 'balance', 'balance-request', 'battles', 'users', 'link',
+    'register', 'player', 'roster', 'applications-panel',
+  ];
+  for (const name of gone) assert.ok(!names.includes(name), name);
   assert.equal(new Set(body.map((c) => `${c.type ?? 1}:${c.name}`)).size, body.length, 'no duplicates');
 });
 

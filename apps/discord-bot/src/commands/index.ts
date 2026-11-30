@@ -18,38 +18,14 @@ export interface BotMessageCommand {
   execute(interaction: MessageContextMenuCommandInteraction, api: ApiClient): Promise<void>;
 }
 
-
-// Import all commands
-import * as events from './events.js';
-import * as eventCreate from './event-create.js';
-import * as eventJoin from './event-join.js';
-import * as eventLeave from './event-leave.js';
-import * as eventCalendarRefresh from './event-calendar-refresh.js';
-import * as flash from './flash.js';
-import * as eventRoster from './event-roster.js';
-import * as vod from './vod.js';
-import { threadActionCommands } from './event-thread-actions.js';
+/**
+ * All registered legacy bot commands. Every command moved to a framework module
+ * (`src/modules/`), so none is left.
+ */
+export const commands = new Map<string, BotCommand>();
 
 /**
- * All registered bot commands.
- * Each key is the command name used for dispatch.
+ * Message context-menu commands share registration but use a separate interaction dispatcher.
+ * None is left: "Flash mass" moved to the events module.
  */
-export const commands = new Map<string, BotCommand>([
-  ['events', events],
-  ['event-create', eventCreate],
-  ['event-join', eventJoin],
-  ['event-leave', eventLeave],
-  ['event-calendar-refresh', eventCalendarRefresh],
-  ['flash', flash],
-  ['event-roster', eventRoster],
-  ['vod', vod],
-  ...threadActionCommands.map((command) => [
-    command.data.name,
-    command,
-  ] as const),
-]);
-
-/** Message context-menu commands share registration but use a separate interaction dispatcher. */
-export const messageCommands = new Map<string, BotMessageCommand>([
-  [flash.messageCommand.data.name, flash.messageCommand],
-]);
+export const messageCommands = new Map<string, BotMessageCommand>();

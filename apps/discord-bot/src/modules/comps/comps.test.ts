@@ -93,6 +93,12 @@ test('/build view autocomplete offers full names whose value is the build id', a
       locale: 'en',
       guildId: api.guildId,
       user: { id: '1', username: 'x', displayName: 'x' },
+      settings: {
+        read: async () => {
+          throw new Error('build autocomplete reads no settings');
+        },
+        forget: () => {},
+      },
       focused: { name: 'name', value, type: ApplicationCommandOptionType.String, focused: true },
       options: null,
     });

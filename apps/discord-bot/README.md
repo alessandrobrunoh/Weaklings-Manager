@@ -8,12 +8,12 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 |---|---|
 | List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
 | Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
-| View Events | `/events [page]` |
-| Create Event | `/event-create` (Officer+) |
+| Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's Join, Leave, View roster and Manage buttons |
+| Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
+| Manage Event | `/event edit`, `start`, `stop`, `cancel`, `uncancel`, `archive`, `remind`, `participant add/remove`, `battles link`, or Manage on the card (the organizer or `events.manage`) |
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
-| Refresh event calendars | `/event-calendar-refresh` (`events.edit`) |
-| Join Event by Role | `/event-join [event_id]` + role/build select menus |
-| Leave Event | `/event-leave [event_id]` |
+| Refresh event calendars | `/event calendar-refresh` (`events.edit`) |
+| Submit a VOD | `/event vod url` inside your VOD forum post (`vod.submit`) |
 | Your profile | `/me profile`, `/me balance`, `/me rank`, `/me events`, `/me vod`: always private |
 | Member card | `/member view` or user `Apps → Profile` (`roles.manage`), with Roles, Weapons and Block buttons |
 | Site roles, block | `/member roles add`, `/member roles remove`, `/member block`, `/member unblock` (`roles.manage`; block and unblock ask for confirmation) |
@@ -29,6 +29,8 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
 | Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
 | Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |
+| Applications and tickets | `/admin applications panel` (`admin.settings.manage`) posts the Apply / Open a ticket panel; `/admin applications open\|close` (`admin.settings.manage`). Accept, Accept on trial and Decline in the private thread (`applications.manage`); the applicant may close their own |
+| Giveaways | `/giveaway create` (`giveaways.create`), `/giveaway list` (`giveaways.view`), `/giveaway draw` and `/giveaway cancel` (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
 | Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
 | Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
@@ -126,13 +128,13 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs migrated commands and components: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds the modules on the framework (`/help`, `/warn`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, applications and tickets with `/admin applications`, giveaways with `/giveaway`).
+- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/join`, `/leave`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
 - `src/commands/` defines the legacy slash-command builders and executors.
 - `src/embeds/` builds Discord embeds, controls, and message payloads.
-- `src/handlers/` routes button, modal, and select-menu interactions.
+- `src/handlers/` routes the legacy button and modal interactions.
 - `src/services/` contains poller, tenant, event lifecycle, and other reusable workflows.
 
 ## Button Custom ID Format

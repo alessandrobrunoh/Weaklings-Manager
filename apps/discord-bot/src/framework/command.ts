@@ -39,7 +39,7 @@ export type ConfirmSpec<A extends unknown[]> =
   | { render(...args: A): ConfirmCopy | Promise<ConfirmCopy> };
 
 /** Context of an autocomplete request: no `ctx.ui`, it only answers choices. */
-export interface AutocompleteCtx extends Pick<BaseCtx, 'api' | 'caps' | 't' | 'locale' | 'guildId' | 'user'> {
+export interface AutocompleteCtx extends Pick<BaseCtx, 'api' | 'caps' | 't' | 'locale' | 'guildId' | 'user' | 'settings'> {
   readonly focused: AutocompleteFocusedOption;
   readonly options: CommandCtx['options'];
 }

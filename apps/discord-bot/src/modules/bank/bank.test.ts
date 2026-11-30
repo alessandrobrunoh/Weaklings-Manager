@@ -173,7 +173,7 @@ test('legacy bank:request_all opens the withdrawal form with "all" filled in', a
 test('unrelated legacy ids are still left to the old handlers', async () => {
   const { router } = testRouter();
   assert.equal(await router.dispatch(fakeButton('bank:accept:abc') as Fake), false);
-  assert.equal(await router.dispatch(fakeButton('event:join:42') as Fake), false);
+  assert.equal(await router.dispatch(fakeButton('unknown:join:42') as Fake), false);
 });
 
 // ── Balance and withdrawal ──────────────────────────────────────────────────

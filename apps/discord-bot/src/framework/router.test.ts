@@ -36,8 +36,8 @@ const EPHEMERAL = 1 << 6;
 
 test('interactions the framework does not own go to the legacy handlers', async () => {
   const { router } = testRouter();
-  assert.equal(await router.dispatch(fakeCommand({ name: 'events' }) as Fake), false);
-  assert.equal(await router.dispatch(fakeButton('event:join:42') as Fake), false);
+  assert.equal(await router.dispatch(fakeCommand({ name: 'legacy-only' }) as Fake), false);
+  assert.equal(await router.dispatch(fakeButton('legacy-only:join:42') as Fake), false);
 });
 
 test('an unregistered server is answered before anything else', async () => {
@@ -178,6 +178,31 @@ test('ctx.require refuses inside a handler with the same notice', async () => {
   const interaction = fakeCommand({ name: 'help' }) as Fake;
   await router.dispatch(interaction);
   assert.match(textOf(interaction.of('editReply')[0]), /admin\.settings\.manage/);
+});
+
+test('ctx.channel tells a handler which thread it was used in', async () => {
+  const seen: unknown[] = [];
+  const module = defineModule({
+    key: 'test',
+    commands: [
+      defineCommand({
+        name: 'help',
+        module: 'dashboard',
+        description: 'help.command.description',
+        access: member(),
+        run: async (ctx) => {
+          seen.push(ctx.channel);
+        },
+      }),
+    ],
+  });
+  const { router } = testRouter({ modules: [module] });
+  await router.dispatch(fakeCommand({ name: 'help', channel: { id: '9', thread: true, parentId: '8', ownerId: '7' } }) as Fake);
+  await router.dispatch(fakeCommand({ name: 'help' }) as Fake);
+  assert.deepEqual(seen, [
+    { id: '9', isThread: true, parentId: '8', ownerId: '7' },
+    { id: '500000000000000001', isThread: false, parentId: null, ownerId: null },
+  ]);
 });
 
 test('a destructive action waits for the confirm click, then re-checks and runs', async () => {

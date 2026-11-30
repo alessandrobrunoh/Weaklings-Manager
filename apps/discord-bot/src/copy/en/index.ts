@@ -7,6 +7,7 @@
 import { applications } from './applications.js';
 import { bank } from './bank.js';
 import { common } from './common.js';
+import { events } from './events.js';
 import { giveaways } from './giveaways.js';
 import { help } from './help.js';
 import { regear } from './regear.js';
@@ -24,6 +25,7 @@ import { notifications } from './notifications.js';
 export const en = {
   applications,
   common,
+  events,
   giveaways,
   help,
   warn,

@@ -1,0 +1,22 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⏰ Castle Fight tra 1 ora\n<@&700000000000000001> La mass è alle <t:1893526200:t>. Controlla build, ripari e cibo."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": [
+      "700000000000000001"
+    ]
+  }
+}

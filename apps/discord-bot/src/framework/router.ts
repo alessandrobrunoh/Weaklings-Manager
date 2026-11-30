@@ -24,7 +24,7 @@ import type { CommandKind, MemberCapabilities } from './capabilities.js';
 import type { CommandDef, CommandEntrySpec, ConfirmCopy, ConfirmSpec } from './command.js';
 import type { ComponentDef } from './component.js';
 import { PendingConfirmations, isConfirmCustomId } from './confirm.js';
-import type { BaseCtx, CommandCtx, CommandOptions, ComponentCtx, MemberLike } from './context.js';
+import type { BaseCtx, ChannelInfo, CommandCtx, CommandOptions, ComponentCtx, MemberLike } from './context.js';
 import type { ParamSchema, Params } from './custom-id.js';
 import {
   correlationId,
@@ -91,6 +91,21 @@ function highestRoleName(member: unknown): string | null {
   const roles = (member as { roles?: { highest?: { name?: string } } } | null)?.roles;
   const name = roles && typeof roles === 'object' && 'highest' in roles ? roles.highest?.name : undefined;
   return name && name !== '@everyone' ? name : null;
+}
+
+function channelInfo(interaction: RepliableInteraction): ChannelInfo | null {
+  const id = (interaction as { channelId?: string | null }).channelId;
+  if (!id) return null;
+  const channel = (
+    interaction as { channel?: { isThread?: () => boolean; parentId?: string | null; ownerId?: string | null } | null }
+  ).channel;
+  const isThread = typeof channel?.isThread === 'function' ? channel.isThread() : false;
+  return {
+    id,
+    isThread,
+    parentId: isThread ? (channel?.parentId ?? null) : null,
+    ownerId: isThread ? (channel?.ownerId ?? null) : null,
+  };
 }
 
 function commandKindOf(interaction: Interaction): CommandKind | null {
@@ -279,6 +294,18 @@ export class FrameworkRouter {
     };
   }
 
+  /** `ctx.settings` of an autocomplete request (an answer that shows times needs the zone). */
+  private settingsFor(guildId: string): BaseCtx['settings'] {
+    return {
+      read: () => {
+        const settings = this.deps.settings;
+        if (!settings) return Promise.reject(new Error('server settings are not available here'));
+        return settings.read(guildId);
+      },
+      forget: () => this.deps.settings?.forget(guildId),
+    };
+  }
+
   private async autocomplete(interaction: AutocompleteInteraction, def: CommandDef): Promise<void> {
     const entry = def.entries.get(subcommandPath(interaction.options));
     const respond = async (choices: { name: string; value: string | number }[]): Promise<void> => {
@@ -302,6 +329,7 @@ export class FrameworkRouter {
         locale: resolveLocale(interaction.locale),
         guildId: scope.guildId,
         user: { id: interaction.user.id, username: interaction.user.username, displayName: interaction.user.globalName ?? interaction.user.username },
+        settings: this.settingsFor(scope.guildId),
         focused: interaction.options.getFocused(true),
         options: interaction.options as unknown as CommandOptions,
       });
@@ -526,6 +554,7 @@ export class FrameworkRouter {
         },
         forget: () => this.deps.settings?.forget(scope.guildId),
       },
+      channel: channelInfo(interaction),
       roleName: highestRoleName(interaction.member),
       correlationId: correlationId(),
       can: async (rule: AccessRule<undefined>) => (await evaluate(rule, query())).allowed,

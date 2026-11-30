@@ -3,6 +3,10 @@ import { LOCALES, translator } from '../copy/index.js';
 import { fakeCapabilities } from '../testing/fake-caps.js';
 import { assertGolden } from '../testing/golden.js';
 import { createKit } from '../ui/kit.js';
+import type { EventDetail } from './events/api.js';
+import { EVENT_IDS } from './events/index.js';
+import { announcement, calendarPages, eventCard, massCall, reminderPost, startedPost } from './events/posts.js';
+import { flashReadyView, joinedView, listView, manageView, roleSelectView } from './events/view.js';
 import { helpDetailView, helpListing, helpOverview } from './help/view.js';
 import { frameworkCommands } from './index.js';
 import {
@@ -23,6 +27,44 @@ import {
 const kit = (locale: 'en' | 'it') => createKit({ brand: 'Iron Wolves', t: translator(locale), frontendUrl: 'https://guild.example' });
 
 const WARN = { id: 57, user_id: 41, username: 'rek', reason: 'absent at the ZvZ', severity: 'warn', created_at: '2026-12-01T20:30:00Z' };
+
+const SEAT = { secondary_build_id: null, secondary_build_name: null };
+const EVENT: EventDetail = {
+  id: 42,
+  title: 'Castle Fight',
+  description: 'Bring **sets** and food',
+  call_to_arms: false,
+  event_kind: 'organized',
+  discord_role_ids: ['700000000000000001'],
+  regear: false,
+  comp_id: 7,
+  comp_name: 'Main ZvZ',
+  created_by: 1,
+  created_by_username: 'Officer',
+  event_date_utc: '2030-01-01T20:00:00Z',
+  start_time_utc: '2030-01-01T20:00:00Z',
+  mass_time_utc: '2030-01-01T19:30:00Z',
+  created_at: '2029-12-01T10:00:00Z',
+  updated_at: '2029-12-01T10:00:00Z',
+  status: 'scheduled',
+  started_at: null,
+  stopped_at: null,
+  auto_stop_deadline: null,
+  link_status: 'pending',
+  discord_voice_channel_id: null,
+  active_comp_id: 7,
+  active_comp_name: 'Main ZvZ',
+  active_comp_capacity: 3,
+  comp_builds: [
+    { build_id: 10, name: 'Main Tank', quantity: 1 },
+    { build_id: 11, name: 'Holy Healer', quantity: 2 },
+  ],
+  participants: [
+    { user_id: 1, username: 'Officer', discord_id: '100000000000000001', primary_build_id: 10, primary_build_name: 'Main Tank', ...SEAT },
+    { user_id: 2, username: 'rek', discord_id: '222222222222222222', primary_build_id: 10, primary_build_name: 'Main Tank', assigned_build_id: 11, assigned_build_name: 'Holy Healer', ...SEAT },
+    { user_id: 3, username: 'nyx', discord_id: null, primary_build_id: null, primary_build_name: 'Fill', ...SEAT },
+  ],
+} as unknown as EventDetail;
 
 for (const locale of LOCALES) {
   test(`golden: warn messages (${locale})`, () => {
@@ -64,5 +106,40 @@ for (const locale of LOCALES) {
     const member = fakeCapabilities();
     assertGolden(import.meta.url, `help-member.${locale}`, helpOverview(ui, { listing: helpListing(commands, member, ui), caps: member, roleName: null, legacyNote: true, detailId: 'v1:help:detail' }));
     assertGolden(import.meta.url, `help-detail.${locale}`, helpDetailView(ui, 'warn', listing.items));
+  });
+
+  test(`golden: event messages (${locale})`, () => {
+    const ui = kit(locale);
+    const posts = { kit: ui, timezone: 'Europe/Rome', ids: EVENT_IDS, now: new Date('2029-12-31T18:00:00Z') };
+    const name = (n: string) => `events-${n}.${locale}`;
+    const flash = { ...EVENT, id: 43, title: 'Castle dive', event_kind: 'flash' as const, comp_builds: [], participants: EVENT.participants.slice(0, 1) };
+    const stopped = { ...EVENT, status: 'stopped' as const, started_at: '2030-01-01T20:00:00Z', stopped_at: '2030-01-01T21:42:00Z', battles: [{ albionbb_battle_id: '123456' }] };
+    assertGolden(import.meta.url, name('card'), eventCard(posts, EVENT));
+    assertGolden(import.meta.url, name('card-flash'), eventCard(posts, flash, { ping: true }));
+    assertGolden(import.meta.url, name('card-final'), eventCard(posts, stopped));
+    assertGolden(import.meta.url, name('announcement'), announcement(posts, EVENT, 'https://discord.com/channels/1/2'));
+    assertGolden(import.meta.url, name('calendar'), calendarPages(posts, [EVENT, { ...flash, status: 'live' as const }], { 42: '800000000000000001' }));
+    assertGolden(import.meta.url, name('reminder'), reminderPost(posts, EVENT, true));
+    assertGolden(import.meta.url, name('mass'), massCall(posts, EVENT, '900000000000000001'));
+    assertGolden(import.meta.url, name('started'), startedPost(posts, EVENT, '900000000000000001'));
+    assertGolden(import.meta.url, name('list'), listView(ui, {
+      events: [EVENT, flash], page: 1, pages: 2, pageId: (p) => `v1:ev:page:${p}`, openId: (id) => `v1:ev:view:${id}`,
+    }));
+    assertGolden(import.meta.url, name('manage'), manageView(ui, EVENT, {
+      edit: 'v1:ev:edit:42', remind: 'v1:ev:remind:42', start: 'v1:ev:start:42', stop: 'v1:ev:stop:42',
+      participants: 'v1:ev:participants:42', battles: 'v1:ev:battles:42', cancel: 'v1:ev:cancel:42',
+      uncancel: 'v1:ev:uncancel:42', archive: 'v1:ev:archive:42',
+    }));
+    assertGolden(import.meta.url, name('role-select'), roleSelectView(ui, {
+      event: EVENT,
+      builds: [
+        { build_id: 10, name: 'Main Tank', role: 'tank', quantity: 1, weapon_key: null, weapon_name: null, availability: 'allowed' },
+        { build_id: 11, name: 'Holy Healer', role: 'healer', quantity: 2, weapon_key: null, weapon_name: null, availability: 'allowed' },
+      ],
+      again: false,
+      customId: 'v1:ev:role:42:',
+    }));
+    assertGolden(import.meta.url, name('joined'), joinedView(ui, EVENT, 'Holy Healer'));
+    assertGolden(import.meta.url, name('flash-ready'), flashReadyView(ui, { until: new Date('2029-12-31T18:00:30Z'), undoId: 'v1:flash:undo:43' }));
   });
 }

@@ -24,6 +24,7 @@ menus and components) and its tests.
 - `bank/`: `/bank balance|withdraw|history|pending|approve|reject` and `/bank tx add|edit|delete`, the withdrawal form, the Movements pages, the private review card and the staff card's `v1:bank:approve|reject:{txId}` buttons (legacy `bank:accept|reject:{id}` and `bank:request_all` included). `amount.ts` parses `2m`, `500k`, `2.000.000` and `all`/`tutto`.
 - `splits/`: `/split list|view|status|participant|create`, the page buttons, the "Open a split…" select, the participants view, the status buttons and the creation form. `forum.ts` draws the forum post and its thread name (`Split #118 · ZvZ · Dec 3`) for the poller's `services/split-forum.ts`; `money.ts` computes the net value as the backend does, market tax included.
 - `regear/`: `/regear request|list|approve|reject`, the death picker, the queue's `v1:regear:approve|reject:{deathId}` buttons and the rejection form.
+- `events/`: `/event` (19 subcommands), `/flash`, `Apps → Flash mass`, `/join` and `/leave` in an event thread, the card buttons (Join, Leave, View roster, Manage, Ping), the signup selects (role, build, guild) and the forms. `posts.ts` builds the public messages the poller posts (card, announcement, forum title, calendar pages, reminder, mass call, start notice, final card, VOD post); `time.ts` reads typed times in the server zone; `runtime.ts` is the port to the poller (threads, cards, voice), wired in `src/index.ts`.
 
 ## Invariants
 
@@ -48,6 +49,9 @@ menus and components) and its tests.
 - A withdrawal is decided before the card changes; the card then shows who decided and when (a rejection in the denied tone) and the member's DM is best effort. The backend withdraws whole credits, so an amount requests the oldest credits that fit and the reply states the real total.
 - Changing a split's status or participants is allowed to its author or `splits.edit`, as on the backend; closing a split asks for confirmation. The forum post is edited in place in the server's language, and its participant line is cut at whole names ("and 3 more").
 - `/regear request` offers the member's deaths of the last 7 days. Discord cannot grey out one select option, so deaths that cannot be requested (already requested, refunded, rejected, or no request left) are listed as lines with their reason. Approve accepts at the estimate, the sum of the included slots the backend checks; a different amount is set on the website. A rejection needs a reason and a confirmation, is terminal, and the member's DM with the outcome is best effort.
+- Event management is the organizer or `events.manage`, decided by the backend (`management-authority`); cancel, archive and removing a participant ask for confirmation. Times are read in `discord_event_timezone` and anything unclear is refused, never guessed: a wrong time pings a whole role.
+- Buttons and menus on event cards posted before the migration (`event:join:42`, `event:join_role:…`, `events:next:2`, …) reach the new components through their `legacy` parsers, with the same checks.
+- The module writes to the backend only as the member; Discord side effects (threads, cards, voice channels, calendars) go through the poller. Settings come from `ctx.settings`.
 
 ## Side Effects
 

@@ -5,6 +5,7 @@ import { bankModule } from './bank/index.js';
 import { createHelpModule } from './help/index.js';
 import { regearModule } from './regear/index.js';
 import { splitsModule } from './splits/index.js';
+import { eventsModule } from './events/index.js';
 import { warnModule } from './warn/index.js';
 import { usersModule } from './users/index.js';
 import { albionModule } from './albion/index.js';
@@ -21,6 +22,7 @@ import { notificationsModule } from './notifications/index.js';
  */
 const featureModules: readonly FrameworkModule[] = [
   warnModule,
+  eventsModule,
   usersModule,
   albionModule,
   progressionModule,

@@ -1,0 +1,40 @@
+[
+  {
+    "flags": 32768,
+    "components": [
+      {
+        "type": 17,
+        "accent_color": 12951641,
+        "components": [
+          {
+            "type": 10,
+            "content": "-# ⚔ Iron Wolves · Calendario\n### Eventi in programma"
+          },
+          {
+            "type": 14,
+            "divider": true,
+            "spacing": 1
+          },
+          {
+            "type": 10,
+            "content": "**Martedì 1 gennaio**\n<t:1893528000:t> ⚔ **Castle Fight** · <#800000000000000001>\n<t:1893528000:t> ⚡ **Castle dive** · 🟢 in corso · thread in arrivo"
+          },
+          {
+            "type": 14,
+            "divider": true,
+            "spacing": 1
+          },
+          {
+            "type": 10,
+            "content": "-# Pagina 1 di 1 · giorni nel fuso del server, Europe/Rome"
+          }
+        ]
+      }
+    ],
+    "allowedMentions": {
+      "parse": [],
+      "users": [],
+      "roles": []
+    }
+  }
+]

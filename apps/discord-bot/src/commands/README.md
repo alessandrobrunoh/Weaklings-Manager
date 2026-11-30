@@ -2,30 +2,11 @@
 
 ## Overview
 
-This directory defines the legacy slash-command interface plus registered message context actions. `index.ts` maps slash commands and the `Flash mass` message action to their modules. Commands move to `src/modules/` on the [framework](../framework/README.md) one module per slice; the slice deletes the files it replaces here. `/warn`, `/warns` and `/unwarn` became `/warn issue|list|revoke|ack` in `modules/warn/`. `/me`, `/users`, `/link`, `/register`, `/player`, `/roster`, `/rank`, `/leaderboard` and `/xp` became `/me`, `/member`, `/albion`, `/xp adjust`, `/rank` and `/leaderboard` in `modules/users/`, `modules/albion/` and `modules/progression/`; `/users` has no successor. `/battles` and `/build` became `/battle` in `modules/battles/` and `/build view` in `modules/comps/`.
+This directory held the legacy slash-command interface. Every command moved to `src/modules/` on the [framework](../framework/README.md): `/warn`, `/warns` and `/unwarn` became `/warn issue|list|revoke|ack`; the event commands (`/events`, `/event-create`, `/event-join`, `/event-leave`, `/event-roster`, `/event-calendar-refresh`, `/vod`, `/flash`, `/join`, `/leave` and `Apps → Flash mass`) became `/event …`, `/flash`, `/join`, `/leave` and `Apps → Flash mass`; `/me`, `/users`, `/link`, `/register`, `/player`, `/roster`, `/rank`, `/leaderboard` and `/xp` became `/me`, `/member`, `/albion`, `/xp adjust`, `/rank` and `/leaderboard` (`/users` has no successor); `/battles` and `/build` became `/battle` and `/build view`; `/balance` and `/balance-request` became `/bank`; `/applications-panel` became `/admin applications panel`.
 
 ## Interface
 
-- The shared `BotCommand` contract pairs a slash-command builder (`data`) with an async `execute(interaction, api)` function.
-- `BotMessageCommand` registers Discord message context-menu actions; the `Flash mass` action opens the same editable modal as `/flash` with title/time/notes prefilled from the selected message.
-- Command executors receive a `ChatInputCommandInteraction` and an `ApiClient`.
-- The command set covers the event workflows not yet on the framework. The top-level bot README retains the user-facing feature list.
-
-## Invariants
-
-- The registry keys match the names supplied by each command builder.
-- Command executors commonly include the invoking Discord user ID on user-scoped API requests.
-- No command here sets a builder-level default permission. Descriptions such as “Officer+” are not themselves permission enforcement; additional authorization may occur outside this module.
-- The applications panel, applications and tickets, and giveaways moved to the framework modules (`src/modules/applications`, `src/modules/giveaways`): `/admin applications panel|open|close` and `/giveaway create|list|draw|cancel`.
-- `event-join` displays signup controls; participation is submitted later by the interaction handler.
-- `/join` and `/leave` (see `event-thread-actions.ts`) are button twins: they only work inside an event's discussion thread or forum post, where the poller's thread mapping resolves the event. `/join` accepts an optional `build` argument for organized events. The thread card also has a **Ping** button that posts the event reminder; only the creator or an administrator (`events.manage`) can use it, and a link to another server's event (shared guild and alliance events) does not show it. Starting, stopping, cancelling and reopening an event are not available from Discord; they are done on the site, where the backend applies the same creator-or-administrator rule.
-- `event-create` creates the backend event and delegates announcement work to the poller rather than posting its own announcement or thread.
-- `/flash` creates a comp-less binary event. Backend `events.create` permission controls launch access; the poller is still the sole announcement owner, gives the author 30 seconds to undo before the role ping, and retries delivery failures from its checkpoint.
-
-## Side Effects
-
-- Commands respond to Discord interactions and may call backend APIs or mutate Discord messages and channels.
-- Event calendar refresh delegates to the poller. Automated poller lifecycle jobs remain bot-driven.
+- `BotCommand` and `BotMessageCommand` are the legacy command contracts; `commands` and `messageCommands` are empty.
 
 ## Verification
 

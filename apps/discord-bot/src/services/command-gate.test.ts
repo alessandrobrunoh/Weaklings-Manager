@@ -15,9 +15,6 @@ const ALLIANCE_COMMANDS = [
   'register',
   'balance',
   'balance-request',
-  'events',
-  'event-join',
-  'event-leave',
   'me',
   'player',
 ] as const;
@@ -31,9 +28,6 @@ const GUILD_ONLY_COMMANDS = [
   'rank',
   'leaderboard',
   'xp',
-  'event-create',
-  'event-calendar-refresh',
-  'event-roster',
 ] as const;
 
 let guildSeq = 0;
@@ -171,7 +165,7 @@ describe('executeSlashCommand', () => {
   });
 
   it('runs a command for a member the backend has never seen, with the actor attached', async () => {
-    const interaction = stubInteraction({ commandName: 'event-join' });
+    const interaction = stubInteraction({ commandName: 'me' });
     const command = stubCommand();
     const actorCalls: unknown[][] = [];
     const api = stubApi(guildStatus(interaction.guildId!), actorCalls);

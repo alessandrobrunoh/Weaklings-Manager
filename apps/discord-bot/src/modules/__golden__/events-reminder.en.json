@@ -1,0 +1,22 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⏰ Castle Fight in 1 hour\n<@&700000000000000001> Mass is at <t:1893526200:t>. Check your build, repairs and food."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": [
+      "700000000000000001"
+    ]
+  }
+}
