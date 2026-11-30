@@ -103,6 +103,11 @@ fn guild_key(guild_id: &str, guild_name: &str) -> String {
     }
 }
 
+/// Lowercased, trimmed guild name used to match a name-only row to a guild row.
+fn normalized_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase()
+}
+
 /// Aggregates one battle's evidence into enemy identity facts.
 ///
 /// Pure and synchronous: no database access happens here.
@@ -159,6 +164,35 @@ pub fn aggregate_battle(
         .map(|key| guild_facts.remove(&key).expect("key was just inserted"))
         .collect();
 
+    // `AlbionBB` gives a player (and a kill participant) only a guild *name*,
+    // while the battle's guild rows carry the id. Keying a player by
+    // `name:<guild>` would never meet its guild's `id:<guild>` fact, so every
+    // enemy player was dropped. Resolve the name through this battle's guild
+    // rows instead, the same way `BattleSide` resolves friendliness.
+    let key_by_name: std::collections::HashMap<String, String> = guilds
+        .iter()
+        .map(|guild| (normalized_name(&guild.name), guild.guild_key.clone()))
+        .collect();
+    let player_guild_key = |guild_id: &str, guild_name: &str| {
+        if guild_id.trim().is_empty()
+            && let Some(key) = key_by_name.get(&normalized_name(guild_name))
+        {
+            return key.clone();
+        }
+        guild_key(guild_id, guild_name)
+    };
+    let friendly_names: std::collections::HashSet<String> = guild_stats
+        .iter()
+        .filter(|guild| guild.is_friendly)
+        .map(|guild| normalized_name(&guild.guild_name))
+        .filter(|name| !name.is_empty())
+        .collect();
+    let is_friendly = |guild_id: Option<&str>, guild_name: Option<&str>| {
+        let name = guild_name.unwrap_or_default();
+        side.contains(guild_id.unwrap_or_default(), name)
+            || friendly_names.contains(&normalized_name(name))
+    };
+
     let mut players: Vec<EnemyPlayerFact> = player_stats
         .iter()
         .filter(|player| !player.is_friendly)
@@ -167,7 +201,7 @@ pub fn aggregate_battle(
             player_id: player.player_id.clone(),
             name: player.player_name.clone(),
             identity_source: player.identity_source,
-            guild_key: guild_key(&player.guild_id, &player.guild_name),
+            guild_key: player_guild_key(&player.guild_id, &player.guild_name),
             role: player.role.clone(),
             main_hand_item_id: player.main_hand_item_id.clone(),
             item_power: player.item_power,
@@ -177,13 +211,13 @@ pub fn aggregate_battle(
         .collect();
 
     for kill in kills {
-        let killer_friendly = side.contains(
-            kill.killer_guild_id.as_deref().unwrap_or_default(),
-            kill.killer_guild_name.as_deref().unwrap_or_default(),
+        let killer_friendly = is_friendly(
+            kill.killer_guild_id.as_deref(),
+            kill.killer_guild_name.as_deref(),
         );
-        let victim_friendly = side.contains(
-            kill.victim_guild_id.as_deref().unwrap_or_default(),
-            kill.victim_guild_name.as_deref().unwrap_or_default(),
+        let victim_friendly = is_friendly(
+            kill.victim_guild_id.as_deref(),
+            kill.victim_guild_name.as_deref(),
         );
 
         if killer_friendly
@@ -317,6 +351,28 @@ mod tests {
         assert_eq!(foe.guild_key, "id:foe-1");
         assert_eq!(foe.our_kills_on_them, 0);
         assert_eq!(foe.their_kills_on_us, 0);
+    }
+
+    /// `AlbionBB` gives players and kill participants a guild name but no id. A player must
+    /// still link to its guild's id-keyed fact, and a kill by our name-only player must count.
+    #[test]
+    fn name_only_rows_resolve_through_the_battles_guild_rows() {
+        let guild_stats = [
+            guild_stat("our-guild", "Weaklings", true),
+            guild_stat("foe-1", "D R A U G R", false),
+        ];
+        let player_stats = [player_stat("id:foe", "FoeGuy", "", "D R A U G R", false)];
+        let kills = [
+            kill("id:friend", "", "Weaklings", "id:foe", "", "D R A U G R"),
+            kill("id:foe", "", "D R A U G R", "id:friend", "", "weaklings"),
+        ];
+        let facts = aggregate_battle(&guild_stats, &player_stats, &kills, &side());
+
+        assert_eq!(facts.players.len(), 1);
+        let foe = &facts.players[0];
+        assert_eq!(foe.guild_key, "id:foe-1");
+        assert_eq!(foe.our_kills_on_them, 1);
+        assert_eq!(foe.their_kills_on_us, 1);
     }
 
     #[test]

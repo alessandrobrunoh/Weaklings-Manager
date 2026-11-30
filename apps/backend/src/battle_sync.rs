@@ -9,12 +9,15 @@
 //! 30 minutes ago are re-fetched (a few per tick) because kills reach `AlbionBB`
 //! late and an early snapshot is partial.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use sea_orm::sea_query::{Alias, Cond, Expr, JoinType, OnConflict, Order, Query};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, Statement,
+    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect,
+    Statement,
 };
 use tokio::time::interval;
 
@@ -40,6 +43,17 @@ const SNAPSHOT_REFRESH_INTERVAL: chrono::Duration = chrono::Duration::minutes(5)
 
 /// Most already-saved snapshots re-fetched per tick, on top of the battles with no snapshot yet.
 const REFRESHES_PER_TICK: usize = 5;
+
+/// Older catalog battles (beyond the newest page) stored per tick. Small, because each one is
+/// two `AlbionBB` requests on top of the tick's own.
+const BACKFILL_PER_TICK: usize = 3;
+
+/// Version of the derivation [`repair_stored_battles`] applies. Bump it when enemy facts, loss
+/// estimates or fight statistics change how they are derived, so stored battles are redone.
+const REPAIR_VERSION: i32 = 1;
+
+/// Stored battles re-derived per tick. They cost no `AlbionBB` request, only price lookups.
+const REPAIRS_PER_TICK: u64 = 10;
 
 /// Whether a stored snapshot of a battle should be fetched again.
 ///
@@ -200,6 +214,9 @@ async fn run_cycle(
         }
     }
 
+    backfill_older_battles(db, battles, albiondata).await;
+    repair_stored_battles(db, battles, albiondata).await;
+
     // Second phase: scout whatever is now persisted. Runs after the loop above
     // so a battle's snapshot is guaranteed to exist before we try to read it.
     // Failures are logged, never propagated — scouting must not be able to
@@ -222,6 +239,124 @@ async fn run_cycle(
     }
 
     Ok(())
+}
+
+/// Stores a few older catalog battles that were never stored.
+///
+/// The main loop only covers the newest page, so a battle that dropped off it before the worker
+/// first saw it (anything older than the deployment, or missed during an outage) was never
+/// stored and never reached Intel. The catalog is already cached by the list call above, so
+/// finding them costs no extra upstream request; each one stored costs a detail and a kill feed.
+async fn backfill_older_battles(
+    db: &DatabaseConnection,
+    battles: &BattlesService,
+    albiondata: &AlbionDataService,
+) {
+    let ids = match battles.catalog_battle_ids().await {
+        Ok(ids) => ids,
+        Err(e) => {
+            tracing::warn!(error = %e, "battle-sync: could not read the battle catalog for backfill");
+            return;
+        }
+    };
+    let stored: HashSet<i64> = match SnapshotEntity::find()
+        .select_only()
+        .column(SnapshotColumn::BattleId)
+        .filter(SnapshotColumn::BattleId.is_in(ids.clone()))
+        .into_tuple::<i64>()
+        .all(db)
+        .await
+    {
+        Ok(stored) => stored.into_iter().collect(),
+        Err(e) => {
+            tracing::warn!(error = %e, "battle-sync: could not list stored battles for backfill");
+            return;
+        }
+    };
+    for battle_id in ids
+        .into_iter()
+        .filter(|id| !stored.contains(id))
+        .take(BACKFILL_PER_TICK)
+    {
+        match battles
+            .get_battle_detail_with_losses(db, battle_id, albiondata)
+            .await
+        {
+            Ok(_) => tracing::info!(battle_id, "battle-sync: backfilled an older battle"),
+            Err(e) => tracing::warn!(battle_id, error = %e, "battle-sync: backfill failed"),
+        }
+    }
+}
+
+/// Re-derives stored battles whose enemy facts and loss estimates predate
+/// [`REPAIR_VERSION`], from their persisted evidence, and stamps each one in `battle_repairs`.
+///
+/// A battle whose re-derivation fails (a rate-limited price lookup, say) is not stamped and is
+/// tried again on a later tick.
+async fn repair_stored_battles(
+    db: &DatabaseConnection,
+    battles: &BattlesService,
+    albiondata: &AlbionDataService,
+) {
+    let backend = db.get_database_backend();
+    let pending = Query::select()
+        .column((Alias::new("s"), Alias::new("battle_id")))
+        .from_as(Alias::new("guild_battle_snapshots"), Alias::new("s"))
+        .join_as(
+            JoinType::LeftJoin,
+            Alias::new("battle_repairs"),
+            Alias::new("r"),
+            Expr::col((Alias::new("r"), Alias::new("battle_id")))
+                .equals((Alias::new("s"), Alias::new("battle_id"))),
+        )
+        .cond_where(
+            Cond::any()
+                .add(Expr::col((Alias::new("r"), Alias::new("battle_id"))).is_null())
+                .add(Expr::col((Alias::new("r"), Alias::new("version"))).lt(REPAIR_VERSION)),
+        )
+        .order_by((Alias::new("s"), Alias::new("start_time")), Order::Desc)
+        .limit(REPAIRS_PER_TICK)
+        .to_owned();
+    let rows = match db.query_all(backend.build(&pending)).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!(error = %e, "battle-sync: could not list battles to repair");
+            return;
+        }
+    };
+    for row in rows {
+        let Ok(battle_id) = row.try_get_by_index::<i64>(0) else {
+            continue;
+        };
+        if let Err(e) = battles
+            .rederive_stored_battle(db, battle_id, albiondata)
+            .await
+        {
+            tracing::warn!(battle_id, error = %e, "battle-sync: repair failed, will retry");
+            continue;
+        }
+        let stamp = Query::insert()
+            .into_table(Alias::new("battle_repairs"))
+            .columns([
+                Alias::new("battle_id"),
+                Alias::new("version"),
+                Alias::new("repaired_at"),
+            ])
+            .values_panic([
+                battle_id.into(),
+                REPAIR_VERSION.into(),
+                chrono::Utc::now().fixed_offset().into(),
+            ])
+            .on_conflict(
+                OnConflict::column(Alias::new("battle_id"))
+                    .update_columns([Alias::new("version"), Alias::new("repaired_at")])
+                    .to_owned(),
+            )
+            .to_owned();
+        if let Err(e) = db.execute(backend.build(&stamp)).await {
+            tracing::warn!(battle_id, error = %e, "battle-sync: could not record a repair");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -309,6 +444,92 @@ mod tests {
             .expect("snapshot exists")
             .fetched_at
             .with_timezone(&Utc)
+    }
+
+    /// A battle stored before the side fix has its enemy player (known only by guild name)
+    /// missing. One repair pass derives it again from the stored evidence and stamps the battle,
+    /// and a second pass leaves it alone.
+    #[tokio::test]
+    async fn a_repair_pass_rederives_a_stored_battle_once() {
+        use backend_entities::battles_evidence::{battle_guild_stat, battle_player_stat};
+        use backend_entities::enemies::enemy_player;
+
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let now = Utc::now();
+        insert_snapshot(&db, 7, minutes_ago(now, 90), minutes_ago(now, 80), now).await;
+        for (id, name, friendly) in [("guild-1", "Weaklings", true), ("foe-1", "D R A U G R", false)]
+        {
+            battle_guild_stat::ActiveModel {
+                battle_id: Set(7),
+                guild_id: Set(id.to_string()),
+                guild_name: Set(name.to_string()),
+                alliance_id: Set(None),
+                alliance_name: Set(None),
+                is_friendly: Set(friendly),
+                players: Set(1),
+                kills: Set(0),
+                deaths: Set(0),
+                kill_fame: Set(0),
+                avg_item_power: Set(0.0),
+                winner: Set(false),
+                created_at: Set(now.fixed_offset()),
+                ..Default::default()
+            }
+            .insert(&db)
+            .await
+            .expect("guild row");
+        }
+        battle_player_stat::ActiveModel {
+            battle_id: Set(7),
+            player_key: Set("id:foe".to_string()),
+            player_id: Set(Some("foe".to_string())),
+            player_name: Set("FoeGuy".to_string()),
+            identity_source: Set("player_id".to_string()),
+            guild_id: Set(String::new()),
+            guild_name: Set("D R A U G R".to_string()),
+            alliance_name: Set(None),
+            is_friendly: Set(false),
+            kills: Set(0),
+            deaths: Set(0),
+            kill_fame: Set(0),
+            death_fame: Set(0),
+            item_power: Set(1300.0),
+            main_hand_item_id: Set(None),
+            role: Set(None),
+            role_confidence: Set(None),
+            created_at: Set(now.fixed_offset()),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("player row");
+
+        let albionbb = AlbionBbService::new(AlbionBbApiClient::new(
+            Some("http://127.0.0.1:9".to_string()),
+            None,
+        ));
+        let battles =
+            BattlesService::new(albionbb, "guild-1".to_string(), &[], &[], "eu".to_string());
+        let albiondata = AlbionDataService::default();
+
+        repair_stored_battles(&db, &battles, &albiondata).await;
+        assert_eq!(
+            enemy_player::Entity::find().all(&db).await.expect("query").len(),
+            1,
+            "the name-only enemy player is stored"
+        );
+
+        // Stamped: a second pass does not pick the battle up again.
+        let backend = db.get_database_backend();
+        let stamped = db
+            .query_one(Statement::from_string(
+                backend,
+                "SELECT version FROM battle_repairs WHERE battle_id = 7",
+            ))
+            .await
+            .expect("query")
+            .expect("stamp row");
+        assert_eq!(stamped.try_get_by_index::<i32>(0).expect("version"), REPAIR_VERSION);
     }
 
     #[tokio::test]

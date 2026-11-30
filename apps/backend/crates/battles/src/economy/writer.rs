@@ -33,7 +33,7 @@ use sea_orm::{ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, Qu
 use backend_albion_data::albiondata::service::{AlbionDataService, cheapest_price_index};
 use backend_core::albion_common::FriendlySide;
 use backend_core::errors::AppError;
-use backend_entities::battles_evidence::{battle_kill, battle_kill_item};
+use backend_entities::battles_evidence::{battle_guild_stat, battle_kill, battle_kill_item};
 use backend_entities::regear::{PricingFallback, load_settings};
 
 use super::estimate::{self, KillLossSource, LossItemSource};
@@ -99,9 +99,23 @@ pub async fn persist_battle_loss_estimate(
         })
         .collect();
 
-    let price_index = price_index_for(albiondata, &kill_sources, &settings, server).await;
+    // A failed price lookup returns here rather than storing a zero estimate: a stored row is
+    // never re-priced, so one rate-limited call used to pin a battle's loss at 0 forever.
+    let price_index = price_index_for(albiondata, &kill_sources, &settings, server).await?;
 
-    let computed = estimate::estimate_battle_losses(&kill_sources, &price_index, side);
+    // Kill rows name the victim's guild but carry no id, so the tenant's own guild (configured
+    // by id) is only recognisable through this battle's guild rows.
+    let guild_rows = battle_guild_stat::Entity::find()
+        .filter(battle_guild_stat::Column::BattleId.eq(battle_id))
+        .all(db)
+        .await?;
+    let battle_side = side.for_battle(
+        guild_rows
+            .iter()
+            .map(|guild| (guild.guild_id.as_str(), guild.guild_name.as_str())),
+    );
+
+    let computed = estimate::estimate_battle_losses(&kill_sources, &price_index, &battle_side);
 
     let now = chrono::Utc::now();
     let existing = battle_loss_estimate::Entity::find()
@@ -157,7 +171,7 @@ async fn price_index_for(
     kills: &[KillLossSource],
     settings: &backend_entities::regear::RegearSettingModel,
     server: Option<&str>,
-) -> HashMap<String, i64> {
+) -> Result<HashMap<String, i64>, AppError> {
     let mut unique_ids: Vec<String> = kills
         .iter()
         .flat_map(|kill| kill.items.iter().map(|item| item.item_type_id.clone()))
@@ -165,33 +179,39 @@ async fn price_index_for(
         .into_iter()
         .collect();
     if unique_ids.is_empty() {
-        return HashMap::new();
+        return Ok(HashMap::new());
     }
     unique_ids.sort();
-    let joined_ids = unique_ids.join(",");
 
-    let prices = albiondata
-        .prices(server, &joined_ids, Some(&settings.pricing_location), None)
-        .await
-        .unwrap_or_default();
-    let fallback_prices = if matches!(
+    let fallback = matches!(
         PricingFallback::from_str(&settings.pricing_fallback_strategy),
         PricingFallback::CheapestAny
-    ) {
-        albiondata
-            .prices(server, &joined_ids, None, None)
-            .await
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    );
+    // One unfiltered request per chunk returns every city, so the configured city and the
+    // cross-city fallback both come out of it. Two requests per battle (city, then all cities)
+    // was enough to keep the rate-limited public API answering 429 during a sync.
+    let mut all_cities = Vec::new();
+    // The price endpoint takes a bounded id list, and a large battle can lose more distinct items.
+    for chunk in unique_ids.chunks(PRICE_CHUNK) {
+        all_cities.extend(albiondata.prices(server, &chunk.join(","), None, None).await?);
+    }
+    let configured_city: Vec<_> = all_cities
+        .iter()
+        .filter(|price| price.city.eq_ignore_ascii_case(&settings.pricing_location))
+        .cloned()
+        .collect();
+    let fallback_prices = if fallback { all_cities } else { Vec::new() };
 
-    cheapest_price_index(&prices, &fallback_prices)
+    Ok(cheapest_price_index(&configured_city, &fallback_prices))
 }
+
+/// Item ids per price request, under the Albion Data service's per-request cap.
+const PRICE_CHUNK: usize = 100;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use backend_albion_data::albionbb::test_support::{json_ok, serve, status};
 
     async fn seed_db() -> DatabaseConnection {
         backend_migration::testkit::migrated_sqlite().await
@@ -250,16 +270,47 @@ mod tests {
         kill.id
     }
 
-    /// `AlbionDataService::default()` calls the real, public Albion Online
-    /// Data API. Whether it is actually reachable from the test sandbox is
-    /// not something this test controls — on a network error `prices()`
-    /// fails and `price_index_for` falls back to an empty index, exactly
-    /// like `regear::pricing`/`comps::pricing` already do (see their own
-    /// tests' identical caveat). Either way every item stays "seen but
-    /// unpriced" and the assertions below only rely on `total_items`
-    /// (always populated) plus the arithmetic identity that a positive
-    /// `estimated_loss` implies `priced_items > 0`, never on a pinned silver
-    /// figure.
+    /// A guild row for `battle_id`, as evidence persistence writes it.
+    async fn insert_guild(db: &DatabaseConnection, battle_id: i64, id: &str, name: &str) {
+        battle_guild_stat::ActiveModel {
+            battle_id: Set(battle_id),
+            guild_id: Set(id.to_string()),
+            guild_name: Set(name.to_string()),
+            alliance_id: Set(None),
+            alliance_name: Set(None),
+            is_friendly: Set(id == "us"),
+            players: Set(1),
+            kills: Set(0),
+            deaths: Set(0),
+            kill_fame: Set(0),
+            avg_item_power: Set(0.0),
+            winner: Set(false),
+            created_at: Set(chrono::Utc::now().into()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("insert battle_guild_stat");
+    }
+
+    fn price_row(item_id: &str, price: i64) -> String {
+        format!(
+            r#"{{"item_id": "{item_id}", "city": "Caerleon", "quality": 1, "sell_price_min": {price}, "sell_price_max": {price}, "buy_price_min": 0, "buy_price_max": 0}}"#
+        )
+    }
+
+    /// Answers every price request with the same rows, so the configured-city and fallback
+    /// lookups both see them.
+    async fn priced_upstream(rows: &[String]) -> AlbionDataService {
+        let upstream = serve(vec![json_ok(&format!("[{}]", rows.join(",")))]).await;
+        AlbionDataService::with_base_url(upstream.base_url)
+    }
+
+    /// An upstream with nothing to price, for tests that only count items.
+    async fn empty_upstream() -> AlbionDataService {
+        priced_upstream(&[]).await
+    }
+
     #[tokio::test]
     async fn priced_battle_splits_friendly_and_enemy_correctly() {
         let db = seed_db().await;
@@ -282,7 +333,11 @@ mod tests {
             &[("MainHand", "T4_2H_HOLYSTAFF", 1), ("Head", "T4_HEAD", 2)],
         )
         .await;
-        let albiondata = AlbionDataService::default();
+        let albiondata = priced_upstream(&[
+            price_row("T4_2H_HOLYSTAFF", 1_000),
+            price_row("T4_HEAD", 300),
+        ])
+        .await;
 
         persist_battle_loss_estimate(&db, &albiondata, battle_id, &side(), None)
             .await
@@ -295,23 +350,82 @@ mod tests {
             .expect("query")
             .expect("row exists");
 
-        // Independently recompute via the pure function directly (with an
-        // empty price index, matching a network-unreachable sandbox, or any
-        // price index — the arithmetic identity below holds regardless) and
-        // confirm the persisted row's item-count bookkeeping matches exactly.
         assert_eq!(row.friendly_total_items, 1);
+        assert_eq!(row.friendly_priced_items, 1);
+        assert_eq!(row.friendly_estimated_loss, 1_000);
         assert_eq!(row.enemy_total_items, 2);
-        assert!(row.friendly_estimated_loss >= 0);
-        assert!(row.enemy_estimated_loss >= 0);
-        assert!(row.friendly_priced_items <= row.friendly_total_items);
-        assert!(row.enemy_priced_items <= row.enemy_total_items);
+        assert_eq!(row.enemy_priced_items, 2);
+        assert_eq!(row.enemy_estimated_loss, 1_000 + 300 * 2);
         assert_eq!(row.pricing_location, "Caerleon");
+    }
+
+    /// Kill rows carry the victim's guild name only. Our own guild is configured by id, so its
+    /// losses are recognised through the battle's guild rows, not filed under the enemy.
+    #[tokio::test]
+    async fn a_name_only_victim_of_our_guild_is_a_friendly_loss() {
+        let db = seed_db().await;
+        let battle_id = 43;
+        insert_guild(&db, battle_id, "us", "Weaklings").await;
+        insert_guild(&db, battle_id, "them", "ARCH").await;
+        insert_kill(
+            &db,
+            battle_id,
+            1,
+            None,
+            Some("Weaklings"),
+            &[("MainHand", "T4_2H_HOLYSTAFF", 1)],
+        )
+        .await;
+        let albiondata = priced_upstream(&[price_row("T4_2H_HOLYSTAFF", 1_000)]).await;
+        let side = FriendlySide::new("us", &[], &[]);
+
+        persist_battle_loss_estimate(&db, &albiondata, battle_id, &side, None)
+            .await
+            .expect("persist estimate");
+
+        let row = battle_loss_estimate::Entity::find()
+            .filter(battle_loss_estimate::Column::BattleId.eq(battle_id))
+            .one(&db)
+            .await
+            .expect("query")
+            .expect("row exists");
+        assert_eq!(row.friendly_total_items, 1);
+        assert_eq!(row.friendly_estimated_loss, 1_000);
+        assert_eq!(row.enemy_total_items, 0);
+    }
+
+    /// A rate-limited price lookup must not store a zero estimate, which nothing would revisit.
+    #[tokio::test]
+    async fn a_failed_price_lookup_stores_nothing() {
+        let db = seed_db().await;
+        let battle_id = 44;
+        insert_kill(
+            &db,
+            battle_id,
+            1,
+            Some("us"),
+            Some("Weaklings"),
+            &[("MainHand", "T4_2H_HOLYSTAFF", 1)],
+        )
+        .await;
+        let upstream = serve(vec![status("429 Too Many Requests", "")]).await;
+        let albiondata = AlbionDataService::with_base_url(upstream.base_url);
+
+        let result = persist_battle_loss_estimate(&db, &albiondata, battle_id, &side(), None).await;
+
+        assert!(result.is_err());
+        let rows = battle_loss_estimate::Entity::find()
+            .filter(battle_loss_estimate::Column::BattleId.eq(battle_id))
+            .all(&db)
+            .await
+            .expect("query");
+        assert!(rows.is_empty());
     }
 
     #[tokio::test]
     async fn battle_with_zero_kills_still_produces_a_zeroed_row() {
         let db = seed_db().await;
-        let albiondata = AlbionDataService::default();
+        let albiondata = empty_upstream().await;
 
         persist_battle_loss_estimate(&db, &albiondata, 999, &side(), None)
             .await
@@ -337,7 +451,7 @@ mod tests {
     async fn rerunning_the_writer_replaces_the_row_instead_of_duplicating_it() {
         let db = seed_db().await;
         let battle_id = 7;
-        let albiondata = AlbionDataService::default();
+        let albiondata = empty_upstream().await;
 
         persist_battle_loss_estimate(&db, &albiondata, battle_id, &side(), None)
             .await

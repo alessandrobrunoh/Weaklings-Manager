@@ -128,6 +128,122 @@ impl BattlesService {
         Ok(page)
     }
 
+    /// Ids of every battle in the guild's cached catalog, newest first.
+    ///
+    /// Unlike [`Self::list_guild_battles`] this fetches no per-battle detail, so the sync
+    /// worker can find older battles that were never stored without hydrating a whole page.
+    pub async fn catalog_battle_ids(&self) -> Result<Vec<i64>, AppError> {
+        let mut catalog = self.guild_catalog(10).await?;
+        catalog.sort_by(|a, b| b.start_time.cmp(&a.start_time));
+        Ok(catalog.into_iter().map(|battle| battle.battle_id).collect())
+    }
+
+    /// Re-derives a stored battle's enemy facts, loss estimate and fight statistics from the
+    /// evidence already persisted for it, without calling `AlbionBB`.
+    ///
+    /// The battle-sync worker runs this over battles stored before a derivation fix, so their
+    /// Intel figures are corrected in place.
+    ///
+    /// # Errors
+    /// Returns the first failing step, so the caller can retry the battle later.
+    pub async fn rederive_stored_battle(
+        &self,
+        db: &DatabaseConnection,
+        battle_id: i64,
+        albiondata: &AlbionDataService,
+    ) -> Result<(), AppError> {
+        use backend_entities::battles_evidence::{battle_guild_stat, battle_kill, battle_player_stat};
+
+        let Some(snapshot) = GuildBattleSnapshotEntity::find()
+            .filter(GuildBattleSnapshotColumn::BattleId.eq(battle_id))
+            .one(db)
+            .await?
+        else {
+            return Err(AppError::NotFound(format!("battle {battle_id} is not stored")));
+        };
+        let guilds = battle_guild_stat::Entity::find()
+            .filter(battle_guild_stat::Column::BattleId.eq(battle_id))
+            .all(db)
+            .await?;
+        let players = battle_player_stat::Entity::find()
+            .filter(battle_player_stat::Column::BattleId.eq(battle_id))
+            .all(db)
+            .await?;
+        let kills = battle_kill::Entity::find()
+            .filter(battle_kill::Column::BattleId.eq(battle_id))
+            .all(db)
+            .await?;
+
+        let guild_sources: Vec<_> = guilds
+            .iter()
+            .map(|guild| enemies::aggregate::GuildStatSource {
+                guild_id: guild.guild_id.clone(),
+                guild_name: guild.guild_name.clone(),
+                alliance_id: guild.alliance_id.clone(),
+                alliance_name: guild.alliance_name.clone(),
+                is_friendly: guild.is_friendly,
+            })
+            .collect();
+        let player_sources: Vec<_> = players
+            .iter()
+            .map(|player| enemies::aggregate::PlayerStatSource {
+                player_key: player.player_key.clone(),
+                player_id: player.player_id.clone(),
+                player_name: player.player_name.clone(),
+                identity_source: if player.identity_source == "player_id" {
+                    "player_id"
+                } else {
+                    "name_only"
+                },
+                guild_id: player.guild_id.clone(),
+                guild_name: player.guild_name.clone(),
+                is_friendly: player.is_friendly,
+                role: player.role.clone(),
+                main_hand_item_id: player.main_hand_item_id.clone(),
+                item_power: player.item_power,
+            })
+            .collect();
+        let kill_sources: Vec<_> = kills
+            .iter()
+            .map(|kill| enemies::aggregate::KillSource {
+                killer_player_key: kill.killer_player_key.clone(),
+                killer_guild_id: kill.killer_guild_id.clone(),
+                killer_guild_name: kill.killer_guild_name.clone(),
+                victim_player_key: kill.victim_player_key.clone(),
+                victim_guild_id: kill.victim_guild_id.clone(),
+                victim_guild_name: kill.victim_guild_name.clone(),
+            })
+            .collect();
+        let facts = enemies::aggregate::aggregate_battle(
+            &guild_sources,
+            &player_sources,
+            &kill_sources,
+            &self.side,
+        );
+        enemies::writer::persist_enemy_facts(db, battle_id, snapshot.start_time, &facts).await?;
+
+        // Pricing is the step that fails (a rate-limited public API). The fight statistics are
+        // recomputed either way, so their other corrections land now; the pricing error is
+        // returned afterwards so the caller tries this battle again.
+        let priced = economy::writer::persist_battle_loss_estimate(
+            db,
+            albiondata,
+            battle_id,
+            &self.side,
+            self.server.as_deref(),
+        )
+        .await;
+
+        if let Some(segment) = fight_battle::Entity::find()
+            .filter(fight_battle::Column::BattleId.eq(battle_id))
+            .one(db)
+            .await?
+        {
+            fight_analytics::writer::recompute_fight_analytics(db, segment.fight_id).await?;
+        }
+        priced
+    }
+
     /// Hydrates up to [`GUILD_CATALOG_MAX_PAGES`] of recent guild battles.
     ///
     /// Uses `AlbionBB` list payloads only. The shared catalog cache serves

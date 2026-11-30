@@ -144,19 +144,23 @@ fn side_totals(appearances: &[PlayerAppearance], side: bool) -> SideTotals {
     let mut deaths: i64 = 0;
     let mut kill_fame: i64 = 0;
     let mut item_power_total = 0.0_f64;
-    let mut appearance_count: i64 = 0;
+    let mut item_power_count: i64 = 0;
 
     for appearance in appearances.iter().filter(|a| a.is_friendly == side) {
         keys.insert(appearance.player_key.as_str());
         kills += i64::from(appearance.kills);
         deaths += i64::from(appearance.deaths);
         kill_fame += appearance.kill_fame;
-        item_power_total += appearance.item_power;
-        appearance_count += 1;
+        // A player `AlbionBB` saw without equipment reports 0 IP. Averaging those in dragged a
+        // 1,300 IP side down to a few hundred, so only measured appearances count.
+        if appearance.item_power > 0.0 {
+            item_power_total += appearance.item_power;
+            item_power_count += 1;
+        }
     }
 
-    let avg_item_power = if appearance_count > 0 {
-        item_power_total / appearance_count as f64
+    let avg_item_power = if item_power_count > 0 {
+        item_power_total / item_power_count as f64
     } else {
         0.0
     };

@@ -34,7 +34,7 @@
 
 use std::collections::HashMap;
 
-use backend_core::albion_common::FriendlySide;
+use backend_core::albion_common::BattleSide;
 
 /// One item stack from a victim's death equipment, as observed. `item_type_id`
 /// is the RAW upstream string — never normalized (see the module docs).
@@ -73,8 +73,11 @@ pub struct BattleLossEstimate {
 /// Prices every kill's victim equipment and splits the total by side.
 ///
 /// Every kill's victim is classified as friendly or enemy via
-/// [`FriendlySide::contains`], which always returns a definite `bool` — there
-/// is no third, unresolved bucket here.
+/// [`BattleSide::contains`], which always returns a definite `bool` — there
+/// is no third, unresolved bucket here. It has to be the battle-resolved side:
+/// kill rows carry only the victim's guild *name*, and the tenant's own guild
+/// is configured by id, so a bare `FriendlySide` filed every one of our own
+/// losses under the enemy.
 ///
 /// For each item stack: `total_items` on the victim's side always increments
 /// by one, regardless of whether a price was found. When `prices` has a
@@ -90,7 +93,7 @@ pub struct BattleLossEstimate {
 pub fn estimate_battle_losses(
     kills: &[KillLossSource],
     prices: &HashMap<String, i64>,
-    side: &FriendlySide,
+    side: &BattleSide<'_>,
 ) -> BattleLossEstimate {
     let mut result = BattleLossEstimate::default();
 
@@ -125,9 +128,23 @@ pub fn estimate_battle_losses(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use backend_core::albion_common::FriendlySide;
 
     fn side() -> FriendlySide {
         FriendlySide::new("us", &[], &["BetterGetBack".to_string()])
+    }
+
+    /// The tenant's own guild is known by id only; its name comes from the battle's guild rows.
+    #[test]
+    fn a_name_only_victim_of_our_guild_counts_as_friendly() {
+        let side = FriendlySide::new("us", &[], &[]);
+        let battle = side.for_battle([("us", "Weaklings"), ("them", "ARCH")]);
+        let kills = [kill("", "Weaklings", vec![item("T4_2H_HOLYSTAFF", 1)])];
+        let prices = HashMap::from([("T4_2H_HOLYSTAFF".to_string(), 1_000)]);
+        let result = estimate_battle_losses(&kills, &prices, &battle);
+
+        assert_eq!(result.friendly.estimated_loss, 1_000);
+        assert_eq!(result.enemy, SideLossEstimate::default());
     }
 
     fn item(item_type_id: &str, quantity: i32) -> LossItemSource {
@@ -149,7 +166,7 @@ mod tests {
     fn friendly_victim_items_go_to_friendly_not_enemy() {
         let kills = [kill("us", "Weaklings", vec![item("T4_2H_HOLYSTAFF", 1)])];
         let prices = HashMap::from([("T4_2H_HOLYSTAFF".to_string(), 1_000)]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.friendly.estimated_loss, 1_000);
         assert_eq!(result.friendly.total_items, 1);
@@ -160,7 +177,7 @@ mod tests {
     fn enemy_victim_items_go_to_enemy_not_friendly() {
         let kills = [kill("them", "ARCH", vec![item("T4_2H_HOLYSTAFF", 1)])];
         let prices = HashMap::from([("T4_2H_HOLYSTAFF".to_string(), 1_000)]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 1_000);
         assert_eq!(result.enemy.total_items, 1);
@@ -171,7 +188,7 @@ mod tests {
     fn priced_item_increments_priced_and_total_items() {
         let kills = [kill("them", "ARCH", vec![item("T4_2H_HOLYSTAFF", 2)])];
         let prices = HashMap::from([("T4_2H_HOLYSTAFF".to_string(), 500)]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 1_000);
         assert_eq!(result.enemy.priced_items, 1);
@@ -182,7 +199,7 @@ mod tests {
     fn missing_price_still_counts_total_items_but_not_priced_items() {
         let kills = [kill("them", "ARCH", vec![item("T4_UNKNOWN_ITEM", 3)])];
         let prices = HashMap::new();
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 0);
         assert_eq!(result.enemy.priced_items, 0);
@@ -193,7 +210,7 @@ mod tests {
     fn zero_price_is_treated_like_a_missing_price() {
         let kills = [kill("them", "ARCH", vec![item("T4_ZERO_PRICED", 5)])];
         let prices = HashMap::from([("T4_ZERO_PRICED".to_string(), 0)]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 0);
         assert_eq!(result.enemy.priced_items, 0);
@@ -204,7 +221,7 @@ mod tests {
     fn quantity_multiplies_the_contribution() {
         let kills = [kill("them", "ARCH", vec![item("T6_BAG", 5)])];
         let prices = HashMap::from([("T6_BAG".to_string(), 1_000)]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 5_000);
     }
@@ -222,7 +239,7 @@ mod tests {
             ("T4_2H_HOLYSTAFF".to_string(), 800),
             ("T8_2H_HOLYSTAFF_MORGANA@3".to_string(), 2_500_000),
         ]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 800 + 2_500_000);
         assert_eq!(result.enemy.priced_items, 2);
@@ -243,7 +260,7 @@ mod tests {
             ("D".to_string(), 400),
             ("E".to_string(), 500),
         ]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.friendly.estimated_loss, 100 + 200 + 400 * 2);
         assert_eq!(result.friendly.total_items, 3);
@@ -253,7 +270,7 @@ mod tests {
 
     #[test]
     fn empty_kills_produce_a_fully_zeroed_estimate() {
-        let result = estimate_battle_losses(&[], &HashMap::new(), &side());
+        let result = estimate_battle_losses(&[], &HashMap::new(), &side().for_battle(std::iter::empty()));
         assert_eq!(result, BattleLossEstimate::default());
     }
 
@@ -271,7 +288,7 @@ mod tests {
             ("T4_ZERO_QTY".to_string(), 1_000),
             ("T4_NEGATIVE_QTY".to_string(), 1_000),
         ]);
-        let result = estimate_battle_losses(&kills, &prices, &side());
+        let result = estimate_battle_losses(&kills, &prices, &side().for_battle(std::iter::empty()));
 
         assert_eq!(result.enemy.estimated_loss, 1_000 + 1_000);
         assert_eq!(result.enemy.priced_items, 2);
