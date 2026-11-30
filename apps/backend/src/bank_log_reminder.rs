@@ -27,11 +27,8 @@ pub fn spawn(db: DatabaseConnection, tenant_id: String, stop: Arc<AtomicBool>) {
                 tracing::info!(tenant_id, "bank log reminder worker stopped");
                 break;
             }
-            let token = Config::try_from_env()
-                .ok()
-                .and_then(|cfg| cfg.discord_bot_token)
-                .filter(|token| !token.trim().is_empty());
-            match reminder::run_once(&db, chrono::Utc::now(), token.as_deref()).await {
+            let cfg = Config::try_from_env().ok();
+            match reminder::run_once(&db, chrono::Utc::now(), cfg.as_ref()).await {
                 Ok(ReminderOutcome::Sent { days }) => {
                     tracing::info!(tenant_id, days, "bank log reminder sent");
                 }

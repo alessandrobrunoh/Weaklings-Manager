@@ -34,7 +34,11 @@ function guild(): string {
 test('a registered server yields its brand, public language and a member client', async () => {
   const id = guild();
   const actors: unknown[][] = [];
-  const gate = tenantGate(systemApi({ id, registered: true, name: 'Iron Wolves' }, actors), 'https://guild.example');
+  const gate = tenantGate(
+    systemApi({ id, registered: true, name: 'Iron Wolves' }, actors),
+    'https://guild.example',
+    async () => 'auto',
+  );
   const interaction = fakeCommand({ name: 'help', guildId: id, guildLocale: 'it', roles: ['5', '6'] });
   const scope = await gate(interaction as unknown as RepliableInteraction, { silent: false });
   assert.ok(scope);
@@ -44,6 +48,37 @@ test('a registered server yields its brand, public language and a member client'
   assert.equal(api.actor.discordId, '100000000000000001');
   assert.deepEqual(api.actor.roleIds, ['5', '6']);
   assert.deepEqual(actors, [['100000000000000001', ['5', '6'], 'officer']]);
+  assert.equal((interaction as unknown as FakeRecord).responses.length, 0);
+});
+
+test('the server\'s discord_locale setting wins over its Discord language', async () => {
+  const id = guild();
+  const asked: string[] = [];
+  const gate = tenantGate(systemApi({ id, registered: true, name: 'Iron Wolves' }), 'https://guild.example', async (guildId) => {
+    asked.push(guildId);
+    return 'en';
+  });
+  const interaction = fakeCommand({ name: 'help', guildId: id, guildLocale: 'it' });
+  const scope = await gate(interaction as unknown as RepliableInteraction, { silent: false });
+  assert.equal(scope?.publicLocale, 'en');
+  assert.deepEqual(asked, [id]);
+});
+
+test('an unreadable discord_locale falls back to the server\'s Discord language', async () => {
+  const id = guild();
+  const gate = tenantGate(systemApi({ id, registered: true, name: 'Iron Wolves' }), 'https://guild.example', async () => {
+    throw new Error('settings down');
+  });
+  const interaction = fakeCommand({ name: 'help', guildId: id, guildLocale: 'it' });
+  const warn = console.warn;
+  console.warn = () => undefined;
+  let scope;
+  try {
+    scope = await gate(interaction as unknown as RepliableInteraction, { silent: false });
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(scope?.publicLocale, 'it');
   assert.equal((interaction as unknown as FakeRecord).responses.length, 0);
 });
 

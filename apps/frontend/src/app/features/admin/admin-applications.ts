@@ -27,6 +27,7 @@ interface ApplicationsDraft {
   discord_applications_manage_role_id: string;
   discord_applications_accepted_role_id: string;
   discord_applications_status_channel_id: string;
+  discord_applications_status_role_id: string;
   discord_applications_open: string;
   discord_applications_panel_title: string;
   discord_applications_panel_message: string;
@@ -75,6 +76,7 @@ const EMPTY_DRAFT: ApplicationsDraft = {
   discord_applications_manage_role_id: '',
   discord_applications_accepted_role_id: '',
   discord_applications_status_channel_id: '',
+  discord_applications_status_role_id: '',
   discord_applications_open: 'false',
   discord_applications_panel_title: 'Applications',
   discord_applications_panel_message: 'Clicca il pulsante per creare una application.',
@@ -462,6 +464,24 @@ type StatusTab = (typeof STATUS_TABS)[number];
                   {{ t('admin.applications.statusChannelHint') }}
                 </span>
               </label>
+              <label>
+                <span class="label">{{ t('admin.applications.statusRole') }}</span>
+                <app-searchable-select
+                  class="mt-1 block"
+                  [options]="roleOptions(draft().discord_applications_status_role_id)"
+                  [value]="draft().discord_applications_status_role_id"
+                  [emptyLabel]="t('admin.applications.statusRoleEveryone')"
+                  [searchPlaceholder]="t('common.search')"
+                  [noMatchesLabel]="t('picker.noMatches')"
+                  [emptyOptionsLabel]="t('picker.empty')"
+                  [loading]="catalogLoading()"
+                  [ariaLabel]="t('admin.applications.statusRole')"
+                  (valueChange)="setDraft('discord_applications_status_role_id', $event)"
+                />
+                <span class="hint mt-1 block">
+                  {{ t('admin.applications.statusRoleHint') }}
+                </span>
+              </label>
             </div>
           </section>
 
@@ -626,6 +646,7 @@ export class AdminApplications {
         discord_applications_manage_role_id: draft.discord_applications_manage_role_id.trim(),
         discord_applications_accepted_role_id: draft.discord_applications_accepted_role_id.trim(),
         discord_applications_status_channel_id: draft.discord_applications_status_channel_id.trim(),
+        discord_applications_status_role_id: draft.discord_applications_status_role_id.trim(),
         discord_applications_open: draft.discord_applications_open === 'true',
         discord_applications_panel_title: draft.discord_applications_panel_title.trim(),
         discord_applications_panel_message: draft.discord_applications_panel_message.trim(),
@@ -709,6 +730,7 @@ function toDraft(settings: GuildSettingsView): ApplicationsDraft {
     discord_applications_manage_role_id: settings.discord_applications_manage_role_id ?? '',
     discord_applications_accepted_role_id: settings.discord_applications_accepted_role_id ?? '',
     discord_applications_status_channel_id: settings.discord_applications_status_channel_id ?? '',
+    discord_applications_status_role_id: settings.discord_applications_status_role_id ?? '',
     discord_applications_open: String(settings.discord_applications_open),
     discord_applications_panel_title: settings.discord_applications_panel_title ?? 'Applications',
     discord_applications_panel_message:

@@ -78,7 +78,7 @@ the card lists it in `mentions`.
 - **Posted messages keep working.** A legacy custom id (`ticket:close:42`) on a card or thread posted before the migration reaches the framework component whose `legacy` parser claims it, for the same interaction kind, and passes the same checks as a `v1:` id. Ids no component claims go to the legacy handlers.
 - **Destructive actions** set `confirm`. The member sees an action-specific prompt (`confirm: { render }`) or the generic one (`'destructive'`); the action runs only after their own click within 60 seconds, and access is checked again at that moment.
 - **Errors**: anything a handler throws becomes a notice. `permission_denied` from the backend becomes the denied notice built from `details`; 404 info; 409 and 400/422 warnings; timeouts and everything else an error with a correlation id. Backend text goes to the log, never to the member.
-- **Language**: ephemeral replies use `interaction.locale`; public messages and DMs use the server's language (`guild.preferredLocale`, later the `discord_locale` setting). Only Italian and English; anything else is English.
+- **Language**: ephemeral replies use `interaction.locale`; public messages and DMs use the server's `discord_locale` setting when it is `it` or `en`, and the server's language (`guild.preferredLocale`) when it is `auto` or cannot be read. Only Italian and English; anything else is English.
 - **No guild name in code or copy.** The header line is `-# ⚔ {brand} · {area}` with the tenant's registered name.
 
 ## Side Effects

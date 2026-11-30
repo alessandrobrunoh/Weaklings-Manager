@@ -18,8 +18,8 @@ export function resolveLocale(discordLocale: string | null | undefined): Locale 
 /**
  * The language of a public message (channel, thread, forum, DM sent by the bot).
  *
- * The server's `discord_locale` setting wins when it is `it` or `en` (it arrives in slice 7),
- * then the guild's preferred locale, then English. Ephemeral replies use the member's own
+ * The server's `discord_locale` setting wins when it is `it` or `en` (`auto` defers), then the
+ * guild's preferred locale, then English. Ephemeral replies use the member's own
  * `interaction.locale` instead.
  */
 export function publicLocale(

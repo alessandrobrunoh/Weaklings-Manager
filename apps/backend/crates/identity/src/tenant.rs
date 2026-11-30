@@ -401,6 +401,7 @@ impl TenantRegistry {
             .map_err(AppError::Database)?;
         let features = load_features(&self.control_db, &current.tenant_id).await?;
         let kind = lookup_tenant_kind(&self.control_db, &current.tenant_id).await?;
+        remember_tenant_brand(&self.control_db, &current.tenant_id, &current.schema_name).await;
         Ok(Some(TenantContext {
             tenant_id: current.tenant_id.clone(),
             schema_name: current.schema_name.clone(),
@@ -501,6 +502,7 @@ impl TenantRegistry {
         permissions.reload(&db).await.map_err(AppError::Database)?;
         let features = load_features(&self.control_db, tenant_id).await?;
         let kind = lookup_tenant_kind(&self.control_db, tenant_id).await?;
+        remember_tenant_brand(&self.control_db, tenant_id, schema_name).await;
         Ok(Arc::new(TenantContext {
             tenant_id: tenant_id.to_owned(),
             schema_name: schema_name.to_owned(),
@@ -509,6 +511,29 @@ impl TenantRegistry {
             features,
             kind,
         }))
+    }
+}
+
+/// Records the tenant's registered name for the messages the backend posts to Discord
+/// (see [`crate::discord_ui::context`]). Best-effort: a failed read only leaves the brand out.
+async fn remember_tenant_brand(control_db: &DatabaseConnection, tenant_id: &str, schema: &str) {
+    let row = control_db
+        .query_one(Statement::from_sql_and_values(
+            control_db.get_database_backend(),
+            "SELECT name FROM tenants WHERE id = $1",
+            [tenant_id.into()],
+        ))
+        .await;
+    match row {
+        Ok(Some(row)) => {
+            if let Ok(name) = row.try_get_by_index::<String>(0) {
+                crate::discord_ui::remember_tenant(schema, tenant_id, &name);
+            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(tenant_id, error = %error, "could not read the tenant name for Discord messages");
+        }
     }
 }
 

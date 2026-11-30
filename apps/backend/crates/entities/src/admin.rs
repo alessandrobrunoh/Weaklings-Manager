@@ -74,6 +74,10 @@ pub struct Model {
     pub trial_duration_days: Option<i32>,
     /// Channel where application open/closed announcements are published.
     pub discord_applications_status_channel_id: Option<String>,
+    /// Role pinged by the application open/closed announcement; `None` pings `@everyone`.
+    pub discord_applications_status_role_id: Option<String>,
+    /// Language of public Discord messages: `it`, `en`, or `auto` (the server's preferred locale).
+    pub discord_locale: String,
     /// Whether new applications are currently accepted.
     pub discord_applications_open: bool,
     /// Application panel title.

@@ -1001,6 +1001,8 @@ impl BankService {
         touch_linked_splits(&txn, &updated_models).await?;
         txn.commit().await?;
 
+        // Shown on the staff review card; best-effort, the request already committed.
+        let balance = self.get_balance(db, user_id).await.ok().map(|b| b.pending_total);
         for updated in &updated_models {
             let _ = backend_identity::audit::service::AuditService::log(
                 db,
@@ -1010,7 +1012,9 @@ impl BankService {
                 Some(user_id),
                 Some(serde_json::json!({
                     "status": "requested",
-                    "split_id": updated.split_id
+                    "split_id": updated.split_id,
+                    "amount": updated.amount,
+                    "balance": balance,
                 })),
             )
             .await;
