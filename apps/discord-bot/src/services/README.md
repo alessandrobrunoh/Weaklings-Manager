@@ -8,9 +8,8 @@ This directory contains reusable bot workflows and lifecycle services used by co
 
 - `poller-manager.ts` reconciles pollers against registered guilds and provides per-guild setup and teardown.
 - `poller.ts` posts new battles with `battleAnnouncement` from `modules/battles/`: Components V2, the server's language and the tenant brand.
-- `tenant-gate.ts` checks guild registration and supplies a guild-scoped `ApiClient` for registered tenants.
-- `registry.ts` registers the legacy commands and the framework commands of one guild in one list. Framework commands and subcommands of modules the tenant switched off are left out (`GET /api/tenants/{id}/capabilities`); when that document cannot be read every framework command is registered. A name used by both a legacy and a framework command fails registration.
-- `command-gate.ts` keeps the alliance allowlist for legacy commands; framework commands rely on the module switches instead.
+- `tenant-gate.ts` reads and caches guild registration and the tenant brand name.
+- `registry.ts` registers the framework commands of one guild. Commands and subcommands of modules the tenant switched off are left out (`GET /api/tenants/{id}/capabilities`), so an alliance server never sees the guild-only modules; when that document cannot be read every command is registered and each still checks its module when used.
 - `event-lifecycle.ts` coordinates Mass, Start, Stop, and voice-channel lifecycle operations.
 - `event-shared.ts` decides how shared events are announced. An event is owned by the server that created it; every other server holds a link (`is_link`) that its own poller announces. A shared event (a link, a guild event with `ping_alliance`, or any event of an alliance server) is announced publicly even where the server uses calendar delivery. A link pings the server's own event role, and the poller runs no Mass, Start, Stop or voice work for a link: those belong to the owner. The guild poller no longer posts to the alliance channel.
 - `event-announcement-thread.ts` provides reusable event-thread operations. Application and ticket threads live in `src/modules/applications`.

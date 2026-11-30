@@ -127,14 +127,12 @@ This runs the TypeScript build and the bot's configured Node test suite.
 
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
-- `src/framework/` runs migrated commands and components: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
+- `src/framework/` runs every command and component: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
 - `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/join`, `/leave`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
-- `src/commands/` defines the legacy slash-command builders and executors.
-- `src/embeds/` builds Discord embeds, controls, and message payloads.
-- `src/handlers/` routes the legacy button and modal interactions.
+- `src/embeds/` keeps the shared brand name and legacy embed theme.
 - `src/services/` contains poller, tenant, event lifecycle, and other reusable workflows.
 
 ## Button Custom ID Format
@@ -144,19 +142,11 @@ typed params (`v1:warn:page:41:222222222222222222:2`). The router owns every `v1
 build does not know answers "this button no longer works". A component may also accept a
 legacy id still on old messages (`bank:accept:482` runs `v1:bank:approve:482`).
 
-Legacy button handlers split custom IDs on `:` and dispatch by namespace and action. Remaining parts are action-specific; not every ID has an entity ID.
-
-```
-{namespace}:{action}[:{entityId}[:{extra}]]
-```
-
-Examples:
-- `event:undo-flash:42` — Undo flash mass #42 during its grace period
-- `bank:…` — Guild bank actions
-
-Messages posted before a module moved to the framework keep their old ids. The module claims
-them with a `legacy` parser, so `ticket:create`, `ticket:close:42`, `application:manage:42` or
-`giveaway:join:7` still work on panels, threads and cards already in Discord.
+Messages posted before a module moved to the framework keep their old
+`{namespace}:{action}[:{entityId}[:{extra}]]` ids. The module claims them with a `legacy` parser,
+so `event:join:42`, `event:undo-flash:42`, `bank:accept:482`, `ticket:create`, `ticket:close:42`,
+`application:manage:42` or `giveaway:join:7` still work on panels, threads and cards already in
+Discord. An id nobody claims gets a private "no longer active" notice.
 
 ## Polling State
 

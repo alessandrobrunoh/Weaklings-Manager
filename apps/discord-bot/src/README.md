@@ -2,16 +2,14 @@
 
 ## Overview
 
-This directory contains the bot runtime entrypoint, environment configuration, and shared formatting helper, with behavior split across API, command, embed, handler, and service modules. The container launches JavaScript compiled from `index.ts`.
+This directory contains the bot runtime entrypoint, environment configuration, and shared formatting helper, with behavior split across the framework, its modules, and the API, embed, and service modules. The container launches JavaScript compiled from `index.ts`.
 
 ## Interface
 
 - `Config` and `config` expose the Zod-validated runtime configuration; `formatSilver` formats silver amounts.
-- The [framework](framework/README.md) routes migrated commands and components; [modules](modules/README.md) are built on it, with the [message kit](ui/README.md), the [copy](copy/README.md) and the [test harness](testing/README.md). `index.ts` hands every interaction to the framework router first and falls back to the legacy handlers.
+- The [framework](framework/README.md) routes every command and component; the [modules](modules/README.md) are built on it, with the [message kit](ui/README.md), the [copy](copy/README.md) and the [test harness](testing/README.md). `index.ts` hands every interaction to the framework router and answers what it does not claim (left over from an older build) with a private notice.
 - The [API modules](api/README.md) own backend requests and wire types.
-- The [command modules](commands/README.md) define the legacy slash-command builders and executors.
-- The [embed modules](embeds/README.md) construct Discord presentation payloads.
-- The [interaction handlers](handlers/README.md) route the legacy buttons and modal submissions.
+- The [embed modules](embeds/README.md) keep the shared brand name and legacy embed theme.
 - The [services](services/README.md) own reusable workflows, tenant gates, and polling/lifecycle work.
 
 ## Invariants

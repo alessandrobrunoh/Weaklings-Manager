@@ -12,7 +12,6 @@ export const help = {
     one: '1 command is hidden because it needs permissions you do not have.',
     other: '{count} commands are hidden because they need permissions you do not have.',
   },
-  legacy: 'Other commands are being updated: type / to see them all.',
   detailsPlaceholder: 'Command details…',
   detailTitle: '/{command}',
   detailFooter: 'You only see the parts you can use.',

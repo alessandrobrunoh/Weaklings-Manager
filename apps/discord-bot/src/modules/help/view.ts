@@ -65,7 +65,6 @@ export function helpOverview(
     listing: HelpListing;
     caps: MemberCapabilities;
     roleName: string | null;
-    legacyNote: boolean;
     /** Custom id of the "details" select. */
     detailId: string;
   },
@@ -107,7 +106,6 @@ export function helpOverview(
 
   const footer: string[] = [];
   if (listing.hidden > 0) footer.push(t.plural('help.hidden', listing.hidden));
-  if (input.legacyNote) footer.push(t('help.legacy'));
 
   return ui.card({
     tone: 'brand',

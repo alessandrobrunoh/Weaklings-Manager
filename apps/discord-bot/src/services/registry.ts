@@ -1,7 +1,6 @@
 import { REST, Routes, type RESTPostAPIApplicationCommandsJSONBody } from 'discord.js';
 import type { ApiClient } from '../api/client.js';
 import { config } from '../config.js';
-import { commands, messageCommands } from '../commands/index.js';
 import { buildCommandJson, type CommandDef } from '../framework/command.js';
 import type { CapabilitiesDoc, TenantCapabilityCache } from '../framework/capabilities.js';
 
@@ -37,7 +36,7 @@ export function frameworkCommandJson(
   return out;
 }
 
-/** Legacy and framework commands for one guild, in one list (Discord replaces the whole set). */
+/** The commands of one guild, in one list (Discord replaces the whole set). */
 export async function commandPayload(guildId: string, deps: RegistryDeps): Promise<RESTPostAPIApplicationCommandsJSONBody[]> {
   let doc: CapabilitiesDoc | null = null;
   try {
@@ -45,16 +44,7 @@ export async function commandPayload(guildId: string, deps: RegistryDeps): Promi
   } catch (error) {
     console.warn(`[Registry] Could not read the capabilities of ${guildId}; registering every framework command:`, error);
   }
-  const legacy = [...commands.values(), ...messageCommands.values()].map(
-    (cmd) => cmd.data.toJSON() as RESTPostAPIApplicationCommandsJSONBody,
-  );
-  const framework = frameworkCommandJson(deps.framework, doc);
-  const names = new Set(legacy.map((c) => `${c.type ?? 1}:${c.name}`));
-  for (const command of framework) {
-    const key = `${command.type ?? 1}:${command.name}`;
-    if (names.has(key)) throw new Error(`command ${command.name} is both legacy and framework`);
-  }
-  return [...legacy, ...framework];
+  return frameworkCommandJson(deps.framework, doc);
 }
 
 /**

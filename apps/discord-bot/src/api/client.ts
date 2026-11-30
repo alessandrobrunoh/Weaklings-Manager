@@ -50,7 +50,7 @@ export class ApiClient {
   /**
    * Return a guild-scoped client that carries the Discord actor's trusted member-role claim.
    *
-   * Only call this for an interaction from a member of the guild (see `actorApiFor`): the backend
+   * Only call this for an interaction from a member of the guild (see `createActorApi`): the backend
    * reads the `X-Discord-Role-Ids` header as proof that the member is in that server.
    */
   withDiscordActor(discordId: string, roleIds: string[], username?: string): ApiClient {

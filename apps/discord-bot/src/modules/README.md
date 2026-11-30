@@ -9,7 +9,7 @@ menus and components) and its tests.
 ## Interface
 
 - `index.ts` exports `frameworkModules` (registration order) and `frameworkCommands()`. A slice adds its module to `featureModules`.
-- `help/`: `/help`, the commands the member can use grouped by module, a "details" select and the count of hidden entries. `LEGACY_COMMANDS_REMAIN` adds a line about commands not migrated yet.
+- `help/`: `/help`, the commands the member can use grouped by module, a "details" select and the count of hidden entries.
 - `warn/`: `/warn issue|list|revoke|ack`, the user menu `Apps → Warn` and its form, the page buttons, the revoke select and the "Take charge" button.
 - `users/`: `/me profile|balance|rank|events|vod` (any member, own data), `/member view|roles add|roles remove|block|unblock` (`roles.manage`), `/member weapons certify` (`users.weapons.certify`) and the user menu `Apps → Profile` (`roles.manage`, the same card as `/member view`). The card's Roles, Weapons, Block and Unblock buttons, the role select and the two weapon selects.
 - `albion/`: `/albion register|link|unlink|player|roster` (any member; `link user:` and `unlink user:` also need `roles.manage`) and the roster page buttons.

@@ -5,9 +5,9 @@
 The framework runs every migrated command, context-menu entry, button, select and form. A module
 declares what it offers and who may use it; the router checks the tenant, the module and the
 member's access before any side effect, acknowledges the interaction, and hands the handler a
-context whose only backend client acts as the member. Commands still on the legacy handlers
-(`src/commands/`, `src/handlers/`) keep working: the router answers what it owns and returns
-`false` for the rest.
+context whose only backend client acts as the member. Every bot command is on the framework; the
+router returns `false` for an interaction no module owns, and `src/index.ts` answers it with a
+private notice.
 
 This guide is for the slices that migrate a module. `/warn` (`src/modules/warn/`) is the worked
 example; `/help` (`src/modules/help/`) shows a command that reads only the capabilities.
@@ -75,8 +75,8 @@ the card lists it in `mentions`.
 - **The member, always.** Module code gets `ctx.api`, an `ActorApi`; the system `ApiClient` (which the backend treats as the superadmin `bot_system`) is not reachable from it. `createActorApi` refuses to build a client without a guild or a Discord id. `testing/boundaries.test.ts` fails if a module imports `api/client.js`, `services/actor.js` or `services/tenant-gate.js`.
 - **The backend catalogue is the authority.** `backend/crates/identity/src/capabilities/catalogue.rs` lists every command, subcommand and its rule; `contracts/bot-commands.json` is its snapshot. A bot rule must equal the catalogue rule (`testing/catalogue.test.ts`). Change both in the same commit and regenerate the snapshot with `UPDATE_CONTRACTS=1 cargo test -p backend-identity bot_command_snapshot_is_current`.
 - **Capabilities** come from `GET /api/me/capabilities`, cached per (guild, member, hash of role ids) for 60 seconds, then revalidated with the ETag. A role change drops the member's entries (`guildMemberUpdate`). A document without a user is refused, never cached.
-- **Registration** per guild: legacy commands as before, framework commands filtered by the tenant document (`GET /api/tenants/{id}/capabilities`): a command or subcommand of a switched-off module is not registered. If the document cannot be read, every framework command is registered; each still checks its module when used.
-- **Posted messages keep working.** A legacy custom id (`ticket:close:42`) on a card or thread posted before the migration reaches the framework component whose `legacy` parser claims it, for the same interaction kind, and passes the same checks as a `v1:` id. Ids no component claims go to the legacy handlers.
+- **Registration** per guild: the framework commands filtered by the tenant document (`GET /api/tenants/{id}/capabilities`): a command or subcommand of a switched-off module is not registered. If the document cannot be read, every framework command is registered; each still checks its module when used.
+- **Posted messages keep working.** A legacy custom id (`ticket:close:42`) on a card or thread posted before the migration reaches the framework component whose `legacy` parser claims it, for the same interaction kind, and passes the same checks as a `v1:` id. An id no component claims gets a private "no longer active" notice.
 - **Destructive actions** set `confirm`. The member sees an action-specific prompt (`confirm: { render }`) or the generic one (`'destructive'`); the action runs only after their own click within 60 seconds, and access is checked again at that moment.
 - **Errors**: anything a handler throws becomes a notice. `permission_denied` from the backend becomes the denied notice built from `details`; 404 info; 409 and 400/422 warnings; timeouts and everything else an error with a correlation id. Backend text goes to the log, never to the member.
 - **Language**: ephemeral replies use `interaction.locale`; public messages and DMs use the server's `discord_locale` setting when it is `it` or `en`, and the server's language (`guild.preferredLocale`) when it is `auto` or cannot be read. Only Italian and English; anything else is English.
@@ -186,11 +186,10 @@ export const warnModule = defineModule({
 
 Then add `warnModule` to `featureModules` in `src/modules/index.ts`.
 
-### 6. Delete the legacy files
+### 6. Delete what the module replaces
 
-Remove the old command files and their entries in `commands/index.ts` in the same slice (for
-warn: `warn.ts`, `warns.ts`, `unwarn.ts` and `services/warn-copy.ts`). A framework command and a
-legacy command with the same name fail registration on purpose.
+The migration removed `src/commands/` and `src/handlers/`. A new module owns all its code: do not
+add command files or handlers outside `src/modules/`.
 
 ### 7. Test
 

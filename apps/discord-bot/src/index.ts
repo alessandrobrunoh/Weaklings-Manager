@@ -2,10 +2,7 @@ import {
   Client,
   GatewayIntentBits,
   Events,
-  type ButtonInteraction,
   type Interaction,
-  type ModalSubmitInteraction,
-  type StringSelectMenuInteraction,
 } from "discord.js";
 import { config } from "./config.js";
 import { ApiClient } from "./api/client.js";
@@ -14,9 +11,6 @@ import type {
   AwardMessageRequest,
   AwardMessageResponse,
 } from "./api/types.js";
-import { commands, messageCommands } from "./commands/index.js";
-import { handleButton } from "./handlers/button.js";
-import { handleModal } from "./handlers/modal.js";
 import { PollerManager } from "./services/poller-manager.js";
 import { eventsRuntimeAdapter } from "./services/events-runtime.js";
 import { setEventsRuntime } from "./modules/events/runtime.js";
@@ -25,19 +19,13 @@ import { initSettingsService, getSettingsService, forgetSettingsService } from "
 import { initMessageXpGate, getMessageXpGate } from "./services/message-xp-gate.js";
 import { registerCommands } from "./services/registry.js";
 import {
-  executeMessageContextCommand,
-  executeSlashCommand,
-} from "./services/command-gate.js";
-import {
   fetchTenantStatus,
   isRegisteredTenant,
-  requireRegisteredTenant,
   tenantBrandName,
 } from "./services/tenant-gate.js";
 import { createResponseEmbed } from "./embeds/theme.js";
 import { withBrandName } from "./embeds/branding.js";
 import { safeErrorReply } from "./services/interaction-reply.js";
-import { actorApiFor } from "./services/actor.js";
 import {
   CapabilityCache,
   FrameworkRegistry,
@@ -75,8 +63,7 @@ async function main(): Promise<void> {
 
   // Slash commands are registered per guild on ready / GuildCreate.
 
-  // Framework commands and components (src/framework, src/modules). The router answers them
-  // first; anything it does not own goes to the legacy handlers below.
+  // Framework commands and components (src/framework, src/modules) answer every interaction.
   const capabilities = new CapabilityCache();
   const tenantCapabilities = new TenantCapabilityCache();
   const router = new FrameworkRouter(new FrameworkRegistry(frameworkModules), {
@@ -109,131 +96,32 @@ async function main(): Promise<void> {
 
   // ── Interaction handler ──────────────────────────────────────────────────
   /**
-   * The guild client for a button, menu or form, or null when the interaction was answered here
-   * (outside a server, an unregistered server, or a failed registration lookup).
+   * Every command, button, menu and form belongs to a framework module; legacy ids on messages
+   * posted before the migration are claimed by the modules' `legacy` parsers. What the router
+   * does not claim is left over from an older build or registration, and gets a private notice.
    */
-  const componentGuildApi = async (
-    interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction,
-  ): Promise<ApiClient | null> => {
-    if (!interaction.guildId) return null;
-    try {
-      return await requireRegisteredTenant(interaction, api);
-    } catch (err) {
-      console.error(`[Bot] Registration check failed for ${interaction.customId}:`, err);
-      await safeErrorReply(interaction, {
-        embeds: [
-          createResponseEmbed(
-            "error",
-            "Server check failed",
-            "The bot could not confirm this server's registration. Try again in a few seconds.",
-            "BOT SYSTEM",
-          ),
-        ],
-        flags: ["Ephemeral"],
-      });
-      return null;
-    }
-  };
-
-  const dispatchInteraction = async (interaction: Interaction): Promise<void> => {
-    if (interaction.isMessageContextMenuCommand()) {
-      const command = messageCommands.get(interaction.commandName);
-      if (!command) {
-        await interaction.reply({
-          embeds: [
-            createResponseEmbed(
-              "warning",
-              "Unknown Command",
-              "Message action not recognized by bot system.",
-              "COMMAND ERROR",
-            ),
-          ],
-          flags: ["Ephemeral"],
-        });
-        return;
-      }
-      try {
-        await executeMessageContextCommand(interaction, api, command);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "An unexpected error occurred.";
-        console.error(`[Bot] Error in message action "${interaction.commandName}":`, err);
-        await safeErrorReply(interaction, {
-          embeds: [
-            createResponseEmbed("error", "Command Error", message, "COMMAND FAILED"),
-          ],
-          flags: ["Ephemeral"],
-        });
-      }
+  const answerUnclaimed = async (interaction: Interaction): Promise<void> => {
+    if (interaction.isAutocomplete()) {
+      await interaction.respond([]).catch(() => undefined);
       return;
     }
-
-    // Slash commands
-    if (interaction.isChatInputCommand()) {
-      const command = commands.get(interaction.commandName);
-      if (!command) {
-        console.warn(`[Bot] Unknown command: ${interaction.commandName}`);
-        const warnEmbed = createResponseEmbed(
+    if (!interaction.isRepliable()) return;
+    const command = interaction.isCommand();
+    const what = command ? `/${interaction.commandName}` : interaction.customId;
+    console.warn(`[Bot] Unclaimed interaction: ${what}`);
+    await safeErrorReply(interaction, {
+      embeds: [
+        createResponseEmbed(
           "warning",
-          "Unknown Command",
-          "Command not recognized by bot system.",
-          "COMMAND ERROR",
-        );
-        await interaction.reply({ embeds: [warnEmbed], flags: ["Ephemeral"] });
-        return;
-      }
-
-      try {
-        await executeSlashCommand(interaction, api, command);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "An unexpected error occurred.";
-        console.error(`[Bot] Error in /${interaction.commandName}:`, err);
-
-        const errEmbed = createResponseEmbed(
-          "error",
-          "Command Error",
-          message,
-          "COMMAND FAILED",
-        );
-        const reply = { embeds: [errEmbed], flags: ["Ephemeral"] as any };
-        await safeErrorReply(interaction, reply);
-      }
-      return;
-    }
-
-    // Buttons, menus and forms pass the same registration gate as commands: a card
-    // left in a server that is no longer registered answers with the setup link.
-    if (interaction.isButton()) {
-      const guildApi = await componentGuildApi(interaction);
-      if (!guildApi) return;
-      await handleButton(interaction, actorApiFor(interaction, guildApi));
-      return;
-    }
-
-    // Every select menu belongs to a framework module; one the router did not claim is left
-    // over from an older build.
-    if (interaction.isStringSelectMenu()) {
-      await interaction.reply({
-        embeds: [
-          createResponseEmbed(
-            "warning",
-            "Menu expired",
-            "This menu is no longer active. Open it again from the command.",
-            "BOT SYSTEM",
-          ),
-        ],
-        flags: ["Ephemeral"],
-      });
-      return;
-    }
-
-    if (interaction.isModalSubmit()) {
-      const guildApi = await componentGuildApi(interaction);
-      if (!guildApi) return;
-      await handleModal(interaction, actorApiFor(interaction, guildApi));
-      return;
-    }
+          command ? "Unknown command" : "No longer active",
+          command
+            ? "This command is no longer available. Discord refreshes the command list shortly."
+            : "This message is no longer active. Open it again from the command.",
+          "BOT SYSTEM",
+        ),
+      ],
+      flags: ["Ephemeral"],
+    });
   };
   client.on(Events.InteractionCreate, async (interaction) => {
     try {
@@ -248,7 +136,7 @@ async function main(): Promise<void> {
       interaction.guildId && !interaction.isAutocomplete()
         ? await tenantBrandName(api, interaction.guildId)
         : undefined;
-    await withBrandName(brand, () => dispatchInteraction(interaction));
+    await withBrandName(brand, () => answerUnclaimed(interaction));
   });
 
   // One poller per registered tenant guild. Created before the ready handler so
