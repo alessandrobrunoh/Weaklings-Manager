@@ -8,12 +8,12 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 |---|---|
 | List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
 | Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
-| View Events | `/events [page]` |
-| Create Event | `/event-create` (Officer+) |
+| Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's Join, Leave, View roster and Manage buttons |
+| Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
+| Manage Event | `/event edit`, `start`, `stop`, `cancel`, `uncancel`, `archive`, `remind`, `participant add/remove`, `battles link`, or Manage on the card (the organizer or `events.manage`) |
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
-| Refresh event calendars | `/event-calendar-refresh` (`events.edit`) |
-| Join Event by Role | `/event-join [event_id]` + role/build select menus |
-| Leave Event | `/event-leave [event_id]` |
+| Refresh event calendars | `/event calendar-refresh` (`events.edit`) |
+| Submit a VOD | `/event vod url` inside your VOD forum post (`vod.submit`) |
 | View Balance | `/balance` |
 | Request Withdrawal | `/balance-request` |
 | View Battles | `/battles [page]` |
@@ -117,13 +117,13 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs migrated commands and components: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds the modules on the framework (`/help`, `/warn`).
+- `src/modules/` holds the modules on the framework (`/help`, `/warn`, `/event` and `/flash`).
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
 - `src/commands/` defines the legacy slash-command builders and executors.
 - `src/embeds/` builds Discord embeds, controls, and message payloads.
-- `src/handlers/` routes button, modal, and select-menu interactions.
+- `src/handlers/` routes the legacy button and modal interactions.
 - `src/services/` contains poller, tenant, event lifecycle, and other reusable workflows.
 
 ## Button Custom ID Format

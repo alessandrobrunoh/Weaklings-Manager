@@ -11,7 +11,7 @@ This directory contains the bot runtime entrypoint, environment configuration, a
 - The [API modules](api/README.md) own backend requests and wire types.
 - The [command modules](commands/README.md) define the legacy slash-command builders and executors.
 - The [embed modules](embeds/README.md) construct Discord presentation payloads.
-- The [interaction handlers](handlers/README.md) route buttons, modal submissions, and select menus.
+- The [interaction handlers](handlers/README.md) route the legacy buttons and modal submissions.
 - The [services](services/README.md) own reusable workflows, tenant gates, and polling/lifecycle work.
 
 ## Invariants
