@@ -65,9 +65,18 @@ test('the warn command implements every subcommand the catalogue lists', () => {
   assert.deepEqual([...registry.command('warn')!.entries.keys()].sort(), entry.subcommands.map((s) => s.name).sort());
 });
 
+/**
+ * Permissions a module grants (`grants` in the backend catalogue) that no slash command of the
+ * module checks, because only buttons use them. Keep each one tied to that `grants` entry.
+ */
+const COMPONENT_ONLY_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
+  // Deciding and closing applications and tickets happens from the thread buttons.
+  applications: ['applications.manage'],
+};
+
 test('component rules only use permissions their module already exposes', () => {
   for (const component of registry.components) {
-    const modulePermissions = new Set<string>();
+    const modulePermissions = new Set<string>(COMPONENT_ONLY_PERMISSIONS[component.module] ?? []);
     let moduleKnown = false;
     for (const command of catalogue) {
       for (const entry of [command, ...command.subcommands]) {

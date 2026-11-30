@@ -1,0 +1,22 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "<@&600000000000000001>\n### 🔴 Candidature chiuse\nPer ora le candidature sono chiuse. Lo annunceremo quando riaprono."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": [
+      "600000000000000001"
+    ]
+  }
+}

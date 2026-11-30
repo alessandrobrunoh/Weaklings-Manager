@@ -1,0 +1,26 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 5793266,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Candidatura chiusa\nL’ha chiusa <@100000000000000001>."
+        },
+        {
+          "type": 10,
+          "content": "-# Il thread viene archiviato."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222"
+    ],
+    "roles": []
+  }
+}

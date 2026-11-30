@@ -1,0 +1,22 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 8422542,
+      "components": [
+        {
+          "type": 10,
+          "content": "<@&600000000000000001>\n### 🔴 Applications closed\nApplications are closed for now. We will announce when they open again."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": [
+      "600000000000000001"
+    ]
+  }
+}
