@@ -7,6 +7,7 @@ import { common } from './common.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
 import { battles } from './battles.js';
+import { comps } from './comps.js';
 import { intel } from './intel.js';
 
 export const it: Copy = {
@@ -14,5 +15,6 @@ export const it: Copy = {
   help,
   warn,
   battles,
+  comps,
   intel,
 };

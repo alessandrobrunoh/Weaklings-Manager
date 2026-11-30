@@ -8,6 +8,7 @@ import { common } from './common.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
 import { battles } from './battles.js';
+import { comps } from './comps.js';
 import { intel } from './intel.js';
 
 export const en = {
@@ -15,5 +16,6 @@ export const en = {
   help,
   warn,
   battles,
+  comps,
   intel,
 } as const;
