@@ -728,8 +728,16 @@ pub const MODULES: &[ModuleDef] = &[
                     "applications panel",
                     perm(&[Permission::AdminSettingsManage]),
                 ),
-                sub("applications open", perm(&[Permission::ApplicationsManage])),
-                sub("applications close", perm(&[Permission::ApplicationsManage])),
+                // Opening and closing write `discord_applications_open` through
+                // `PUT /api/admin/settings`, which requires `admin.settings.manage`.
+                sub(
+                    "applications open",
+                    perm(&[Permission::AdminSettingsManage]),
+                ),
+                sub(
+                    "applications close",
+                    perm(&[Permission::AdminSettingsManage]),
+                ),
             ],
         )],
         grants: &[("manage", Permission::ApplicationsManage)],

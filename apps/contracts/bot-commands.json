@@ -894,7 +894,7 @@
           "name": "applications open",
           "owner_permissions": [],
           "required_permissions": [
-            "applications.manage"
+            "admin.settings.manage"
           ],
           "rule": "permission"
         },
@@ -903,7 +903,7 @@
           "name": "applications close",
           "owner_permissions": [],
           "required_permissions": [
-            "applications.manage"
+            "admin.settings.manage"
           ],
           "rule": "permission"
         }
