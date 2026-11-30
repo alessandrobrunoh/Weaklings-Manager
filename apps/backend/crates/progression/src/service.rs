@@ -161,6 +161,13 @@ impl ProgressionService {
         if base_amount <= 0 {
             return Ok(AwardOutcome::SkippedRate);
         }
+        let eligible = UserEntity::find_by_id(spec.user_id)
+            .one(db)
+            .await?
+            .is_some_and(|user| user.active && user.blocked_at.is_none());
+        if !eligible {
+            return Ok(AwardOutcome::Ineligible);
+        }
 
         let now: DateTime<FixedOffset> = Utc::now().into();
         let season = match pinned_season_id {
@@ -204,6 +211,19 @@ impl ProgressionService {
             Some(row) => row,
             None => insert_blank_account(&txn, spec.user_id, season.id, now).await?,
         };
+
+        // Re-checked under the row lock: two messages read before either award committed would
+        // otherwise both pass the caller's cooldown check.
+        if spec.source == XpSource::Message
+            && settings.message_cooldown_secs > 0
+            && account.last_message_xp_at.is_some_and(|last| {
+                now.signed_duration_since(last)
+                    < Duration::seconds(i64::from(settings.message_cooldown_secs))
+            })
+        {
+            txn.rollback().await?;
+            return Ok(AwardOutcome::Cooldown);
+        }
 
         let expired = multiplier_expired(&account, now);
         let multiplier_decimal = if expired {
@@ -609,7 +629,11 @@ impl ProgressionService {
         }
         let deny_list: Vec<String> =
             serde_json::from_str(&settings.message_channel_deny_list_json).unwrap_or_default();
-        if deny_list.iter().any(|id| id == req.channel_id.trim()) {
+        let parent = req.parent_channel_id.as_deref().map(str::trim);
+        if deny_list
+            .iter()
+            .any(|id| id == req.channel_id.trim() || Some(id.as_str()) == parent)
+        {
             return Ok(skip("denied_channel"));
         }
 
@@ -933,7 +957,8 @@ async fn find_covering_season(
     let row = ProgressionSeasonEntity::find()
         .filter(ProgressionSeasonColumn::IsActive.eq(true))
         .filter(ProgressionSeasonColumn::StartsAt.lte(now))
-        .filter(ProgressionSeasonColumn::EndsAt.gte(now))
+        // Half-open `[starts_at, ends_at)`, the same window the event completion snapshot uses.
+        .filter(ProgressionSeasonColumn::EndsAt.gt(now))
         .one(db)
         .await?;
     Ok(row)
@@ -1058,6 +1083,8 @@ fn message_outcome(outcome: AwardOutcome) -> AwardMessageView {
         AwardOutcome::Duplicate => skip("duplicate"),
         AwardOutcome::NoActiveSeason => skip("no_season"),
         AwardOutcome::SkippedRate => skip("skipped_rate"),
+        AwardOutcome::Ineligible => skip("ineligible"),
+        AwardOutcome::Cooldown => skip("cooldown"),
     }
 }
 
@@ -1672,6 +1699,7 @@ mod tests {
             discord_id: discord_id.to_string(),
             message_id: message_id.to_string(),
             channel_id: channel_id.to_string(),
+            parent_channel_id: None,
             length,
         }
     }

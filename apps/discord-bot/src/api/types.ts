@@ -668,6 +668,8 @@ export interface AwardMessageRequest {
   discord_id: string;
   message_id: string;
   channel_id: string;
+  /** Parent channel of a thread or forum post, so denying a channel also denies its threads. */
+  parent_channel_id?: string | null;
   length: number;
 }
 

@@ -86,6 +86,10 @@ pub enum AwardOutcome {
     NoActiveSeason,
     /// The source's configured rate is 0 (or a non-positive override).
     SkippedRate,
+    /// The recipient left the guild or is blocked; inactive members earn no XP.
+    Ineligible,
+    /// A message award arrived inside the recipient's message cooldown.
+    Cooldown,
 }
 
 /// One row of the admin curve preview table.
@@ -199,6 +203,10 @@ pub struct AwardMessageRequest {
     pub message_id: String,
     /// Channel the message was posted in (deny-list check).
     pub channel_id: String,
+    /// Parent channel when the message was posted in a thread or forum post. Denying a channel
+    /// also denies its threads.
+    #[serde(default)]
+    pub parent_channel_id: Option<String>,
     /// Character length of the message body.
     pub length: i32,
 }

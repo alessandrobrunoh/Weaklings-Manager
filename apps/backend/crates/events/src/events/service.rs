@@ -4914,6 +4914,21 @@ impl EventService {
                         .await
                         .map_err(AppError::Database)?;
                 }
+                Ok(
+                    backend_progression::models::AwardOutcome::Ineligible
+                    | backend_progression::models::AwardOutcome::Cooldown,
+                ) => {
+                    event_completion_xp::Entity::update_many()
+                        .col_expr(
+                            event_completion_xp::Column::Status,
+                            Expr::value("ineligible"),
+                        )
+                        .filter(event_completion_xp::Column::Id.eq(row.id))
+                        .filter(event_completion_xp::Column::Status.eq("pending"))
+                        .exec(db)
+                        .await
+                        .map_err(AppError::Database)?;
+                }
                 Err(error) => tracing::warn!(
                     event_id,
                     user_id = row.user_id,
