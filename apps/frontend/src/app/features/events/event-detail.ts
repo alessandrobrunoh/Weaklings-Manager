@@ -32,6 +32,7 @@ import type {
   EventParty,
   EventRosterRole,
   EventRosterSeat,
+  ParticipantWeapon,
   EventRosterView,
   EventSignupOptions,
   EventSignupPartyGroup,
@@ -67,6 +68,7 @@ import {
 import {
   seatWeaponWarning,
   sortBenchForWeapon,
+  weaponCertified,
   weaponFit,
   type WeaponFit,
 } from '../../shared/data/user-weapons';
@@ -762,7 +764,12 @@ interface AddEventMemberRequest {
                                       <span class="seat__you">{{ t('events.lobby.you') }}</span>
                                     }
                                     @if (seatLevel(seat); as level) {
-                                      <span class="seat__level chip" [class]="'seat__level chip chip--' + level.tone">{{ level.label }}</span>
+                                      <span class="seat__level chip" [class]="'seat__level chip chip--' + level.tone">
+                                        @if (level.icon) {
+                                          <app-icon [name]="level.icon" size="0.6875rem" />
+                                        }
+                                        {{ level.label }}
+                                      </span>
                                     }
                                     <app-event-guild-badge [guild]="occupant.guild" />
                                   </p>
@@ -3789,9 +3796,25 @@ export class EventDetailPage {
   /** Chip describing how a waiting-list member fits the seat being filled; `null` outside assign mode. */
   protected benchFit(member: EventParticipant): FitChipView | null {
     const fit = weaponFit(member.weapons, this.assignWeaponKey());
-    if (fit === null) return null;
+    return fit === null ? null : this.fitChip(fit, member.weapons, this.assignWeaponKey());
+  }
+
+  /** Chip of a fit; a certified level reads "Main · Certified" with the certification icon. */
+  private fitChip(
+    fit: WeaponFit,
+    weapons: readonly ParticipantWeapon[] | null | undefined,
+    weaponKey: string | null | undefined,
+  ): FitChipView {
     const chip = WEAPON_FIT_CHIP[fit];
-    return { tone: chip.tone, label: this.t(chip.labelKey), icon: chip.icon };
+    const level = this.t(chip.labelKey);
+    if ((fit === 'main' || fit === 'basic') && weaponCertified(weapons, weaponKey)) {
+      return {
+        tone: chip.tone,
+        label: this.t('weapons.levelCertified', { level }),
+        icon: 'shield-check',
+      };
+    }
+    return { tone: chip.tone, label: level, icon: chip.icon };
   }
 
   /** Warning for the member on a seat: danger when the weapon is locked for them, warning when undeclared. */
@@ -3803,9 +3826,8 @@ export class EventDetailPage {
   protected seatLevel(seat: EventRosterSeat): FitChipView | null {
     if (!seat.participant) return null;
     const fit = weaponFit(seat.participant.weapons, seat.weapon_key);
-    if (fit !== 'main' && fit !== 'good' && fit !== 'basic') return null;
-    const chip = WEAPON_FIT_CHIP[fit];
-    return { tone: chip.tone, label: this.t(chip.labelKey), icon: chip.icon };
+    if (fit !== 'main' && fit !== 'basic') return null;
+    return this.fitChip(fit, seat.participant.weapons, seat.weapon_key);
   }
 
   /**
@@ -3831,14 +3853,7 @@ export class EventDetailPage {
     if (!member || seat.participant?.user_id === member.userId) return null;
     const fit = weaponFit(member.weapons, seat.weapon_key);
     if (fit === null) return null;
-    const chip = WEAPON_FIT_CHIP[fit];
-    return {
-      fit,
-      username: member.username,
-      tone: chip.tone,
-      label: this.t(chip.labelKey),
-      icon: chip.icon,
-    };
+    return { fit, username: member.username, ...this.fitChip(fit, member.weapons, seat.weapon_key) };
   }
 
   protected readonly compStatusParties = computed<readonly CompStatusParty[]>(() =>

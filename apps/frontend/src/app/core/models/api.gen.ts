@@ -5682,6 +5682,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{user_id}/weapons/certification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Certify a member's weapon
+         * @description Officer endpoint: records that the officer vouches the member can play the weapon (`certified: true`), or withdraws that (`certified: false`). The member does not need to have declared the weapon, and declaring or clearing it later never changes the certification. A locked weapon cannot be certified. Requires `users.weapons.certify`. Only the guild owner and platform admins may certify their own weapons. Returns the member's full list afterwards.
+         */
+        put: operations["certify_user_weapon"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/utils/ocr": {
         parameters: {
             query?: never;
@@ -11513,6 +11533,13 @@ export interface components {
             /** @description `action` or `direct`. */
             transport: string;
         };
+        /** @description Certifies, or withdraws the certification of, one of a member's weapons. */
+        CertifyWeaponRequest: {
+            /** @description `true` certifies the weapon, `false` withdraws the certification. */
+            certified: boolean;
+            /** @description Canonical weapon key, for example `weapon:2H_POLEHAMMER`. */
+            weapon_key: string;
+        };
         /** @description Item Power across a whole loadout. */
         CharacterIpBreakdown: {
             /**
@@ -14750,14 +14777,17 @@ export interface components {
         FitScore: {
             /** @description Reasons this pairing cannot be made, empty when it can. */
             blocking: string[];
+            /** @description Whether an officer certified the member on the seat's weapon. */
+            certified?: boolean;
             /** @description The member's signup preference for this seat's build. */
             preference: components["schemas"]["Preference"];
             proficiency?: null | components["schemas"]["WeaponProficiency"];
             /**
              * Format: double
-             * @description Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 3, `good`
-             *     2, `basic` 1; a member who declared no weapons at all scores 0.5 and one who declared only
-             *     other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.
+             * @description Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 2 and
+             *     `basic` 1, and an officer certification adds 0.5 (a certified weapon the member did not
+             *     declare counts as `basic`); a member who declared no weapons at all scores 0.5 and one who
+             *     declared only other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.
              */
             score: number;
         };
@@ -15543,7 +15573,10 @@ export interface components {
         };
         /** @description Replaces every weapon row of a member, locks included. */
         ManageUserWeaponsRequest: {
-            /** @description The complete list of rows. Entries with no proficiency and no lock are dropped. */
+            /**
+             * @description The complete list of rows. Entries with no proficiency and no lock are dropped, except that
+             *     a certified weapon keeps its certification. Locking a certified weapon withdraws it.
+             */
             weapons: components["schemas"]["ManageWeaponInput"][];
         };
         /** @description One weapon row an officer sets for a member. */
@@ -16956,6 +16989,8 @@ export interface components {
         };
         /** @description One weapon row of an event participant: a declared level and/or an officer lock. */
         ParticipantWeaponView: {
+            /** @description Whether an officer certified that the participant can play this weapon. */
+            certified: boolean;
             /** @description Whether an officer locked this weapon for the participant. */
             locked: boolean;
             proficiency?: null | components["schemas"]["WeaponProficiency"];
@@ -19564,7 +19599,10 @@ export interface components {
         };
         /** @description Replaces the caller's declared weapons. */
         UpdateMyWeaponsRequest: {
-            /** @description The complete list of declared weapons. Weapons locked by an officer are left untouched. */
+            /**
+             * @description The complete list of declared weapons. Weapons locked by an officer are left untouched,
+             *     and a certified weapon missing from the list keeps its certification.
+             */
             weapons: components["schemas"]["DeclareWeaponInput"][];
         };
         /** @description Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged. */
@@ -20090,6 +20128,20 @@ export interface components {
         };
         /** @description One weapon of a member, as returned to clients. */
         UserWeaponView: {
+            /** @description Whether an officer certified that the member can play this weapon. */
+            certified: boolean;
+            /**
+             * Format: date-time
+             * @description When the weapon was certified, when certified.
+             */
+            certified_at?: string | null;
+            /** @description Name of the officer that certified it, when certified and the officer still exists. */
+            certified_by_name?: string | null;
+            /**
+             * Format: int64
+             * @description Internal id of the officer that certified it, when certified.
+             */
+            certified_by_user_id?: number | null;
             /** @description Whether an officer locked this weapon for the member. */
             locked: boolean;
             proficiency?: null | components["schemas"]["WeaponProficiency"];
@@ -20223,10 +20275,10 @@ export interface components {
             main_hand_item_id: string;
         };
         /**
-         * @description How well a member says they play a weapon.
+         * @description How well a member says they play a weapon. The UI labels are Main and Base.
          * @enum {string}
          */
-        WeaponProficiency: "main" | "good" | "basic";
+        WeaponProficiency: "main" | "basic";
         /** @description One weapon's share of a force. */
         WeaponShare: {
             /** Format: int64 */
@@ -35857,6 +35909,69 @@ export interface operations {
                 };
             };
             /** @description Unknown or duplicate weapon */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    certify_user_weapon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Internal user ID */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertifyWeaponRequest"];
+            };
+        };
+        responses: {
+            /** @description The member's weapons after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseUserWeapons"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing users.weapons.certify, or certifying oneself without being the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unknown or locked weapon */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -20,8 +20,19 @@ function row(
   weapon_name: string,
   proficiency: UserWeapon['proficiency'],
   locked = false,
+  certifiedBy: string | null = null,
 ): UserWeapon {
-  return { weapon_key, weapon_name, proficiency, locked, updated_at: '2026-11-11T00:00:00Z' };
+  return {
+    weapon_key,
+    weapon_name,
+    proficiency,
+    locked,
+    certified: certifiedBy !== null,
+    certified_by_user_id: certifiedBy !== null ? 7 : null,
+    certified_by_name: certifiedBy,
+    certified_at: certifiedBy !== null ? '2026-11-30T00:00:00Z' : null,
+    updated_at: '2026-11-11T00:00:00Z',
+  };
 }
 
 const catalog = [
@@ -47,7 +58,7 @@ describe('WeaponRoster', () => {
 
   async function create(
     rows: UserWeapon[],
-    inputs: { mode?: 'self' | 'manage'; userId?: number; editable?: boolean } = {},
+    inputs: { mode?: 'self' | 'manage'; userId?: number; editable?: boolean; canCertify?: boolean } = {},
   ): Promise<WeaponRoster> {
     get = vi.fn().mockReturnValue(of(rows));
     put = vi.fn().mockReturnValue(of(rows));
@@ -122,22 +133,43 @@ describe('WeaponRoster', () => {
     expect(host().querySelectorAll('.wr__row--on')).toHaveLength(2);
   });
 
-  it('offers None, Basic, Good and Main as a radio group per weapon', async () => {
+  it('offers None, Base and Main as a radio group per weapon', async () => {
     await create([]);
 
     const group = host().querySelector('fieldset.wr__levels');
     const labels = [...(group?.querySelectorAll('label') ?? [])].map((label) =>
       label.textContent?.trim(),
     );
-    expect(labels).toEqual(['None', 'Basic', 'Good', 'Main']);
+    expect(labels).toEqual(['None', 'Base', 'Main']);
     expect(group?.querySelector('legend')?.textContent).toContain('Level for');
+  });
+
+  it('explains every level, a certification and a lock in a legend on top', async () => {
+    await create([]);
+
+    const legend = host().querySelector('.wr__legend');
+    const terms = [...(legend?.querySelectorAll('dt') ?? [])].map((term) => term.textContent?.trim());
+    expect(terms).toEqual(['None', 'Base', 'Main', 'Certified', 'Locked']);
+    expect(legend?.textContent).toContain('Only officers can give or remove it.');
+  });
+
+  it('shows who certified a weapon, and a member gets no certify button', async () => {
+    await create([row(POLE, 'Polehammer', 'basic', false, 'olga')]);
+
+    expect(host().querySelector('.wr__row--certified .wr__certified')?.textContent).toContain(
+      'Certified by olga',
+    );
+    expect(host().querySelector('.wr__certify')).toBeNull();
+    expect(host().querySelector('.wr__summary')?.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Certified 1',
+    );
   });
 
   it('declares a weapon in one click and saves only declared, unlocked weapons', async () => {
     await create([row(POLE, 'Polehammer', 'main'), row(HOLY, 'Holy Staff', null, true)]);
 
     expect(button('Save weapons')).toBeUndefined();
-    radio(BOW, 'good')?.click();
+    radio(BOW, 'basic')?.click();
     await settle();
 
     expect(host().querySelector('.wr__dirty')?.textContent).toContain('Unsaved changes: 1');
@@ -147,7 +179,7 @@ describe('WeaponRoster', () => {
     expect(put).toHaveBeenCalledWith('api/users/me/weapons', {
       weapons: [
         { weapon_key: POLE, proficiency: 'main' },
-        { weapon_key: BOW, proficiency: 'good' },
+        { weapon_key: BOW, proficiency: 'basic' },
       ],
     });
   });
@@ -170,7 +202,7 @@ describe('WeaponRoster', () => {
     await create([row(POLE, 'Polehammer', 'main')]);
     const before = names();
 
-    radio(POLE, 'good')?.click();
+    radio(POLE, 'basic')?.click();
     await settle();
     expect(names()).toEqual(before);
     expect(host().querySelector('.wr__bar')).not.toBeNull();
@@ -196,13 +228,13 @@ describe('WeaponRoster', () => {
   });
 
   it('shows a locked weapon with a quiet lock state and no way to change it', async () => {
-    await create([row(POLE, 'Polehammer', 'good', true)]);
+    await create([row(POLE, 'Polehammer', 'basic', true)]);
 
     expect(host().textContent).toContain('Locked by an officer');
     expect(host().querySelector('.wr__row--locked')).not.toBeNull();
     const locked = host().querySelector<HTMLInputElement>(`input[name="weapon-level-${POLE}"]`);
     expect(locked?.closest('fieldset')?.disabled).toBe(true);
-    expect(checkedLevel(POLE)).toBe('good');
+    expect(checkedLevel(POLE)).toBe('basic');
     expect(host().querySelector('button[aria-pressed][aria-label^="Lock"]')).toBeNull();
   });
 
@@ -242,8 +274,8 @@ describe('WeaponRoster', () => {
 
     const summary = host().querySelector('.wr__summary')?.textContent?.replace(/\s+/g, ' ') ?? '';
     expect(summary).toContain('Main 2');
-    expect(summary).toContain('Good 0');
-    expect(summary).toContain('Basic 1');
+    expect(summary).toContain('Base 1');
+    expect(summary).toContain('Certified 0');
     expect(summary).toContain('1 locked');
   });
 
@@ -257,7 +289,7 @@ describe('WeaponRoster', () => {
   });
 
   it('filters by family and by level, and shows only declared weapons on request', async () => {
-    await create([row(POLE, 'Polehammer', 'main'), row(BOW, 'Bow', 'good')]);
+    await create([row(POLE, 'Polehammer', 'main'), row(BOW, 'Bow', 'basic')]);
 
     const selects = host().querySelectorAll<HTMLSelectElement>('select');
     await choose(selects[0], 'bows');
@@ -343,6 +375,49 @@ describe('WeaponRoster', () => {
     expect(host().querySelector('button[aria-pressed][aria-label^="Lock"]')).toBeNull();
     expect(host().querySelector('fieldset')?.disabled).toBe(true);
     expect(host().textContent).not.toContain('Save weapons');
+  });
+
+  it('lets an officer certify a weapon at once without losing unsaved level edits', async () => {
+    await create([row(POLE, 'Polehammer', 'basic')], {
+      mode: 'manage',
+      userId: 9,
+      editable: true,
+      canCertify: true,
+    });
+    // An unsaved level edit on another weapon.
+    radio(BOW, 'main')?.click();
+    await settle();
+
+    put.mockReturnValueOnce(of([row(POLE, 'Polehammer', 'basic', false, 'olga')]));
+    host().querySelector<HTMLButtonElement>('button[aria-label="Certify Polehammer"]')?.click();
+    await settle();
+
+    expect(put).toHaveBeenCalledWith('api/users/9/weapons/certification', {
+      weapon_key: POLE,
+      certified: true,
+    });
+    const toggle = host().querySelector('button[aria-label="Withdraw the certification of Polehammer"]');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    expect(host().textContent).toContain('Certified by olga');
+    expect(checkedLevel(BOW)).toBe('main');
+    expect(host().querySelector('.wr__dirty')?.textContent).toContain('Unsaved changes: 1');
+  });
+
+  it('cannot certify a locked weapon, and a certifier without the manage permission sees every weapon', async () => {
+    await create([row(POLE, 'Polehammer', null, true)], {
+      mode: 'manage',
+      userId: 9,
+      editable: false,
+      canCertify: true,
+    });
+
+    expect(names()).toHaveLength(4);
+    expect(
+      host().querySelector<HTMLButtonElement>('button[aria-label="Certify Polehammer"]')?.disabled,
+    ).toBe(true);
+    expect(host().querySelector<HTMLButtonElement>('button[aria-label="Certify Bow"]')?.disabled).toBe(
+      false,
+    );
   });
 
   it('says so when a read-only view has nothing declared', async () => {

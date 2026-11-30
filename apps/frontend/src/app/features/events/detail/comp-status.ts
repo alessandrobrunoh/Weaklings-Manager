@@ -5,7 +5,12 @@ import type {
   WeaponProficiency,
 } from '../../../core/models/api.models';
 import type { TranslationKey } from '../../../i18n/en';
-import { proficiencyRank, weaponFit, type WeaponFit } from '../../../shared/data/user-weapons';
+import {
+  proficiencyRank,
+  weaponCertified,
+  weaponFit,
+  type WeaponFit,
+} from '../../../shared/data/user-weapons';
 import { compareSeatsByRole, groupSeatsByRole } from './roster-lobby';
 
 /**
@@ -16,14 +21,13 @@ import { compareSeatsByRole, groupSeatsByRole } from './roster-lobby';
 export interface WeaponFitChip {
   readonly tone: 'success' | 'info' | 'neutral' | 'warning' | 'error';
   readonly labelKey: TranslationKey;
-  readonly icon: 'alert' | 'lock' | null;
+  readonly icon: 'alert' | 'lock' | 'shield-check' | null;
 }
 
 /** Chip per weapon fit. The label always names the state, so colour is never the only cue. */
 export const WEAPON_FIT_CHIP: Readonly<Record<WeaponFit, WeaponFitChip>> = {
   main: { tone: 'success', labelKey: 'weapons.proficiency.main', icon: null },
-  good: { tone: 'info', labelKey: 'weapons.proficiency.good', icon: null },
-  basic: { tone: 'neutral', labelKey: 'weapons.proficiency.basic', icon: null },
+  basic: { tone: 'info', labelKey: 'weapons.proficiency.basic', icon: null },
   no_declarations: { tone: 'neutral', labelKey: 'weapons.fit.noDeclarations', icon: null },
   not_declared: { tone: 'warning', labelKey: 'weapons.notDeclared', icon: 'alert' },
   locked: { tone: 'error', labelKey: 'weapons.locked', icon: 'lock' },
@@ -32,7 +36,6 @@ export const WEAPON_FIT_CHIP: Readonly<Record<WeaponFit, WeaponFitChip>> = {
 /** Fits in display order, best first. */
 export const WEAPON_FIT_ORDER: readonly WeaponFit[] = [
   'main',
-  'good',
   'basic',
   'no_declarations',
   'not_declared',
@@ -45,7 +48,6 @@ export type WeaponFitCounts = Readonly<Record<WeaponFit, number>>;
 export function seatedFitCounts(seats: readonly EventRosterSeat[]): WeaponFitCounts {
   const counts: Record<WeaponFit, number> = {
     main: 0,
-    good: 0,
     basic: 0,
     no_declarations: 0,
     not_declared: 0,
@@ -72,6 +74,7 @@ export type CompAdvice =
       readonly userId: number;
       readonly username: string;
       readonly proficiency: WeaponProficiency;
+      readonly certified: boolean;
     }
   | { readonly kind: 'missing_role'; readonly partyNumber: number; readonly role: string }
   | { readonly kind: 'no_bench'; readonly openSeats: number };
@@ -92,9 +95,21 @@ function signupPreference(member: BenchCandidate, seat: EventRosterSeat): number
 }
 
 /**
- * Waiting players who play an open seat's weapon at Main or Good, one per seat and one seat per
- * player. Pairs are taken best first: level, then the player's own signup choice, then board
- * order, then waiting-list order.
+ * Whether a waiting player is worth suggesting for an open seat: they play its weapon at Main, or
+ * an officer certified them on it.
+ */
+export function strongWeaponFit(
+  weapons: readonly ParticipantWeapon[] | null | undefined,
+  weaponKey: string | null | undefined,
+): boolean {
+  return weaponFit(weapons, weaponKey) === 'main' || weaponCertified(weapons, weaponKey);
+}
+
+/**
+ * Waiting players who play an open seat's weapon at Main or are certified on it, one per seat and
+ * one seat per player. Pairs are taken best first: level (a certified level ahead of the same
+ * level uncertified), then the player's own signup choice, then board order, then waiting-list
+ * order.
  */
 export function benchMatches(
   seats: readonly EventRosterSeat[],
@@ -106,17 +121,23 @@ export function benchMatches(
     seat: EventRosterSeat;
     member: BenchCandidate;
     level: WeaponProficiency;
+    certified: boolean;
     benchIndex: number;
   }[] = [];
   bench.forEach((member, benchIndex) => {
     for (const seat of open) {
-      const fit = weaponFit(member.weapons, seat.weapon_key);
-      if (fit === 'main' || fit === 'good') pairs.push({ seat, member, level: fit, benchIndex });
+      if (!strongWeaponFit(member.weapons, seat.weapon_key)) continue;
+      const level: WeaponProficiency =
+        weaponFit(member.weapons, seat.weapon_key) === 'main' ? 'main' : 'basic';
+      const certified = weaponCertified(member.weapons, seat.weapon_key);
+      pairs.push({ seat, member, level, certified, benchIndex });
     }
   });
+  const levelRank = (pair: { level: WeaponProficiency; certified: boolean }) =>
+    proficiencyRank(pair.level) * 2 + (pair.certified ? 0 : 1);
   pairs.sort(
     (left, right) =>
-      proficiencyRank(left.level) - proficiencyRank(right.level) ||
+      levelRank(left) - levelRank(right) ||
       signupPreference(left.member, left.seat) - signupPreference(right.member, right.seat) ||
       (seatRank.get(left.seat.key) ?? 0) - (seatRank.get(right.seat.key) ?? 0) ||
       left.benchIndex - right.benchIndex,
@@ -135,6 +156,7 @@ export function benchMatches(
       userId: pair.member.user_id,
       username: pair.member.username,
       proficiency: pair.level,
+      certified: pair.certified,
     });
   }
   return matches.sort((left, right) => boardOrder(left.seat, right.seat));
@@ -185,12 +207,13 @@ export interface CarriedWeapon {
   readonly key: string;
   readonly name: string;
   readonly base: string;
+  /** An officer certified the member on it. */
+  readonly certified: boolean;
 }
 
 /** The moved member's weapons per level; locked weapons are listed apart, whatever their level. */
 export interface CarriedWeaponGroups {
   readonly main: readonly CarriedWeapon[];
-  readonly good: readonly CarriedWeapon[];
   readonly basic: readonly CarriedWeapon[];
   readonly locked: readonly CarriedWeapon[];
 }
@@ -201,15 +224,21 @@ export function carriedWeaponGroups(
 ): CarriedWeaponGroups {
   const groups: Record<keyof CarriedWeaponGroups, CarriedWeapon[]> = {
     main: [],
-    good: [],
     basic: [],
     locked: [],
   };
   for (const weapon of weapons ?? []) {
     const base = weapon.weapon_key.replace(/^weapon:/, '');
-    const entry = { key: weapon.weapon_key, name: nameOf(base), base };
+    const entry = {
+      key: weapon.weapon_key,
+      name: nameOf(base),
+      base,
+      certified: Boolean(weapon.certified && !weapon.locked),
+    };
     if (weapon.locked) groups.locked.push(entry);
     else if (weapon.proficiency) groups[weapon.proficiency].push(entry);
+    // A certified weapon the member never declared still counts as Base.
+    else if (weapon.certified) groups.basic.push(entry);
   }
   for (const list of Object.values(groups)) list.sort((a, b) => a.name.localeCompare(b.name));
   return groups;

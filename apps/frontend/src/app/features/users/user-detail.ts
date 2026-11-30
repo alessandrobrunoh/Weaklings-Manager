@@ -414,7 +414,12 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
 
         <!-- ================= WEAPONS ================= -->
         @if (activeTab() === 'weapons') {
-          <app-weapon-roster mode="manage" [userId]="user.id" [editable]="canManageWeapons()" />
+          <app-weapon-roster
+            mode="manage"
+            [userId]="user.id"
+            [editable]="canManageWeapons()"
+            [canCertify]="canCertifyWeapons(user.id)"
+          />
         }
 
         <!-- ================= PROGRESSION ================= -->
@@ -700,6 +705,18 @@ export class UserDetailPage {
   protected readonly canManageWeapons = computed(() =>
     this.auth.hasPermission('users.weapons.manage'),
   );
+
+  /**
+   * Certifying a member's weapon takes `users.weapons.certify`. An officer never certifies their
+   * own weapons; the guild owner and platform admins may (the backend applies the same rule).
+   */
+  protected canCertifyWeapons(memberId: number): boolean {
+    const profile = this.auth.profile();
+    if (!profile) return false;
+    const unrestricted = profile.is_superadmin || profile.is_tenant_owner === true;
+    if (!unrestricted && !this.auth.hasPermission('users.weapons.certify')) return false;
+    return unrestricted || profile.user_id !== memberId;
+  }
 
   protected readonly canManageLinks = computed(
     () =>

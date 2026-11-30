@@ -63,6 +63,7 @@ export type PermissionKey =
   | 'splits.islands.manage'
   | 'users.create'
   | 'users.weapons.manage'
+  | 'users.weapons.certify'
   | 'permissions.reload'
   | 'roles.manage'
   | 'autorole.manage'
@@ -308,21 +309,33 @@ export interface UserProfile {
   blocked_reason?: string;
 }
 
-/** How well a member plays a weapon. UI labels are Main / Good / Basic. */
-export type WeaponProficiency = 'main' | 'good' | 'basic';
+/** How well a member plays a weapon. UI labels are Main / Base (`basic` is shown as "Base"). */
+export type WeaponProficiency = 'main' | 'basic';
 
 /**
  * One weapon in a member's "My weapons" list.
  *
- * `weapon_key` is `weapon:{BASE}` (tier-less base identifier, no enchantment). `proficiency: null` means the member never declared it and the row
- * only exists because an officer locked it.
+ * `weapon_key` is `weapon:{BASE}` (tier-less base identifier, no enchantment). `proficiency: null`
+ * means the member never declared it and the row only exists because an officer locked or
+ * certified it. A weapon is never locked and certified at once.
  */
 export interface UserWeapon {
   weapon_key: string;
   weapon_name: string;
   proficiency: WeaponProficiency | null;
   locked: boolean;
+  /** An officer vouches the member can play this weapon. Only officers set or clear it. */
+  certified: boolean;
+  certified_by_user_id: number | null;
+  certified_by_name: string | null;
+  certified_at: string | null;
   updated_at: string;
+}
+
+/** Body of `PUT /api/users/{id}/weapons/certification`. */
+export interface CertifyWeaponRequest {
+  weapon_key: string;
+  certified: boolean;
 }
 
 export interface DeclareWeaponInput {
@@ -351,6 +364,8 @@ export interface ParticipantWeapon {
   weapon_key: string;
   proficiency: WeaponProficiency | null;
   locked: boolean;
+  /** Optional so older payloads and fixtures read as "not certified". */
+  certified?: boolean;
 }
 
 /** Whether a member may sign up with a build, given their declared weapons. */
@@ -1143,12 +1158,15 @@ export interface RosterFitScore {
    * declared only other weapons.
    */
   proficiency: WeaponProficiency | null;
+  /** Whether an officer certified the member on the seat's weapon. */
+  certified?: boolean;
   preference: RosterFitPreference;
   /** Reasons this pairing cannot be made; empty when it can. */
   blocking: string[];
   /**
-   * Higher is better: main 3, good 2, basic 1, no declared weapons 0.5, only other weapons 0.1,
-   * plus 0.5 for a primary and 0.25 for a secondary signup preference.
+   * Higher is better: main 2, basic 1, plus 0.5 when certified (a certified weapon the member did
+   * not declare counts as basic); no declared weapons 0.5, only other weapons 0.1; plus 0.5 for a
+   * primary and 0.25 for a secondary signup preference.
    */
   score: number;
 }

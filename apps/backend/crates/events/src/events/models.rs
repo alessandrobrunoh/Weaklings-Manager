@@ -405,6 +405,8 @@ pub struct ParticipantWeaponView {
     pub proficiency: Option<backend_identity::users::weapons::WeaponProficiency>,
     /// Whether an officer locked this weapon for the participant.
     pub locked: bool,
+    /// Whether an officer certified that the participant can play this weapon.
+    pub certified: bool,
 }
 
 /// A battle linked to an event session.

@@ -11431,6 +11431,24 @@
         ],
         "type": "object"
       },
+      "CertifyWeaponRequest": {
+        "description": "Certifies, or withdraws the certification of, one of a member's weapons.",
+        "properties": {
+          "certified": {
+            "description": "`true` certifies the weapon, `false` withdraws the certification.",
+            "type": "boolean"
+          },
+          "weapon_key": {
+            "description": "Canonical weapon key, for example `weapon:2H_POLEHAMMER`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weapon_key",
+          "certified"
+        ],
+        "type": "object"
+      },
       "CharacterIpBreakdown": {
         "description": "Item Power across a whole loadout.",
         "properties": {
@@ -17441,6 +17459,10 @@
             },
             "type": "array"
           },
+          "certified": {
+            "description": "Whether an officer certified the member on the seat's weapon.",
+            "type": "boolean"
+          },
           "preference": {
             "$ref": "#/components/schemas/Preference",
             "description": "The member's signup preference for this seat's build."
@@ -17457,7 +17479,7 @@
             ]
           },
           "score": {
-            "description": "Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 3, `good`\n2, `basic` 1; a member who declared no weapons at all scores 0.5 and one who declared only\nother weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.",
+            "description": "Higher is a better fit. Declared proficiency on the seat's weapon scores `main` 2 and\n`basic` 1, and an officer certification adds 0.5 (a certified weapon the member did not\ndeclare counts as `basic`); a member who declared no weapons at all scores 0.5 and one who\ndeclared only other weapons 0.1; a primary signup adds 0.5 and a secondary one 0.25.",
             "format": "double",
             "type": "number"
           }
@@ -19256,7 +19278,7 @@
         "description": "Replaces every weapon row of a member, locks included.",
         "properties": {
           "weapons": {
-            "description": "The complete list of rows. Entries with no proficiency and no lock are dropped.",
+            "description": "The complete list of rows. Entries with no proficiency and no lock are dropped, except that\na certified weapon keeps its certification. Locking a certified weapon withdraws it.",
             "items": {
               "$ref": "#/components/schemas/ManageWeaponInput"
             },
@@ -21744,6 +21766,10 @@
       "ParticipantWeaponView": {
         "description": "One weapon row of an event participant: a declared level and/or an officer lock.",
         "properties": {
+          "certified": {
+            "description": "Whether an officer certified that the participant can play this weapon.",
+            "type": "boolean"
+          },
           "locked": {
             "description": "Whether an officer locked this weapon for the participant.",
             "type": "boolean"
@@ -21766,7 +21792,8 @@
         },
         "required": [
           "weapon_key",
-          "locked"
+          "locked",
+          "certified"
         ],
         "type": "object"
       },
@@ -27296,7 +27323,7 @@
         "description": "Replaces the caller's declared weapons.",
         "properties": {
           "weapons": {
-            "description": "The complete list of declared weapons. Weapons locked by an officer are left untouched.",
+            "description": "The complete list of declared weapons. Weapons locked by an officer are left untouched,\nand a certified weapon missing from the list keeps its certification.",
             "items": {
               "$ref": "#/components/schemas/DeclareWeaponInput"
             },
@@ -28242,6 +28269,33 @@
       "UserWeaponView": {
         "description": "One weapon of a member, as returned to clients.",
         "properties": {
+          "certified": {
+            "description": "Whether an officer certified that the member can play this weapon.",
+            "type": "boolean"
+          },
+          "certified_at": {
+            "description": "When the weapon was certified, when certified.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certified_by_name": {
+            "description": "Name of the officer that certified it, when certified and the officer still exists.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certified_by_user_id": {
+            "description": "Internal id of the officer that certified it, when certified.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "locked": {
             "description": "Whether an officer locked this weapon for the member.",
             "type": "boolean"
@@ -28275,6 +28329,7 @@
           "weapon_key",
           "weapon_name",
           "locked",
+          "certified",
           "updated_at"
         ],
         "type": "object"
@@ -28505,10 +28560,9 @@
         "type": "object"
       },
       "WeaponProficiency": {
-        "description": "How well a member says they play a weapon.",
+        "description": "How well a member says they play a weapon. The UI labels are Main and Base.",
         "enum": [
           "main",
-          "good",
           "basic"
         ],
         "type": "string"
@@ -51753,6 +51807,95 @@
           }
         ],
         "summary": "Replace a member's weapons and locks",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{user_id}/weapons/certification": {
+      "put": {
+        "description": "Officer endpoint: records that the officer vouches the member can play the weapon (`certified: true`), or withdraws that (`certified: false`). The member does not need to have declared the weapon, and declaring or clearing it later never changes the certification. A locked weapon cannot be certified. Requires `users.weapons.certify`. Only the guild owner and platform admins may certify their own weapons. Returns the member's full list afterwards.",
+        "operationId": "certify_user_weapon",
+        "parameters": [
+          {
+            "description": "Internal user ID",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertifyWeaponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseUserWeapons"
+                }
+              }
+            },
+            "description": "The member's weapons after the change"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing users.weapons.certify, or certifying oneself without being the owner"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "User not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unknown or locked weapon"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          }
+        ],
+        "summary": "Certify a member's weapon",
         "tags": [
           "users"
         ]

@@ -1142,7 +1142,7 @@ describe('EventDetailPage weapon fit on the Parties board', () => {
   it('warns on a seat held by someone who locked or never declared its weapon', () => {
     const page = createPage();
     const lockedOccupant = member(1, [{ weapon_key: POLE, proficiency: null, locked: true }]);
-    const undeclaredOccupant = member(2, [{ weapon_key: HOLY, proficiency: 'good', locked: false }]);
+    const undeclaredOccupant = member(2, [{ weapon_key: HOLY, proficiency: 'basic', locked: false }]);
     const fineOccupant = member(3, [{ weapon_key: POLE, proficiency: 'basic', locked: false }]);
     const newcomer = member(4, []);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { OpenAlbionItem, ParticipantWeapon } from '../../core/models/api.models';
+import type { OpenAlbionItem, ParticipantWeapon, UserWeapon } from '../../core/models/api.models';
 import {
   buildWeaponEntries,
   countWeaponDraftChanges,
@@ -17,9 +17,11 @@ import {
   weaponDraftsChanged,
   weaponFiltersActive,
   weaponFamilyOfKey,
+  weaponCertified,
   weaponFit,
   weaponKeyForIdentifier,
   weaponOptionsFromCatalog,
+  withCertification,
   type WeaponDraft,
   type WeaponFilters,
 } from './user-weapons';
@@ -32,8 +34,29 @@ function weapon(
   weapon_key: string,
   proficiency: ParticipantWeapon['proficiency'],
   locked = false,
+  certified = false,
 ): ParticipantWeapon {
-  return { weapon_key, proficiency, locked };
+  return { weapon_key, proficiency, locked, certified };
+}
+
+function row(
+  weapon_key: string,
+  weapon_name: string,
+  proficiency: UserWeapon['proficiency'],
+  extra: Partial<UserWeapon> = {},
+): UserWeapon {
+  return {
+    weapon_key,
+    weapon_name,
+    proficiency,
+    locked: false,
+    certified: false,
+    certified_by_user_id: null,
+    certified_by_name: null,
+    certified_at: null,
+    updated_at: '',
+    ...extra,
+  };
 }
 
 describe('weaponKeyForIdentifier', () => {
@@ -46,7 +69,7 @@ describe('weaponKeyForIdentifier', () => {
 describe('weapon requests', () => {
   const drafts: WeaponDraft[] = [
     { weapon_key: POLE, weapon_name: 'Polehammer', proficiency: 'main', locked: false },
-    { weapon_key: HOLY, weapon_name: 'Holy Staff', proficiency: 'good', locked: true },
+    { weapon_key: HOLY, weapon_name: 'Holy Staff', proficiency: 'basic', locked: true },
     { weapon_key: 'weapon:2H_BOW', weapon_name: 'Bow', proficiency: null, locked: true },
     { weapon_key: 'weapon:2H_AXE', weapon_name: 'Greataxe', proficiency: null, locked: false },
   ];
@@ -60,7 +83,7 @@ describe('weapon requests', () => {
   it('sends levels and locks for the officer and drops empty rows', () => {
     expect(manageUserWeaponsRequest(drafts).weapons).toEqual([
       { weapon_key: POLE, proficiency: 'main', locked: false },
-      { weapon_key: HOLY, proficiency: 'good', locked: true },
+      { weapon_key: HOLY, proficiency: 'basic', locked: true },
       { weapon_key: 'weapon:2H_BOW', proficiency: null, locked: true },
     ]);
   });
@@ -68,17 +91,63 @@ describe('weapon requests', () => {
   it('detects changes regardless of order', () => {
     expect(weaponDraftsChanged(drafts, [...drafts].reverse())).toBe(false);
     expect(
-      weaponDraftsChanged(drafts, [{ ...drafts[0], proficiency: 'good' }, ...drafts.slice(1)]),
+      weaponDraftsChanged(drafts, [{ ...drafts[0], proficiency: 'basic' }, ...drafts.slice(1)]),
     ).toBe(true);
   });
 
-  it('orders loaded rows main, good, basic, then lock-only', () => {
+  it('orders loaded rows main, basic, then rows with no level', () => {
     const rows = draftsFromWeapons([
-      { weapon_key: 'weapon:A', weapon_name: 'Zed', proficiency: null, locked: true, updated_at: '' },
-      { weapon_key: 'weapon:B', weapon_name: 'Basic', proficiency: 'basic', locked: false, updated_at: '' },
-      { weapon_key: 'weapon:C', weapon_name: 'Main', proficiency: 'main', locked: false, updated_at: '' },
+      row('weapon:A', 'Zed', null, { locked: true }),
+      row('weapon:B', 'Basic', 'basic'),
+      row('weapon:C', 'Main', 'main'),
     ]);
-    expect(rows.map((row) => row.weapon_name)).toEqual(['Main', 'Basic', 'Zed']);
+    expect(rows.map((entry) => entry.weapon_name)).toEqual(['Main', 'Basic', 'Zed']);
+  });
+
+  it('never sends a certification with a list save', () => {
+    const certifiedOnly: WeaponDraft[] = [
+      { weapon_key: POLE, weapon_name: 'Polehammer', proficiency: null, locked: false, certified: true },
+    ];
+    expect(updateMyWeaponsRequest(certifiedOnly).weapons).toEqual([]);
+    expect(manageUserWeaponsRequest(certifiedOnly).weapons).toEqual([]);
+  });
+});
+
+describe('withCertification', () => {
+  const draft = (key: string, proficiency: WeaponDraft['proficiency'], certified = false): WeaponDraft => ({
+    weapon_key: key,
+    weapon_name: key,
+    proficiency,
+    locked: false,
+    certified,
+  });
+
+  it('takes only the certification into the draft, keeping an unsaved level', () => {
+    const certifiedRow = row(POLE, 'Polehammer', 'basic', {
+      certified: true,
+      certified_by_name: 'olga',
+    });
+    // The officer changed the level to Main without saving; the server still says Base.
+    const next = withCertification([draft(POLE, 'main'), draft(HOLY, 'basic')], POLE, certifiedRow, 'draft');
+    expect(next.find((entry) => entry.weapon_key === POLE)).toMatchObject({
+      proficiency: 'main',
+      certified: true,
+      certified_by_name: 'olga',
+    });
+    expect(next.find((entry) => entry.weapon_key === HOLY)?.proficiency).toBe('basic');
+  });
+
+  it('adds a certified weapon nobody declared and drops it again once withdrawn', () => {
+    const certifiedRow = row(POLE, 'Polehammer', null, { certified: true });
+    const added = withCertification([], POLE, certifiedRow, 'draft');
+    expect(added).toHaveLength(1);
+    expect(withCertification(added, POLE, undefined, 'draft')).toEqual([]);
+  });
+
+  it('takes the server row as a whole for the saved list', () => {
+    const certifiedRow = row(POLE, 'Polehammer', 'basic', { certified: true });
+    const saved = withCertification([draft(POLE, 'main')], POLE, certifiedRow, 'server');
+    expect(saved).toEqual([expect.objectContaining({ proficiency: 'basic', certified: true })]);
   });
 });
 
@@ -113,7 +182,15 @@ describe('weapon fit on a seat', () => {
   });
 
   it('reads the declared level', () => {
-    expect(weaponFit([weapon(POLE, 'good')], POLE)).toBe('good');
+    expect(weaponFit([weapon(POLE, 'basic')], POLE)).toBe('basic');
+  });
+
+  it('counts a certified weapon the member never declared as Base, and never warns on it', () => {
+    const weapons = [weapon(HOLY, 'main'), weapon(POLE, null, false, true)];
+    expect(weaponFit(weapons, POLE)).toBe('basic');
+    expect(weaponCertified(weapons, POLE)).toBe(true);
+    expect(seatWeaponWarning(weapons, POLE)).toBeNull();
+    expect(weaponCertified([weapon(POLE, 'main', true, true)], POLE)).toBe(false);
   });
 
   it('distinguishes no declarations from a weapon that was not declared', () => {
@@ -144,15 +221,17 @@ describe('sortBenchForWeapon', () => {
     member('none', []),
     member('basic', [weapon(POLE, 'basic')]),
     member('main', [weapon(POLE, 'main')]),
-    member('good-a', [weapon(POLE, 'good')]),
-    member('good-b', [weapon(POLE, 'good')]),
+    member('certified-basic-a', [weapon(POLE, 'basic', false, true)]),
+    member('certified-only', [weapon(POLE, null, false, true)]),
+    member('certified-main', [weapon(POLE, 'main', false, true)]),
   ];
 
-  it('puts main, good, basic, no declarations, not declared, locked last', () => {
+  it('puts certified main, main, certified base, base, no declarations, not declared, locked last', () => {
     expect(sortBenchForWeapon(bench, POLE).map((entry) => entry.name)).toEqual([
+      'certified-main',
       'main',
-      'good-a',
-      'good-b',
+      'certified-basic-a',
+      'certified-only',
       'basic',
       'none',
       'not-declared',
@@ -203,9 +282,10 @@ describe('groupWeaponDrafts', () => {
   const draft = (
     weapon_key: string,
     weapon_name: string,
-    proficiency: WeaponDraft['proficiency'] = 'good',
+    proficiency: WeaponDraft['proficiency'] = 'basic',
     locked = false,
-  ): WeaponDraft => ({ weapon_key, weapon_name, proficiency, locked });
+    certified = false,
+  ): WeaponDraft => ({ weapon_key, weapon_name, proficiency, locked, certified });
 
   it('classifies a weapon key into its family', () => {
     expect(weaponFamilyOfKey(POLE)).toBe('hammers');
@@ -218,21 +298,22 @@ describe('groupWeaponDrafts', () => {
       draft(HOLY, 'Holy Staff', 'main'),
       draft('weapon:2H_BOW', 'Bow', 'basic'),
       draft('weapon:2H_LONGBOW', 'Longbow', 'main'),
-      draft('weapon:2H_WARBOW', 'Warbow', 'good'),
+      draft('weapon:2H_WARBOW', 'Warbow', 'basic'),
     ]);
     expect(groups.map((group) => group.family)).toEqual(['bows', 'holy_staffs']);
     expect(groups[0].drafts.map((entry) => entry.weapon_name)).toEqual(['Bow', 'Longbow', 'Warbow']);
   });
 
-  it('counts levels and locks', () => {
+  it('counts levels, certifications and locks', () => {
     expect(
       summarizeWeaponDrafts([
-        draft(POLE, 'Polehammer', 'main'),
+        draft(POLE, 'Polehammer', 'main', false, true),
         draft(HOLY, 'Holy Staff', 'main', true),
         draft('weapon:2H_BOW', 'Bow', null, true),
         draft('weapon:2H_AXE', 'Greataxe', 'basic'),
+        draft('weapon:2H_LONGBOW', 'Longbow', null, false, true),
       ]),
-    ).toEqual({ main: 2, good: 0, basic: 1, locked: 2 });
+    ).toEqual({ main: 2, basic: 1, certified: 2, locked: 2 });
   });
 });
 
@@ -305,6 +386,18 @@ describe('weapon grid helpers', () => {
     ).toEqual([POLE]);
   });
 
+  it('filters certified weapons and counts them as declared', () => {
+    const entries = buildWeaponEntries(options, [
+      { ...draft(BOW, 'Bow', null), certified: true, certified_by_name: 'olga' },
+      draft(POLE, 'Polehammer', 'main'),
+    ]);
+    const keys = (level: WeaponFilters['level']) =>
+      filterWeaponEntries(entries, { query: '', family: 'all', level }).map((entry) => entry.key);
+    expect(keys('certified')).toEqual([BOW]);
+    expect(keys('declared')).toEqual([POLE, BOW]);
+    expect(entries.find((entry) => entry.key === BOW)?.certifiedBy).toBe('olga');
+  });
+
   it('knows when a filter is active', () => {
     expect(weaponFiltersActive({ query: ' ', family: 'all', level: 'all' })).toBe(false);
     expect(weaponFiltersActive({ query: 'a', family: 'all', level: 'all' })).toBe(true);
@@ -314,7 +407,7 @@ describe('weapon grid helpers', () => {
 
   it('groups entries by family in display order with declared counts', () => {
     const groups = groupWeaponEntries(
-      buildWeaponEntries(options, [draft('weapon:2H_LONGBOW', 'Longbow', 'good')]),
+      buildWeaponEntries(options, [draft('weapon:2H_LONGBOW', 'Longbow', 'basic')]),
     );
     expect(groups.map((group) => group.family)).toEqual(['hammers', 'bows', 'holy_staffs']);
     expect(groups[1].entries.map((entry) => entry.name)).toEqual(['Bow', 'Longbow']);
@@ -326,7 +419,7 @@ describe('weapon grid helpers', () => {
     expect(countWeaponDraftChanges(saved, saved)).toBe(0);
     expect(
       countWeaponDraftChanges(saved, [
-        draft(POLE, 'Polehammer', 'good'),
+        draft(POLE, 'Polehammer', 'basic'),
         draft(HOLY, 'Holy Staff', 'main'),
       ]),
     ).toBe(3);
