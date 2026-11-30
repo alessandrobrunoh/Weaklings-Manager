@@ -5531,6 +5531,7 @@ impl Default for EventService {
 /// link is in place, and the officer fills in the haul once the fight is over.
 /// Participants are seeded from the event's sign-ups the first time the split
 /// is updated, which is later than creation time and therefore more accurate.
+/// Fee and market tax come from the guild settings, like a split created by hand.
 async fn create_linked_split(
     db: &impl sea_orm::ConnectionTrait,
     creator_id: i64,
@@ -5542,10 +5543,13 @@ async fn create_linked_split(
     use backend_entities::status::splits::SplitStatus;
     use sea_orm::prelude::Decimal;
 
+    let (fee, market_tax) = backend_splits::service::guild_split_defaults(db).await?;
     split::ActiveModel {
         created_by: Set(creator_id),
         status: Set(SplitStatus::AwaitingEvent.to_string()),
         estimated_market_value: Set(Decimal::ZERO),
+        fee: Set(fee),
+        market_tax: Set(market_tax),
         repair_value: Set(Decimal::ZERO),
         bags_value: Set(Decimal::ZERO),
         note: Set(Some(format!("Auto-created for event: {event_title}"))),
@@ -9686,6 +9690,78 @@ mod tests {
             .unwrap();
         assert_eq!(splits.items.len(), 1);
         assert_eq!(splits.items[0].island_tab_id, Some(tab_id));
+    }
+
+    #[tokio::test]
+    async fn linked_split_uses_guild_fee_and_market_tax_defaults() {
+        let db = seed_db().await;
+        let admin = insert_user(&db, "admin", "admin@example.com").await;
+        let cat = create_comp_category(&db, "ZvZ").await;
+        let comp_id = create_comp(&db, "Main Comp", cat, None, vec![]).await;
+        db.execute_unprepared(
+            "UPDATE guild_settings SET default_split_fee = 12.5, market_tax_percent = 4 WHERE id = 1",
+        )
+        .await
+        .unwrap();
+        let island = backend_splits::service::SplitService::new()
+            .create_island(
+                &db,
+                backend_splits::models::CreateIslandRequest {
+                    name: "x".to_string(),
+                    city: "lymhurst".to_string(),
+                    tabs: vec!["Loot".to_string()],
+                },
+            )
+            .await
+            .unwrap();
+        let event = EventService::new()
+            .create_event(
+                &db,
+                admin,
+                CreateEventRequest {
+                    title: "ZvZ Castle Fight".to_string(),
+                    description: None,
+                    call_to_arms: false,
+                    regear: false,
+                    event_kind: None,
+                    comp_id: Some(comp_id),
+                    player_cap: None,
+                    event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
+                    mass_time_utc: None,
+                    start_time_utc: None,
+                    discord_role_ids: vec![],
+                    create_split: true,
+                    island_tab_id: Some(island.tabs[0].id),
+                    origin_guild_id: None,
+                    ping_alliance: false,
+                    vod_forum_post_enabled: true,
+                    discord_delivery: "message".to_string(),
+                },
+            )
+            .await
+            .unwrap();
+        let splits = backend_splits::service::SplitService::new()
+            .list_splits(
+                &db,
+                &backend_core::pagination::PaginationParams {
+                    page: None,
+                    limit: Some(10),
+                },
+                &backend_splits::models::SplitFilters {
+                    status: None,
+                    event_id: Some(event.id),
+                    island_id: None,
+                    search: None,
+                    date_from: None,
+                    date_to: None,
+                    archived: None,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(splits.items.len(), 1);
+        assert_eq!(splits.items[0].fee, "12.5".parse().unwrap());
+        assert_eq!(splits.items[0].market_tax, "4".parse().unwrap());
     }
 
     #[tokio::test]
