@@ -17,7 +17,7 @@ use super::model::{
 use crate::admin::service::AdminService;
 use crate::auth::{BotSecret, Permission, Permissions, UserContext};
 use crate::tenant::{ControlDb, CurrentTenantId, CurrentTenantKind, TenantFeatures, load_features};
-use backend_core::errors::AppError;
+use backend_core::errors::{AppError, ProblemDetails};
 use backend_core::responses::ApiResponse;
 
 /// Response header carrying the tenant part of the capabilities version.
@@ -30,6 +30,9 @@ pub fn router() -> Router {
 
 /// What the signed-in user may see and use in the current tenant.
 ///
+/// The Discord bot calls it as a member (`X-Bot-Secret`, `X-Guild-Id`, `X-Discord-Id`,
+/// `X-Discord-Role-Ids`) to decide, before any side effect, which commands that member may use.
+///
 /// # Errors
 ///
 /// Returns a database error if the tenant row, the alliance link or the
@@ -38,11 +41,22 @@ pub fn router() -> Router {
     get,
     path = "/api/me/capabilities",
     tag = "capabilities",
+    description = "Modules, Discord commands (with per-subcommand rules) and navigation for the \
+        caller. Browsers authenticate with the session cookie. The bot authenticates with \
+        `X-Bot-Secret` and must send `X-Discord-Id` (and `X-Discord-Role-Ids` for a member of \
+        the server): without `X-Discord-Id` the request is the superadmin `bot_system` context \
+        and the document describes that context, not a user.",
+    params(
+        ("X-Guild-Id" = Option<String>, Header, description = "Bot only: Discord guild id of the tenant"),
+        ("X-Discord-Id" = Option<String>, Header, description = "Bot only: Discord id of the member the document is for"),
+        ("X-Discord-Role-Ids" = Option<String>, Header, description = "Bot only: comma-separated Discord role ids of that member in this server"),
+        ("If-None-Match" = Option<String>, Header, description = "ETag of a cached document; a match answers 304")
+    ),
     responses(
         (status = 200, description = "Modules, commands and navigation for the signed-in user", body = ApiResponseCapabilities),
         (status = 304, description = "The If-None-Match ETag still matches; no body")
     ),
-    security(("session_cookie" = []))
+    security(("session_cookie" = []), ("bot_secret" = []))
 )]
 #[allow(
     clippy::too_many_arguments,
@@ -97,11 +111,20 @@ pub async fn me_capabilities(
     get,
     path = "/api/tenants/{id}/capabilities",
     tag = "capabilities",
-    params(("id" = String, Path, description = "Discord guild id")),
+    description = "The tenant's modules and Discord commands with no user block and no \
+        `accessible` flags: the bot registers the enabled commands and subcommands per guild. \
+        Requires `X-Bot-Secret`.",
+    params(
+        ("id" = String, Path, description = "Discord guild id"),
+        ("If-None-Match" = Option<String>, Header, description = "ETag of a cached document; a match answers 304")
+    ),
     responses(
         (status = 200, description = "Modules and commands of the tenant, for the bot", body = ApiResponseCapabilities),
-        (status = 304, description = "The If-None-Match ETag still matches; no body")
-    )
+        (status = 304, description = "The If-None-Match ETag still matches; no body"),
+        (status = 401, description = "Missing or invalid bot secret", body = ProblemDetails),
+        (status = 404, description = "The guild is not a registered tenant", body = ProblemDetails)
+    ),
+    security(("bot_secret" = []))
 )]
 pub async fn tenant_capabilities(
     _bot: BotSecret,

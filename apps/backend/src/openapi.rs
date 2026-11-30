@@ -384,6 +384,7 @@ use utoipa::OpenApi;
             backend_identity::capabilities::model::UserBlock,
             backend_identity::capabilities::model::ModuleEntry,
             backend_identity::capabilities::model::CommandEntry,
+            backend_identity::capabilities::model::SubcommandEntry,
             backend_identity::capabilities::model::NavEntry,
             backend_identity::audit::router::AuditLogResponse,
             backend_identity::audit::router::PaginatedAuditLogResponse,
@@ -999,7 +1000,16 @@ Current permissions:
 | `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |
 
 A `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't
-grant the required permission.
+grant the required permission. When a permission check refused it, the problem carries
+`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).
+
+## Bot authentication
+
+The Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`
+for the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member
+of the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the
+request runs as the superadmin `bot_system` context**, so the bot must send the actor on every
+call a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.
 
 ## Response envelope
 
@@ -1087,6 +1097,19 @@ impl utoipa::Modify for SecurityAddon {
                 utoipa::openapi::security::SecurityScheme::ApiKey(
                     utoipa::openapi::security::ApiKey::Cookie(
                         utoipa::openapi::security::ApiKeyValue::new("session_user"),
+                    ),
+                ),
+            );
+            components.add_security_scheme(
+                "bot_secret",
+                utoipa::openapi::security::SecurityScheme::ApiKey(
+                    utoipa::openapi::security::ApiKey::Header(
+                        utoipa::openapi::security::ApiKeyValue::with_description(
+                            "X-Bot-Secret",
+                            "Shared secret of the Discord bot. Send X-Guild-Id for the tenant \
+                             and X-Discord-Id for the member acting; without X-Discord-Id the \
+                             request is the superadmin bot_system context.",
+                        ),
                     ),
                 ),
             );

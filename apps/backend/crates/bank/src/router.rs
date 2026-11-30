@@ -281,11 +281,10 @@ async fn list_transactions(
             .has_permission(&perms, Permission::BankWithdrawAccept)
             .await;
         if !can_view_others && !can_review_withdrawals {
-            return Err(AppError::Forbidden(format!(
-                "Missing permission: {} or {}",
+            return Err(AppError::missing_permission(&[
                 Permission::BankViewOthers.as_str(),
-                Permission::BankWithdrawAccept.as_str()
-            )));
+                Permission::BankWithdrawAccept.as_str(),
+            ]));
         }
     } else if query.user_id.is_some_and(|id| id != user.user_id) {
         user.require(&perms, Permission::BankViewOthers).await?;

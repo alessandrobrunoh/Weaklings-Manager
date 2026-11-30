@@ -205,7 +205,8 @@ impl Permissions {
     ///
     /// # Errors
     ///
-    /// Returns `AppError::Forbidden` with the missing permission's stable key.
+    /// Returns `AppError::Forbidden` with the missing permission's stable key; the response
+    /// carries problem code `permission_denied` and `details.permission`.
     pub async fn require(
         &self,
         is_superadmin: bool,
@@ -215,10 +216,9 @@ impl Permissions {
         if self.check(is_superadmin, user_roles, perm).await {
             Ok(())
         } else {
-            Err(backend_core::errors::AppError::Forbidden(format!(
-                "Missing permission: {}",
+            Err(backend_core::errors::AppError::missing_permission(&[
                 perm.as_str()
-            )))
+            ]))
         }
     }
 }
@@ -280,6 +280,31 @@ mod tests {
             cache.role_has("Officer", Permission::EventsManage),
             "the original snapshot is untouched"
         );
+    }
+
+    /// The bot translates a refused action with the stable code, not the message text.
+    #[tokio::test]
+    async fn require_refuses_with_permission_denied_and_names_the_permission() {
+        use axum::response::IntoResponse;
+
+        let perms = super::Permissions::new_empty();
+        let err = perms
+            .require(false, &["Member".to_string()], Permission::WarnsIssue)
+            .await
+            .expect_err("an empty cache grants nothing");
+        assert!(
+            matches!(&err, backend_core::errors::AppError::Forbidden(m) if m == "Missing permission: warns.issue")
+        );
+        let response = err.into_response();
+        assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body reads");
+        let json: serde_json::Value = serde_json::from_slice(&bytes).expect("problem json");
+        assert_eq!(json["code"], "permission_denied");
+        assert_eq!(json["details"]["permission"], "warns.issue");
+
+        assert!(perms.require(true, &[], Permission::WarnsIssue).await.is_ok());
     }
 
     #[test]
