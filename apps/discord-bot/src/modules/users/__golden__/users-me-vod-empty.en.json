@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 5793266,
+      "components": [
+        {
+          "type": 10,
+          "content": "### No VODs yet\nPost the video link with `/event vod` in the event thread."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ Quel valore non va bene\nIl moltiplicatore va da 0 a 5."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ XP updated for <@333333333333333333>\n**+500 XP** · reason “ZvZ organisation” · now level 11 · 5,200 XP"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

@@ -1,6 +1,9 @@
 import type { CommandDef, FrameworkModule } from '../framework/index.js';
 import { createHelpModule } from './help/index.js';
 import { warnModule } from './warn/index.js';
+import { usersModule } from './users/index.js';
+import { albionModule } from './albion/index.js';
+import { progressionModule } from './progression/index.js';
 
 /**
  * Feature modules on the framework. A slice that migrates a module adds one line here (and
@@ -8,6 +11,9 @@ import { warnModule } from './warn/index.js';
  */
 const featureModules: readonly FrameworkModule[] = [
   warnModule,
+  usersModule,
+  albionModule,
+  progressionModule,
 ];
 
 /** Every framework command, `/help` included. */

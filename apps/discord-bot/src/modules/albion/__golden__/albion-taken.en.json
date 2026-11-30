@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 15774258,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ⚠️ That character belongs to someone else\nIt is linked to another account. An officer can move it with `/albion link user:`."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

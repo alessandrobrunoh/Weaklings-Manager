@@ -1,0 +1,35 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### KillerFox\nGuild **Nebbia** · alliance **FOG**\nKill fame **48.2 M** · death fame **12.1 M** · ratio **3.98**\nPvE fame **3.4 M** · gathering **820 k** · crafting **0**"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Intel report",
+              "url": "https://guild.example/intel/players"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Other matches: KillerFox2"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

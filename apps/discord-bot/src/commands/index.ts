@@ -29,17 +29,8 @@ import * as flash from './flash.js';
 import * as balance from './balance.js';
 import * as balanceRequest from './balance-request.js';
 import * as battles from './battles.js';
-import * as users from './users.js';
-import * as link from './link.js';
-import * as register from './register.js';
-import * as player from './player.js';
-import * as me from './me.js';
 import * as eventRoster from './event-roster.js';
-import * as roster from './roster.js';
-import * as rank from './rank.js';
-import * as leaderboard from './leaderboard.js';
 import * as vod from './vod.js';
-import * as xp from './xp.js';
 import * as applicationsPanel from './applications-panel.js';
 import * as build from './build.js';
 import { threadActionCommands } from './event-thread-actions.js';
@@ -58,17 +49,8 @@ export const commands = new Map<string, BotCommand>([
   ['balance', balance],
   ['balance-request', balanceRequest],
   ['battles', battles],
-  ['users', users],
-  ['link', link],
-  ['register', register],
-  ['player', player],
-  ['me', me],
   ['event-roster', eventRoster],
-  ['roster', roster],
-  ['rank', rank],
-  ['leaderboard', leaderboard],
   ['vod', vod],
-  ['xp', xp],
   ['applications-panel', applicationsPanel],
   ['build', build],
   ...threadActionCommands.map((command) => [

@@ -7,9 +7,15 @@
 import { common } from './common.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
+import { users } from './users.js';
+import { albion } from './albion.js';
+import { progression } from './progression.js';
 
 export const en = {
   common,
   help,
   warn,
+  users,
+  albion,
+  progression,
 } as const;

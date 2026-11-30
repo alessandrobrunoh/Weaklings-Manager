@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · VOD reviews\n### Your VODs · 2 submitted\n<t:1795600800:d> · <https://twitch.tv/videos/1>\n<t:1795168800:d> · <https://youtu.be/abc>"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

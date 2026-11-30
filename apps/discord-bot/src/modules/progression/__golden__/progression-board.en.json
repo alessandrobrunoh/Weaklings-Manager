@@ -1,0 +1,50 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### Leaderboard · Season Winter\n🥇 **Kaelthar** · level 18 · 14,200 XP\n🥈 **Ombra** · level 17 · 13,050 XP\n🥉 **Arden** · level 16 · 11,900 XP\n4. **Liria** · level 15 · 10,300 XP\n5. **Foxy** · level 15 · 10,020 XP\n\n**6. You** · level 14 · 8,420 XP"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "◀",
+              "custom_id": "v1:progression:board-page:0",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Page 1 of 9",
+              "custom_id": "v1:progression:board-page:1",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "▶",
+              "custom_id": "v1:progression:board-page:2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

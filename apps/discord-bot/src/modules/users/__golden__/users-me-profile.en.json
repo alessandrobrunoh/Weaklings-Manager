@@ -1,0 +1,56 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Profile\n### Nyx\nCharacter **NyxAO** · role **Officer**"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "**Bank** 12,450,000 silver · 500,000 waiting to be paid out\n**Season** level 14 · #6\n**Next event** ZvZ Wednesday <t:1796241600:R>\n**Active warns** none"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Bank",
+              "url": "https://guild.example/bank"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Events",
+              "url": "https://guild.example/events"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Profile on the website",
+              "url": "https://guild.example/profile"
+            }
+          ]
+        },
+        {
+          "type": 10,
+          "content": "-# Quick commands: `/bank withdraw` · `/event list` · `/me rank`"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

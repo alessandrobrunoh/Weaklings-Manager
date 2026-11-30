@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Stagione Winter\n### <@100000000000000001> · livello 30\n`████████████` 120.000 XP · livello massimo\nPosizione **#1**"
+        },
+        {
+          "type": 10,
+          "content": "-# Hai raggiunto il livello massimo"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

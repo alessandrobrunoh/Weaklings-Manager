@@ -19,6 +19,26 @@
           "content": "**General**\n`/help`"
         },
         {
+          "type": 10,
+          "content": "**Members**\n`/me profile`"
+        },
+        {
+          "type": 10,
+          "content": "**Bank**\n`/me balance`"
+        },
+        {
+          "type": 10,
+          "content": "**Progression**\n`/me rank`"
+        },
+        {
+          "type": 10,
+          "content": "**Events**\n`/me events` `/me vod`"
+        },
+        {
+          "type": 10,
+          "content": "**Albion**\n`/albion register` `/albion link` `/albion unlink` `/albion player` `/albion roster`"
+        },
+        {
           "type": 14,
           "divider": true,
           "spacing": 1
@@ -34,6 +54,14 @@
                 {
                   "label": "/help",
                   "value": "help"
+                },
+                {
+                  "label": "/me",
+                  "value": "me"
+                },
+                {
+                  "label": "/albion",
+                  "value": "albion"
                 }
               ]
             }
@@ -41,7 +69,7 @@
         },
         {
           "type": 10,
-          "content": "-# 5 commands are hidden because they need permissions you do not have.\n-# Other commands are being updated: type / to see them all."
+          "content": "-# 15 commands are hidden because they need permissions you do not have.\n-# Other commands are being updated: type / to see them all."
         }
       ]
     }

@@ -11,6 +11,9 @@ menus and components) and its tests.
 - `index.ts` exports `frameworkModules` (registration order) and `frameworkCommands()`. A slice adds its module to `featureModules`.
 - `help/`: `/help`, the commands the member can use grouped by module, a "details" select and the count of hidden entries. `LEGACY_COMMANDS_REMAIN` adds a line about commands not migrated yet.
 - `warn/`: `/warn issue|list|revoke|ack`, the user menu `Apps → Warn` and its form, the page buttons, the revoke select and the "Take charge" button.
+- `users/`: `/me profile|balance|rank|events|vod` (any member, own data), `/member view|roles add|roles remove|block|unblock` (`roles.manage`), `/member weapons certify` (`users.weapons.certify`) and the user menu `Apps → Profile` (`roles.manage`, the same card as `/member view`). The card's Roles, Weapons, Block and Unblock buttons, the role select and the two weapon selects.
+- `albion/`: `/albion register|link|unlink|player|roster` (any member; `link user:` and `unlink user:` also need `roles.manage`) and the roster page buttons.
+- `progression/`: `/xp adjust` (`progression.adjust`), `/rank` and `/leaderboard` (`progression.view`; `/rank member:` also needs `progression.adjust` or `warns.view`) and the leaderboard page buttons.
 
 ## Invariants
 
@@ -18,10 +21,17 @@ menus and components) and its tests.
 - Every rule matches the backend catalogue (`testing/catalogue.test.ts`) and every guarded entry is in the generated permission matrix.
 - A warn is saved before its direct message. The DM is in the server's language and says that at the threshold the officers review the case; nothing happens automatically.
 - `/warn revoke` and the revoke select ask for confirmation. The revoke select and "Take charge" are shown only to members who may use them.
+- `/me` is always private, reads only, and never imports another module: it reads the bank, progression, events and VOD routes itself and points to other modules with website links and plain command names (`/bank withdraw`). A line is left out when the member cannot read it (active warns need `warns.view`, the season needs the progression module).
+- The member card reads only what the officer may see: progression with `progression.adjust` or `warns.view`, warns with `warns.view`, another member's balance with `bank.view_others`. Weapons appears with `users.weapons.certify`.
+- Block and unblock, from the command or the card, ask for confirmation; the prompt names the Discord user and nothing is read or written before the click. Role changes and certifications do not ask: each pick updates the message in place and says what changed.
+- Certification is a yes/no on one of the member's weapons (`PUT api/users/{id}/weapons/certification`); the declared level (None/Base/Main) is shown but stays the member's own. An officer cannot certify their own weapons (owner and platform admins can), and a locked weapon cannot be certified.
+- `/albion register` and `/albion link` answer with one format. `register` first reads the existing link, so repeating it writes nothing. `link` takes the id of an autocomplete pick or an exact name.
+- `/leaderboard` always shows the reader's own position: in place when on the page, below the page otherwise.
+- Golden snapshots of these modules live next to them (`users/__golden__/`, `albion/__golden__/`, `progression/__golden__/`).
 
 ## Side Effects
 
-- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them.
+- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check.
 
 ## Verification
 

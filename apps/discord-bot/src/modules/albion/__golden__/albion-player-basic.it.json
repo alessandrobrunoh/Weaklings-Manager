@@ -1,0 +1,24 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "### KillerFox\nSenza gilda\nAlbion non ha mandato le statistiche di questo giocatore."
+        },
+        {
+          "type": 10,
+          "content": "-# Altri risultati: KillerFox2 · La ricerca di Albion non risponde: abbiamo cercato solo nel roster della gilda."
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}
