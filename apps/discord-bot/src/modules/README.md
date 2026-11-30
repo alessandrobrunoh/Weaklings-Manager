@@ -33,7 +33,7 @@ menus and components) and its tests.
 - `/albion register` and `/albion link` answer with one format. `register` first reads the existing link, so repeating it writes nothing. `link` takes the id of an autocomplete pick or an exact name.
 - `/leaderboard` always shows the reader's own position: in place when on the page, below the page otherwise.
 - Golden snapshots of these modules live next to them (`users/__golden__/`, `albion/__golden__/`, `progression/__golden__/`).
-- `/battle scout` and the "Scout in intel" button need `intel.manage` and the intel module. The poller posts the button to everyone, so the router checks the permission on click, before any backend call; `/battle view` shows the button only to members who may use it.
+- `/battle scout` and the "Scout in intel" button need `intel.create` (the permission the backend scout route checks) and the intel module. The poller posts the button to everyone, so the router checks the permission on click, before any backend call; `/battle view` shows the button only to members who may use it.
 - `/build view` posts publicly in the server language; a miss or an ambiguous name answers privately and deletes the public reply.
 
 ## Side Effects

@@ -792,7 +792,7 @@
           "name": "scout",
           "owner_permissions": [],
           "required_permissions": [
-            "intel.manage"
+            "intel.create"
           ],
           "rule": "permission"
         }

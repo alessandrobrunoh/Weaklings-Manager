@@ -631,14 +631,14 @@ pub const MODULES: &[ModuleDef] = &[
             api("/api/economy", FeatureRule::Required("battles")),
             api("/api/fight-analytics", FeatureRule::Required("battles")),
         ],
-        // `scout` calls `POST /api/intel/scouts/from-battle/{id}`, which needs `intel.manage`
+        // `scout` calls `POST /api/intel/scouts/from-battle/{id}`, which needs `intel.create`
         // and the intel module.
         commands: &[group(
             "battle",
             &[
                 sub("list", perm(&[Permission::FightsView])),
                 sub("view", perm(&[Permission::FightsView])),
-                sub_in("scout", "intel", perm(&[Permission::IntelManage])),
+                sub_in("scout", "intel", perm(&[Permission::IntelCreate])),
             ],
         )],
         grants: &[],

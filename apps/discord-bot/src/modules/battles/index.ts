@@ -22,11 +22,8 @@ import {
 
 /** Who may read battles (`GET api/battles`). */
 const VIEW = perm('fights.view');
-/**
- * Who may scout a battle into Intel, as the backend catalogue states it. The scout route itself
- * checks `intel.create`; a refusal there still arrives as the denied notice.
- */
-const SCOUT = perm('intel.manage');
+/** Who may scout a battle into Intel: the permission the backend scout route checks. */
+const SCOUT = perm('intel.create');
 
 /** Scouting needs the intel module switched on and visible, plus the permission. */
 async function canScout(ctx: BaseCtx): Promise<boolean> {

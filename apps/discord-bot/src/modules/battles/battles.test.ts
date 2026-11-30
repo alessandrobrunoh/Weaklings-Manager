@@ -106,12 +106,12 @@ test('"Open" shows the report privately; the scout button only for members who c
   assert.match(seen, /guild\.example\/battles\/101/);
   assert.doesNotMatch(seen, /v1:battle:scout/);
 
-  const officer = testRouter({ api, caps: { permissions: ['fights.view', 'intel.manage'] } });
+  const officer = testRouter({ api, caps: { permissions: ['fights.view', 'intel.create'] } });
   const asOfficer = fakeButton(battleOpen.encode({ battle: 101 })) as Fake;
   await officer.router.dispatch(asOfficer);
   assert.match(text(asOfficer.of('editReply')[0]), new RegExp(battleScout.encode({ battle: 101 })));
 
-  const intelOff = testRouter({ api, caps: { permissions: ['fights.view', 'intel.manage'], disabled: ['intel'] } });
+  const intelOff = testRouter({ api, caps: { permissions: ['fights.view', 'intel.create'], disabled: ['intel'] } });
   const withoutIntel = fakeButton(battleOpen.encode({ battle: 101 })) as Fake;
   await intelOff.router.dispatch(withoutIntel);
   assert.doesNotMatch(text(withoutIntel.of('editReply')[0]), /v1:battle:scout/, 'no scout button when intel is off');
@@ -132,9 +132,9 @@ test('"Scout in Intel" checks the permission of whoever clicks, before scouting'
   assert.equal(refused.responses[0].kind, 'reply');
   assert.ok((refused.responses[0].payload as { flags: number }).flags & EPHEMERAL, 'the refusal is private');
   assert.match(text(refused.last()), /🔒/);
-  assert.match(text(refused.last()), /intel\.manage/);
+  assert.match(text(refused.last()), /intel\.create/);
 
-  const officer = testRouter({ api, caps: { permissions: ['intel.manage'] } });
+  const officer = testRouter({ api, caps: { permissions: ['intel.create'] } });
   const allowed = fakeButton(battleScout.encode({ battle: 101 })) as Fake;
   await officer.router.dispatch(allowed);
   assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [['POST', 'api/intel/scouts/from-battle/101']]);
@@ -147,7 +147,7 @@ test('"Scout in Intel" checks the permission of whoever clicks, before scouting'
 
 test('"Scout in Intel" says the module is off before scouting', async () => {
   const api = new FakeActorApi().on('POST', 'api/intel/scouts/from-battle/{id}', []);
-  const { router } = testRouter({ api, caps: { permissions: ['intel.manage'], disabled: ['intel'] } });
+  const { router } = testRouter({ api, caps: { permissions: ['intel.create'], disabled: ['intel'] } });
   const click = fakeButton(battleScout.encode({ battle: 101 })) as Fake;
   await router.dispatch(click);
   assert.deepEqual(api.calls, []);
@@ -156,7 +156,7 @@ test('"Scout in Intel" says the module is off before scouting', async () => {
 
 test('/battle scout explains a battle the backend has not stored yet', async () => {
   const api = new FakeActorApi().fail('POST', 'api/intel/scouts/from-battle/{id}', 404);
-  const { router } = testRouter({ api, caps: { permissions: ['intel.manage'] } });
+  const { router } = testRouter({ api, caps: { permissions: ['intel.create'] } });
   const interaction = fakeCommand({ name: 'battle', sub: 'scout', options: { id: 555 } }) as Fake;
   await router.dispatch(interaction);
   assert.match(text(interaction.of('editReply')[0]), /Battle #555 is not stored yet/);
@@ -164,7 +164,7 @@ test('/battle scout explains a battle the backend has not stored yet', async () 
 
 test('/battle scout with only friendly guilds has nothing to scout', async () => {
   const api = new FakeActorApi().on('POST', 'api/intel/scouts/from-battle/{id}', []);
-  const { router } = testRouter({ api, caps: { permissions: ['intel.manage'] } });
+  const { router } = testRouter({ api, caps: { permissions: ['intel.create'] } });
   const interaction = fakeCommand({ name: 'battle', sub: 'scout', options: { id: 9 }, locale: 'it' }) as Fake;
   await router.dispatch(interaction);
   assert.match(text(interaction.of('editReply')[0]), /Niente da registrare nella battaglia #9/);

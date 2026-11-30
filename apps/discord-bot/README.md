@@ -23,7 +23,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Albion character | `/albion register [ign]`, `/albion link [player]` (autocomplete; `user:` needs `roles.manage`), `/albion unlink` |
 | Albion lookup | `/albion player [name]` (intel link with `intel.report.view`), `/albion roster [search]` |
 | Season XP | `/rank [member]` and `/leaderboard` (`progression.view`), `/xp adjust` (`progression.adjust`) |
-| Battles | `/battle list [page]` and `/battle view` (`fights.view`), `/battle scout` (`intel.manage`): private replies; the report links to the site |
+| Battles | `/battle list [page]` and `/battle view` (`fights.view`), `/battle scout` (`intel.create`): private replies; the report links to the site |
 | Intel | `/intel report` and `/intel player` (`intel.report.view`): a private summary with a link to the full report |
 | Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
 | Notify every member | `/notify broadcast` (`notifications.broadcast`): a form, then a site notification for every member |
