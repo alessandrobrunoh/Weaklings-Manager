@@ -4,6 +4,7 @@ import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import { AdminProgression } from './admin-progression';
@@ -23,14 +24,21 @@ const settings = {
   vod_forum_channel_id: null,
   message_channel_deny_list: [],
   level_preview: [],
+  discord_achievements_channel_id: null,
+  // Ranks are anchored to levels; `min_xp` is threshold(min_level) under the curve.
   guild_ranks: [
-    { name: 'Recruit', min_xp: 0, discord_role_id: null },
-    { name: 'Active', min_xp: 400, discord_role_id: null },
-    { name: 'Reliable', min_xp: 900, discord_role_id: null },
-    { name: 'Veteran', min_xp: 1500, discord_role_id: null },
-    { name: 'Core Member', min_xp: 2200, discord_role_id: null },
+    { name: 'Recruit', min_level: 1, min_xp: 0, discord_role_id: null },
+    { name: 'Active', min_level: 5, min_xp: 800, discord_role_id: null },
+    { name: 'Reliable', min_level: 10, min_xp: 2700, discord_role_id: null },
+    { name: 'Veteran', min_level: 18, min_xp: 7009, discord_role_id: null },
+    { name: 'Core Member', min_level: 25, min_xp: 11758, discord_role_id: null },
   ],
 };
+
+/** The rank as the page sends it back: level-anchored, without the derived XP. */
+function sentRank(rank: (typeof settings.guild_ranks)[number]) {
+  return { name: rank.name, min_level: rank.min_level, discord_role_id: rank.discord_role_id };
+}
 
 const seasons = [
   {
@@ -66,7 +74,8 @@ async function render(api: unknown): Promise<ComponentFixture<AdminProgression>>
     providers: [
       provideZonelessChangeDetection(),
       { provide: ApiService, useValue: api },
-      { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
+      { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
+      { provide: AuthService, useValue: { hasPermission: () => false } },
       { provide: TranslateService, useValue: { t: (key: string) => key } },
     ],
   }).compileComponents();
@@ -162,7 +171,7 @@ describe('AdminProgression required fields', () => {
     expect(compiled.querySelector('#rank-dialog-form')).toBeNull();
     expect(rankForm.querySelectorAll('tbody tr')).toHaveLength(4);
 
-    // Add a new tier at the end; the dialog defaults to the next minimum XP.
+    // Add a new tier at the end; the dialog defaults to the level after the last rank.
     buttonWithText(rankForm, 'admin.progression.rankAdd')?.click();
     fixture.detectChanges();
     const addForm = compiled.querySelector<HTMLFormElement>('#rank-dialog-form');
@@ -180,11 +189,11 @@ describe('AdminProgression required fields', () => {
       'api/progression/settings',
       {
         guild_ranks: [
-          settings.guild_ranks[0],
-          settings.guild_ranks[2],
-          settings.guild_ranks[3],
-          settings.guild_ranks[4],
-          { name: 'admin.progression.rankNewName', min_xp: 2201, discord_role_id: null },
+          sentRank(settings.guild_ranks[0]),
+          sentRank(settings.guild_ranks[2]),
+          sentRank(settings.guild_ranks[3]),
+          sentRank(settings.guild_ranks[4]),
+          { name: 'admin.progression.rankNewName', min_level: 26, discord_role_id: null },
         ],
       },
     );

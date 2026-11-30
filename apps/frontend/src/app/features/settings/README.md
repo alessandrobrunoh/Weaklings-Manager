@@ -7,6 +7,8 @@ The `app-profile` page (route `/profile`) is the member's own workspace. Its tab
 ## Interface
 
 - Tabs are `overview`, `weapons`, `ledgers`, `battles`, and `settings`, switched with the page-level `app-tabs`. `/profile?tab=weapons` opens My weapons.
+- The season XP card ends with the member's live buffs and debuffs (`app-user-buff-chips`), hidden when there are none.
+- The overview shows the season XP card, then the member's own achievements (`app-profile-achievements`, read only), then attendance and the other activity cards.
 - Settings is grouped into four sections, each with a heading and helper text:
   - Profile: username, email, role and user ID, read only.
   - Albion character: link status and the link or unlink action. Linking uses a remote `app-searchable-select` in a dialog.

@@ -48,7 +48,9 @@ import { SearchableSelect } from '../../shared/components/searchable-select/sear
 import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { UserBuffChips } from '../../shared/components/buff-chips/user-buff-chips';
 import { WeaponRoster } from '../../shared/components/weapon-roster/weapon-roster';
+import { ProfileAchievements } from '../../shared/components/profile-achievements/profile-achievements';
 import { matchesAlbionName, searchAlbionPlayers } from '../../shared/albion/albion-player-search';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 
@@ -116,6 +118,8 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
     Tabs,
     TooltipDirective,
     WeaponRoster,
+    ProfileAchievements,
+    UserBuffChips,
   ],
   template: `
     @if (loading()) {
@@ -176,6 +180,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
                 [value]="progression()?.rank != null ? '#' + progression()?.rank : t('profile.xp.unranked')"
               />
             </app-summary-band>
+            <app-user-buff-chips class="mt-3 block" [userId]="user.id" />
           </div>
         </app-entity-header>
 
@@ -288,6 +293,8 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
               </ul>
             }
           </section>
+
+          <app-profile-achievements [userId]="user.id" [manageable]="true" />
         }
 
         <!-- ================= COMBAT ================= -->

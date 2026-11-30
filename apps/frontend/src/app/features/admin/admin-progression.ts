@@ -1,16 +1,14 @@
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import type {
   DiscordChannelView,
   DiscordRoleView,
-  GuildRankView,
   ProgressionSeasonView,
-  ProgressionSettingsView,
-  UpdateProgressionSettingsRequest,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
@@ -25,6 +23,21 @@ import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { channelSelectOptions } from '../../shared/discord/discord-options';
+import { AdminProgressionDeliveries } from './admin-progression-deliveries';
+import { AdminProgressionForecast } from './admin-progression-forecast';
+import { AdminProgressionRewards } from './admin-progression-rewards';
+import {
+  type GuildRank,
+  isSnowflake,
+  type ProgressionSettings,
+  type ProgressionSettingsUpdate,
+} from './progression-admin.models';
+import {
+  type ForecastCurve,
+  type ForecastRank,
+  type ForecastRates,
+  threshold,
+} from './progression-forecast';
 
 interface ProgressionDraft {
   xp_base: number;
@@ -39,20 +52,24 @@ interface ProgressionDraft {
   message_min_chars: number;
   warn_threshold: number;
   vod_forum_channel_id: string;
+  discord_achievements_channel_id: string;
 }
 
-type ProgressionLevel = ProgressionSettingsView['level_preview'][number];
+type ProgressionLevel = ProgressionSettings['level_preview'][number];
 
 interface RankRow {
-  readonly rank: GuildRankView;
+  readonly rank: GuildRank;
   readonly index: number;
+  readonly level: number;
+  /** XP of the rank's level under the draft curve. */
+  readonly xp: number;
 }
 
 /** Rank being edited in the dialog. `index` is null while adding a new rank. */
 interface RankDialog {
   index: number | null;
   name: string;
-  min_xp: number;
+  min_level: number;
   discord_role_id: string;
 }
 
@@ -78,18 +95,28 @@ const EMPTY_PROGRESSION_DRAFT: ProgressionDraft = {
   message_min_chars: 2,
   warn_threshold: 3,
   vod_forum_channel_id: '',
+  discord_achievements_channel_id: '',
 };
 
 const MAX_GUILD_RANKS = 20;
 
+/** Level a rank is anchored to; ranks saved before levels existed read as level 1. */
+function rankLevel(rank: GuildRank): number {
+  return rank.min_level && rank.min_level > 0 ? rank.min_level : 1;
+}
+
 /**
- * XP curve, activity rates, guild ranks, and season calendar.
+ * XP curve, activity rates, level-anchored guild ranks, the draft forecast, season calendar,
+ * Guild Pass rewards and the delivery queue.
  */
 @Component({
   selector: 'app-admin-progression',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [COMPACT_FEATURE_STYLES],
   imports: [
+    AdminProgressionDeliveries,
+    AdminProgressionForecast,
+    AdminProgressionRewards,
     DataTable,
     DataTableCell,
     Dialog,
@@ -309,11 +336,34 @@ const MAX_GUILD_RANKS = 20;
                   </label>
                   <p class="hint">{{ t('admin.progression.helpVodForum') }}</p>
                 </div>
+                <div class="grid content-start gap-1.5 sm:col-span-2 sm:col-start-2">
+                  <label class="grid gap-1.5">
+                    <span class="label">{{ t('admin.progression.achievementsChannel') }}</span>
+                    <app-searchable-select
+                      class="block"
+                      [options]="achievementChannelOptions()"
+                      [value]="progressionDraft().discord_achievements_channel_id"
+                      [emptyLabel]="t('admin.discord.placeholder')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [ariaLabel]="t('admin.progression.achievementsChannel')"
+                      (valueChange)="setAchievementsChannel($event)"
+                    />
+                  </label>
+                  <p class="hint">{{ t('admin.progression.helpAchievementsChannel') }}</p>
+                  @if (achievementsChannelInvalid()) {
+                    <p class="hint" role="alert" style="color: var(--color-error)">
+                      {{ t('admin.progression.snowflakeInvalid') }}
+                    </p>
+                  }
+                </div>
               </div>
             </div>
 
             <div>
-              <button type="submit" class="btn btn--primary" [disabled]="progressionSaving()">
+              <button type="submit" class="btn btn--primary"
+                [disabled]="progressionSaving() || achievementsChannelInvalid()">
                 {{ t('admin.progression.save') }}
               </button>
             </div>
@@ -363,8 +413,11 @@ const MAX_GUILD_RANKS = 20;
               mobileLayout="stack"
               emptyIcon="sparkles"
             >
+              <ng-template dataTableCell="xp" let-row>
+                <span class="num">{{ formatInt(row.xp) }}</span>
+              </ng-template>
               <ng-template dataTableCell="role" let-row>
-                {{ roleLabel(row.rank.discord_role_id) }}
+                {{ roleLabel(row.rank.discord_role_id ?? null) }}
               </ng-template>
               <ng-template dataTableCell="actions" let-row>
                 <div class="flex justify-end">
@@ -376,18 +429,33 @@ const MAX_GUILD_RANKS = 20;
                 </div>
               </ng-template>
             </app-data-table>
+            @if (rankError(); as error) {
+              <p id="rank-list-error" class="hint" role="alert" style="color: var(--color-error)">
+                {{ t(error, { max: savedMaxLevel() }) }}
+              </p>
+            }
             <div class="flex flex-wrap items-center gap-3">
               <button type="button" class="btn btn--outline"
                 [disabled]="guildRanks().length >= maxGuildRanks"
                 (click)="openRankDialog(null)">
                 {{ t('admin.progression.rankAdd') }}
               </button>
-              <button type="submit" class="btn btn--primary" [disabled]="rankSaving()">
+              <button type="submit" class="btn btn--primary"
+                [disabled]="rankSaving() || rankError() !== null"
+                [attr.aria-describedby]="rankError() ? 'rank-list-error' : null">
                 {{ t('admin.progression.rankSave') }}
               </button>
             </div>
           </form>
         </section>
+
+        <app-admin-progression-forecast
+          [curve]="forecastCurve()"
+          [rates]="forecastRates()"
+          [ranks]="forecastRankList()"
+          [seasons]="progressionSeasons()"
+          (applyBase)="applySuggestedBase($event)"
+        />
 
         <section class="card p-5">
           <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
@@ -441,6 +509,22 @@ const MAX_GUILD_RANKS = 20;
             </ng-template>
           </app-data-table>
         </section>
+
+        <app-admin-progression-rewards
+          [seasons]="progressionSeasons()"
+          [seasonId]="passSeasonId()"
+          [maxLevel]="savedMaxLevel()"
+          [discordRoles]="discordRoles()"
+          (seasonIdChange)="passSeasonId.set($event)"
+          (changed)="refreshDeliveries()"
+        />
+
+        @if (canDeliver()) {
+          <app-admin-progression-deliveries
+            [seasonId]="passSeasonId()"
+            [discordRoles]="discordRoles()"
+          />
+        }
       </app-page-stack>
 
       @if (rankDialog(); as dialog) {
@@ -463,18 +547,25 @@ const MAX_GUILD_RANKS = 20;
             <div class="grid content-start gap-1.5">
               <label class="grid gap-1.5">
                 <span class="label">
-                  {{ t('admin.progression.rankMinXp') }}
+                  {{ t('admin.progression.rankMinLevel') }}
                   <span style="color: var(--color-error)" aria-hidden="true">*</span>
                 </span>
-                <input class="input mono" type="number" min="0" required
+                <input class="input mono" type="number" step="1" required
+                  [min]="rankDialogBounds().min"
+                  [max]="rankDialogBounds().max"
                   [readonly]="dialog.index === 0"
-                  [attr.aria-describedby]="dialog.index === 0 ? 'rank-dialog-floor-hint' : null"
-                  [value]="dialog.min_xp"
-                  (input)="updateRankDialog('min_xp', $event)" />
+                  aria-describedby="rank-dialog-level-hint"
+                  [value]="dialog.min_level"
+                  (input)="updateRankDialog('min_level', $event)" />
               </label>
-              @if (dialog.index === 0) {
-                <p id="rank-dialog-floor-hint" class="hint">{{ t('admin.progression.rankFloorHint') }}</p>
-              }
+              <p id="rank-dialog-level-hint" class="hint">
+                @if (dialog.index === 0) {
+                  {{ t('admin.progression.rankFloorHint') }}
+                } @else {
+                  {{ t('admin.progression.rankLevelRange', rankDialogBounds()) }}
+                }
+                {{ t('admin.progression.rankXpAtLevel', { xp: formatInt(rankDialogXp()) }) }}
+              </p>
             </div>
             <label class="grid gap-1.5">
               <span class="label">{{ t('admin.progression.rankDiscordRole') }}</span>
@@ -573,24 +664,99 @@ const MAX_GUILD_RANKS = 20;
 })
 export class AdminProgression {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+  private readonly deliveries = viewChild(AdminProgressionDeliveries);
 
   protected readonly maxGuildRanks = MAX_GUILD_RANKS;
   protected readonly progressionLoading = signal(true);
   protected readonly progressionSaving = signal(false);
-  protected readonly progressionSettings = signal<ProgressionSettingsView | null>(null);
+  protected readonly progressionSettings = signal<ProgressionSettings | null>(null);
   protected readonly progressionDraft = signal<ProgressionDraft>({ ...EMPTY_PROGRESSION_DRAFT });
   protected readonly progressionSeasons = signal<ProgressionSeasonView[]>([]);
   protected readonly discordChannels = signal<DiscordChannelView[]>([]);
   protected readonly discordRoles = signal<DiscordRoleView[]>([]);
-  protected readonly guildRanks = signal<GuildRankView[]>([]);
+  protected readonly guildRanks = signal<GuildRank[]>([]);
   protected readonly rankSaving = signal(false);
   protected readonly rankDialog = signal<RankDialog | null>(null);
   protected readonly seasonDialog = signal<SeasonDialog | null>(null);
-  protected readonly rankRows = computed<RankRow[]>(() =>
-    this.guildRanks().map((rank, index) => ({ rank, index })),
+  /** Season whose Guild Pass rewards and delivery queue are shown. */
+  protected readonly passSeasonId = signal<number | null>(null);
+  protected readonly canDeliver = computed(() => this.auth.hasPermission('progression.rewards.deliver'));
+
+  /** The backend validates rank and reward levels against the saved cap, not the draft. */
+  protected readonly savedMaxLevel = computed(() => this.progressionSettings()?.max_level ?? 50);
+
+  protected readonly rankRows = computed<RankRow[]>(() => {
+    const draft = this.progressionDraft();
+    return this.guildRanks().map((rank, index) => {
+      const level = rankLevel(rank);
+      return { rank, index, level, xp: threshold(level, draft.xp_base, draft.xp_exponent) };
+    });
+  });
+
+  /** First problem with the rank list, or null when it can be saved. */
+  protected readonly rankError = computed<TranslationKey | null>(() => {
+    const levels = this.guildRanks().map(rankLevel);
+    if (levels.length === 0 || levels[0] !== 1) {
+      return 'admin.progression.rankErrorFirst';
+    }
+    if (levels.some((level, i) => i > 0 && level <= levels[i - 1])) {
+      return 'admin.progression.rankErrorOrder';
+    }
+    if (levels.some((level) => level > this.savedMaxLevel())) {
+      return 'admin.progression.rankErrorMax';
+    }
+    return null;
+  });
+
+  /** Allowed level range for the rank in the dialog: above the previous rank, below the next. */
+  protected readonly rankDialogBounds = computed<{ min: number; max: number }>(() => {
+    const dialog = this.rankDialog();
+    const ranks = this.guildRanks();
+    if (!dialog || dialog.index === 0) {
+      return { min: 1, max: 1 };
+    }
+    const index = dialog.index ?? ranks.length;
+    const previous = ranks[index - 1];
+    const next = dialog.index === null ? undefined : ranks[index + 1];
+    return {
+      min: previous ? rankLevel(previous) + 1 : 1,
+      max: next ? rankLevel(next) - 1 : this.savedMaxLevel(),
+    };
+  });
+
+  protected readonly rankDialogXp = computed(() => {
+    const draft = this.progressionDraft();
+    return threshold(this.rankDialog()?.min_level ?? 1, draft.xp_base, draft.xp_exponent);
+  });
+
+  protected readonly forecastCurve = computed<ForecastCurve>(() => {
+    const draft = this.progressionDraft();
+    return { base: draft.xp_base, exponent: draft.xp_exponent, maxLevel: draft.max_level };
+  });
+
+  protected readonly forecastRates = computed<ForecastRates>(() => {
+    const draft = this.progressionDraft();
+    return {
+      message: draft.xp_message,
+      event_create: draft.xp_event_create,
+      fight_attendance: draft.xp_fight_attendance,
+      event_complete: draft.xp_event_complete,
+      vod: draft.xp_vod,
+    };
+  });
+
+  protected readonly forecastRankList = computed<ForecastRank[]>(() =>
+    this.guildRanks().map((rank) => ({ name: rank.name, min_level: rankLevel(rank) })),
   );
+
+  protected readonly achievementsChannelInvalid = computed(() => {
+    const value = this.progressionDraft().discord_achievements_channel_id.trim();
+    return value !== '' && !isSnowflake(value);
+  });
 
   protected readonly levelColumns: readonly DataTableColumn<ProgressionLevel>[] = [
     { key: 'level', label: 'admin.progression.level' },
@@ -599,7 +765,8 @@ export class AdminProgression {
 
   protected readonly rankColumns: readonly DataTableColumn<RankRow>[] = [
     { key: 'name', label: 'admin.progression.rankName', accessor: (row) => row.rank.name },
-    { key: 'min_xp', label: 'admin.progression.rankMinXp', align: 'right', accessor: (row) => row.rank.min_xp },
+    { key: 'min_level', label: 'admin.progression.rankMinLevel', align: 'right', accessor: (row) => row.level },
+    { key: 'xp', label: 'admin.progression.rankMinXp', align: 'right', accessor: (row) => row.xp },
     { key: 'role', label: 'admin.progression.rankDiscordRole' },
     { key: 'actions', label: 'common.actions', align: 'right' },
   ];
@@ -627,13 +794,17 @@ export class AdminProgression {
     this.progressionLoading.set(true);
     try {
       const [settings, seasons] = await Promise.all([
-        firstValueFrom(this.api.get<ProgressionSettingsView>('api/progression/settings')),
+        firstValueFrom(this.api.get<ProgressionSettings>('api/progression/settings')),
         firstValueFrom(this.api.get<ProgressionSeasonView[]>('api/progression/seasons')),
       ]);
       this.progressionSettings.set(settings);
       this.progressionDraft.set(toProgressionDraft(settings));
       this.guildRanks.set(settings.guild_ranks);
       this.progressionSeasons.set(seasons);
+      const passSeason = this.passSeasonId();
+      if (passSeason === null || !seasons.some((season) => season.id === passSeason)) {
+        this.passSeasonId.set(seasons.find((season) => season.is_active)?.id ?? seasons[0]?.id ?? null);
+      }
       void this.loadDiscordChannels();
       void this.loadDiscordRoles();
     } catch (error) {
@@ -658,6 +829,32 @@ export class AdminProgression {
 
   protected setVodForumChannel(channelId: string): void {
     this.progressionDraft.update((draft) => ({ ...draft, vod_forum_channel_id: channelId }));
+  }
+
+  protected achievementChannelOptions() {
+    return channelSelectOptions(
+      this.discordChannels(),
+      ['text'],
+      this.progressionDraft().discord_achievements_channel_id,
+    );
+  }
+
+  protected setAchievementsChannel(channelId: string): void {
+    this.progressionDraft.update((draft) => ({ ...draft, discord_achievements_channel_id: channelId }));
+  }
+
+  /** Puts the forecast's suggested base into the draft; the admin still saves it. */
+  protected applySuggestedBase(base: number): void {
+    this.progressionDraft.update((draft) => ({ ...draft, xp_base: base }));
+    this.toasts.info(this.t('admin.progression.forecastApplied', { base }));
+  }
+
+  protected refreshDeliveries(): void {
+    void this.deliveries()?.load();
+  }
+
+  protected formatInt(value: number): string {
+    return this.numberFormat.format(value);
   }
 
   private async loadDiscordChannels(): Promise<void> {
@@ -701,10 +898,11 @@ export class AdminProgression {
       if (ranks.length >= MAX_GUILD_RANKS) {
         return;
       }
+      const last = ranks.at(-1);
       this.rankDialog.set({
         index: null,
         name: this.t('admin.progression.rankNewName'),
-        min_xp: (ranks.at(-1)?.min_xp ?? -1) + 1,
+        min_level: last ? rankLevel(last) + 1 : 1,
         discord_role_id: '',
       });
       return;
@@ -716,7 +914,7 @@ export class AdminProgression {
     this.rankDialog.set({
       index,
       name: rank.name,
-      min_xp: rank.min_xp,
+      min_level: index === 0 ? 1 : rankLevel(rank),
       discord_role_id: rank.discord_role_id ?? '',
     });
   }
@@ -725,7 +923,7 @@ export class AdminProgression {
     this.rankDialog.set(null);
   }
 
-  protected updateRankDialog(field: 'name' | 'min_xp', event: Event): void {
+  protected updateRankDialog(field: 'name' | 'min_level', event: Event): void {
     const input = event.target as HTMLInputElement;
     const value = field === 'name' ? input.value : Number(input.value);
     this.rankDialog.update((dialog) => (dialog ? { ...dialog, [field]: value } : dialog));
@@ -742,9 +940,9 @@ export class AdminProgression {
     if (!dialog) {
       return;
     }
-    const rank: GuildRankView = {
+    const rank: GuildRank = {
       name: dialog.name.trim(),
-      min_xp: dialog.min_xp,
+      min_level: dialog.index === 0 ? 1 : Math.trunc(dialog.min_level),
       discord_role_id: dialog.discord_role_id || null,
     };
     this.guildRanks.update((ranks) => dialog.index === null
@@ -764,12 +962,22 @@ export class AdminProgression {
 
   protected async saveGuildRanks(submit: SubmitEvent): Promise<void> {
     submit.preventDefault();
+    if (this.rankError() !== null) {
+      return;
+    }
     this.rankSaving.set(true);
     try {
-      const updated = await firstValueFrom(this.api.put<ProgressionSettingsView>(
-        'api/progression/settings',
-        { guild_ranks: this.guildRanks() },
-      ));
+      // Ranks are anchored to levels; the backend derives `min_xp` from the curve.
+      const body: ProgressionSettingsUpdate = {
+        guild_ranks: this.guildRanks().map((rank) => ({
+          name: rank.name,
+          min_level: rankLevel(rank),
+          discord_role_id: rank.discord_role_id ?? null,
+        })),
+      };
+      const updated = await firstValueFrom(
+        this.api.put<ProgressionSettings>('api/progression/settings', body),
+      );
       this.guildRanks.set(updated.guild_ranks);
       this.progressionSettings.set(updated);
       this.toasts.success(this.t('admin.progression.saved'));
@@ -785,7 +993,7 @@ export class AdminProgression {
     this.progressionSaving.set(true);
     try {
       const draft = this.progressionDraft();
-      const body: UpdateProgressionSettingsRequest = {
+      const body: ProgressionSettingsUpdate = {
         xp_base: draft.xp_base,
         xp_exponent: draft.xp_exponent,
         max_level: draft.max_level,
@@ -798,9 +1006,10 @@ export class AdminProgression {
         message_min_chars: draft.message_min_chars,
         warn_threshold: draft.warn_threshold,
         vod_forum_channel_id: draft.vod_forum_channel_id.trim(),
+        discord_achievements_channel_id: draft.discord_achievements_channel_id.trim(),
       };
       const updated = await firstValueFrom(
-        this.api.put<ProgressionSettingsView>('api/progression/settings', body),
+        this.api.put<ProgressionSettings>('api/progression/settings', body),
       );
       this.progressionSettings.set(updated);
       this.progressionDraft.set(toProgressionDraft(updated));
@@ -895,7 +1104,7 @@ export class AdminProgression {
   }
 }
 
-function toProgressionDraft(settings: ProgressionSettingsView): ProgressionDraft {
+function toProgressionDraft(settings: ProgressionSettings): ProgressionDraft {
   return {
     xp_base: settings.xp_base,
     xp_exponent: Number(settings.xp_exponent),
@@ -909,6 +1118,7 @@ function toProgressionDraft(settings: ProgressionSettingsView): ProgressionDraft
     message_min_chars: settings.message_min_chars,
     warn_threshold: settings.warn_threshold,
     vod_forum_channel_id: settings.vod_forum_channel_id ?? '',
+    discord_achievements_channel_id: settings.discord_achievements_channel_id ?? '',
   };
 }
 

@@ -519,6 +519,49 @@ describe('SplitDetailPage money flow and participants', () => {
     fixture.destroy();
   });
 
+  it('shows who gets which buff, the effective weight and the signed buff effect', async () => {
+    const fixture = await render('guild', {
+      ...pendingSplit,
+      participants: [
+        {
+          user_id: 12,
+          username: 'alice',
+          weight: '100',
+          effective_weight: '103',
+          share_amount: null,
+          buffs: [{ name: "Caller's Cut", percent: '3', source: 'rule' }],
+          buff_delta: '14229',
+        },
+        { user_id: 13, username: 'bob', weight: '100', effective_weight: '100', share_amount: null, buffs: [], buff_delta: '-749' },
+      ],
+    });
+    const root = fixture.nativeElement as HTMLElement;
+    const note = root.querySelector('[data-sd-buffs-note]')?.textContent ?? '';
+    expect(note).toContain('never by the guild');
+    expect(note).toContain('Read live until the split is paid');
+    expect(note).toContain('14,229 silver moved by buffs');
+
+    const rows = Array.from(root.querySelectorAll('tbody tr'));
+    const alice = rows.find((row) => row.textContent?.includes('alice')) as HTMLElement;
+    const bob = rows.find((row) => row.textContent?.includes('bob')) as HTMLElement;
+    expect(alice.querySelector('[data-sd-buffs]')?.textContent).toContain("Caller's Cut");
+    expect(alice.querySelector('[data-sd-buffs]')?.textContent).toContain('+3%');
+    expect(alice.textContent).toContain('103%');
+    expect(alice.querySelector('[data-sd-buff-delta]')?.textContent?.trim()).toBe('+14,229');
+    expect(bob.querySelector('[data-sd-buff-delta]')?.textContent?.trim()).toBe('−749');
+    // Share of pool follows the effective weights: 103 / 203.
+    expect(alice.textContent).toContain('50.74%');
+    fixture.destroy();
+  });
+
+  it('keeps the plain table when nobody has a buff', async () => {
+    const fixture = await render('guild');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-sd-buffs-note]')).toBeNull();
+    expect(root.querySelector('[data-sd-buff-delta]')).toBeNull();
+    fixture.destroy();
+  });
+
   it('offers a next step when the split has no participants', async () => {
     const fixture = await render('guild', { ...pendingSplit, participants: [] });
     expect(text(fixture)).toContain('No participants in the roster yet');

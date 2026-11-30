@@ -309,6 +309,23 @@ export const routes: Routes = [
               import('./features/admin/admin-progression').then((m) => m.AdminProgression),
           },
           {
+            path: 'achievements',
+            canActivate: [
+              guildOnlyGuard,
+              permissionGuardTo('/admin', 'achievements.grant', 'achievements.manage'),
+            ],
+            loadComponent: () =>
+              import('./features/admin/admin-achievements').then((m) => m.AdminAchievements),
+          },
+          {
+            path: 'buffs',
+            canActivate: [
+              guildOnlyGuard,
+              permissionGuardTo('/admin', 'buffs.view', 'buffs.assign', 'buffs.manage'),
+            ],
+            loadComponent: () => import('./features/admin/admin-buffs').then((m) => m.AdminBuffs),
+          },
+          {
             path: 'regears',
             canActivate: [guildOnlyGuard, permissionGuardTo('/admin', 'regear.settings.manage')],
             loadComponent: () =>

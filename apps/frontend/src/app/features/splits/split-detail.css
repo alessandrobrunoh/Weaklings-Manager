@@ -314,6 +314,25 @@
   margin-top: 0.125rem;
 }
 
+/* ------------------------------------------------------------------ split buffs */
+.sd-buffs-note {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sd-buffs-note p {
+  margin: 0;
+}
+
+/* The sign carries the direction; colour only reinforces it. */
+.sd-buff-delta--up {
+  color: var(--color-success);
+}
+
+.sd-buff-delta--down {
+  color: var(--color-error);
+}
+
 /* ------------------------------------------------------------------ tables */
 .sd-scroll {
   overflow-x: auto;
