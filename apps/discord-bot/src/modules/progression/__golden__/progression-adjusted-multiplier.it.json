@@ -1,0 +1,20 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 2336090,
+      "components": [
+        {
+          "type": 10,
+          "content": "### ✅ XP aggiornati per <@333333333333333333>\nMoltiplicatore **×1,5** fino a <t:1798675200:R> · motivo «event bonus» · ora livello 11 · 5200 XP"
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

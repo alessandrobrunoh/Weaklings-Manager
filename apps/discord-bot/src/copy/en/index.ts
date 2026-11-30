@@ -7,9 +7,11 @@
 import { common } from './common.js';
 import { help } from './help.js';
 import { warn } from './warn.js';
+import { progression } from './progression.js';
 
 export const en = {
   common,
   help,
   warn,
+  progression,
 } as const;
