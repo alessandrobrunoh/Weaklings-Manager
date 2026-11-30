@@ -3252,6 +3252,8 @@ export interface DiscordChannelView {
   available_tags: DiscordForumTagView[];
 }
 
+export type DiscordLocale = 'auto' | 'it' | 'en';
+
 /**
  * The guild's Discord integration settings — channel/role IDs that used to live only in
  * deployment env vars. Every field is nullable: an unset channel means the code that would post
@@ -3287,6 +3289,10 @@ export interface GuildSettingsView {
   discord_applications_manage_role_id: string | null;
   discord_applications_accepted_role_id?: string | null;
   discord_applications_status_channel_id: string | null;
+  /** Role pinged by the application open/closed announcement; `null` pings `@everyone`. */
+  discord_applications_status_role_id?: string | null;
+  /** Language of public Discord messages; `auto` follows the server's preferred locale. */
+  discord_locale?: DiscordLocale;
   discord_applications_open: boolean;
   discord_applications_panel_title: string;
   discord_applications_panel_message: string;

@@ -6,6 +6,7 @@ import type {
   AutoRoleSettingsView,
   DiscordChannelKind,
   DiscordChannelView,
+  DiscordLocale,
   DiscordRoleView,
   GuildSettingsView,
   UpdateAutoRoleRequest,
@@ -53,6 +54,7 @@ interface DiscordSettingsDraft {
   market_tax_percent: string;
   discord_bank_log_channel_id: string;
   bank_log_seller_accounts: string;
+  discord_locale: DiscordLocale;
 }
 
 /** Read-only reminder state of the Albion bank log, shown beside its fields and never sent back. */
@@ -88,6 +90,7 @@ const EMPTY_GUILD_SETTINGS_DRAFT: DiscordSettingsDraft = {
   market_tax_percent: '6',
   discord_bank_log_channel_id: '',
   bank_log_seller_accounts: '',
+  discord_locale: 'auto',
 };
 
 const EVENT_TAG_FIELDS = [
@@ -181,6 +184,19 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
         }
 
         @if (canManageDiscordSettings()) {
+          <section class="card p-5" aria-labelledby="discord-language-title">
+            <h2 id="discord-language-title" class="section-title">{{ t('admin.discord.sectionLanguage') }}</h2>
+            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionLanguageHint') }}</p>
+            <label class="block max-w-xl">
+              <span class="label">{{ t('admin.discord.locale') }}</span>
+              <app-select class="mt-1" [options]="localeOptions()"
+                [value]="guildSettingsDraft().discord_locale"
+                [ariaLabel]="t('admin.discord.locale')"
+                (valueChange)="setLocale($event)" />
+              <span class="hint mt-1 block">{{ t('admin.discord.localeHint') }}</span>
+            </label>
+          </section>
+
           <section class="card p-5" aria-labelledby="discord-events-title">
             <h2 id="discord-events-title" class="section-title">{{ t('admin.discord.sectionEvents') }}</h2>
             <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionEventsHint') }}</p>
@@ -691,6 +707,17 @@ export class AdminDiscord {
     { value: 'forum', label: this.t('events.discordDelivery.forum') },
   ]);
 
+  protected readonly localeOptions = computed(() => [
+    { value: 'auto', label: this.t('admin.discord.localeAuto') },
+    { value: 'it', label: this.t('admin.discord.localeIt') },
+    { value: 'en', label: this.t('admin.discord.localeEn') },
+  ]);
+
+  protected setLocale(value: string): void {
+    if (value !== 'auto' && value !== 'it' && value !== 'en') return;
+    this.guildSettingsDraft.update((draft) => ({ ...draft, discord_locale: value }));
+  }
+
   protected setEventDelivery(value: string): void {
     if (value !== 'calendar' && value !== 'message' && value !== 'forum') return;
     this.guildSettingsDraft.update((draft) => ({ ...draft, discord_event_delivery: value }));
@@ -831,6 +858,7 @@ export class AdminDiscord {
       discord_event_voice_category_id: draft.discord_event_voice_category_id.trim(),
       discord_bank_log_channel_id: draft.discord_bank_log_channel_id.trim(),
       bank_log_seller_accounts: draft.bank_log_seller_accounts.trim(),
+      discord_locale: draft.discord_locale,
       default_split_fee: Number(draft.default_split_fee),
       market_tax_percent: Number(draft.market_tax_percent),
       discord_alliance_role_id: this.allianceRoleDraft(),
@@ -905,6 +933,7 @@ function toDraft(settings: GuildSettingsView): DiscordSettingsDraft {
     market_tax_percent: String(settings.market_tax_percent ?? 6),
     discord_bank_log_channel_id: settings.discord_bank_log_channel_id ?? '',
     bank_log_seller_accounts: settings.bank_log_seller_accounts ?? '',
+    discord_locale: settings.discord_locale ?? 'auto',
   };
 }
 
