@@ -34,6 +34,12 @@ export const split: Copy['split'] = {
     location: 'Bottino in **{island}** · scheda **{tab}** ({city})',
     note: 'Nota: «{note}»',
   },
+  buffs: {
+    title: '**Buff**',
+    item: '{name} {percent}%',
+    more: '+{count} altri',
+    delta: '{amount} dai buff',
+  },
   view: {
     description: 'Mostra uno split',
     options: {

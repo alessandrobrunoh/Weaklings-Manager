@@ -29,6 +29,10 @@ import {
   type AdjustMode,
 } from './view.js';
 
+/** The rare-unlock post, for the poller (`services/poller.ts`). */
+export { achievementAnnouncement } from './view.js';
+export type { PendingAchievementAnnouncements } from './api.js';
+
 /** Who may see ranks and the leaderboard (as `GET api/progression/leaderboard` checks it). */
 const VIEW = perm('progression.view');
 /** Who may change XP. */

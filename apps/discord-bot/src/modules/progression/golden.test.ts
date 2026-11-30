@@ -2,7 +2,7 @@ import test from 'node:test';
 import { LOCALES, translator } from '../../copy/index.js';
 import { assertGolden } from '../../testing/golden.js';
 import { createKit } from '../../ui/kit.js';
-import { adjustedView, invalidView, leaderboardView, rankView } from './view.js';
+import { achievementAnnouncement, adjustedView, invalidView, leaderboardView, rankView } from './view.js';
 
 /** Golden snapshots of the progression module's messages, in both languages. */
 
@@ -28,7 +28,16 @@ for (const locale of LOCALES) {
     assertGolden(import.meta.url, name('rank-top'), rankView(ui, {
       discordId: '100000000000000001', view: { ...NYX, level: 30, xp: 120000, next_level_at: 0, xp_to_next: 0, multiplier: '1.0', rank: 1 }, total: null,
     }));
-    assertGolden(import.meta.url, name('rank-no-season'), rankView(ui, { discordId: '100000000000000001', view: { ...NYX, season: null }, total: null }));
+    assertGolden(import.meta.url, name('rank-ahead'), rankView(ui, {
+      discordId: '100000000000000001',
+      view: {
+        ...NYX,
+        next_guild_rank: { name: 'Veteran', min_level: 16, min_xp: 12000 },
+        next_reward: { level: 15, title: 'Wolf Rider title', kind: 'title' },
+      },
+      total: 84,
+    }));
+    assertGolden(import.meta.url, name('rank-no-season'),rankView(ui, { discordId: '100000000000000001', view: { ...NYX, season: null }, total: null }));
   });
 
   test(`golden: /leaderboard (${locale})`, () => {
@@ -40,6 +49,36 @@ for (const locale of LOCALES) {
       entries: BOARD, page: 1, pages: 1, userId: 4, me: { rank: 4, level: 15, xp: 10300 }, season: null, pageId,
     }));
     assertGolden(import.meta.url, name('board-empty'), leaderboardView(ui, { entries: [], page: 1, pages: 1, userId: 7, me: null, season: 'Winter', pageId }));
+  });
+
+  test(`golden: achievement announcement (${locale})`, () => {
+    const ui = kit(locale);
+    assertGolden(import.meta.url, name('achievement'), achievementAnnouncement(ui, {
+      id: 31,
+      user_id: 7,
+      discord_id: '100000000000000001',
+      username: 'Nyx',
+      name: 'Champion',
+      description: 'Finished a season first on the XP leaderboard.',
+      icon: 'crown',
+      tier: 3,
+      scope: 'seasonal',
+      rarity_percent: 1.25,
+      xp_awarded: 0,
+    }));
+    assertGolden(import.meta.url, name('achievement-plain'), achievementAnnouncement(ui, {
+      id: 32,
+      user_id: 8,
+      discord_id: null,
+      username: 'Foxy',
+      name: 'Officer of the Season',
+      description: null,
+      icon: null,
+      tier: null,
+      scope: 'seasonal',
+      rarity_percent: 0,
+      xp_awarded: 150,
+    }));
   });
 
   test(`golden: /xp adjust (${locale})`, () => {

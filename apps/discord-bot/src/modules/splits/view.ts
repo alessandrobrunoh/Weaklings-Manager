@@ -2,7 +2,7 @@ import type { APIModalInteractionResponseCallbackData } from 'discord.js';
 import type { Translator } from '../../copy/index.js';
 import type { Kit, UiMessage } from '../../ui/index.js';
 import type { ClosingStatus, SplitDetail, SplitIsland, SplitSummary } from './api.js';
-import { moneyLines, participantLabel, splitContext, statusLabel, statusTone } from './forum.js';
+import { buffNote, moneyLines, participantLabel, splitContext, statusLabel, statusTone } from './forum.js';
 import { decimal, netValue } from './money.js';
 
 /** Field ids of the creation form. */
@@ -108,15 +108,18 @@ export function detailView(ui: Kit, input: DetailInput): UiMessage {
   });
 }
 
-/** "Participants" on the detail: who takes part, with weight and share. */
+/** "Participants" on the detail: who takes part, with weight, share and buffs. */
 export function participantsView(ui: Kit, split: SplitDetail, canEdit: boolean): UiMessage {
   const { t } = ui;
   const shown = split.participants.slice(0, MAX_PARTICIPANT_LINES);
   const lines = shown.map((p) => {
     const line = t('split.participants.line', { user: participantLabel(ui, p), weight: ui.num(decimal(p.weight)) });
-    return p.share_amount !== null && p.share_amount !== undefined
-      ? t('split.participants.share', { line, share: ui.silver(decimal(p.share_amount)) })
-      : line;
+    const withShare =
+      p.share_amount !== null && p.share_amount !== undefined
+        ? t('split.participants.share', { line, share: ui.silver(decimal(p.share_amount)) })
+        : line;
+    const buffs = buffNote(ui, p);
+    return buffs ? `${withShare} · ${buffs}` : withShare;
   });
   const hidden = split.participants.length - shown.length;
   if (hidden > 0) lines.push(`-# ${t('split.participants.more', { count: hidden })}`);

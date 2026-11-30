@@ -41,6 +41,18 @@ export const progression = {
     multiplier: 'multiplier ×{multiplier}',
     toNext: '{xp} XP to level {level}',
     maxLevel: 'Top level reached',
+    nextRank: 'Next rank **{rank}** at level {level} · {xp} XP to go',
+    nextRankAt: 'Next rank **{rank}** at level {level}',
+    nextReward: 'Next reward **{title}** at level {level} · {kind}',
+    rewardKind: {
+      title: 'title',
+      discord_role: 'Discord role',
+      silver: 'silver',
+      item: 'item',
+      buff: 'buff',
+      achievement: 'achievement',
+      other: 'reward',
+    },
     noSeasonTitle: 'No active season',
     noSeasonBody: 'When admins open a season, XP and levels show up here.',
   },
@@ -74,5 +86,11 @@ export const progression = {
   notMember: {
     title: '{user} is not in this server',
     body: 'Only members of this server have season XP.',
+  },
+  achievement: {
+    area: 'Achievement',
+    earned: '{user} earned this achievement.',
+    tier: 'Tier {tier}',
+    rarity: 'held by {percent}% of members',
   },
 } as const;
