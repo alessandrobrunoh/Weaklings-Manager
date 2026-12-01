@@ -205,6 +205,7 @@ async function main(): Promise<void> {
     const guildId = message.guild.id;
     const discordId = message.author.id;
     const channelId = message.channelId;
+    const parentChannelId = message.channel.isThread() ? message.channel.parentId : null;
     const length = message.content.length;
 
     void (async () => {
@@ -223,6 +224,7 @@ async function main(): Promise<void> {
         discord_id: discordId,
         message_id: message.id,
         channel_id: channelId,
+        parent_channel_id: parentChannelId,
         length,
       };
       const result = await api

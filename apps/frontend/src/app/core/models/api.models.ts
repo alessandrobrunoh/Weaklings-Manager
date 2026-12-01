@@ -115,6 +115,12 @@ export type PermissionKey =
   | 'progression.settings.create'
   | 'progression.settings.edit'
   | 'progression.adjust'
+  | 'progression.rewards.deliver'
+  | 'buffs.view'
+  | 'buffs.assign'
+  | 'buffs.manage'
+  | 'achievements.grant'
+  | 'achievements.manage'
   | 'warns.view'
   | 'warns.issue'
   | 'vod.submit'
@@ -552,6 +558,12 @@ export interface SplitParticipant {
   username: string;
   weight: number | string;
   share_amount: number | string | null;
+  /** `weight × (1 + Σ split buffs)`: what the net is really divided by. Missing on older APIs. */
+  effective_weight?: number | string;
+  /** Split-weight buffs on this participant: live while the split is open, frozen once paid. */
+  buffs?: SplitBuffView[];
+  /** Share minus the share with no buffs on anyone; negative when funding others' buffs. */
+  buff_delta?: number | string | null;
 }
 
 export interface SplitSummary {
@@ -742,6 +754,8 @@ export interface EventView {
   alliance_discord_channel_id?: string | null;
   alliance_discord_role_ids?: string[];
   origin_guild_id?: string | null;
+  /** Member who calls the event and gets Caller's Cut on its split; the creator by default. */
+  caller_user_id?: number;
 }
 
 export interface BattlePerformanceStats {
@@ -1282,6 +1296,8 @@ export interface UpdateEventRequest {
   comp_id?: number;
   ping_alliance?: boolean;
   alliance_discord_message_id?: string | null;
+  /** New caller (Caller's Cut on the linked split); `0` resets it to the creator. */
+  caller_user_id?: number;
 }
 
 export interface UpdateEventBattlesRequest {
@@ -3435,7 +3451,7 @@ export interface ProgressionSettingsView {
   max_level: number;
   xp_message: number;
   xp_event_create: number;
-  xp_event_join: number;
+  xp_fight_attendance: number;
   xp_event_complete: number;
   xp_vod: number;
   message_cooldown_secs: number;
@@ -3449,6 +3465,9 @@ export interface ProgressionSettingsView {
 
 export interface GuildRankView {
   name: string;
+  /** Season level that grants the rank (the first rank is level 1); `0` on input derives it from `min_xp`. */
+  min_level?: number;
+  /** Season XP of `min_level` under the current curve; derived on output. */
   min_xp: number;
   discord_role_id: string | null;
 }
@@ -3460,7 +3479,7 @@ export type UpdateProgressionSettingsRequest = Partial<{
   max_level: number;
   xp_message: number;
   xp_event_create: number;
-  xp_event_join: number;
+  xp_fight_attendance: number;
   xp_event_complete: number;
   xp_vod: number;
   message_cooldown_secs: number;
@@ -3493,6 +3512,74 @@ export interface ProgressionMeView {
   guild_rank: GuildRankView | null;
 }
 
+/** XP each source pays, as members see it on `GET /api/progression/pass`. */
+export interface PassRatesView {
+  message: number;
+  message_cooldown_secs: number;
+  message_min_chars: number;
+  event_create: number;
+  fight_attendance: number;
+  event_complete: number;
+  vod: number;
+}
+
+/** One reward on the Guild Pass track. */
+export interface PassRewardView {
+  id: number;
+  season_id: number;
+  level: number;
+  title: string;
+  description?: string | null;
+  /** `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
+  kind: string;
+  discord_role_id?: string | null;
+  buff_definition_id?: number | null;
+  buff_name?: string | null;
+  buff_duration_days?: number | null;
+  achievement_definition_id?: number | null;
+  achievement_name?: string | null;
+  /** Granted by the system when the level is reached. */
+  automatic: boolean;
+  /** For the caller: `locked`, `unlocked`, `delivered` or `skipped`; null in admin lists. */
+  state?: string | null;
+}
+
+/** The caller's place on the Guild Pass track. */
+export interface PassMeView {
+  level: number;
+  xp: number;
+  /** XP of the current level's threshold. */
+  level_floor_xp: number;
+  /** Cumulative threshold of the next level (`0` at cap). */
+  next_level_at: number;
+  /** XP still needed for the next level (`0` at cap). */
+  xp_to_next: number;
+  rank?: number | null;
+  guild_rank?: GuildRankView | null;
+  next_guild_rank?: GuildRankView | null;
+  multiplier: string | number;
+  /** Average XP per day over the last 14 days; null with fewer than 3 days of data. */
+  pace_xp_per_day?: number | null;
+  /** Days the pace was measured over. */
+  pace_window_days: number;
+  albion_linked: boolean;
+  lifetime_xp: number;
+}
+
+/** `GET /api/progression/pass`: season, track, rates and the caller's place on it. */
+export interface ProgressionPassView {
+  season?: ProgressionSeasonView | null;
+  days_left?: number | null;
+  /** Share of the season already elapsed, `0..=1`. */
+  season_progress?: number | null;
+  max_level: number;
+  levels: LevelThresholdView[];
+  ranks: GuildRankView[];
+  rates: PassRatesView;
+  rewards: PassRewardView[];
+  me: PassMeView;
+}
+
 /** One ranked row on the season XP leaderboard. */
 export interface ProgressionLeaderboardEntry {
   user_id: number;
@@ -3504,7 +3591,7 @@ export interface ProgressionLeaderboardEntry {
 
 /** Why a progression ledger row was written. */
 export type XpSource =
-  'message' | 'event_create' | 'event_join' | 'event_complete' | 'vod' | 'admin_adjust';
+  'message' | 'event_create' | 'fight_attendance' | 'event_complete' | 'vod' | 'admin_adjust';
 
 /** One append-only XP award (or admin adjust) row. */
 export interface ProgressionLedgerRow {
@@ -3528,6 +3615,155 @@ export interface AdjustProgressionRequest {
   set_multiplier?: number;
   multiplier_expires_at?: string;
   reason: string;
+}
+
+/* ----------------------------- Buffs -------------------------------- */
+
+/** What a buff changes. Split-weight buffs are paid by the other participants, never the guild. */
+export type BuffTarget = 'split_weight' | 'xp_multiplier' | 'regear_credits' | 'regear_coverage';
+
+/** How several assignments of one definition combine. */
+export type BuffStacking = 'stack' | 'max' | 'unique';
+
+/** A catalog entry from `GET /progression/buffs/definitions`. */
+export interface BuffDefinitionView {
+  id: number;
+  /** Stable key of a system definition (`callers_cut`, ...); system ones cannot be assigned by hand. */
+  key?: string | null;
+  name: string;
+  description?: string | null;
+  icon?: string | null;
+  /** `buff` or `debuff`, from the sign of `value_percent`. */
+  kind: string;
+  target: BuffTarget;
+  /** Default percent (decimal string); negative for debuffs. */
+  value_percent: string;
+  /** Largest magnitude an officer may assign (decimal string). */
+  max_percent?: string | null;
+  stacking: BuffStacking;
+  default_duration_days?: number | null;
+  officer_assignable: boolean;
+  system: boolean;
+  archived_at?: string | null;
+  /** Members holding it right now. */
+  active_count: number;
+}
+
+/** Body of `POST /progression/buffs/definitions`. A negative value makes a debuff. */
+export interface CreateBuffDefinitionRequest {
+  name: string;
+  description?: string | null;
+  icon?: string | null;
+  target: BuffTarget;
+  value_percent: number;
+  max_percent?: number | null;
+  stacking: BuffStacking;
+  default_duration_days?: number | null;
+  officer_assignable?: boolean;
+}
+
+/** Partial body of `PATCH /progression/buffs/definitions/{id}`; 0 clears max and duration. */
+export interface UpdateBuffDefinitionRequest {
+  name?: string;
+  description?: string;
+  icon?: string;
+  value_percent?: number;
+  max_percent?: number;
+  stacking?: BuffStacking;
+  default_duration_days?: number;
+  officer_assignable?: boolean;
+  /** `true` retires the definition, `false` restores it. */
+  archived?: boolean;
+}
+
+/** One assignment with its definition's display data. */
+export interface BuffAssignmentView {
+  id: number;
+  user_id: number;
+  username: string;
+  definition_id: number;
+  name: string;
+  icon?: string | null;
+  kind: string;
+  target: BuffTarget;
+  value_percent: string;
+  starts_at: string;
+  expires_at?: string | null;
+  source: string;
+  source_ref?: string | null;
+  reason: string;
+  assigned_by_user_id?: number | null;
+  assigned_by?: string | null;
+  created_at: string;
+  revoked_at?: string | null;
+  revoked_by_user_id?: number | null;
+  revoke_reason?: string | null;
+  /** Not revoked, started and not expired. */
+  active: boolean;
+}
+
+/** Body of `POST /progression/buffs/assignments`. */
+export interface AssignBuffRequest {
+  user_id: number;
+  definition_id: number;
+  value_percent?: number;
+  /** RFC 3339; defaults to now + the definition's duration. */
+  expires_at?: string;
+  /** Keep it until revoked, ignoring the default duration. */
+  permanent?: boolean;
+  reason: string;
+}
+
+/** Partial body of `PATCH /progression/buffs/assignments/{id}`; `expires_at: ''` removes the expiry. */
+export interface UpdateBuffAssignmentRequest {
+  value_percent?: number;
+  expires_at?: string;
+  reason?: string;
+}
+
+/** Body of `POST /progression/buffs/assignments/{id}/revoke`. */
+export interface RevokeBuffRequest {
+  reason: string;
+}
+
+/** One live buff on a member. */
+export interface ActiveBuff {
+  /** `null` for rules computed on the fly (Caller's Cut). */
+  assignment_id?: number | null;
+  definition_id: number;
+  name: string;
+  icon?: string | null;
+  target: BuffTarget;
+  stacking: BuffStacking;
+  /** Decimal string; negative for debuffs. */
+  value_percent: string;
+  source: string;
+  expires_at?: string | null;
+}
+
+/** The resolved total for one target, after stacking and caps. */
+export interface ResolvedBuffTarget {
+  target: BuffTarget;
+  total_percent: string;
+  capped: boolean;
+  counted: ActiveBuff[];
+}
+
+/** `GET /progression/buffs/users/{id}`. */
+export interface UserBuffsView {
+  user_id: number;
+  buffs: ActiveBuff[];
+  totals: ResolvedBuffTarget[];
+}
+
+/** One split-weight buff on a split participant. */
+export interface SplitBuffView {
+  name: string;
+  icon?: string | null;
+  /** Decimal string; negative for debuffs. */
+  percent: string;
+  /** `rule` (Caller's Cut), `manual`, `pass_reward`, `guild_rank`, ... */
+  source: string;
 }
 
 /** Warn severity stored on `user_warns`. */

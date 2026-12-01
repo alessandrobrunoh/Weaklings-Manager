@@ -67,6 +67,15 @@ pub(super) const MAX_SESSION_DURATION: ChronoDuration = ChronoDuration::hours(3)
 /// re-fetching `AlbionBB` to absorb the upstream's slow ingestion (~30 minutes).
 const LINK_GRACE_PERIOD: ChronoDuration = ChronoDuration::minutes(45);
 
+/// How long roster completion XP waits for battle linking before it falls back to the roster.
+///
+/// Linking normally ends [`LINK_GRACE_PERIOD`] after the stop. A tenant without an Albion guild
+/// never runs the linker, so its events would otherwise wait forever.
+const ATTENDANCE_WAIT_LIMIT: ChronoDuration = ChronoDuration::hours(6);
+
+/// Outbox status of a roster completion row waiting for the attendance check.
+const AWAITING_ATTENDANCE: &str = "awaiting_attendance";
+
 /// How long before the earliest start signal of an event (the Start press, the scheduled
 /// start or the mass call) a battle may begin and still be linked to it. Officers press
 /// Start after the first engagement, not before it.
@@ -416,6 +425,7 @@ fn event_view_from_parts(
         player_cap: model.player_cap,
         created_by: model.created_by,
         created_by_username,
+        caller_user_id: model.caller_user_id.unwrap_or(model.created_by),
         event_date_utc: start_time_utc.to_rfc3339(),
         mass_time_utc: mass_time_utc.to_rfc3339(),
         start_time_utc: start_time_utc.to_rfc3339(),
@@ -4279,6 +4289,19 @@ impl EventService {
         if let Some(regear) = req.regear {
             active.regear = Set(regear);
         }
+        if let Some(caller) = req.caller_user_id {
+            // Caller's Cut on the linked split follows the caller; `0` resets it to the creator.
+            if caller == 0 {
+                active.caller_user_id = Set(Some(event_model.created_by));
+            } else {
+                backend_entities::users::Entity::find_by_id(caller)
+                    .one(db)
+                    .await
+                    .map_err(AppError::Database)?
+                    .ok_or_else(|| AppError::Validation(format!("user {caller} not found")))?;
+                active.caller_user_id = Set(Some(caller));
+            }
+        }
         if let Some(ping_alliance) = req.ping_alliance {
             active.ping_alliance = Set(ping_alliance);
         }
@@ -4679,6 +4702,12 @@ impl EventService {
 
         for (user_id, source, base_amount) in recipients {
             let status = match (season_id, base_amount > 0) {
+                // Roster XP waits for the linked battles: a no-show must not be paid.
+                (Some(_), true)
+                    if source == backend_entities::status::progression::XpSource::EventComplete =>
+                {
+                    AWAITING_ATTENDANCE
+                }
                 (Some(_), true) => "pending",
                 (Some(_), false) => "skipped_rate",
                 (None, _) => "no_season",
@@ -4700,7 +4729,126 @@ impl EventService {
             .await
             .map_err(AppError::Database)?;
         }
+        if season_id.is_some() {
+            event::Entity::update_many()
+                .col_expr(event::Column::AttendanceXpStatus, Expr::value("awaiting"))
+                .filter(event::Column::Id.eq(event_id))
+                .exec(txn)
+                .await
+                .map_err(AppError::Database)?;
+        }
         Ok(())
+    }
+
+    /// Applies verified attendance to an event's completion XP once battle linking is over.
+    ///
+    /// Runs when the event's `attendance_xp_status` is `awaiting` and either the linker has
+    /// finished (`completed` or `failed`) or [`ATTENDANCE_WAIT_LIMIT`] has passed since the stop.
+    /// Attendees are the active members matched, through their Albion link, to a friendly player
+    /// of the event's linked battles.
+    ///
+    /// * With attendees: each one gets `fight_attendance` XP (on the roster or not); roster rows
+    ///   of attendees are released, roster rows of everyone else become `no_show`.
+    /// * Without attendees (no battles, nothing hydrated, nobody linked): the roster rows are
+    ///   released unchanged, so events without fights keep paying the roster.
+    ///
+    /// The attendance rate is read at resolution time; season pinning still comes from the stop.
+    /// Returns whether this call resolved the event.
+    ///
+    /// # Errors
+    /// Returns `AppError::Database` on any query failure.
+    pub async fn resolve_event_attendance_xp(
+        &self,
+        db: &DatabaseConnection,
+        event_id: i64,
+    ) -> Result<bool, AppError> {
+        use backend_entities::progression::progression_setting;
+        use backend_entities::status::progression::XpSource;
+
+        let Some(model) = event::Entity::find_by_id(event_id)
+            .one(db)
+            .await
+            .map_err(AppError::Database)?
+        else {
+            return Ok(false);
+        };
+        if model.attendance_xp_status.as_deref() != Some("awaiting") {
+            return Ok(false);
+        }
+        let linker_finished = matches!(model.link_status.as_str(), "completed" | "failed");
+        let waited_too_long = model.stopped_at.is_none_or(|stopped| {
+            Utc::now().signed_duration_since(stopped.with_timezone(&Utc)) > ATTENDANCE_WAIT_LIMIT
+        });
+        if !linker_finished && !waited_too_long {
+            return Ok(false);
+        }
+
+        let attendees = verified_attendees(db, event_id).await?;
+        let txn = db.begin().await.map_err(AppError::Database)?;
+        // The status guard makes concurrent worker ticks resolve an event exactly once.
+        let claimed = event::Entity::update_many()
+            .col_expr(event::Column::AttendanceXpStatus, Expr::value("resolved"))
+            .filter(event::Column::Id.eq(event_id))
+            .filter(event::Column::AttendanceXpStatus.eq("awaiting"))
+            .exec(&txn)
+            .await
+            .map_err(AppError::Database)?;
+        if claimed.rows_affected == 0 {
+            return Ok(false);
+        }
+
+        let rows = event_completion_xp::Entity::find()
+            .filter(event_completion_xp::Column::EventId.eq(event_id))
+            .all(&txn)
+            .await
+            .map_err(AppError::Database)?;
+        for row in rows.iter().filter(|row| row.status == AWAITING_ATTENDANCE) {
+            let status = if attendees.is_empty() || attendees.contains(&row.user_id) {
+                "pending"
+            } else {
+                "no_show"
+            };
+            event_completion_xp::Entity::update_many()
+                .col_expr(event_completion_xp::Column::Status, Expr::value(status))
+                .filter(event_completion_xp::Column::Id.eq(row.id))
+                .exec(&txn)
+                .await
+                .map_err(AppError::Database)?;
+        }
+
+        let season_id = rows.iter().find_map(|row| row.season_id);
+        if let Some(season_id) = season_id
+            && !attendees.is_empty()
+        {
+            let rate = progression_setting::Entity::find_by_id(1)
+                .one(&txn)
+                .await
+                .map_err(AppError::Database)?
+                .map_or(0, |settings| i64::from(settings.xp_fight_attendance));
+            let source = XpSource::FightAttendance.as_str();
+            let already: HashSet<i64> = rows
+                .iter()
+                .filter(|row| row.source == source)
+                .map(|row| row.user_id)
+                .collect();
+            for user_id in attendees.iter().filter(|id| !already.contains(id)) {
+                event_completion_xp::ActiveModel {
+                    event_id: Set(event_id),
+                    user_id: Set(*user_id),
+                    source: Set(source.to_string()),
+                    season_id: Set(Some(season_id)),
+                    base_amount: Set(rate),
+                    idempotency_key: Set(format!("event_completion:{event_id}:{source}:{user_id}")),
+                    status: Set(if rate > 0 { "pending" } else { "skipped_rate" }.to_string()),
+                    ..Default::default()
+                }
+                .insert(&txn)
+                .await
+                .map_err(AppError::Database)?;
+            }
+        }
+        txn.commit().await.map_err(AppError::Database)?;
+        Ok(true)
     }
 
     /// Retries only completion rows whose season, recipient, and amount were
@@ -4780,6 +4928,21 @@ impl EventService {
                         .await
                         .map_err(AppError::Database)?;
                 }
+                Ok(
+                    backend_progression::models::AwardOutcome::Ineligible
+                    | backend_progression::models::AwardOutcome::Cooldown,
+                ) => {
+                    event_completion_xp::Entity::update_many()
+                        .col_expr(
+                            event_completion_xp::Column::Status,
+                            Expr::value("ineligible"),
+                        )
+                        .filter(event_completion_xp::Column::Id.eq(row.id))
+                        .filter(event_completion_xp::Column::Status.eq("pending"))
+                        .exec(db)
+                        .await
+                        .map_err(AppError::Database)?;
+                }
                 Err(error) => tracing::warn!(
                     event_id,
                     user_id = row.user_id,
@@ -4791,11 +4954,25 @@ impl EventService {
         Ok(())
     }
 
-    /// Retries every durable pending event award in this tenant.
+    /// Resolves attendance for events whose linking is over, then retries every durable pending
+    /// event award in this tenant.
     pub async fn retry_pending_event_completion_xp(
         &self,
         db: &DatabaseConnection,
     ) -> Result<(), AppError> {
+        let awaiting = event::Entity::find()
+            .select_only()
+            .column(event::Column::Id)
+            .filter(event::Column::AttendanceXpStatus.eq("awaiting"))
+            .into_tuple::<i64>()
+            .all(db)
+            .await
+            .map_err(AppError::Database)?;
+        for event_id in awaiting {
+            if let Err(error) = self.resolve_event_attendance_xp(db, event_id).await {
+                tracing::warn!(event_id, error = %error, "event attendance XP stays awaiting");
+            }
+        }
         let event_ids = event_completion_xp::Entity::find()
             .select_only()
             .column(event_completion_xp::Column::EventId)
@@ -5523,6 +5700,86 @@ impl Default for EventService {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Active, unblocked members found as friendly players in the event's linked battles.
+///
+/// A battle player matches an Albion link by player id when the payload carried one, otherwise
+/// by case-insensitive name (the battle-detail player list often omits ids). The link's Discord
+/// id then resolves the member. Battles that were never hydrated contribute nobody.
+async fn verified_attendees<C: ConnectionTrait>(
+    db: &C,
+    event_id: i64,
+) -> Result<HashSet<i64>, AppError> {
+    use backend_entities::albion::albion_link;
+    use backend_entities::battles_evidence::battle_player_stat;
+    use backend_entities::users as user;
+
+    let battle_ids: Vec<i64> = event_battle::Entity::find()
+        .filter(event_battle::Column::EventId.eq(event_id))
+        .all(db)
+        .await
+        .map_err(AppError::Database)?
+        .iter()
+        .filter_map(|row| row.albionbb_battle_id.parse::<i64>().ok())
+        .collect();
+    if battle_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let players = battle_player_stat::Entity::find()
+        .filter(battle_player_stat::Column::BattleId.is_in(battle_ids))
+        .filter(battle_player_stat::Column::IsFriendly.eq(true))
+        .all(db)
+        .await
+        .map_err(AppError::Database)?;
+    if players.is_empty() {
+        return Ok(HashSet::new());
+    }
+
+    let links = albion_link::Entity::find()
+        .all(db)
+        .await
+        .map_err(AppError::Database)?;
+    let by_id: HashMap<&str, &str> = links
+        .iter()
+        .map(|link| (link.albion_player_id.as_str(), link.discord_id.as_str()))
+        .collect();
+    let by_name: HashMap<String, &str> = links
+        .iter()
+        .map(|link| {
+            (
+                link.albion_player_name.to_lowercase(),
+                link.discord_id.as_str(),
+            )
+        })
+        .collect();
+    let discord_ids: HashSet<String> = players
+        .iter()
+        .filter_map(|player| {
+            player
+                .player_id
+                .as_deref()
+                .and_then(|id| by_id.get(id).copied())
+                .or_else(|| by_name.get(&player.player_name.to_lowercase()).copied())
+        })
+        .map(str::to_owned)
+        .collect();
+    if discord_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+
+    Ok(user::Entity::find()
+        .select_only()
+        .column(user::Column::Id)
+        .filter(user::Column::DiscordId.is_in(discord_ids))
+        .filter(user::Column::Active.eq(true))
+        .filter(user::Column::BlockedAt.is_null())
+        .into_tuple::<i64>()
+        .all(db)
+        .await
+        .map_err(AppError::Database)?
+        .into_iter()
+        .collect())
 }
 
 /// Creates an empty loot split already attached to an event.
@@ -9171,6 +9428,7 @@ mod tests {
                     description: None,
                     call_to_arms: None,
                     regear: None,
+                    caller_user_id: None,
                     comp_id: None,
                     event_date_utc: None,
                     mass_time_utc: None,
@@ -9217,6 +9475,8 @@ mod tests {
                 link_attempts: 0,
                 link_last_error: None,
                 link_battles_completed_at: None,
+                attendance_xp_status: None,
+                caller_user_id: None,
                 discord_voice_channel_id: None,
                 roster_version: 0,
                 archived_at: None,
@@ -10040,8 +10300,266 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(ledger_keys(&db, "event_join").await.is_empty());
+        assert!(ledger_keys(&db, "fight_attendance").await.is_empty());
         assert!(ledger_keys(&db, "event_create").await.is_empty());
+    }
+
+    /// Marks the event's battle linking as finished and runs the worker's XP cycle.
+    async fn finish_linking_and_award(db: &DatabaseConnection, event_id: i64) {
+        event::Entity::update_many()
+            .col_expr(event::Column::LinkStatus, Expr::value("completed"))
+            .filter(event::Column::Id.eq(event_id))
+            .exec(db)
+            .await
+            .unwrap();
+        EventService::new()
+            .retry_pending_event_completion_xp(db)
+            .await
+            .unwrap();
+    }
+
+    async fn insert_xp_member(
+        db: &DatabaseConnection,
+        username: &str,
+        discord_id: &str,
+        albion_name: &str,
+    ) -> i64 {
+        use backend_entities::albion::albion_link;
+        let user = UserActiveModel {
+            username: Set(username.to_string()),
+            email: Set(format!("{username}@example.com")),
+            role: Set("User".to_string()),
+            discord_id: Set(Some(discord_id.to_string())),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+        albion_link::ActiveModel {
+            discord_id: Set(discord_id.to_string()),
+            albion_player_id: Set(format!("albion-{username}")),
+            albion_player_name: Set(albion_name.to_string()),
+            linked_at: Set(Utc::now().into()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+        user.id
+    }
+
+    async fn insert_attendance_battle(
+        db: &DatabaseConnection,
+        event_id: i64,
+        battle_id: i64,
+        players: &[(&str, bool)],
+    ) {
+        use backend_entities::battles_evidence::battle_player_stat;
+        event_battle::ActiveModel {
+            event_id: Set(event_id),
+            albionbb_battle_id: Set(battle_id.to_string()),
+            battle_started_at: Set(Utc::now().into()),
+            guild_players_count: Set(i32::try_from(players.len()).unwrap()),
+            fetched_at: Set(Utc::now().into()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+        for (name, friendly) in players {
+            battle_player_stat::ActiveModel {
+                battle_id: Set(battle_id),
+                player_key: Set(format!("name:{}", name.to_lowercase())),
+                player_id: Set(None),
+                player_name: Set((*name).to_string()),
+                identity_source: Set("name_only".to_string()),
+                guild_id: Set("g".to_string()),
+                guild_name: Set("Ours".to_string()),
+                is_friendly: Set(*friendly),
+                kills: Set(0),
+                deaths: Set(0),
+                kill_fame: Set(0),
+                death_fame: Set(0),
+                item_power: Set(1_300.0),
+                created_at: Set(Utc::now().into()),
+                ..Default::default()
+            }
+            .insert(db)
+            .await
+            .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn verified_attendance_pays_attendees_and_skips_no_shows() {
+        let db = seed_db().await;
+        insert_covering_season(&db).await;
+        let creator = insert_user(&db, "admin", "admin@example.com").await;
+        let attending = insert_xp_member(&db, "attending", "100000000000000001", "Attender").await;
+        let no_show = insert_xp_member(&db, "noshow", "100000000000000002", "Ghost").await;
+        let walk_in = insert_xp_member(&db, "walkin", "100000000000000003", "WalkIn").await;
+        let build_cat = create_build_category(&db, "Weapons").await;
+        let b1 = create_build(&db, "Tank", build_cat).await;
+        let cat = create_comp_category(&db, "ZvZ").await;
+        let comp_id = create_comp(&db, "Comp", cat, None, vec![(b1, 3)]).await;
+        let service = EventService::new();
+        let event = service
+            .create_event(
+                &db,
+                creator,
+                CreateEventRequest {
+                    title: "Attendance".to_string(),
+                    description: None,
+                    call_to_arms: false,
+                    regear: false,
+                    event_kind: None,
+                    comp_id: Some(comp_id),
+                    player_cap: None,
+                    event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
+                    mass_time_utc: None,
+                    start_time_utc: None,
+                    discord_role_ids: vec![],
+                    create_split: false,
+                    island_tab_id: None,
+                    origin_guild_id: None,
+                    ping_alliance: false,
+                    vod_forum_post_enabled: true,
+                    discord_delivery: "message".to_string(),
+                },
+            )
+            .await
+            .unwrap();
+        let signup = ParticipateEventRequest {
+            primary_build_id: Some(b1),
+            secondary_build_id: None,
+        };
+        for user in [attending, no_show] {
+            service
+                .participate(&db, event.id, user, signup.clone())
+                .await
+                .unwrap();
+        }
+        service.start_event(&db, event.id).await.unwrap();
+        service.stop_event(&db, event.id, false).await.unwrap();
+
+        // Linking still running: roster XP waits, the organizer is paid at once.
+        service
+            .retry_pending_event_completion_xp(&db)
+            .await
+            .unwrap();
+        assert!(ledger_keys(&db, "event_complete").await.is_empty());
+        assert_eq!(ledger_keys(&db, "event_create").await.len(), 1);
+
+        // "attender" matches case-insensitively; the enemy "Ghost" is not our no-show.
+        insert_attendance_battle(
+            &db,
+            event.id,
+            9_001,
+            &[("attender", true), ("WalkIn", true), ("Ghost", false)],
+        )
+        .await;
+        finish_linking_and_award(&db, event.id).await;
+        finish_linking_and_award(&db, event.id).await;
+
+        assert_eq!(
+            ledger_keys(&db, "event_complete").await,
+            vec![format!(
+                "event_completion:{}:event_complete:{attending}",
+                event.id
+            )]
+        );
+        let mut attendance = ledger_keys(&db, "fight_attendance").await;
+        attendance.sort();
+        let mut expected = vec![
+            format!("event_completion:{}:fight_attendance:{attending}", event.id),
+            format!("event_completion:{}:fight_attendance:{walk_in}", event.id),
+        ];
+        expected.sort();
+        assert_eq!(attendance, expected);
+        let no_show_row = event_completion_xp::Entity::find()
+            .filter(event_completion_xp::Column::UserId.eq(no_show))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(no_show_row.status, "no_show");
+    }
+
+    #[tokio::test]
+    async fn completion_xp_falls_back_to_roster_after_the_wait_limit() {
+        let db = seed_db().await;
+        insert_covering_season(&db).await;
+        let creator = insert_user(&db, "admin", "admin@example.com").await;
+        let player = insert_user(&db, "player1", "p1@example.com").await;
+        let build_cat = create_build_category(&db, "Weapons").await;
+        let b1 = create_build(&db, "Tank", build_cat).await;
+        let cat = create_comp_category(&db, "ZvZ").await;
+        let comp_id = create_comp(&db, "Comp", cat, None, vec![(b1, 2)]).await;
+        let service = EventService::new();
+        let event = service
+            .create_event(
+                &db,
+                creator,
+                CreateEventRequest {
+                    title: "No guild".to_string(),
+                    description: None,
+                    call_to_arms: false,
+                    regear: false,
+                    event_kind: None,
+                    comp_id: Some(comp_id),
+                    player_cap: None,
+                    event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
+                    mass_time_utc: None,
+                    start_time_utc: None,
+                    discord_role_ids: vec![],
+                    create_split: false,
+                    island_tab_id: None,
+                    origin_guild_id: None,
+                    ping_alliance: false,
+                    vod_forum_post_enabled: true,
+                    discord_delivery: "message".to_string(),
+                },
+            )
+            .await
+            .unwrap();
+        service
+            .participate(
+                &db,
+                event.id,
+                player,
+                ParticipateEventRequest {
+                    primary_build_id: Some(b1),
+                    secondary_build_id: None,
+                },
+            )
+            .await
+            .unwrap();
+        service.start_event(&db, event.id).await.unwrap();
+        service.stop_event(&db, event.id, false).await.unwrap();
+        // The linker never runs (no Albion guild); once the wait limit passes, the roster is paid.
+        event::Entity::update_many()
+            .col_expr(
+                event::Column::StoppedAt,
+                Expr::value(DateTimeWithTimeZone::from(
+                    Utc::now() - ChronoDuration::hours(7),
+                )),
+            )
+            .filter(event::Column::Id.eq(event.id))
+            .exec(&db)
+            .await
+            .unwrap();
+        service
+            .retry_pending_event_completion_xp(&db)
+            .await
+            .unwrap();
+        assert_eq!(
+            ledger_keys(&db, "event_complete").await,
+            vec![format!(
+                "event_completion:{}:event_complete:{player}",
+                event.id
+            )]
+        );
+        assert!(ledger_keys(&db, "fight_attendance").await.is_empty());
     }
 
     #[tokio::test]
@@ -10096,6 +10614,8 @@ mod tests {
         service.start_event(&db, event.id).await.unwrap();
         service.stop_event(&db, event.id, false).await.unwrap();
         service.stop_event(&db, event.id, false).await.unwrap();
+        // No battles were linked: once linking ends, the roster is paid as before.
+        finish_linking_and_award(&db, event.id).await;
 
         let completes = ledger_keys(&db, "event_complete").await;
         assert_eq!(
@@ -10172,6 +10692,7 @@ mod tests {
             .unwrap();
         service.start_event(&db, event.id).await.unwrap();
         service.stop_event(&db, event.id, true).await.unwrap();
+        finish_linking_and_award(&db, event.id).await;
 
         let completes = ledger_keys(&db, "event_complete").await;
         assert_eq!(

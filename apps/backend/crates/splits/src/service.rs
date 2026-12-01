@@ -263,6 +263,9 @@ async fn reconcile_completed_split_credits<C: ConnectionTrait>(
             "split net value must be positive to amend".to_string(),
         ));
     }
+    // Amendments keep the buffs frozen when the split was paid.
+    let participant_ids: Vec<i64> = participants.iter().map(|p| p.user_id).collect();
+    let buffs = crate::buffs::for_split(db, &split, &participant_ids).await?;
     let now = chrono::Utc::now().into();
     let mut active: SplitActiveModel = split.into();
     active.net_value = Set(Some(net_value));
@@ -273,7 +276,10 @@ async fn reconcile_completed_split_credits<C: ConnectionTrait>(
         .iter()
         .map(|participant| (participant.user_id, participant.weight))
         .collect();
-    let targets = participant_shares(net_value, &weights);
+    let targets = participant_shares(
+        net_value,
+        &crate::buffs::effective_weights(&weights, &buffs),
+    );
     // Manual adjustments may reference a split for context, but they are not part of its credit
     // ledger: reconcile must never merge, rewrite or delete them.
     let transactions = TransactionEntity::find()
@@ -1097,6 +1103,15 @@ impl SplitService {
         let total_weight: Decimal = participants.iter().map(|p| p.weight).sum();
         let net_value = split.net_value;
         let is_completed = parse_status(&split)? == SplitStatus::Completed;
+        let buff_ids: Vec<i64> = participants.iter().map(|p| p.user_id).collect();
+        let buffs = crate::buffs::for_split(db, &split, &buff_ids).await?;
+        let base_weights: Vec<(i64, Decimal)> =
+            participants.iter().map(|p| (p.user_id, p.weight)).collect();
+        let effective: std::collections::HashMap<i64, Decimal> =
+            crate::buffs::effective_weights(&base_weights, &buffs)
+                .into_iter()
+                .collect();
+        let total_effective: Decimal = effective.values().copied().sum();
 
         // Once completed, the authoritative share is the net of every ledger row for this split
         // (original credits plus later amendment deltas). Status prefers still-open rows.
@@ -1140,20 +1155,36 @@ impl SplitService {
                 .cloned()
                 .unwrap_or_else(|| "Unknown".to_string());
             let credit = generated_credits.get(&p.user_id);
+            let effective_weight = effective.get(&p.user_id).copied().unwrap_or(p.weight);
             let share_amount = credit.map(|(amount, _)| *amount).or_else(|| {
                 net_value.map(|net| {
-                    if total_weight == Decimal::ZERO {
+                    if total_effective == Decimal::ZERO {
                         Decimal::ZERO
                     } else {
-                        (net * p.weight / total_weight).round_dp(2)
+                        (net * effective_weight / total_effective).round_dp(2)
                     }
                 })
             });
+            // What the participant would get with the same weight and no buffs on anyone.
+            let base_share = net_value.map(|net| {
+                if total_weight == Decimal::ZERO {
+                    Decimal::ZERO
+                } else {
+                    (net * p.weight / total_weight).round_dp(2)
+                }
+            });
+            let buff_delta = match (share_amount, base_share) {
+                (Some(share), Some(base)) if !buffs.is_empty() => Some(share - base),
+                _ => None,
+            };
             views.push(SplitParticipantView {
                 user_id: p.user_id,
                 discord_id: discord_ids.get(&p.user_id).cloned().flatten(),
                 username,
                 weight: p.weight,
+                effective_weight,
+                buffs: crate::buffs::views(&buffs, p.user_id),
+                buff_delta,
                 share_amount,
                 credit_status: credit.map(|(_, status)| *status),
             });
@@ -2596,7 +2627,14 @@ impl SplitService {
             .iter()
             .map(|participant| (participant.user_id, participant.weight))
             .collect();
-        let shares = participant_shares(net_value, &weights);
+        // Split buffs multiply the weight, so the bonus comes out of the other shares and the
+        // net (and the guild fee) never changes.
+        let participant_ids: Vec<i64> = participants.iter().map(|p| p.user_id).collect();
+        let buffs = crate::buffs::live(db, &split, &participant_ids).await?;
+        let shares = participant_shares(
+            net_value,
+            &crate::buffs::effective_weights(&weights, &buffs),
+        );
 
         let txn = db.begin().await?;
 
@@ -2625,6 +2663,7 @@ impl SplitService {
                 "split {split_id} is no longer pending and cannot be completed"
             )));
         }
+        crate::buffs::snapshot(&txn, split_id, &buffs).await?;
 
         let mut audit_rows = Vec::with_capacity(shares.len() + 1);
         for (user_id, share) in shares {

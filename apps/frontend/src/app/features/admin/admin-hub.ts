@@ -59,6 +59,8 @@ const HUB_SECTIONS: readonly HubSection[] = [
       { path: '/admin/giveaways', icon: 'sparkles', labelKey: 'nav.admin.giveaways', hintKey: 'admin.hub.giveawaysHint' },
       { path: '/admin/islands', icon: 'swords', labelKey: 'nav.admin.islands', hintKey: 'admin.hub.islandsHint' },
       { path: '/admin/progression', icon: 'trophy', labelKey: 'nav.admin.progression', hintKey: 'admin.hub.progressionHint' },
+      { path: '/admin/achievements', icon: 'sparkles', labelKey: 'nav.admin.achievements', hintKey: 'admin.hub.achievementsHint' },
+      { path: '/admin/buffs', icon: 'zap', labelKey: 'nav.admin.buffs', hintKey: 'admin.hub.buffsHint' },
     ],
   },
   {

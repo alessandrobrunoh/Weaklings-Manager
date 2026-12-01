@@ -281,6 +281,24 @@ pub enum Permission {
     /// Add/set another member's XP, level, or multiplier. Officer+.
     #[strum(serialize = "progression.adjust")]
     ProgressionAdjust,
+    /// Work the Guild Pass delivery queue: mark unlocked rewards delivered or skipped. Officer+.
+    #[strum(serialize = "progression.rewards.deliver")]
+    ProgressionRewardsDeliver,
+    /// See every member's active buffs and debuffs. Officer+.
+    #[strum(serialize = "buffs.view")]
+    BuffsView,
+    /// Assign, extend, or remove a buff or debuff on a member. Officer+.
+    #[strum(serialize = "buffs.assign")]
+    BuffsAssign,
+    /// Create, edit, and retire buff definitions in the catalog. Admin+.
+    #[strum(serialize = "buffs.manage")]
+    BuffsManage,
+    /// Grant or revoke a manual achievement on a member. Officer+.
+    #[strum(serialize = "achievements.grant")]
+    AchievementsGrant,
+    /// Create, edit, and retire achievement definitions. Admin+.
+    #[strum(serialize = "achievements.manage")]
+    AchievementsManage,
     /// View the guild warn register. Officer+.
     #[strum(serialize = "warns.view")]
     WarnsView,

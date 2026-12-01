@@ -25,6 +25,15 @@ pub struct SplitParticipantView {
     /// The normalized weight of this participant relative to other participants in the split.
     #[schema(value_type = String, example = "12.33")]
     pub weight: Decimal,
+    /// `weight × (1 + Σbuffs)`: the weight the net is actually divided by.
+    #[schema(value_type = String, example = "12.70")]
+    pub effective_weight: Decimal,
+    /// Split-weight buffs on this participant (live while open, frozen once paid).
+    pub buffs: Vec<crate::buffs::SplitBuffView>,
+    /// Share minus the share with no buffs on anyone; negative for participants funding others'
+    /// buffs. `None` without buffs in the split or before the net is known.
+    #[schema(value_type = Option<String>, example = "14229.00")]
+    pub buff_delta: Option<Decimal>,
     /// The computed share amount. Populated once the split is completed.
     #[schema(value_type = Option<String>, example = "16.66")]
     pub share_amount: Option<Decimal>,

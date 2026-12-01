@@ -87,10 +87,23 @@ impl WarnService {
         .insert(db)
         .await?;
 
-        if let Some(mult) = multiplier
-            && let Err(error) = ProgressionService::new()
-                .apply_account_multiplier(db, req.user_id, mult, multiplier_expires_at)
-                .await
+        // The penalty is a stacking `warn_xp_penalty` debuff tied to this warn: several warns add
+        // up, and revoking the warn ends its penalty.
+        if let Some(mult) = multiplier.filter(|mult| *mult != Decimal::ONE)
+            && let Err(error) = backend_buffs::service::grant_system(
+                db,
+                req.user_id,
+                backend_buffs::service::SystemDefinition::Key(
+                    backend_buffs::service::WARN_XP_PENALTY,
+                ),
+                Some((mult - Decimal::ONE) * Decimal::from(100)),
+                multiplier_expires_at,
+                "warn",
+                Some(row.id.to_string()),
+                reason,
+                Some(issuer_user_id),
+            )
+            .await
         {
             tracing::warn!(
                 user_id = req.user_id,
@@ -249,6 +262,17 @@ impl WarnService {
         active.revoked_at = Set(Some(now));
         active.revoked_by = Set(Some(actor_user_id));
         let updated = active.update(db).await?;
+        if let Err(error) = backend_buffs::service::revoke_by_source(
+            db,
+            "warn",
+            &warn_id.to_string(),
+            Some(actor_user_id),
+            "Warn revoked",
+        )
+        .await
+        {
+            tracing::warn!(warn_id, error = %error, "failed to end the warn XP penalty");
+        }
 
         let count = active_warn_count(db, user_id).await?;
         let settings = ProgressionService::new().get_settings(db).await?;
@@ -517,9 +541,7 @@ fn escalation_view(row: &WarnEscalationModel, username: Option<String>) -> WarnE
 mod tests {
     use super::*;
     use backend_entities::audit::{Column as AuditColumn, Entity as AuditEntity};
-    use backend_entities::progression::{
-        ProgressionAccountColumn, ProgressionAccountEntity, ProgressionSeasonActiveModel,
-    };
+    use backend_entities::progression::ProgressionSeasonActiveModel;
     use backend_entities::users::ActiveModel as UserActiveModel;
     use chrono::Duration;
 
@@ -768,33 +790,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn warn_multiplier_writes_covering_season_account() {
+    async fn warn_penalties_stack_and_end_with_the_warn() {
         let db = seed_db().await;
         let officer = insert_user(&db, "officer", "officer@example.com").await;
         let target = insert_user(&db, "target", "target@example.com").await;
         insert_covering_season(&db).await;
-        WarnService::new()
-            .issue(
-                &db,
-                officer,
-                &IssueWarnRequest {
-                    user_id: target,
-                    reason: "farm".into(),
-                    severity: Some(WarnSeverity::Strike),
-                    multiplier: Some(0.5),
-                    multiplier_expires_at: None,
-                },
-            )
-            .await
-            .unwrap();
+        let warn = |reason: &str| IssueWarnRequest {
+            user_id: target,
+            reason: reason.into(),
+            severity: Some(WarnSeverity::Strike),
+            multiplier: Some(0.75),
+            multiplier_expires_at: None,
+        };
+        let service = WarnService::new();
+        let first = service.issue(&db, officer, &warn("farm")).await.unwrap();
+        service.issue(&db, officer, &warn("again")).await.unwrap();
 
-        let account = ProgressionAccountEntity::find()
-            .filter(ProgressionAccountColumn::UserId.eq(target))
-            .one(&db)
-            .await
-            .unwrap()
-            .expect("account");
-        assert_eq!(account.xp_multiplier, Decimal::from_f64(0.5).unwrap());
+        let multiplier = |db: DatabaseConnection| async move {
+            backend_buffs::service::xp_multiplier(&db, target, Utc::now().into())
+                .await
+                .unwrap()
+        };
+        assert_eq!(
+            multiplier(db.clone()).await,
+            Decimal::from_f64(0.5).unwrap()
+        );
+        service.revoke(&db, officer, first.id).await.unwrap();
+        assert_eq!(
+            multiplier(db.clone()).await,
+            Decimal::from_f64(0.75).unwrap()
+        );
     }
 
     #[tokio::test]

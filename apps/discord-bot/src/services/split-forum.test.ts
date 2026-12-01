@@ -420,3 +420,37 @@ test("a new split gets a kit Forum post that pings who took part", async () => {
   assert.equal(message.flags, MessageFlags.IsComponentsV2);
   assert.deepEqual(message.allowedMentions.users, ["222222222222222222"]);
 });
+
+test("the Forum post lists buffed participants with their buffs and the silver they change", async () => {
+  const edits: Array<Record<string, unknown>> = [];
+  const thread = {
+    id: "123456789012345678",
+    parentId: "forum-channel",
+    name: "Split #42 · ZvZ Mercoledì · 3 dic",
+    isThread: () => true,
+    messages: { fetch: async () => ({ content: "", edit: async (payload: Record<string, unknown>) => edits.push(payload) }) },
+    setName: async () => undefined,
+  } as unknown as ThreadChannel;
+  const client = { channels: { fetch: async () => thread } } as unknown as Client;
+  const api = { put: async () => undefined } as unknown as ApiClient;
+  const buffed = {
+    ...roster,
+    participants: [
+      {
+        ...roster.participants[0],
+        effective_weight: "1.03",
+        share_amount: "1563251.23",
+        buff_delta: "23251.23",
+        buffs: [{ name: "Caller's Cut", icon: null, percent: "3", source: "rule" }],
+      },
+      { ...roster.participants[1], effective_weight: "1", share_amount: "1516748.77", buff_delta: "-23251.23", buffs: [] },
+    ],
+  };
+
+  await new SplitForumAdapter(client, api, "forum-channel", italianKit).sync({ ...syncItem(), detail: buffed });
+
+  const text = JSON.stringify(edits[0]);
+  assert.match(text, /\*\*Buff\*\*\\n<@222222222222222222> · Caller's Cut \+3% · \+23\.251 dai buff/);
+  assert.doesNotMatch(text, /\*\*nyx\*\* ·/, "a participant without buffs is not listed under Buff");
+  assert.doesNotMatch(text, /A testa/, "buffed shares differ, so there is no single share");
+});

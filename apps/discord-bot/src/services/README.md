@@ -14,6 +14,7 @@ This directory contains reusable bot workflows and lifecycle services used by co
 - `event-shared.ts` decides how shared events are announced. An event is owned by the server that created it; every other server holds a link (`is_link`) that its own poller announces. A shared event (a link, a guild event with `ping_alliance`, or any event of an alliance server) is announced publicly even where the server uses calendar delivery. A link pings the server's own event role, and the poller runs no Mass, Start, Stop or voice work for a link: those belong to the owner. The guild poller no longer posts to the alliance channel.
 - `event-announcement-thread.ts` provides reusable event-thread operations. Application and ticket threads live in `src/modules/applications`.
 - The poller posts the applications panel updates, the open/closed announcement, new giveaway cards and giveaway winners with the Components V2 builders the modules export, in the server language; it edits legacy embed messages in place.
+- The poller posts the backend's achievement announcement queue (`GET api/progression/achievements/announcements/pending`) with `achievementAnnouncement` from `modules/progression/`, one message per rare unlock in the configured channel, pinging only the member, then acks each one (`POST …/announcements/{id}/ack`).
 - `events-runtime.ts` implements the events module's runtime port on the guild poller: refresh, add a member to the event thread, find the event of a thread, post in it, announce a start, release a stopped event's voice channel and refresh the calendars. The poller builds every public event message with `modules/events/posts.ts`.
 - Other service modules cover additional bot workflows; see their implementation for their specific entry points.
 
@@ -22,6 +23,7 @@ This directory contains reusable bot workflows and lifecycle services used by co
 - Poller reconciliation skips overlapping runs, starts pollers for registered guilds, and does not tear down a running poller solely because a status check failed.
 - Guild-specific pollers use guild-scoped API clients. Tenant status is cached per guild for 60 seconds.
 - Event auto-stop requires that a live voice channel was occupied and then remained empty for two consecutive ticks. Stop retains an occupied voice channel.
+- Achievement announcements: nothing is posted without a channel or with an empty queue. A failed post is not acked, so it and the ones behind it retry next tick; a posted id stays in the checkpoint until its ack succeeds, so a failed ack never posts twice.
 - Poller checkpoints are per numeric guild ID. An uninitialized checkpoint is used to avoid treating existing records as new announcements at startup.
 
 ## Side Effects

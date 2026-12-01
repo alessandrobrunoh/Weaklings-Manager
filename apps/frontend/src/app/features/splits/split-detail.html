@@ -624,6 +624,20 @@
               }
             </app-empty-state>
           } @else {
+            @if (hasSplitBuffs()) {
+              <div class="sd-notice sd-buffs-note" data-sd-buffs-note>
+                <app-icon name="info" size="0.875rem" />
+                <div>
+                  <p>{{ t('splits.buffs.explainer') }}</p>
+                  <p class="sd-muted">
+                    {{ split()?.status === 'completed' ? t('splits.buffs.frozen') : t('splits.buffs.live') }}
+                    @if (buffRedistributed() > 0) {
+                      · {{ t('splits.buffs.redistributed', { amount: formatAmount(buffRedistributed()) }) }}
+                    }
+                  </p>
+                </div>
+              </div>
+            }
             <div
               class="sd-scroll"
               role="region"
@@ -669,7 +683,14 @@
                         />
                       </button>
                     </th>
+                    @if (hasSplitBuffs()) {
+                      <th scope="col" class="sd-th">{{ t('splits.buffs.col.buffs') }}</th>
+                      <th scope="col" class="sd-th sd-th--num">{{ t('splits.buffs.col.effectiveWeight') }}</th>
+                    }
                     <th scope="col" class="sd-th sd-th--num">{{ t('splits.detail.col.poolShare') }}</th>
+                    @if (hasSplitBuffs()) {
+                      <th scope="col" class="sd-th sd-th--num">{{ t('splits.buffs.col.delta') }}</th>
+                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -694,7 +715,27 @@
                         </td>
                       }
                       <td class="sd-cell sd-num">{{ formatPercent(row.weight) }}</td>
+                      @if (hasSplitBuffs()) {
+                        <td class="sd-cell" data-sd-buffs>
+                          @if (row.buffs.length > 0) {
+                            <app-buff-chips [buffs]="row.buffs" [ariaLabel]="t('splits.buffs.listLabel', { name: row.username })" />
+                          } @else {
+                            <span class="sd-muted" aria-hidden="true">—</span>
+                          }
+                        </td>
+                        <td class="sd-cell sd-num">{{ formatPercent(row.effectiveWeight) }}</td>
+                      }
                       <td class="sd-cell sd-num">{{ formatPercent(row.poolPct) }}</td>
+                      @if (hasSplitBuffs()) {
+                        <td
+                          class="sd-cell sd-num sd-mono"
+                          data-sd-buff-delta
+                          [class.sd-buff-delta--up]="(row.buffDelta ?? 0) > 0"
+                          [class.sd-buff-delta--down]="(row.buffDelta ?? 0) < 0"
+                        >
+                          {{ formatBuffDelta(row.buffDelta) }}
+                        </td>
+                      }
                     </tr>
                   }
                 </tbody>
@@ -710,9 +751,16 @@
                       </td>
                     }
                     <td class="sd-cell sd-num">{{ formatPercent(participantTotals().weight) }}</td>
+                    @if (hasSplitBuffs()) {
+                      <td class="sd-cell"></td>
+                      <td class="sd-cell sd-num">{{ formatPercent(participantTotals().effectiveWeight) }}</td>
+                    }
                     <td class="sd-cell sd-num">
                       {{ participantTotals().weight > 0 ? formatPercent(100) : '—' }}
                     </td>
+                    @if (hasSplitBuffs()) {
+                      <td class="sd-cell"></td>
+                    }
                   </tr>
                 </tfoot>
               </table>

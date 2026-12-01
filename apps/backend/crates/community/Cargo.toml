@@ -18,6 +18,7 @@ backend-core.workspace = true
 backend-entities.workspace = true
 backend-identity.workspace = true
 backend-progression.workspace = true
+backend-buffs.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

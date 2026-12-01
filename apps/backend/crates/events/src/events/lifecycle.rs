@@ -1008,6 +1008,7 @@ mod tests {
             description: None,
             call_to_arms: None,
             regear: None,
+            caller_user_id: None,
             comp_id: None,
             event_date_utc: None,
             mass_time_utc: None,

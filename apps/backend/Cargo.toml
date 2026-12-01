@@ -54,6 +54,7 @@ backend-identity = { path = "crates/identity" }
 backend-runtime = { path = "crates/runtime" }
 backend-albion-data = { path = "crates/albion-data" }
 backend-progression = { path = "crates/progression" }
+backend-buffs = { path = "crates/buffs" }
 backend-community = { path = "crates/community" }
 backend-battles = { path = "crates/battles" }
 backend-comps = { path = "crates/comps" }
@@ -121,6 +122,7 @@ backend-identity.workspace = true
 backend-runtime.workspace = true
 backend-albion-data.workspace = true
 backend-progression.workspace = true
+backend-buffs.workspace = true
 backend-community.workspace = true
 backend-battles.workspace = true
 backend-comps.workspace = true

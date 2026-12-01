@@ -1,0 +1,42 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Split #118 · In attesa\n### ZvZ Wednesday\nTotale **48.300.000** · tassa di gilda 15% · tassa di mercato 6%\nDa dividere **38.591.700** · 4 partecipanti\nBottino in **Wolf Den** · scheda **Loot** (Martlock)\n-# Nota: «Boss chest, T8 bags»"
+        },
+        {
+          "type": 10,
+          "content": "**Partecipanti**\n<@222222222222222222> **nyx** <@222222222222222224> **rek**"
+        },
+        {
+          "type": 10,
+          "content": "**Buff**\n<@222222222222222222> · Caller's Cut +3% · +289.438 dai buff\n**nyx** · Veteran +2%, Late arrival −5% · −289.438 dai buff"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Apri sul sito",
+              "url": "https://guild.example/splits/118"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [
+      "222222222222222222",
+      "222222222222222224"
+    ],
+    "roles": []
+  }
+}

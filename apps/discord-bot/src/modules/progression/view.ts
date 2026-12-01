@@ -1,5 +1,10 @@
 import type { Kit, UiMessage } from '../../ui/index.js';
-import { multiplierOf, type ProgressionLeaderboardEntry, type ProgressionView } from './api.js';
+import {
+  multiplierOf,
+  type AchievementAnnouncement,
+  type ProgressionLeaderboardEntry,
+  type ProgressionView,
+} from './api.js';
 
 /** What `/xp adjust` changes. */
 export const ADJUST_MODES = ['add', 'set', 'level', 'multiplier'] as const;
@@ -11,6 +16,43 @@ function seasonArea(ui: Kit, view: Pick<ProgressionView, 'season'>): string {
     : ui.t('progression.season.areaNone');
 }
 
+/** Guild Pass reward kinds with their own label; any other kind reads as a plain "reward". */
+const REWARD_KINDS = ['title', 'discord_role', 'silver', 'item', 'buff', 'achievement', 'other'] as const;
+type RewardKind = (typeof REWARD_KINDS)[number];
+
+function rewardKindLabel(ui: Kit, kind: string): string {
+  const known: RewardKind = (REWARD_KINDS as readonly string[]).includes(kind) ? (kind as RewardKind) : 'other';
+  return ui.t(`progression.rankView.rewardKind.${known}`);
+}
+
+/** What is ahead: the next guild rank (with the XP still missing) and the next Guild Pass reward. */
+function aheadLines(ui: Kit, view: ProgressionView): string[] {
+  const { t } = ui;
+  const lines: string[] = [];
+  const rank = view.next_guild_rank;
+  // The backend always sends `min_level` (and the `min_xp` it derives from the curve).
+  if (rank?.name && rank.min_level && rank.min_level > 0) {
+    const name = ui.plain(rank.name, 40);
+    const missing = Math.max(0, (rank.min_xp ?? 0) - view.xp);
+    lines.push(
+      missing > 0
+        ? t('progression.rankView.nextRank', { rank: name, level: rank.min_level, xp: ui.num(missing, 0) })
+        : t('progression.rankView.nextRankAt', { rank: name, level: rank.min_level }),
+    );
+  }
+  const reward = view.next_reward;
+  if (reward?.title) {
+    lines.push(
+      t('progression.rankView.nextReward', {
+        title: ui.plain(reward.title, 60),
+        level: reward.level,
+        kind: rewardKindLabel(ui, reward.kind),
+      }),
+    );
+  }
+  return lines;
+}
+
 export interface RankInput {
   /** Whose rank it is, for the title. */
   discordId: string;
@@ -19,7 +61,10 @@ export interface RankInput {
   total: number | null;
 }
 
-/** `/rank` and `/me rank`: level, the XP bar, the position and what is left to the next level. */
+/**
+ * `/rank` and `/me rank`: level, the XP bar, the position, the next guild rank and Guild Pass
+ * reward, and what is left to the next level.
+ */
 export function rankView(ui: Kit, input: RankInput): UiMessage {
   const { t } = ui;
   const { view } = input;
@@ -44,6 +89,7 @@ export function rankView(ui: Kit, input: RankInput): UiMessage {
   const multiplier = multiplierOf(view);
   if (multiplier !== 1) facts.push(t('progression.rankView.multiplier', { multiplier: ui.num(multiplier) }));
   if (facts.length > 0) lines.push(facts.join(' · '));
+  lines.push(...aheadLines(ui, view));
 
   return ui.card({
     tone: 'brand',
@@ -160,6 +206,69 @@ export function invalidAdjustment(mode: AdjustMode, value: number, days: number 
 
 export function invalidView(ui: Kit, reason: NonNullable<ReturnType<typeof invalidAdjustment>>): UiMessage {
   return ui.notice('warning', { title: ui.t('progression.invalid.title'), body: ui.t(`progression.invalid.${reason}`) });
+}
+
+const DISCORD_ID = /^\d{17,20}$/;
+
+/** The catalog's icon names (the website's icon set) drawn as emoji on Discord. */
+const ACHIEVEMENT_ICONS: Readonly<Record<string, string>> = {
+  badge: '🎖️',
+  'calendar-check': '📅',
+  castle: '🏰',
+  compass: '🧭',
+  crown: '👑',
+  diamond: '💎',
+  droplet: '🩸',
+  flag: '🚩',
+  flame: '🔥',
+  gem: '💎',
+  heart: '❤️',
+  hourglass: '⏳',
+  landmark: '🏛️',
+  map: '🗺️',
+  medal: '🏅',
+  'message-circle': '💬',
+  scale: '⚖️',
+  shield: '🛡️',
+  star: '⭐',
+  sword: '🗡️',
+  swords: '⚔️',
+  target: '🎯',
+  trophy: '🏆',
+  video: '🎬',
+};
+
+/** An achievement's icon on Discord: an emoji as written, a known icon name as its emoji, else a medal. */
+export function achievementIcon(icon: string | null | undefined): string {
+  const value = icon?.trim() ?? '';
+  if (!value) return '🏅';
+  if (/\p{Extended_Pictographic}/u.test(value)) return Array.from(value).slice(0, 8).join('');
+  return ACHIEVEMENT_ICONS[value.toLowerCase()] ?? '🏅';
+}
+
+/**
+ * A rare unlock, posted by the poller in the achievements channel (server language). It pings only
+ * the member who earned it.
+ */
+export function achievementAnnouncement(ui: Kit, item: AchievementAnnouncement): UiMessage {
+  const { t } = ui;
+  const linked = item.discord_id && DISCORD_ID.test(item.discord_id) ? item.discord_id : null;
+  const user = linked ? ui.mention.user(linked) : `**${ui.plain(item.username, 40)}**`;
+  const lines = [t('progression.achievement.earned', { user })];
+  if (item.description?.trim()) lines.push(ui.plain(item.description, 280));
+  const facts: string[] = [];
+  if (typeof item.tier === 'number' && item.tier > 0) facts.push(t('progression.achievement.tier', { tier: item.tier }));
+  if (Number.isFinite(item.rarity_percent) && item.rarity_percent > 0) {
+    facts.push(t('progression.achievement.rarity', { percent: ui.num(item.rarity_percent, 1) }));
+  }
+  return ui.card({
+    tone: 'brand',
+    area: t('progression.achievement.area'),
+    title: `${achievementIcon(item.icon)} ${ui.plain(item.name, 80)}`,
+    body: lines.join('\n'),
+    footer: facts.length > 0 ? facts.join(' · ') : undefined,
+    mentions: linked ? { users: [linked] } : undefined,
+  });
 }
 
 export function notMemberView(ui: Kit, discordId: string): UiMessage {

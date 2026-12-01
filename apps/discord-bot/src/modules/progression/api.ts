@@ -1,8 +1,14 @@
 import type { ActorApi } from '../../framework/index.js';
+import type { components } from '../../api/gen.js';
 import { parseMultiplier } from '../../api/resolve-user.js';
 import type { AdjustXpRequest, PaginatedData, ProgressionLeaderboardEntry } from '../../api/types.js';
 
 export type { AdjustXpRequest, ProgressionLeaderboardEntry };
+
+/** A rare unlock the poller posts (`GET api/progression/achievements/announcements/pending`). */
+export type AchievementAnnouncement = components['schemas']['AchievementAnnouncementView'];
+/** The announcement queue: where to post, and what (empty when no channel is set). */
+export type PendingAchievementAnnouncements = components['schemas']['PendingAchievementAnnouncements'];
 
 /** A member's season snapshot (`GET api/progression/me`, `…/users/{id}`, the adjust answer). */
 export interface ProgressionView {
@@ -14,6 +20,10 @@ export interface ProgressionView {
   rank?: number | null;
   multiplier: string | number;
   lifetime_xp?: number;
+  /** The next guild rank above the member's level, if any (`min_xp`: season XP of `min_level`). */
+  next_guild_rank?: { name: string; min_level?: number; min_xp?: number } | null;
+  /** The next Guild Pass reward still ahead this season, if any. */
+  next_reward?: { level: number; title: string; kind: string } | null;
 }
 
 /** How many rows `/leaderboard` shows per page. */

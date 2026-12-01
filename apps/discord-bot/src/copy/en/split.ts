@@ -33,6 +33,12 @@ export const split = {
     location: 'Loot in **{island}** · tab **{tab}** ({city})',
     note: 'Note: “{note}”',
   },
+  buffs: {
+    title: '**Buffs**',
+    item: '{name} {percent}%',
+    more: '+{count} more',
+    delta: '{amount} from buffs',
+  },
   view: {
     description: 'Show a split',
     options: {

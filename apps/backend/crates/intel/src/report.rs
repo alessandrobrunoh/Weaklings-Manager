@@ -2241,6 +2241,8 @@ mod tests {
             link_attempts: 1,
             link_last_error: None,
             link_battles_completed_at: None,
+            attendance_xp_status: None,
+            caller_user_id: None,
             archived_at: None,
             ping_alliance: false,
             alliance_discord_message_id: None,

@@ -122,6 +122,13 @@ import {
 } from './detail/roster-lobby';
 import { EventSplitsTab } from './detail/event-splits-tab';
 import {
+  callerCandidates,
+  callerPatch,
+  eventCallerId,
+  eventCallerName,
+  RESET_CALLER,
+} from './detail/event-caller';
+import {
   ownershipListParams,
   ownershipOptionLabel,
   type OwnershipScope,
@@ -377,6 +384,10 @@ interface AddEventMemberRequest {
             <div class="event-strip__fact">
               <dt>{{ t('events.lobby.comp') }}</dt>
               <dd>{{ detail.active_comp_name || detail.comp_name || t('events.detail.no_comp_linked') }}</dd>
+            </div>
+            <div class="event-strip__fact" data-event-caller>
+              <dt>{{ t('events.caller.label') }}</dt>
+              <dd [appTooltip]="t('events.caller.hint')">{{ callerLabel() }}</dd>
             </div>
             <div class="event-strip__fact">
               <dt>{{ t('events.detail.capacity') }}</dt>
@@ -1008,6 +1019,28 @@ interface AddEventMemberRequest {
               />
             </label>
           </div>
+
+          <label class="grid gap-1">
+            <span class="label">{{ t('events.caller.label') }}</span>
+            <select
+              class="select"
+              data-field="event-caller"
+              aria-describedby="edit-event-caller-hint"
+              (change)="draftCallerId.set($any($event.target).value)"
+            >
+              @for (choice of callerChoices(); track choice.userId) {
+                <option [value]="choice.userId" [selected]="draftCallerId() === '' + choice.userId">
+                  {{ choice.isCreator ? t('events.caller.creator', { name: choice.username }) : choice.username }}
+                </option>
+              }
+              @if (callerReset(); as creator) {
+                <option [value]="resetCaller" [selected]="draftCallerId() === resetCaller">
+                  {{ t('events.caller.reset', { name: creator }) }}
+                </option>
+              }
+            </select>
+            <span id="edit-event-caller-hint" class="hint">{{ t('events.caller.hint') }}</span>
+          </label>
 
           <div class="flex flex-wrap items-center gap-6 pt-2">
             <app-checkbox inputId="edit-event-call-to-arms" [label]="t('events.call_to_arms')"
@@ -3020,6 +3053,27 @@ export class EventDetailPage {
   protected readonly draftTitle = signal('');
   protected readonly draftDescription = signal('');
   protected readonly draftCompId = signal('');
+  /** Caller select value: a user id, or `RESET_CALLER` to hand it back to the creator. */
+  protected readonly draftCallerId = signal('');
+  protected readonly resetCaller = RESET_CALLER;
+  /** Creator first, then every signed-up member: who can be picked as the caller. */
+  protected readonly callerChoices = computed(() => {
+    const detail = this.event();
+    return detail
+      ? callerCandidates(detail, (id) => this.t('events.caller.unknown', { id }), this.translate.locale())
+      : [];
+  });
+  /** Creator's name when someone else calls the event, for the "reset to creator" option. */
+  protected readonly callerReset = computed(() => {
+    const detail = this.event();
+    return detail && eventCallerId(detail) !== detail.created_by ? detail.created_by_username : null;
+  });
+  /** Caller's display name for the event strip. */
+  protected readonly callerLabel = computed(() => {
+    const detail = this.event();
+    if (!detail) return '';
+    return eventCallerName(detail) ?? this.t('events.caller.unknown', { id: eventCallerId(detail) });
+  });
   protected readonly draftCallToArms = signal(false);
   protected readonly draftRegear = signal(false);
   protected readonly draftPingAlliance = signal(false);
@@ -5162,6 +5216,7 @@ export class EventDetailPage {
       this.draftCallToArms.set(detail.call_to_arms);
       this.draftRegear.set(detail.regear);
       this.draftPingAlliance.set(Boolean(detail.ping_alliance));
+      this.draftCallerId.set(String(eventCallerId(detail)));
     }
     this.showEditForm.update((v) => !v);
   }
@@ -5250,6 +5305,10 @@ export class EventDetailPage {
     request.event_date_utc = startAt.toISOString();
     request.mass_time_utc = massAt.toISOString();
     request.start_time_utc = startAt.toISOString();
+    const caller = callerPatch(this.draftCallerId(), detail);
+    if (caller !== undefined) {
+      request.caller_user_id = caller;
+    }
 
     this.saving.set(true);
     try {

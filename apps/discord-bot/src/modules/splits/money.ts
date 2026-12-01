@@ -36,12 +36,19 @@ export function netValue(split: SplitMoney): number {
 
 export interface ShareRow {
   weight: DecimalLike;
+  /** `weight × (1 + Σbuffs)`, what the net is divided by; absent on payloads older than buffs. */
+  effective_weight?: DecimalLike;
   share_amount?: DecimalLike;
+}
+
+/** The weight a participant's share is computed from: buffs included when the backend sends it. */
+function shareWeight(row: ShareRow): number {
+  return row.effective_weight !== null && row.effective_weight !== undefined ? decimal(row.effective_weight) : decimal(row.weight);
 }
 
 /**
  * The share of each participant when everyone gets the same: the backend's shares when they agree,
- * else the pool divided by heads when every weight is equal. `null` when shares differ.
+ * else the pool divided by heads when every (buffed) weight is equal. `null` when shares differ.
  */
 export function equalShare(participants: readonly ShareRow[], net: number): number | null {
   if (participants.length === 0) return null;
@@ -50,7 +57,7 @@ export function equalShare(participants: readonly ShareRow[], net: number): numb
     const first = decimal(shares[0]);
     return shares.every((s) => Math.abs(decimal(s) - first) < 0.01) ? first : null;
   }
-  const weight = decimal(participants[0].weight);
-  if (!participants.every((p) => Math.abs(decimal(p.weight) - weight) < 1e-9)) return null;
+  const weight = shareWeight(participants[0]);
+  if (!participants.every((p) => Math.abs(shareWeight(p) - weight) < 1e-9)) return null;
   return Math.floor((net / participants.length) * 100) / 100;
 }

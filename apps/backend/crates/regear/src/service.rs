@@ -328,6 +328,18 @@ impl RegearService {
         let breakdown_json = serde_json::to_string(&req.breakdown)
             .map_err(|err| AppError::Internal(format!("failed to serialize breakdown: {err}")))?;
 
+        // `regear_coverage` buffs top the officer's amount up; the credited total is what the
+        // death records, so the money ledgers agree with the bank row.
+        let coverage = backend_buffs::service::resolve_for(
+            &txn,
+            user_id,
+            backend_buffs::resolver::Target::RegearCoverage,
+            now,
+        )
+        .await?;
+        let credited = (req.final_amount * coverage.factor()).round();
+        let coverage_bonus = credited - req.final_amount;
+
         // Guard the status flip with a conditional update, checked before the Guild Bank credit is
         // created: a concurrent acceptance/rejection between the read above and here loses the
         // race here instead of creating a duplicate credit and overwriting `decided_by_user_id`.
@@ -338,7 +350,7 @@ impl RegearService {
                 status: Set(RegearStatus::Approved.to_string()),
                 decided_at: Set(Some(now)),
                 decided_by_user_id: Set(Some(officer_user_id)),
-                final_amount: Set(Some(req.final_amount)),
+                final_amount: Set(Some(credited)),
                 final_breakdown_json: Set(Some(breakdown_json)),
                 officer_note: Set(req.note.clone()),
                 updated_at: Set(now),
@@ -359,7 +371,7 @@ impl RegearService {
             from_user_id: Set(None),
             to_user_id: Set(user_id),
             to_guild_bank: Set(false),
-            amount: Set(req.final_amount),
+            amount: Set(credited),
             status: Set(TransactionStatus::Pending.to_string()),
             r#type: Set(TYPE_REGEAR_CREDIT.to_string()),
             split_id: Set(None),
@@ -396,7 +408,10 @@ impl RegearService {
             Some(updated.id),
             Some(officer_user_id),
             Some(serde_json::json!({
-                "final_amount": req.final_amount.to_string(),
+                "final_amount": credited.to_string(),
+                "officer_amount": req.final_amount.to_string(),
+                "coverage_bonus": coverage_bonus.to_string(),
+                "coverage_buffs": coverage.counted.iter().map(|buff| &buff.name).collect::<Vec<_>>(),
                 "bank_transaction_id": inserted_bank.id,
             })),
         )
@@ -417,7 +432,7 @@ impl RegearService {
             Some(inserted_bank.id),
             Some(officer_user_id),
             Some(serde_json::json!({
-                "amount": req.final_amount.to_string(),
+                "amount": credited.to_string(),
                 "type": TYPE_REGEAR_CREDIT,
                 "target_user_id": user_id,
             })),
@@ -433,7 +448,7 @@ impl RegearService {
                     title: "Regear approved".into(),
                     body: format!(
                         "Your regear was credited to the guild bank ({amount} silver).",
-                        amount = req.final_amount
+                        amount = credited
                     ),
                     link_path: Some(format!("/regears/{death_id}")),
                     source_type: "regear_death",
@@ -542,6 +557,7 @@ impl RegearService {
     ) -> Result<RegearBudgetSummary, AppError> {
         let settings = load_settings(db).await?;
         let balance = get_or_create_balance(db, &settings, caller_user_id).await?;
+        let settings = super::credits::settings_for_user(db, &settings, caller_user_id).await?;
 
         Ok(RegearBudgetSummary {
             weekly_balance: balance.weekly_balance,

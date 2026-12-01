@@ -5,7 +5,9 @@ import { translator } from '../../copy/index.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
 import { fakeButton, fakeCommand, fakeModal, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { testRouter } from '../../testing/harness.js';
-import { cityName, namesLine } from './forum.js';
+import { createKit } from '../../ui/kit.js';
+import { buffNote, cityName, namesLine } from './forum.js';
+import { equalShare } from './money.js';
 import { splitCreateForm, splitOpen, splitParticipants, splitStatus } from './index.js';
 
 type Fake = Interaction & FakeRecord;
@@ -294,6 +296,30 @@ test('the participant line is cut at a whole name, ending with "and N more"', ()
 
   assert.match(namesLine(translator('it'), names, 120).line, /e altri \d+$/);
   assert.deepEqual(namesLine(t, names.slice(0, 3), 120), { line: names.slice(0, 3).join(' '), shown: 3 });
+});
+
+test('a buff note names the buffs with their percent and the silver delta when not zero', () => {
+  const ui = createKit({ brand: 'Iron Wolves', t: translator('en'), frontendUrl: 'https://guild.example' });
+  const base = { username: 'foxy', weight: '1' };
+  assert.equal(buffNote(ui, base), '', 'nothing on payloads older than buffs');
+  assert.equal(buffNote(ui, { ...base, buffs: [], buff_delta: '0.00' }), '');
+  assert.equal(buffNote(ui, { ...base, buffs: [], buff_delta: '-7880.40' }), '−7,880 from buffs');
+  assert.equal(
+    buffNote(ui, { ...base, buffs: [{ name: "Caller's Cut", percent: '3' }, { name: 'Late *arrival*', percent: '-5' }], buff_delta: '14229.00' }),
+    "Caller's Cut +3%, Late \\*arrival\\* −5% · +14,229 from buffs",
+  );
+  const many = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, percent: '1' }));
+  assert.equal(buffNote(ui, { ...base, buffs: many }), 'A +1%, B +1%, C +1%, +2 more');
+});
+
+test('equal weights with different buffs have no single share before the net is split', () => {
+  const rows = [
+    { weight: '1', effective_weight: '1.03', share_amount: null },
+    { weight: '1', effective_weight: '1', share_amount: null },
+  ];
+  assert.equal(equalShare(rows, 1000), null);
+  assert.equal(equalShare(rows.map((r) => ({ ...r, effective_weight: '1' })), 1000), 500);
+  assert.equal(equalShare([{ weight: '2' }, { weight: '2' }], 1000), 500, 'older payloads use the weight');
 });
 
 test('the forum post names the city as the game does', () => {

@@ -25,11 +25,12 @@ pub mod progression_setting {
         pub max_level: i32,
         /// XP granted per eligible Discord message.
         pub xp_message: i32,
-        /// XP granted for creating an event.
+        /// XP granted to the creator of an event that is stopped (not cancelled).
         pub xp_event_create: i32,
-        /// XP granted for joining an event.
-        pub xp_event_join: i32,
-        /// XP granted for still being on the roster at event stop.
+        /// XP granted for verified attendance: appearing in the event's linked battles.
+        pub xp_fight_attendance: i32,
+        /// XP granted for being on the roster at stop; requires attendance when the event has
+        /// battle data.
         pub xp_event_complete: i32,
         /// XP granted for a claimed VOD review.
         pub xp_vod: i32,
@@ -45,6 +46,8 @@ pub mod progression_setting {
         pub message_channel_deny_list_json: String,
         /// Ordered, tenant-local guild rank definitions.
         pub guild_ranks_json: String,
+        /// Discord channel where rare achievement unlocks are announced.
+        pub discord_achievements_channel_id: Option<String>,
         /// Last admin edit.
         pub updated_at: DateTimeWithTimeZone,
         /// Last admin editor.
@@ -173,9 +176,91 @@ pub mod progression_xp_ledger {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
+/// A Guild Pass reward unlocked at a season level.
+pub mod progression_pass_reward {
+    use super::{
+        ActiveModelBehavior, DateTimeWithTimeZone, DeriveEntityModel, DerivePrimaryKey,
+        DeriveRelation, Deserialize, EnumIter, PrimaryKeyTrait, Serialize,
+    };
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
+    #[sea_orm(table_name = "progression_pass_rewards")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Season the reward belongs to (cascade on delete).
+        pub season_id: i64,
+        /// Season level that unlocks the reward.
+        pub level: i32,
+        /// Short label shown on the Pass track.
+        pub title: String,
+        /// Optional longer explanation.
+        pub description: Option<String>,
+        /// `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.
+        pub kind: String,
+        /// Discord role shown for `discord_role` rewards; display only, never assigned.
+        pub discord_role_id: Option<String>,
+        /// Buff granted automatically for `buff` rewards.
+        pub buff_definition_id: Option<i64>,
+        /// How long a granted buff lasts; `None` means the definition's default.
+        pub buff_duration_days: Option<i32>,
+        /// Achievement granted automatically for `achievement` rewards.
+        pub achievement_definition_id: Option<i64>,
+        /// Last edit.
+        pub updated_at: DateTimeWithTimeZone,
+        /// Who edited it last.
+        pub updated_by_user_id: Option<i64>,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+/// An officer's delivery decision for one Pass reward and member.
+pub mod progression_pass_delivery {
+    use super::{
+        ActiveModelBehavior, DateTimeWithTimeZone, DeriveEntityModel, DerivePrimaryKey,
+        DeriveRelation, Deserialize, EnumIter, PrimaryKeyTrait, Serialize,
+    };
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
+    #[sea_orm(table_name = "progression_pass_deliveries")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Reward delivered (unique with `user_id`).
+        pub reward_id: i64,
+        /// Member who received it.
+        pub user_id: i64,
+        /// `delivered` or `skipped`.
+        pub status: String,
+        /// Optional officer note.
+        pub note: Option<String>,
+        /// Officer who recorded it; `None` for system grants.
+        pub actor_user_id: Option<i64>,
+        /// When it was recorded.
+        pub created_at: DateTimeWithTimeZone,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
 pub use progression_account::{
     ActiveModel as ProgressionAccountActiveModel, Column as ProgressionAccountColumn,
     Entity as ProgressionAccountEntity, Model as ProgressionAccountModel,
+};
+pub use progression_pass_delivery::{
+    ActiveModel as ProgressionPassDeliveryActiveModel, Column as ProgressionPassDeliveryColumn,
+    Entity as ProgressionPassDeliveryEntity, Model as ProgressionPassDeliveryModel,
+};
+pub use progression_pass_reward::{
+    ActiveModel as ProgressionPassRewardActiveModel, Column as ProgressionPassRewardColumn,
+    Entity as ProgressionPassRewardEntity, Model as ProgressionPassRewardModel,
 };
 pub use progression_season::{
     ActiveModel as ProgressionSeasonActiveModel, Column as ProgressionSeasonColumn,
