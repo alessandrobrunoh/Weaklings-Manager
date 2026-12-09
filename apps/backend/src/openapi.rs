@@ -257,6 +257,7 @@ use utoipa::OpenApi;
         backend_intel::router::our_comps,
         backend_intel::router::weapon_roles,
         backend_intel::router::killers,
+        backend_intel::router::alliance,
         backend_intel::router::roster,
         backend_intel::router::roster_member,
         backend_progression::router::get_me,

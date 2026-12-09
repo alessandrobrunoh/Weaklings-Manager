@@ -11,9 +11,11 @@ use axum::{
 
 use chrono::{DateTime, Utc};
 
+use crate::alliance::IntelAlliance;
 use crate::analytics::{
     FightsQuery, IntelComps, IntelFightList, IntelOverview, IntelPlayer, IntelRoster, PeriodParams,
-    Window, build_comps, build_fights, build_killers, build_overview, build_player, build_roster,
+    Window, build_alliance, build_comps, build_fights, build_killers, build_overview, build_player,
+    build_roster,
 };
 use crate::auto_scout::{BackfillOutcome, scout_snapshots_before};
 use crate::cache::ReportCache;
@@ -139,6 +141,7 @@ pub fn router() -> Router {
         .route("/comps", get(our_comps))
         .route("/weapon-roles", get(weapon_roles))
         .route("/killers", get(killers))
+        .route("/alliance", get(alliance))
         .route("/roster", get(roster))
         .route("/roster/{user_id}", get(roster_member))
 }
@@ -904,6 +907,45 @@ pub async fn killers(
     user.require(&perms, Permission::IntelOpponentsView).await?;
     let window = Window::resolve(&params)?;
     Ok(Json(ApiResponse::new(build_killers(&db, &window).await?)))
+}
+
+/// Each guild of our side over a period, and our record alone or together.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.view`, `400` for an unknown period, or an error when
+/// the tenant has no Albion guild or alliance configured.
+#[utoipa::path(
+    get,
+    path = "/api/intel/alliance",
+    tag = "intel",
+    summary = "Weight of each guild of our side",
+    description = "Per friendly guild over the period's fights: fights present, our record in \
+        them, average players, kills, deaths, fame, and its share of our side's players and \
+        kills. Also our record when one guild fought alone versus two or more together. A \
+        fight's segments are merged per guild (largest player count, summed kills).",
+    security(("session_cookie" = ["intel.view"])),
+    params(PeriodParams),
+    responses(
+        (status = 200, description = "Alliance computed", body = ApiResponse<IntelAlliance>),
+        (status = 400, description = "Invalid period", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+    )
+)]
+pub async fn alliance(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Extension(control): Extension<backend_identity::tenant::ControlDb>,
+    Extension(tenant): Extension<CurrentTenantId>,
+    Query(params): Query<PeriodParams>,
+) -> Result<Json<ApiResponse<IntelAlliance>>, AppError> {
+    user.require(&perms, Permission::IntelView).await?;
+    let window = Window::resolve(&params)?;
+    let side = backend_identity::albion_scope::load_friendly_side(&control.0, &tenant.0).await?;
+    Ok(Json(ApiResponse::new(
+        build_alliance(&db, &window, &side).await?,
+    )))
 }
 
 /// One row of the weapon → role table the battle analytics classify players with.

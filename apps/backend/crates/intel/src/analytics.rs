@@ -1584,6 +1584,20 @@ pub async fn build_killers(
     crate::killers::build(db, window.view(earliest_of(&facts)), &battle_ids).await
 }
 
+/// Each guild of our side over `window`, and our record alone or together.
+pub async fn build_alliance(
+    db: &DatabaseConnection,
+    window: &Window,
+    side: &backend_core::albion_common::FriendlySide,
+) -> Result<crate::alliance::IntelAlliance, AppError> {
+    let facts = load_facts(db, window, false).await?;
+    let fights: Vec<(BattleOutcome, Vec<i64>)> = facts
+        .iter()
+        .map(|fact| (fact.outcome, fact.battle_ids.clone()))
+        .collect();
+    crate::alliance::build(db, window.view(earliest_of(&facts)), &fights, side).await
+}
+
 /// Every fight's players, merged across segments by player key: the first known role and
 /// weapon, deaths summed. A player counts as ours if any segment says so.
 async fn comp_fights(

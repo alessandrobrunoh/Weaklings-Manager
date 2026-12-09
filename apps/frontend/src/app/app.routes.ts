@@ -159,6 +159,11 @@ export const routes: Routes = [
             path: 'opponents',
             loadComponent: () => import('./features/intel/opponents').then((m) => m.Opponents),
           },
+          {
+            path: 'alliance',
+            loadComponent: () =>
+              import('./features/intel/intel-alliance').then((m) => m.IntelAlliancePage),
+          },
         ],
       },
       {

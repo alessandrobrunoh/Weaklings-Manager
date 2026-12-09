@@ -141,7 +141,7 @@ pub struct CompAnalysis {
 }
 
 impl GroupRecord {
-    fn add(&mut self, outcome: BattleOutcome) {
+    pub(crate) fn add(&mut self, outcome: BattleOutcome) {
         self.fights += 1;
         match outcome {
             BattleOutcome::Victory => {

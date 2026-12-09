@@ -20,6 +20,7 @@
 )]
 #![recursion_limit = "256"]
 
+pub mod alliance;
 pub mod analytics;
 pub mod auto_scout;
 pub mod cache;

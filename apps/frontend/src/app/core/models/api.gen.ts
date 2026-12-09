@@ -3568,6 +3568,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intel/alliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weight of each guild of our side
+         * @description Per friendly guild over the period's fights: fights present, our record in them, average players, kills, deaths, fame, and its share of our side's players and kills. Also our record when one guild fought alone versus two or more together. A fight's segments are merged per guild (largest player count, summed kills).
+         */
+        get: operations["alliance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intel/comps": {
         parameters: {
             query?: never;
@@ -6604,6 +6624,33 @@ export interface components {
             /** @description This guild's membership status (`pending` / `active`) when `kind=guild`. */
             membership_status?: string | null;
         };
+        /** @description One guild of our side over the period. */
+        AllianceGuild: components["schemas"]["GroupRecord"] & {
+            /**
+             * Format: double
+             * @description Average players it brought to those fights.
+             */
+            avg_players: number;
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /**
+             * Format: double
+             * @description Percent of our side's kills over the period. `None` without kills.
+             */
+            kill_share?: number | null;
+            /** Format: int64 */
+            kills: number;
+            name: string;
+            /** @description The tenant's own guild (never true for an alliance tenant). */
+            own: boolean;
+            /**
+             * Format: double
+             * @description Percent of our side's players over the period. `None` without players.
+             */
+            player_share?: number | null;
+        };
         /** @description One guild membership row on an alliance tenant. */
         AllianceMemberView: {
             /** @description RFC3339 accept timestamp, if accepted. */
@@ -8527,6 +8574,30 @@ export interface components {
                 trial_duration_days?: number | null;
                 /** @description Discord role added on top when an application is accepted as a Trial. */
                 trial_role_id?: string | null;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_IntelAlliance: {
+            /** @description The alliance page: each guild's weight, and our record alone or together. */
+            data: {
+                /** @description Fights where a single guild of ours fought. */
+                alone: components["schemas"]["GroupRecord"];
+                /**
+                 * Format: int64
+                 * @description Fights with at least one guild of ours on record.
+                 */
+                fights: number;
+                /** @description Our side's guilds, heaviest first. */
+                guilds: components["schemas"]["AllianceGuild"][];
+                period: components["schemas"]["PeriodView"];
+                /** @description Fights where two or more guilds of ours fought side by side. */
+                together: components["schemas"]["GroupRecord"];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -15601,6 +15672,21 @@ export interface components {
              * @example 32
              */
             ingested_count: number;
+        };
+        /** @description The alliance page: each guild's weight, and our record alone or together. */
+        IntelAlliance: {
+            /** @description Fights where a single guild of ours fought. */
+            alone: components["schemas"]["GroupRecord"];
+            /**
+             * Format: int64
+             * @description Fights with at least one guild of ours on record.
+             */
+            fights: number;
+            /** @description Our side's guilds, heaviest first. */
+            guilds: components["schemas"]["AllianceGuild"][];
+            period: components["schemas"]["PeriodView"];
+            /** @description Fights where two or more guilds of ours fought side by side. */
+            together: components["schemas"]["GroupRecord"];
         };
         /** @description `GET /api/intel/comps`. */
         IntelComps: {
@@ -31352,6 +31438,51 @@ export interface operations {
             };
             /** @description Giveaway is closed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    alliance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alliance computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelAlliance"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

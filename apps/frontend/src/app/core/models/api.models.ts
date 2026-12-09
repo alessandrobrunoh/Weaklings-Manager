@@ -3204,6 +3204,33 @@ export interface IntelKillers {
   by_us: IntelKillLedger;
 }
 
+/** One guild of our side over the period, with our record in the fights it joined. */
+export interface IntelAllianceGuild extends IntelGroupRecord {
+  name: string;
+  /** The tenant's own guild (never true for an alliance tenant). */
+  own: boolean;
+  avg_players: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  /** Percent of our side's players over the period. */
+  player_share: number | null;
+  /** Percent of our side's kills over the period. */
+  kill_share: number | null;
+}
+
+/** `GET /api/intel/alliance`: each guild's weight, and our record alone or together. */
+export interface IntelAlliance {
+  period: IntelPeriodView;
+  fights: number;
+  /** Heaviest first (share of our players). */
+  guilds: IntelAllianceGuild[];
+  /** Fights where a single guild of ours fought. */
+  alone: IntelGroupRecord;
+  /** Fights where two or more guilds of ours fought side by side. */
+  together: IntelGroupRecord;
+}
+
 /** One row of the weapon → role table (`GET /api/intel/weapon-roles`). */
 export interface IntelWeaponRoleRow {
   weapon: string;

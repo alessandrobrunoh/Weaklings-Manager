@@ -1194,6 +1194,68 @@
         ],
         "type": "object"
       },
+      "AllianceGuild": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights it took part in, and our record in them."
+          },
+          {
+            "properties": {
+              "avg_players": {
+                "description": "Average players it brought to those fights.",
+                "format": "double",
+                "type": "number"
+              },
+              "deaths": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kill_fame": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kill_share": {
+                "description": "Percent of our side's kills over the period. `None` without kills.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "kills": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "own": {
+                "description": "The tenant's own guild (never true for an alliance tenant).",
+                "type": "boolean"
+              },
+              "player_share": {
+                "description": "Percent of our side's players over the period. `None` without players.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "own",
+              "avg_players",
+              "kills",
+              "deaths",
+              "kill_fame"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One guild of our side over the period."
+      },
       "AllianceMemberView": {
         "description": "One guild membership row on an alliance tenant.",
         "properties": {
@@ -5182,6 +5244,56 @@
               "default_split_fee",
               "market_tax_percent",
               "bank_log_seller_accounts"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IntelAlliance": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "The alliance page: each guild's weight, and our record alone or together.",
+            "properties": {
+              "alone": {
+                "$ref": "#/components/schemas/GroupRecord",
+                "description": "Fights where a single guild of ours fought."
+              },
+              "fights": {
+                "description": "Fights with at least one guild of ours on record.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "guilds": {
+                "description": "Our side's guilds, heaviest first.",
+                "items": {
+                  "$ref": "#/components/schemas/AllianceGuild"
+                },
+                "type": "array"
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              },
+              "together": {
+                "$ref": "#/components/schemas/GroupRecord",
+                "description": "Fights where two or more guilds of ours fought side by side."
+              }
+            },
+            "required": [
+              "period",
+              "fights",
+              "guilds",
+              "alone",
+              "together"
             ],
             "type": "object"
           },
@@ -19177,6 +19289,42 @@
           "batch_id",
           "ingested_count",
           "ingested_at"
+        ],
+        "type": "object"
+      },
+      "IntelAlliance": {
+        "description": "The alliance page: each guild's weight, and our record alone or together.",
+        "properties": {
+          "alone": {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights where a single guild of ours fought."
+          },
+          "fights": {
+            "description": "Fights with at least one guild of ours on record.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "guilds": {
+            "description": "Our side's guilds, heaviest first.",
+            "items": {
+              "$ref": "#/components/schemas/AllianceGuild"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          },
+          "together": {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights where two or more guilds of ours fought side by side."
+          }
+        },
+        "required": [
+          "period",
+          "fights",
+          "guilds",
+          "alone",
+          "together"
         ],
         "type": "object"
       },
@@ -45378,6 +45526,93 @@
         "summary": "Enter a giveaway",
         "tags": [
           "giveaways"
+        ]
+      }
+    },
+    "/api/intel/alliance": {
+      "get": {
+        "description": "Per friendly guild over the period's fights: fights present, our record in them, average players, kills, deaths, fame, and its share of our side's players and kills. Also our record when one guild fought alone versus two or more together. A fight's segments are merged per guild (largest player count, summed kills).",
+        "operationId": "alliance",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelAlliance"
+                }
+              }
+            },
+            "description": "Alliance computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Weight of each guild of our side",
+        "tags": [
+          "intel"
         ]
       }
     },

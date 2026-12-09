@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import type {
   GuildReport,
+  IntelAlliance,
   IntelComps,
   IntelFightList,
   IntelFightsQuery,
@@ -149,6 +150,11 @@ export class IntelService {
   /** Who kills us and whom we kill over a period. Needs `intel.opponents.view`. */
   killers(period: IntelPeriodQuery = {}): Observable<IntelKillers> {
     return this.api.get<IntelKillers>('/api/intel/killers', { ...period });
+  }
+
+  /** Each guild of our side over the period, and our record alone or together. */
+  alliance(period: IntelPeriodQuery = {}): Observable<IntelAlliance> {
+    return this.api.get<IntelAlliance>('/api/intel/alliance', { ...period });
   }
 
   /** The static weapon → role table battle analytics classify players with. */
