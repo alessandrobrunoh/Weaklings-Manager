@@ -48,9 +48,12 @@ const REFRESHES_PER_TICK: usize = 5;
 /// two `AlbionBB` requests on top of the tick's own.
 const BACKFILL_PER_TICK: usize = 3;
 
-/// Version of the derivation [`repair_stored_battles`] applies. Bump it when enemy facts, loss
-/// estimates or fight statistics change how they are derived, so stored battles are redone.
-const REPAIR_VERSION: i32 = 1;
+/// Version of the derivation [`repair_stored_battles`] applies. Bump it when evidence (roles,
+/// credited killers), enemy facts, loss estimates or fight statistics change how they are
+/// derived, so stored battles are redone.
+///
+/// 2: weapon role table without the DPS default, credited killer per kill.
+const REPAIR_VERSION: i32 = 2;
 
 /// Stored battles re-derived per tick. They cost no `AlbionBB` request, only price lookups.
 const REPAIRS_PER_TICK: u64 = 10;

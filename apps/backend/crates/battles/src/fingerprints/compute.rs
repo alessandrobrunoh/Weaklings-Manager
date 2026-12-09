@@ -147,14 +147,16 @@ pub fn compute_full_fingerprint(
     }
 
     let main_hand_base_item_id = slots.get("weapon").cloned()?;
-    let (role, _) = classifier.classify(&main_hand_base_item_id);
+    let primary_role = classifier
+        .classify(&main_hand_base_item_id)
+        .map(|(role, _)| role.as_str().to_string());
     let fingerprint = render_fingerprint(&slots);
 
     Some(ComputedFingerprint {
         fingerprint,
         mode: FingerprintMode::Full,
         main_hand_base_item_id,
-        primary_role: Some(role.as_str().to_string()),
+        primary_role,
         slots,
         matched_build_id: None,
         matched_build_loadout: None,
@@ -172,14 +174,16 @@ pub fn compute_weapon_only_fingerprint(
     let normalized = normalize_item_id(main_hand_item_id);
     let mut slots = BTreeMap::new();
     slots.insert("weapon".to_string(), normalized.clone());
-    let (role, _) = classifier.classify(&normalized);
+    let primary_role = classifier
+        .classify(&normalized)
+        .map(|(role, _)| role.as_str().to_string());
     let fingerprint = format!("weapon:{normalized}");
 
     ComputedFingerprint {
         fingerprint,
         mode: FingerprintMode::WeaponOnly,
         main_hand_base_item_id: normalized,
-        primary_role: Some(role.as_str().to_string()),
+        primary_role,
         slots,
         matched_build_id: None,
         matched_build_loadout: None,

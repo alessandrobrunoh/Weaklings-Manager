@@ -29,7 +29,8 @@ use backend_entities::events::{fight, fight_battle};
 use backend_identity::albion::service::AlbionLinkService;
 
 use super::models::{
-    BattleDetail, BattleFightMetadata, BattleGuildSummary, BattleSummary, LinkedEvent,
+    BattleDetail, BattleFightMetadata, BattleGuildSummary, BattleKillEvent, BattleSummary,
+    LinkedEvent,
 };
 use super::outcome::{self, BattleOutcome, GuildLine};
 use super::{evidence, evidence_writer};
@@ -146,6 +147,32 @@ impl BattlesService {
     ///
     /// # Errors
     /// Returns the first failing step, so the caller can retry the battle later.
+    /// Rebuilds a stored battle's evidence rows from its snapshot JSON with the current role
+    /// table and killer rule. A snapshot whose JSON no longer parses is left as it is.
+    async fn renormalize_evidence(
+        &self,
+        db: &DatabaseConnection,
+        snapshot: &backend_entities::battles::Model,
+    ) -> Result<(), AppError> {
+        let parsed = (
+            serde_json::from_str::<Vec<BattleGuildSummary>>(&snapshot.guilds_json),
+            serde_json::from_str::<Vec<backend_entities::battles::BattlePlayer>>(
+                &snapshot.players_json,
+            ),
+            serde_json::from_str::<Vec<BattleKillEvent>>(&snapshot.kills_json),
+        );
+        let (Ok(guilds), Ok(players), Ok(kills)) = parsed else {
+            tracing::warn!(
+                battle_id = snapshot.battle_id,
+                "stored snapshot does not parse, evidence kept as it is"
+            );
+            return Ok(());
+        };
+        let classifier = RoleClassifier::load(db).await?;
+        let normalized = evidence::normalize(&guilds, &players, &kills, &self.side, &classifier);
+        evidence_writer::persist_evidence(db, snapshot.battle_id, &normalized).await
+    }
+
     pub async fn rederive_stored_battle(
         &self,
         db: &DatabaseConnection,
@@ -165,6 +192,9 @@ impl BattlesService {
                 "battle {battle_id} is not stored"
             )));
         };
+        // Evidence first: roles and credited killers are derived from the snapshot's kill feed,
+        // so a change to either rule reaches stored battles without fetching them again.
+        self.renormalize_evidence(db, &snapshot).await?;
         let guilds = battle_guild_stat::Entity::find()
             .filter(battle_guild_stat::Column::BattleId.eq(battle_id))
             .all(db)

@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::similarity::{CompProfile, fingerprint_of};
 use backend_battles::battles::models::{BattleGuildSummary, BattleKillEvent};
 use backend_battles::battles::roles::{
-    ROLE_UNOBSERVED, RoleClassifier, RoleConfidence, weapons_by_player,
+    ROLE_UNKNOWN, ROLE_UNOBSERVED, RoleClassifier, weapons_by_player,
 };
 use backend_core::albion_common::BattleLinkingContext;
 use backend_core::errors::AppError;
@@ -186,11 +186,12 @@ pub fn scout_from_snapshot(
             let (role, role_inferred) = match weapon.as_deref() {
                 Some(item) => {
                     weapon_sample += 1;
-                    let (role, confidence) = classifier.classify(item);
-                    (
-                        role.as_str().to_string(),
-                        confidence == RoleConfidence::Heuristic,
-                    )
+                    match classifier.classify(item) {
+                        Some((role, confidence)) => {
+                            (role.as_str().to_string(), confidence.is_inferred())
+                        }
+                        None => (ROLE_UNKNOWN.to_string(), true),
+                    }
                 }
                 None => (ROLE_UNOBSERVED.to_string(), false),
             };

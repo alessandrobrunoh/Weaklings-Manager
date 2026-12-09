@@ -25,7 +25,7 @@ use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
 
 use crate::battles::models::{BattleGuildSummary, BattleKillEvent};
-use crate::battles::roles::{ROLE_UNOBSERVED, RoleClassifier, RoleConfidence, weapons_by_player};
+use crate::battles::roles::{ROLE_UNKNOWN, ROLE_UNOBSERVED, RoleClassifier, weapons_by_player};
 use backend_core::albion_common::FriendlySide;
 use backend_entities::battles::BattlePlayer;
 
@@ -151,6 +151,113 @@ pub struct KillRow {
     pub total_kill_fame: i64,
     /// Victim equipment stacks recovered from the kill feed.
     pub items: Vec<KillItemRow>,
+    /// Who really killed: see [`credited_killer`].
+    pub credited: CreditedKiller,
+}
+
+/// The player credited with a kill.
+///
+/// The upstream `Killer` is only the last hit, which is often a healer's tick
+/// or a bystander's dot. The kill goes to the participant with the most damage
+/// on the killer's side (same alliance, else same guild) who dealt at least as
+/// much damage as healing; with no such participant it falls back to the last
+/// hit.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CreditedKiller {
+    /// Identity key, same shape as `battle_player_stats.player_key`.
+    pub player_key: String,
+    /// Display name.
+    pub name: String,
+    /// Guild name, when known.
+    pub guild_name: Option<String>,
+    /// Alliance name, when known.
+    pub alliance_name: Option<String>,
+    /// Main-hand weapon at the time of the kill, when the payload had it.
+    pub main_hand_item_id: Option<String>,
+}
+
+/// A string field of a raw upstream object, trying `PascalCase` then
+/// `camelCase` keys, trimmed and empty-as-absent.
+fn raw_str<'a>(value: &'a Value, pascal: &str, camel: &str) -> Option<&'a str> {
+    value
+        .get(pascal)
+        .or_else(|| value.get(camel))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn raw_f64(value: &Value, pascal: &str, camel: &str) -> f64 {
+    value
+        .get(pascal)
+        .or_else(|| value.get(camel))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+}
+
+fn raw_main_hand(value: &Value) -> Option<String> {
+    let equipment = value.get("Equipment").or_else(|| value.get("equipment"))?;
+    let main_hand = equipment
+        .get("MainHand")
+        .or_else(|| equipment.get("mainHand"))?;
+    raw_str(main_hand, "Type", "type").map(ToString::to_string)
+}
+
+fn credited_from_raw(person: &Value) -> Option<CreditedKiller> {
+    let name = raw_str(person, "Name", "name")?;
+    let id = raw_str(person, "Id", "id").unwrap_or("");
+    Some(CreditedKiller {
+        player_key: player_identity(id, name).0,
+        name: name.to_string(),
+        guild_name: raw_str(person, "GuildName", "guildName").map(ToString::to_string),
+        alliance_name: raw_str(person, "AllianceName", "allianceName").map(ToString::to_string),
+        main_hand_item_id: raw_main_hand(person),
+    })
+}
+
+/// Applies the [`CreditedKiller`] rule to one kill.
+#[must_use]
+pub fn credited_killer(kill: &BattleKillEvent) -> CreditedKiller {
+    let raw = &kill.raw;
+    let killer = raw.get("Killer").or_else(|| raw.get("killer"));
+    let last_hit = || CreditedKiller {
+        player_key: player_identity(&kill.killer.id, &kill.killer.name).0,
+        name: kill.killer.name.clone(),
+        guild_name: kill.killer.guild_name.clone(),
+        alliance_name: kill.killer.alliance_name.clone(),
+        main_hand_item_id: killer.and_then(raw_main_hand),
+    };
+    let Some(killer) = killer else {
+        return last_hit();
+    };
+    let side = |p: &Value| -> bool {
+        match raw_str(killer, "AllianceId", "allianceId") {
+            Some(alliance) => raw_str(p, "AllianceId", "allianceId") == Some(alliance),
+            None => match raw_str(killer, "GuildId", "guildId") {
+                Some(guild) => raw_str(p, "GuildId", "guildId") == Some(guild),
+                None => {
+                    raw_str(killer, "GuildName", "guildName").is_some()
+                        && raw_str(p, "GuildName", "guildName")
+                            == raw_str(killer, "GuildName", "guildName")
+                }
+            },
+        }
+    };
+    let participants = raw
+        .get("Participants")
+        .or_else(|| raw.get("participants"))
+        .and_then(Value::as_array);
+    let top = participants
+        .into_iter()
+        .flatten()
+        .filter(|p| {
+            let damage = raw_f64(p, "DamageDone", "damageDone");
+            damage > 0.0 && damage >= raw_f64(p, "SupportHealingDone", "supportHealingDone") && side(p)
+        })
+        .max_by(|a, b| {
+            raw_f64(a, "DamageDone", "damageDone").total_cmp(&raw_f64(b, "DamageDone", "damageDone"))
+        });
+    top.and_then(credited_from_raw).unwrap_or_else(last_hit)
 }
 
 /// The full set of rows normalized from one battle.
@@ -300,17 +407,11 @@ pub fn normalize(
             let weapon = weapons.get(&player.name).cloned();
             let (role, role_confidence, main_hand_item_id) = match weapon {
                 Some(item) => {
-                    let (role, confidence) = classifier.classify(&item);
-                    let confidence_str = if confidence == RoleConfidence::Heuristic {
-                        "heuristic"
-                    } else {
-                        "curated"
+                    let (role, confidence) = match classifier.classify(&item) {
+                        Some((role, confidence)) => (role.as_str(), confidence.as_str()),
+                        None => (ROLE_UNKNOWN, ROLE_UNKNOWN),
                     };
-                    (
-                        Some(role.as_str().to_string()),
-                        Some(confidence_str),
-                        Some(item),
-                    )
+                    (Some(role.to_string()), Some(confidence), Some(item))
                 }
                 None => (Some(ROLE_UNOBSERVED.to_string()), Some("unobserved"), None),
             };
@@ -367,6 +468,7 @@ pub fn normalize(
                 victim_item_power: kill.victim_item_power,
                 total_kill_fame: kill.total_kill_fame,
                 items: victim_equipment_items(&kill.raw),
+                credited: credited_killer(kill),
             })
         })
         .collect();
@@ -705,5 +807,65 @@ mod tests {
         assert_eq!(summed_kills, expected_kills);
         assert_eq!(summed_deaths, expected_deaths);
         assert_eq!(summed_fame, expected_fame);
+    }
+
+    fn raw_kill(raw: Value) -> BattleKillEvent {
+        serde_json::from_value(json!({
+            "event_id": 1,
+            "time": "2026-11-20T20:00:00Z",
+            "killer": { "id": "h1", "name": "Healer", "guild_id": "g-them", "guild_name": "Them" },
+            "victim": { "id": "v1", "name": "Victim", "guild_id": "g-us", "guild_name": "Us" },
+            "killer_item_power": 1400.0,
+            "victim_item_power": 1300.0,
+            "total_kill_fame": 100,
+            "raw": raw,
+        }))
+        .expect("fixture must deserialize")
+    }
+
+    fn participant(id: &str, guild: &str, alliance: &str, weapon: &str, damage: f64, heal: f64) -> Value {
+        json!({
+            "Id": id, "Name": id, "GuildId": guild, "GuildName": guild, "AllianceId": alliance,
+            "DamageDone": damage, "SupportHealingDone": heal,
+            "Equipment": { "MainHand": { "Type": weapon } }
+        })
+    }
+
+    /// The last hit was a healer: the kill goes to the top damage dealer of the
+    /// killer's alliance, not to an enemy-side participant with more damage.
+    #[test]
+    fn credits_the_top_damage_dealer_of_the_killers_side() {
+        let kill = raw_kill(json!({
+            "Killer": participant("h1", "g-them", "A-THEM", "T8_MAIN_HOLYSTAFF", 0.0, 900.0),
+            "Participants": [
+                participant("h1", "g-them", "A-THEM", "T8_MAIN_HOLYSTAFF", 0.0, 900.0),
+                participant("ally-tank", "g-them-2", "A-THEM", "T8_2H_MACE", 300.0, 0.0),
+                participant("dps", "g-them", "A-THEM", "T8_2H_FIRESTAFF@2", 1200.0, 0.0),
+                participant("our-healer", "g-us", "A-US", "T8_2H_NATURESTAFF", 5000.0, 9000.0),
+                participant("our-dps", "g-us", "A-US", "T8_2H_BOW", 4000.0, 0.0),
+            ]
+        }));
+        let credited = credited_killer(&kill);
+        assert_eq!(credited.name, "dps");
+        assert_eq!(credited.player_key, "id:dps");
+        assert_eq!(credited.main_hand_item_id.as_deref(), Some("T8_2H_FIRESTAFF@2"));
+    }
+
+    #[test]
+    fn falls_back_to_the_last_hit_without_damage_on_the_killers_side() {
+        let kill = raw_kill(json!({
+            "Killer": participant("h1", "g-them", "", "T8_MAIN_HOLYSTAFF", 0.0, 900.0),
+            "Participants": [participant("our-dps", "g-us", "", "T8_2H_BOW", 4000.0, 0.0)]
+        }));
+        let credited = credited_killer(&kill);
+        assert_eq!(credited.name, "Healer");
+        assert_eq!(credited.player_key, "id:h1");
+        assert_eq!(credited.main_hand_item_id.as_deref(), Some("T8_MAIN_HOLYSTAFF"));
+        // Without an alliance, the side is the killer's guild.
+        let kill = raw_kill(json!({
+            "Killer": participant("h1", "g-them", "", "T8_MAIN_HOLYSTAFF", 0.0, 900.0),
+            "Participants": [participant("mate", "g-them", "", "T8_2H_BOW", 10.0, 0.0)]
+        }));
+        assert_eq!(credited_killer(&kill).name, "mate");
     }
 }

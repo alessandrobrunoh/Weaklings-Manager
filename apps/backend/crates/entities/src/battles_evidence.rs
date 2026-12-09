@@ -175,6 +175,17 @@ pub mod battle_kill {
         pub total_kill_fame: i64,
         /// Row creation time.
         pub created_at: DateTimeWithTimeZone,
+        /// Identity key of the player credited with the kill: the top damage
+        /// dealer of the killer's side, not the last hit.
+        pub credited_player_key: Option<String>,
+        /// Credited player's display name.
+        pub credited_player_name: Option<String>,
+        /// Credited player's guild name.
+        pub credited_guild_name: Option<String>,
+        /// Credited player's alliance name.
+        pub credited_alliance_name: Option<String>,
+        /// Credited player's main-hand weapon at the time of the kill.
+        pub credited_main_hand_item_id: Option<String>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter)]
