@@ -164,6 +164,7 @@ export const APP_NAV_SECTIONS: NavSection[] = [
     items: [
       { path: '/bank', icon: 'bank', labelKey: 'nav.bank', featureKey: 'bank' },
       { path: '/splits', icon: 'percent', labelKey: 'nav.splits', featureKey: 'splits' },
+      { path: '/tabs', icon: 'package', labelKey: 'nav.tabs', featureKey: 'splits.paid' },
       {
         path: '/regears',
         icon: 'shield',

@@ -61,6 +61,7 @@ export type PermissionKey =
   | 'splits.edit'
   | 'splits.delete'
   | 'splits.islands.manage'
+  | 'splits.tabs.manage'
   | 'users.create'
   | 'users.weapons.manage'
   | 'users.weapons.certify'
@@ -551,6 +552,10 @@ export interface SplitKpiSummary {
   default_split_fee: number | string;
   /** Guild market tax copied onto new splits; older API responses may omit it. */
   default_market_tax?: number | string;
+  /** Guild fee of a split stored in a city tab; older API responses may omit it. */
+  city_split_fee?: number | string;
+  /** Guild fee of a split stored in a hideout tab; older API responses may omit it. */
+  hideout_split_fee?: number | string;
 }
 
 export interface SplitParticipant {
@@ -585,6 +590,8 @@ export interface SplitSummary {
   island_id: number | null;
   island_name: string | null;
   island_city: string | null;
+  /** `city` or `hideout` when a location is set; older API responses may omit it. */
+  island_kind?: SplitLocationKind | null;
   island_tab_id: number | null;
   island_tab_name: string | null;
   participant_count: number;
@@ -618,7 +625,8 @@ export interface CreateSplitRequest {
   bags_value: number;
   bags?: number[];
   event_id?: number;
-  island_tab_id: number;
+  /** Optional when requesting; required before the split can be completed. */
+  island_tab_id?: number;
   participants: Array<{ user_id: number; weight: number }>;
 }
 
@@ -653,16 +661,38 @@ export interface MatchedParticipant {
 export type SplitIslandCity =
   'lymhurst' | 'bridgewatch' | 'martlock' | 'fort_sterling' | 'thetford' | 'caerleon' | 'brecilien';
 
+/** Where a loot location sits; picks the guild fee of the splits stored there. */
+export type SplitLocationKind = 'city' | 'hideout';
+
+/** An open split stored in a tab, as listed on the Tabs page. */
+export interface SplitTabOpenSplit {
+  id: number;
+  note: string | null;
+  event_title: string | null;
+  estimated_market_value: number | string;
+}
+
 export interface SplitIslandTab {
   id: number;
   name: string;
   sort_order: number;
+  /** True while loot sits in the tab; older API responses may omit it. */
+  occupied?: boolean;
+  status_changed_at?: string | null;
+  /** Who last flipped `occupied` by hand; null when a split changed it. */
+  status_changed_by_username?: string | null;
+  open_splits?: SplitTabOpenSplit[];
 }
 
 export interface SplitIsland {
   id: number;
   name: string;
-  city: SplitIslandCity;
+  /** Missing on older API responses, where every location is a city island. */
+  kind?: SplitLocationKind;
+  /** Null for a hideout. */
+  city: SplitIslandCity | null;
+  /** Zone of a hideout. */
+  zone?: string | null;
   tabs: SplitIslandTab[];
   /** Tenant id of the member guild this catalog row was synced from. */
   source_guild_tenant_id?: string | null;
@@ -672,13 +702,23 @@ export interface SplitIsland {
 
 export interface CreateIslandRequest {
   name: string;
-  city: SplitIslandCity;
+  kind?: SplitLocationKind;
+  /** Required for a city island, ignored for a hideout. */
+  city?: SplitIslandCity;
+  zone?: string;
   tabs: string[];
 }
 
 export interface UpdateIslandRequest {
   name?: string;
+  kind?: SplitLocationKind;
   city?: SplitIslandCity;
+  /** Empty clears it. */
+  zone?: string;
+}
+
+export interface SetTabOccupancyRequest {
+  occupied: boolean;
 }
 
 export interface CreateIslandTabRequest {
@@ -3345,6 +3385,10 @@ export interface GuildSettingsView {
   default_split_fee: number | string;
   /** Albion market tax (percent) taken from the loot value of new splits. */
   market_tax_percent?: number | string;
+  /** Guild fee (percent) of splits stored in a city tab. */
+  city_split_fee?: number | string;
+  /** Guild fee (percent) of splits stored in a hideout tab. */
+  hideout_split_fee?: number | string;
   /** Channel for the daily Albion bank log import reminder. */
   discord_bank_log_channel_id?: string | null;
   /** Comma-separated in-game seller accounts whose deposits are loot sales. */

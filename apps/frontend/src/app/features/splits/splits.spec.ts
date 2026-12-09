@@ -131,10 +131,11 @@ describe('split action ownership', () => {
 
   it('selects only actionable rows in mixed batches and preserves alliance read-only behavior', () => {
     const splits = [
-      { id: 1, created_by_id: 7, status: 'pending' as const, origin_read_only: false },
-      { id: 2, created_by_id: 8, status: 'pending' as const, origin_read_only: false },
-      { id: 3, created_by_id: 7, status: 'awaiting_event' as const, origin_read_only: false },
-      { id: 4, created_by_id: 7, status: 'pending' as const, origin_read_only: true },
+      { id: 1, created_by_id: 7, status: 'pending' as const, origin_read_only: false, island_tab_id: 10 },
+      { id: 2, created_by_id: 8, status: 'pending' as const, origin_read_only: false, island_tab_id: 10 },
+      { id: 3, created_by_id: 7, status: 'awaiting_event' as const, origin_read_only: false, island_tab_id: 10 },
+      { id: 4, created_by_id: 7, status: 'pending' as const, origin_read_only: true, island_tab_id: 10 },
+      { id: 5, created_by_id: 7, status: 'pending' as const, origin_read_only: false, island_tab_id: null },
     ];
 
     expect(actionablePendingSplits(splits, 7, false, false).map((split) => split.id)).toEqual([1]);
@@ -172,6 +173,11 @@ describe('Splits Component', () => {
             bags_value: 0,
             net_value: 8_000_000,
             participant_count: 10,
+            island_tab_id: 10,
+            island_name: 'Loot island',
+            island_city: 'lymhurst',
+            island_kind: 'city',
+            island_tab_name: 'Tab 1',
             created_at: new Date().toISOString(),
           },
         ],

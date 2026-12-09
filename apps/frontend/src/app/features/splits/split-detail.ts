@@ -19,6 +19,8 @@ import type {
   SplitDetail,
   SplitIsland,
   SplitIslandCity,
+  SplitIslandTab,
+  SplitKpiSummary,
   SplitParticipant,
   TransactionStatus,
   TransactionView,
@@ -27,6 +29,12 @@ import type {
   UserProfile,
 } from '../../core/models/api.models';
 import { ApiError, ApiService } from '../../core/services/api.service';
+import {
+  locationFee,
+  locationKind,
+  locationLabel as islandLocationLabel,
+  locationPlace,
+} from './split-location';
 
 interface AllianceShareStatus {
   shared: boolean;
@@ -66,7 +74,14 @@ import { buffFactors, estimateBuffDelta, redistributedTotal, splitHasBuffs } fro
 
 type DetailMode = 'view' | 'edit';
 type StatusTone = 'warning' | 'success' | 'neutral' | 'error';
-type PrimaryAction = 'complete' | 'edit' | 'unarchive' | null;
+type PrimaryAction = 'complete' | 'assign-tab' | 'edit' | 'unarchive' | null;
+
+/** One line of the "ready to complete" checklist. */
+interface ReadinessItem {
+  key: string;
+  label: string;
+  done: boolean;
+}
 type CloseAction = 'not-completed' | 'lost';
 type PayoutKind = 'paid' | 'donated' | 'requested' | 'pending' | 'none';
 type ParticipantSortKey = 'username' | 'amount' | 'weight';
@@ -365,10 +380,42 @@ export class SplitDetailPage {
       return this.canDelete() ? 'unarchive' : null;
     }
     if (this.canClose()) {
-      return 'complete';
+      // A split is completed only once it is stored in a tab.
+      return detail.island_tab_id || !this.canEdit() ? 'complete' : 'assign-tab';
     }
     return this.canEdit() ? 'edit' : null;
   });
+
+  /** What still stands between an open split and its payout; empty once it is closed. */
+  protected readonly readiness = computed<readonly ReadinessItem[]>(() => {
+    const detail = this.split();
+    if (!detail || detail.archived_at) {
+      return [];
+    }
+    if (detail.status !== 'pending' && detail.status !== 'awaiting_event') {
+      return [];
+    }
+    return [
+      {
+        key: 'participants',
+        label: this.t('splits.ready.participants'),
+        done: detail.participants.length > 0,
+      },
+      { key: 'value', label: this.t('splits.ready.value'), done: this.netOf(detail) > 0 },
+      { key: 'tab', label: this.t('splits.ready.tab'), done: !!detail.island_tab_id },
+      {
+        key: 'event',
+        label: this.t('splits.ready.event'),
+        done: detail.status !== 'awaiting_event',
+      },
+    ];
+  });
+  protected readonly readyToComplete = computed(
+    () => this.readiness().length > 0 && this.readiness().every((item) => item.done),
+  );
+  /** Guild fees per location kind, for filling the fee when the tab changes. */
+  private readonly locationFees = signal<SplitKpiSummary | null>(null);
+  private feeTouched = false;
 
   /** Whether the overflow menu has anything to offer. */
   protected readonly hasMenu = computed(
@@ -718,15 +765,11 @@ export class SplitDetailPage {
   }
 
   protected locationLabel(split: SplitDetail): string {
-    if (
-      !split.island_tab_id ||
-      !split.island_name ||
-      !split.island_city ||
-      !split.island_tab_name
-    ) {
+    if (!split.island_tab_id || !split.island_name || !split.island_tab_name) {
       return this.t('splits.no_location');
     }
-    return `${this.cityLabel(split.island_city as SplitIslandCity)} · ${split.island_name} · ${split.island_tab_name}`;
+    const place = locationPlace(this.t, { kind: split.island_kind, city: split.island_city });
+    return `${place} · ${split.island_name} · ${split.island_tab_name}`;
   }
 
   protected netOf(split: SplitDetail): number {
@@ -905,6 +948,7 @@ export class SplitDetailPage {
     this.editEstimated.set(Number((event.target as HTMLInputElement).value) || 0);
   }
   protected onEditFeeChange(event: Event): void {
+    this.feeTouched = true;
     this.editFeeInput.set((event.target as HTMLInputElement).value);
   }
   protected onEditMarketTaxChange(event: Event): void {
@@ -933,6 +977,30 @@ export class SplitDetailPage {
   }
   protected onEditTabChange(event: Event): void {
     this.editTabId.set((event.target as HTMLSelectElement).value);
+    // The fee follows the new location's kind, unless it was typed in this edit or the split is
+    // already paid out (its shares were computed from the stored fee).
+    const island = this.islands().find((item) => item.id === Number(this.editIslandId()));
+    const fee =
+      island && this.editTabId() ? locationFee(this.locationFees(), locationKind(island)) : null;
+    if (!this.feeTouched && fee !== null && this.split()?.status !== 'completed') {
+      this.editFeeInput.set(fee);
+    }
+  }
+
+  protected islandLabel(island: SplitIsland): string {
+    return islandLocationLabel(this.t, island);
+  }
+
+  /** A tab marked occupied by something other than this split. */
+  protected occupiedByOthers(tab: SplitIslandTab): boolean {
+    return !!tab.occupied && tab.id !== this.split()?.island_tab_id;
+  }
+
+  /** Opens the editor to pick the tab, the missing step before completing. */
+  protected assignTab(): void {
+    if (this.mode() !== 'edit') {
+      this.toggleMode();
+    }
   }
   protected onEditWeightChange(userId: number, event: Event): void {
     const raw = (event.target as HTMLInputElement).value;
@@ -1503,6 +1571,7 @@ export class SplitDetailPage {
       return;
     }
     this.submitted.set(false);
+    this.feeTouched = false;
     this.editNote.set(detail.note || '');
     this.editEstimated.set(Number(detail.estimated_market_value) || 0);
     this.editFeeInput.set(String(detail.fee ?? DEFAULT_SPLIT_FEE));
@@ -1568,6 +1637,13 @@ export class SplitDetailPage {
       this.islands.set(islands);
     } catch {
       this.toasts.error(this.t('splits.detail.error.search'));
+    }
+    try {
+      this.locationFees.set(
+        await firstValueFrom(this.api.get<SplitKpiSummary>('api/splits/summary')),
+      );
+    } catch {
+      // Without the fees the editor keeps the fee as typed; nothing else depends on them.
     }
   }
 }

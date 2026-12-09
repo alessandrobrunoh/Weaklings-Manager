@@ -172,21 +172,40 @@ describe('AdminIslandDetail', () => {
     nameInput.value = 'Renamed Island';
     nameInput.dispatchEvent(new Event('input'));
 
-    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    // The first select is the location kind; the second one picks the city.
+    const select = fixture.nativeElement.querySelectorAll('select')[1] as HTMLSelectElement;
     select.value = 'caerleon';
     select.dispatchEvent(new Event('change'));
 
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
     await fixture.componentInstance['onSaveIsland'](new SubmitEvent('submit'));
 
     expect(api.patch).toHaveBeenCalledWith('api/splits/islands/42', {
       name: 'Renamed Island',
+      kind: 'city',
       city: 'caerleon',
     });
     expect(toasts.success).toHaveBeenCalledWith('admin.islands.updated');
+  });
+
+  it('turns the location into a hideout with a zone', async () => {
+    api.patch.mockReturnValue(of({ ...mockIsland, kind: 'hideout', city: null, zone: 'Bleachskull' }));
+
+    const kindSelect = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    kindSelect.value = 'hideout';
+    kindSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    fixture.componentInstance['editZone'].set(' Bleachskull ');
+
+    await fixture.componentInstance['onSaveIsland'](new SubmitEvent('submit'));
+
+    expect(api.patch).toHaveBeenCalledWith('api/splits/islands/42', {
+      name: mockIsland.name,
+      kind: 'hideout',
+      zone: 'Bleachskull',
+    });
   });
 
   it('adds a new tab via POST', async () => {

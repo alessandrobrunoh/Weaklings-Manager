@@ -8,9 +8,11 @@ import type {
   SplitIsland,
   SplitIslandCity,
   SplitIslandTab,
+  SplitLocationKind,
   UpdateIslandRequest,
   UpdateIslandTabRequest,
 } from '../../core/models/api.models';
+import { ISLAND_CITIES, locationKind, locationPlace } from '../splits/split-location';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -25,16 +27,6 @@ import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
-
-const ISLAND_CITIES: readonly SplitIslandCity[] = [
-  'lymhurst',
-  'bridgewatch',
-  'martlock',
-  'fort_sterling',
-  'thetford',
-  'caerleon',
-  'brecilien',
-];
 
 const NO_MENU_ITEMS: readonly MenuItem[] = [];
 
@@ -100,17 +92,38 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
                 <p class="hint">{{ t('validation.requiredLegend') }}</p>
                 <div class="grid gap-4 sm:grid-cols-2">
                   <label class="block">
-                    <span class="label">{{ t('admin.islands.location') }}</span>
-                    <select
-                      class="select"
-                      [value]="editCity()"
-                      (change)="onEditCityChange($event)"
-                    >
-                      @for (city of islandCities; track city) {
-                        <option [value]="city">{{ cityLabel(city) }}</option>
-                      }
+                    <span class="label">{{ t('admin.islands.kind') }}</span>
+                    <select class="select" [value]="editKind()" (change)="onEditKindChange($event)">
+                      <option value="city">{{ t('splits.kind.city') }}</option>
+                      <option value="hideout">{{ t('splits.kind.hideout') }}</option>
                     </select>
                   </label>
+
+                  @if (editKind() === 'city') {
+                    <label class="block">
+                      <span class="label">{{ t('admin.islands.location') }}</span>
+                      <select
+                        class="select"
+                        [value]="editCity()"
+                        (change)="onEditCityChange($event)"
+                      >
+                        @for (city of islandCities; track city) {
+                          <option [value]="city">{{ cityLabel(city) }}</option>
+                        }
+                      </select>
+                    </label>
+                  } @else {
+                    <label class="block">
+                      <span class="label">{{ t('admin.islands.zone') }}</span>
+                      <input
+                        class="input"
+                        type="text"
+                        maxlength="80"
+                        [value]="editZone()"
+                        (input)="onEditZoneChange($event)"
+                      />
+                    </label>
+                  }
 
                   <label class="block">
                     <span class="label">{{ t('admin.islands.island') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
@@ -312,7 +325,7 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
         <app-dialog [title]="t('common.delete')" size="sm" (closed)="deleteIslandOpen.set(false)">
           <p>{{ t('admin.islands.detail.confirmDelete') }}</p>
           <p class="mt-2 font-semibold" style="color: var(--color-text)">
-            {{ cityLabel(detail.city) }} · {{ detail.name }}
+            {{ placeLabel(detail) }} · {{ detail.name }}
           </p>
           <div dialogFooter>
             <button type="button" class="btn btn--ghost" (click)="deleteIslandOpen.set(false)">
@@ -355,6 +368,8 @@ export class AdminIslandDetail {
 
   protected readonly editName = signal('');
   protected readonly editCity = signal<SplitIslandCity>('lymhurst');
+  protected readonly editKind = signal<SplitLocationKind>('city');
+  protected readonly editZone = signal('');
 
   protected readonly addTabOpen = signal(false);
   protected readonly newTabName = signal('');
@@ -450,7 +465,7 @@ export class AdminIslandDetail {
       return [];
     }
     const items: SummaryItem[] = [
-      { label: this.t('admin.islands.location'), value: this.cityLabel(current.city) },
+      { label: this.t('admin.islands.location'), value: this.placeLabel(current) },
       { label: this.t('admin.islands.tabs'), value: current.tabs.length },
     ];
     if (!this.canMutateCatalog()) {
@@ -464,10 +479,13 @@ export class AdminIslandDetail {
     if (!current) {
       return false;
     }
-    return (
-      this.editName().trim() !== current.name ||
-      this.editCity() !== current.city
-    );
+    const kind = this.editKind();
+    if (this.editName().trim() !== current.name || kind !== locationKind(current)) {
+      return true;
+    }
+    return kind === 'city'
+      ? this.editCity() !== current.city
+      : this.editZone().trim() !== (current.zone ?? '');
   });
 
   constructor() {
@@ -492,6 +510,25 @@ export class AdminIslandDetail {
 
   protected cityLabel(city: SplitIslandCity): string {
     return this.t(`splits.city.${city}` as TranslationKey);
+  }
+
+  protected placeLabel(island: SplitIsland): string {
+    return locationPlace(this.t, island);
+  }
+
+  protected onEditKindChange(event: Event): void {
+    this.editKind.set((event.target as HTMLSelectElement).value as SplitLocationKind);
+  }
+
+  protected onEditZoneChange(event: Event): void {
+    this.editZone.set((event.target as HTMLInputElement).value);
+  }
+
+  private syncForm(island: SplitIsland): void {
+    this.editName.set(island.name);
+    this.editKind.set(locationKind(island));
+    this.editCity.set(island.city ?? 'lymhurst');
+    this.editZone.set(island.zone ?? '');
   }
 
   protected sourceGuildLabel(island: SplitIsland): string {
@@ -530,7 +567,7 @@ export class AdminIslandDetail {
       return;
     }
     const name = this.editName().trim();
-    const city = this.editCity();
+    const kind = this.editKind();
     if (!name) {
       this.toasts.error(this.t('validation.required'));
       return;
@@ -538,13 +575,15 @@ export class AdminIslandDetail {
 
     this.saving.set(true);
     try {
-      const payload: UpdateIslandRequest = { name, city };
+      const payload: UpdateIslandRequest =
+        kind === 'city'
+          ? { name, kind, city: this.editCity() }
+          : { name, kind, zone: this.editZone().trim() };
       const updated = await firstValueFrom(
         this.api.patch<SplitIsland>(`api/splits/islands/${current.id}`, payload),
       );
       this.island.set(updated);
-      this.editName.set(updated.name);
-      this.editCity.set(updated.city);
+      this.syncForm(updated);
       this.toasts.success(this.t('admin.islands.updated'));
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
@@ -759,8 +798,7 @@ export class AdminIslandDetail {
         this.island.set(null);
       } else {
         this.island.set(found);
-        this.editName.set(found.name);
-        this.editCity.set(found.city);
+        this.syncForm(found);
       }
     } catch (error) {
       this.loadFailed.set(true);
