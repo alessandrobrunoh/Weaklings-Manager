@@ -81,6 +81,7 @@ use utoipa::OpenApi;
         backend_splits::router::delete_island,
         backend_splits::router::add_island_tab,
         backend_splits::router::update_island_tab,
+        backend_splits::router::set_tab_occupancy,
         backend_splits::router::delete_island_tab,
         backend_splits::router::add_or_update_participant,
         backend_splits::router::remove_participant,
@@ -506,8 +507,11 @@ use utoipa::OpenApi;
             backend_splits::models::UpdateIslandRequest,
             backend_splits::models::CreateIslandTabRequest,
             backend_splits::models::UpdateIslandTabRequest,
+            backend_splits::models::SetTabOccupancyRequest,
+            backend_splits::models::SplitTabOpenSplit,
             backend_entities::status::splits::SplitStatus,
             backend_splits::city::SplitIslandCity,
+            backend_splits::city::SplitLocationKind,
             backend_splits::schemas::PaginatedSplitSummary,
             backend_splits::schemas::ApiResponseSplitDetail,
             backend_identity::albion::client::AlbionSearchResult,
@@ -1019,6 +1023,7 @@ Current permissions:
 | `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |
 | `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |
 | `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |
+| `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |
 | `users.create`           | Admin             | `POST /users`, `GET /admin/discord/members` |
 | `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |
 | `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |

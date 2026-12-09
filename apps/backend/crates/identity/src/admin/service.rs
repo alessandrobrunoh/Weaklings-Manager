@@ -386,6 +386,26 @@ impl AdminService {
             }
             active.market_tax_percent = Set(value);
         }
+        if let Some(value) = req.city_split_fee {
+            if !(sea_orm::prelude::Decimal::ZERO..=sea_orm::prelude::Decimal::from(100))
+                .contains(&value)
+            {
+                return Err(AppError::Validation(
+                    "city split fee must be between 0 and 100".to_string(),
+                ));
+            }
+            active.city_split_fee = Set(value);
+        }
+        if let Some(value) = req.hideout_split_fee {
+            if !(sea_orm::prelude::Decimal::ZERO..=sea_orm::prelude::Decimal::from(100))
+                .contains(&value)
+            {
+                return Err(AppError::Validation(
+                    "hideout split fee must be between 0 and 100".to_string(),
+                ));
+            }
+            active.hideout_split_fee = Set(value);
+        }
         if let Some(value) = &req.discord_bank_log_channel_id {
             active.discord_bank_log_channel_id = Set(normalize(value));
         }
@@ -459,6 +479,8 @@ impl AdminService {
                 "discord_tickets_closed_message": req.discord_tickets_closed_message,
                 "default_split_fee": req.default_split_fee,
                 "market_tax_percent": req.market_tax_percent,
+                "city_split_fee": req.city_split_fee,
+                "hideout_split_fee": req.hideout_split_fee,
                 "discord_bank_log_channel_id": req.discord_bank_log_channel_id,
                 "bank_log_seller_accounts": req.bank_log_seller_accounts,
             })),
@@ -1134,7 +1156,11 @@ fn normalize_application_text(
 /// Trims, de-duplicates (case-insensitive) and re-joins a comma-separated list of in-game names.
 fn normalize_seller_accounts(value: &str) -> Result<String, AppError> {
     let mut names: Vec<String> = Vec::new();
-    for name in value.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+    for name in value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
         if name.chars().count() > 64 {
             return Err(AppError::Validation(
                 "a seller account name is longer than 64 characters".to_string(),

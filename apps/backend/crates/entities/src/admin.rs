@@ -143,6 +143,10 @@ pub struct Model {
     /// Albion market tax (percent) the seller account pays on loot sold on the market. New splits
     /// copy it; it applies only to the loot value, never to repairs or bags.
     pub market_tax_percent: Decimal,
+    /// Guild fee (percent) for a split whose loot sits in a tab on a city island.
+    pub city_split_fee: Decimal,
+    /// Guild fee (percent) for a split whose loot sits in a tab in a hideout.
+    pub hideout_split_fee: Decimal,
     /// Channel where the backend reminds staff to import the Albion bank log.
     pub discord_bank_log_channel_id: Option<String>,
     /// Comma-separated in-game names of the shared seller accounts (e.g. `WeaklingsGM`).

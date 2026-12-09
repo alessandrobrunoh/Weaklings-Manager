@@ -7,7 +7,7 @@ use sea_orm::prelude::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::city::SplitIslandCity;
+use super::city::{SplitIslandCity, SplitLocationKind};
 use backend_entities::status::bank::TransactionStatus;
 use backend_entities::status::splits::SplitStatus;
 
@@ -62,6 +62,12 @@ pub struct SplitKpiSummary {
     /// Guild market tax percentage copied onto newly created splits.
     #[schema(value_type = String, example = "6.00")]
     pub default_market_tax: Decimal,
+    /// Guild fee for a split stored in a city tab.
+    #[schema(value_type = String, example = "15.00")]
+    pub city_split_fee: Decimal,
+    /// Guild fee for a split stored in a hideout tab.
+    #[schema(value_type = String, example = "10.00")]
+    pub hideout_split_fee: Decimal,
 }
 
 /// A split's summary, as shown in list views.
@@ -109,8 +115,10 @@ pub struct SplitSummary {
     pub island_id: Option<i64>,
     /// Island display name.
     pub island_name: Option<String>,
-    /// Albion city of the island.
+    /// Albion city of the island. `None` for a hideout.
     pub island_city: Option<String>,
+    /// `city` or `hideout`, when a location is set.
+    pub island_kind: Option<SplitLocationKind>,
     /// Tab where this split's loot sits.
     pub island_tab_id: Option<i64>,
     /// Tab display name.
@@ -194,9 +202,12 @@ pub struct CreateSplitRequest {
     /// event's sign-ups (each with the default event weight).
     #[schema(example = 42)]
     pub event_id: Option<i64>,
-    /// Required island tab where the loot was deposited.
+    /// Tab where the loot was deposited. Optional when requesting; a split cannot be completed
+    /// until it has one. When set and `fee` is omitted, the fee is the guild fee of the tab's
+    /// location kind (city or hideout).
+    #[serde(default)]
     #[schema(example = 10)]
-    pub island_tab_id: i64,
+    pub island_tab_id: Option<i64>,
     /// The participants to distribute the loot to, with their relative weights. Must be
     /// non-empty for standalone splits; linked event splits may start empty and are populated
     /// from the event roster as users sign up.
@@ -248,7 +259,8 @@ pub struct UpdateSplitRequest {
         deserialize_with = "backend_core::serde_helpers::double_option"
     )]
     pub event_id: Option<Option<i64>>,
-    /// Move a pending split to another catalog tab. Cannot be cleared.
+    /// Store the split in a catalog tab, or move it to another one. Cannot be cleared. When the
+    /// tab changes and `fee` is omitted, the fee follows the new tab's location kind.
     #[schema(example = 10)]
     pub island_tab_id: Option<i64>,
     /// Replace the roster in one shot. Used when amending a completed split so
@@ -360,9 +372,39 @@ pub struct SplitIslandTabView {
     pub name: String,
     /// Display order within the island, lower first.
     pub sort_order: i32,
+    /// True while loot sits in the tab.
+    pub occupied: bool,
+    /// When `occupied` last changed.
+    pub status_changed_at: Option<String>,
+    /// Who last flipped `occupied` by hand; `None` when a split changed it.
+    pub status_changed_by_username: Option<String>,
+    /// Open (pending or awaiting event, not archived) splits stored in this tab.
+    pub open_splits: Vec<SplitTabOpenSplit>,
 }
 
-/// An island in the catalog, with its tabs.
+/// An open split stored in a tab, as listed on the Tabs page.
+#[derive(Debug, Serialize, Clone, ToSchema)]
+pub struct SplitTabOpenSplit {
+    /// Split id.
+    pub id: i64,
+    /// Split note, if any.
+    pub note: Option<String>,
+    /// Linked event title, if any.
+    pub event_title: Option<String>,
+    /// Estimated market value of the loot.
+    #[schema(value_type = String, example = "1500000")]
+    pub estimated_market_value: Decimal,
+}
+
+/// Request body to mark a tab free or occupied.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[schema(example = json!({ "occupied": false }))]
+pub struct SetTabOccupancyRequest {
+    /// `true` marks the tab occupied, `false` frees it.
+    pub occupied: bool,
+}
+
+/// A loot location in the catalog (an island in a city, or a hideout), with its tabs.
 #[derive(Debug, Serialize, Clone, ToSchema)]
 pub struct SplitIslandView {
     /// Island id.
@@ -370,8 +412,12 @@ pub struct SplitIslandView {
     pub id: i64,
     /// Island name (e.g. "x").
     pub name: String,
-    /// Albion city that hosts the island.
-    pub city: SplitIslandCity,
+    /// City island or hideout.
+    pub kind: SplitLocationKind,
+    /// Albion city that hosts the island. `None` for a hideout.
+    pub city: Option<SplitIslandCity>,
+    /// Zone of a hideout. `None` for a city island.
+    pub zone: Option<String>,
     /// Tenant id of the member guild that owns this island when viewed from an alliance.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_guild_tenant_id: Option<String>,
@@ -390,21 +436,32 @@ pub struct SplitIslandView {
     "tabs": ["Loot", "Silver"]
 }))]
 pub struct CreateIslandRequest {
-    /// Island name.
+    /// Island or hideout name.
     pub name: String,
-    /// Albion city key (`snake_case`).
-    pub city: String,
+    /// `city` (default) or `hideout`.
+    #[serde(default)]
+    pub kind: SplitLocationKind,
+    /// Albion city key (`snake_case`). Required for a city island, ignored for a hideout.
+    #[serde(default)]
+    pub city: Option<String>,
+    /// Zone of a hideout. Ignored for a city island.
+    #[serde(default)]
+    pub zone: Option<String>,
     /// At least one tab name.
     pub tabs: Vec<String>,
 }
 
-/// Request body to rename an island or move it to another city.
+/// Request body to rename a location, move it to another city, or change its kind.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct UpdateIslandRequest {
     /// New name. Omit to keep the current value.
     pub name: Option<String>,
+    /// New kind. Omit to keep the current value. Becoming a city needs a city.
+    pub kind: Option<SplitLocationKind>,
     /// New city key. Omit to keep the current value.
     pub city: Option<String>,
+    /// New hideout zone. Empty clears it. Omit to keep the current value.
+    pub zone: Option<String>,
 }
 
 /// Request body to add a tab to an existing island.

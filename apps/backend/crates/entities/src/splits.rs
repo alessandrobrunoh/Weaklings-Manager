@@ -224,17 +224,21 @@ pub mod split_island {
     use sea_orm::entity::prelude::*;
     use serde::{Deserialize, Serialize};
 
-    /// A guild island in a royal city, used as a loot-storage location.
+    /// A loot-storage location: a guild island in a royal city, or a hideout.
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Eq, Serialize, Deserialize)]
     #[sea_orm(table_name = "split_islands")]
     pub struct Model {
         /// Primary key.
         #[sea_orm(primary_key)]
         pub id: i64,
-        /// Display name of the island.
+        /// Display name of the island or hideout.
         pub name: String,
-        /// Albion city key (`lymhurst`, `bridgewatch`, …).
+        /// Albion city key (`lymhurst`, `bridgewatch`, …). Empty for a hideout.
         pub city: String,
+        /// `city` (an island in a royal city) or `hideout`; picks the guild fee of its splits.
+        pub kind: String,
+        /// Zone of a hideout (free text). `None` for city islands.
+        pub zone: Option<String>,
         /// When the island was added to the catalog.
         pub created_at: DateTimeWithTimeZone,
     }
@@ -280,6 +284,13 @@ pub mod split_island_tab {
         pub sort_order: i32,
         /// When the tab was added.
         pub created_at: DateTimeWithTimeZone,
+        /// True while loot sits in the tab. Set when a split is stored here, cleared when its last
+        /// open split closes, and flipped by hand by holders of `splits.tabs.manage`.
+        pub occupied: bool,
+        /// When `occupied` last changed.
+        pub status_changed_at: Option<DateTimeWithTimeZone>,
+        /// Who last flipped `occupied` by hand; `None` when the change came from a split.
+        pub status_changed_by: Option<i64>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter)]

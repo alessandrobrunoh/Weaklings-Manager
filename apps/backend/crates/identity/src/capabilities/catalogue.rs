@@ -513,6 +513,7 @@ pub const MODULES: &[ModuleDef] = &[
             ("create", Permission::SplitsCreate),
             ("edit", Permission::SplitsEdit),
             ("delete", Permission::SplitsDelete),
+            ("tabs_manage", Permission::SplitsTabsManage),
         ],
         nav_group: "finance",
     },
@@ -583,7 +584,10 @@ pub const MODULES: &[ModuleDef] = &[
                     sub("revoke", perm(&[Permission::WarnsIssue])),
                     sub(
                         "ack",
-                        perm(&[Permission::WarnsIssue, Permission::ProgressionSettingsManage]),
+                        perm(&[
+                            Permission::WarnsIssue,
+                            Permission::ProgressionSettingsManage,
+                        ]),
                     ),
                 ],
             ),
@@ -1014,7 +1018,12 @@ mod tests {
                 }
             }
             if !command.subcommands.is_empty() {
-                assert_eq!(command.access, Access::Member, "{} is a container", command.name);
+                assert_eq!(
+                    command.access,
+                    Access::Member,
+                    "{} is a container",
+                    command.name
+                );
             }
             let mut top_level = HashSet::new();
             let mut per_group: std::collections::HashMap<&str, usize> =
@@ -1032,7 +1041,11 @@ mod tests {
                     *per_group.entry(parts[0]).or_default() += 1;
                 }
             }
-            assert!(top_level.len() <= 25, "{} has too many subcommands", command.name);
+            assert!(
+                top_level.len() <= 25,
+                "{} has too many subcommands",
+                command.name
+            );
             assert!(per_group.values().all(|n| *n <= 25), "{}", command.name);
         }
     }
@@ -1098,12 +1111,24 @@ mod tests {
     fn warn_rules_match_the_warn_router() {
         let (module, _) = find_command("warn");
         assert_eq!(module.key, "warns");
-        assert_eq!(find_sub("warn", "issue").access.any_of(), &[Permission::WarnsIssue]);
-        assert_eq!(find_sub("warn", "revoke").access.any_of(), &[Permission::WarnsIssue]);
-        assert_eq!(find_sub("warn", "list").access.any_of(), &[Permission::WarnsView]);
+        assert_eq!(
+            find_sub("warn", "issue").access.any_of(),
+            &[Permission::WarnsIssue]
+        );
+        assert_eq!(
+            find_sub("warn", "revoke").access.any_of(),
+            &[Permission::WarnsIssue]
+        );
+        assert_eq!(
+            find_sub("warn", "list").access.any_of(),
+            &[Permission::WarnsView]
+        );
         assert_eq!(
             find_sub("warn", "ack").access.any_of(),
-            &[Permission::WarnsIssue, Permission::ProgressionSettingsManage]
+            &[
+                Permission::WarnsIssue,
+                Permission::ProgressionSettingsManage
+            ]
         );
     }
 

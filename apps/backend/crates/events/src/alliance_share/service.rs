@@ -1249,6 +1249,8 @@ async fn ensure_island_tab(
         split_island::ActiveModel {
             name: Set(island.name.clone()),
             city: Set(island.city.clone()),
+            kind: Set(island.kind.clone()),
+            zone: Set(island.zone.clone()),
             ..Default::default()
         }
         .insert(dest)
@@ -2496,13 +2498,15 @@ mod tests {
                 db,
                 CreateIslandRequest {
                     name: "HQ".to_owned(),
-                    city: "lymhurst".to_owned(),
+                    kind: backend_splits::city::SplitLocationKind::City,
+                    city: Some("lymhurst".to_owned()),
+                    zone: None,
                     tabs: vec!["Loot".to_owned()],
                 },
             )
             .await
             .expect("island");
-        let mut req = CreateSplitRequest {
+        let req = CreateSplitRequest {
             estimated_market_value: "100.00".parse().unwrap(),
             fee: Some(Decimal::new(20, 0)),
             market_tax: Some(Decimal::ZERO),
@@ -2511,13 +2515,12 @@ mod tests {
             bags: vec!["15.00".parse().unwrap(), "10.00".parse().unwrap()],
             note: Some("Avalon chest".to_owned()),
             event_id: None,
-            island_tab_id: island.tabs[0].id,
+            island_tab_id: Some(island.tabs[0].id),
             participants: vec![UpsertParticipantRequest {
                 user_id: participant,
                 weight: Decimal::ONE,
             }],
         };
-        req.island_tab_id = island.tabs[0].id;
         service.create_split(db, creator, req).await.expect("split")
     }
 
@@ -2784,7 +2787,9 @@ mod tests {
                 db,
                 CreateIslandRequest {
                     name: name.to_owned(),
-                    city: city.to_owned(),
+                    kind: backend_splits::city::SplitLocationKind::City,
+                    city: Some(city.to_owned()),
+                    zone: None,
                     tabs: tabs.iter().map(|tab| (*tab).to_owned()).collect(),
                 },
             )
@@ -2900,7 +2905,7 @@ mod tests {
                     bags: vec![],
                     note: None,
                     event_id: None,
-                    island_tab_id: guild_island.tabs[0].id,
+                    island_tab_id: Some(guild_island.tabs[0].id),
                     participants: vec![UpsertParticipantRequest {
                         user_id: creator,
                         weight: Decimal::ONE,

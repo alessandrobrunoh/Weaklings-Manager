@@ -181,6 +181,7 @@ pub mod m20261201_000001_event_attendance_xp;
 pub mod m20261201_000002_create_progression_pass;
 pub mod m20261201_000003_create_buffs;
 pub mod m20261201_000004_create_achievements;
+pub mod m20261209_000001_split_tab_locations;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -358,6 +359,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261201_000002_create_progression_pass::Migration),
             Box::new(m20261201_000003_create_buffs::Migration),
             Box::new(m20261201_000004_create_achievements::Migration),
+            Box::new(m20261209_000001_split_tab_locations::Migration),
         ]
     }
 }
