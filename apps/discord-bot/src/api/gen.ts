@@ -5581,6 +5581,26 @@ export interface paths {
         patch: operations["update_island_tab"];
         trace?: never;
     };
+    "/api/splits/islands/{id}/tabs/{tab_id}/occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an island tab free or occupied
+         * @description Tabs become occupied when a split is stored in them and free when their last open split closes; this overrides that by hand (e.g. the loot was sold before the payout). Requires `splits.tabs.manage` or `splits.islands.manage`.
+         */
+        put: operations["set_tab_occupancy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/splits/match-participants": {
         parameters: {
             query?: never;
@@ -9023,6 +9043,11 @@ export interface components {
                 /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
                 bank_log_seller_accounts: string;
                 /**
+                 * @description Guild fee percentage for splits whose loot sits in a tab on a city island.
+                 * @example 15.00
+                 */
+                city_split_fee: string;
+                /**
                  * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
                  *
                  *     Computed from `roles` on read; not stored on `guild_settings`.
@@ -9145,6 +9170,11 @@ export interface components {
                 discord_tickets_welcome_title: string;
                 /** @description Channel that receives transaction (bank ledger) activity. */
                 discord_transaction_spam_channel_id?: string | null;
+                /**
+                 * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
+                 * @example 10.00
+                 */
+                hideout_split_fee: string;
                 /**
                  * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
                  * @example 6.00
@@ -10022,16 +10052,17 @@ export interface components {
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
         ApiResponse_SplitIslandView: {
-            /** @description An island in the catalog, with its tabs. */
+            /** @description A loot location in the catalog (an island in a city, or a hideout), with its tabs. */
             data: {
-                /** @description Albion city that hosts the island. */
-                city: components["schemas"]["SplitIslandCity"];
+                city?: null | components["schemas"]["SplitIslandCity"];
                 /**
                  * Format: int64
                  * @description Island id.
                  * @example 1
                  */
                 id: number;
+                /** @description City island or hideout. */
+                kind: components["schemas"]["SplitLocationKind"];
                 /** @description Island name (e.g. "x"). */
                 name: string;
                 /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -10040,6 +10071,8 @@ export interface components {
                 source_guild_tenant_id?: string | null;
                 /** @description Named tabs available on this island. */
                 tabs: components["schemas"]["SplitIslandTabView"][];
+                /** @description Zone of a hideout. `None` for a city island. */
+                zone?: string | null;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10950,14 +10983,15 @@ export interface components {
          */
         ApiResponse_Vec_SplitIslandView: {
             data: {
-                /** @description Albion city that hosts the island. */
-                city: components["schemas"]["SplitIslandCity"];
+                city?: null | components["schemas"]["SplitIslandCity"];
                 /**
                  * Format: int64
                  * @description Island id.
                  * @example 1
                  */
                 id: number;
+                /** @description City island or hideout. */
+                kind: components["schemas"]["SplitLocationKind"];
                 /** @description Island name (e.g. "x"). */
                 name: string;
                 /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -10966,6 +11000,8 @@ export interface components {
                 source_guild_tenant_id?: string | null;
                 /** @description Named tabs available on this island. */
                 tabs: components["schemas"]["SplitIslandTabView"][];
+                /** @description Zone of a hideout. `None` for a city island. */
+                zone?: string | null;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -13529,12 +13565,16 @@ export interface components {
          *     }
          */
         CreateIslandRequest: {
-            /** @description Albion city key (`snake_case`). */
-            city: string;
-            /** @description Island name. */
+            /** @description Albion city key (`snake_case`). Required for a city island, ignored for a hideout. */
+            city?: string | null;
+            /** @description `city` (default) or `hideout`. */
+            kind?: components["schemas"]["SplitLocationKind"];
+            /** @description Island or hideout name. */
             name: string;
             /** @description At least one tab name. */
             tabs: string[];
+            /** @description Zone of a hideout. Ignored for a city island. */
+            zone?: string | null;
         };
         /** @description Request body to add a tab to an existing island. */
         CreateIslandTabRequest: {
@@ -13669,10 +13709,12 @@ export interface components {
             fee?: string | null;
             /**
              * Format: int64
-             * @description Required island tab where the loot was deposited.
+             * @description Tab where the loot was deposited. Optional when requesting; a split cannot be completed
+             *     until it has one. When set and `fee` is omitted, the fee is the guild fee of the tab's
+             *     location kind (city or hideout).
              * @example 10
              */
-            island_tab_id: number;
+            island_tab_id?: number | null;
             /**
              * @description Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.
              * @example 6.00
@@ -16360,6 +16402,11 @@ export interface components {
             /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
             bank_log_seller_accounts: string;
             /**
+             * @description Guild fee percentage for splits whose loot sits in a tab on a city island.
+             * @example 15.00
+             */
+            city_split_fee: string;
+            /**
              * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
              *
              *     Computed from `roles` on read; not stored on `guild_settings`.
@@ -16482,6 +16529,11 @@ export interface components {
             discord_tickets_welcome_title: string;
             /** @description Channel that receives transaction (bank ledger) activity. */
             discord_transaction_spam_channel_id?: string | null;
+            /**
+             * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
+             * @example 10.00
+             */
+            hideout_split_fee: string;
             /**
              * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
              * @example 6.00
@@ -19982,6 +20034,16 @@ export interface components {
              */
             secondary_build_id?: number | null;
         };
+        /**
+         * @description Request body to mark a tab free or occupied.
+         * @example {
+         *       "occupied": false
+         *     }
+         */
+        SetTabOccupancyRequest: {
+            /** @description `true` marks the tab occupied, `false` frees it. */
+            occupied: boolean;
+        };
         /** @description Request to obtain an officer-approved settlement quote for one debtor. */
         SettlementQuoteRequest: {
             player_name: string;
@@ -20185,22 +20247,31 @@ export interface components {
             id: number;
             /** @description Free-text tab name (e.g. "Loot"). */
             name: string;
+            /** @description True while loot sits in the tab. */
+            occupied: boolean;
+            /** @description Open (pending or awaiting event, not archived) splits stored in this tab. */
+            open_splits: components["schemas"]["SplitTabOpenSplit"][];
             /**
              * Format: int32
              * @description Display order within the island, lower first.
              */
             sort_order: number;
+            /** @description When `occupied` last changed. */
+            status_changed_at?: string | null;
+            /** @description Who last flipped `occupied` by hand; `None` when a split changed it. */
+            status_changed_by_username?: string | null;
         };
-        /** @description An island in the catalog, with its tabs. */
+        /** @description A loot location in the catalog (an island in a city, or a hideout), with its tabs. */
         SplitIslandView: {
-            /** @description Albion city that hosts the island. */
-            city: components["schemas"]["SplitIslandCity"];
+            city?: null | components["schemas"]["SplitIslandCity"];
             /**
              * Format: int64
              * @description Island id.
              * @example 1
              */
             id: number;
+            /** @description City island or hideout. */
+            kind: components["schemas"]["SplitLocationKind"];
             /** @description Island name (e.g. "x"). */
             name: string;
             /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -20209,9 +20280,16 @@ export interface components {
             source_guild_tenant_id?: string | null;
             /** @description Named tabs available on this island. */
             tabs: components["schemas"]["SplitIslandTabView"][];
+            /** @description Zone of a hideout. `None` for a city island. */
+            zone?: string | null;
         };
         /** @description Guild-wide split totals for the list-page KPI cards. */
         SplitKpiSummary: {
+            /**
+             * @description Guild fee for a split stored in a city tab.
+             * @example 15.00
+             */
+            city_split_fee: string;
             /**
              * Format: int64
              * @description Splits that have been paid out.
@@ -20227,6 +20305,11 @@ export interface components {
              * @example 20.00
              */
             default_split_fee: string;
+            /**
+             * @description Guild fee for a split stored in a hideout tab.
+             * @example 10.00
+             */
+            hideout_split_fee: string;
             /**
              * Format: int64
              * @description Splits currently awaiting payout.
@@ -20248,6 +20331,12 @@ export interface components {
              */
             total_participants: number;
         };
+        /**
+         * @description Where a loot location sits: an island in a royal city, or a hideout. Picks the guild fee of
+         *     the splits stored there.
+         * @enum {string}
+         */
+        SplitLocationKind: "city" | "hideout";
         /** @description A participant's weight-based share within a split. */
         SplitParticipantView: {
             /**
@@ -20349,13 +20438,14 @@ export interface components {
              * @example 1
              */
             id: number;
-            /** @description Albion city of the island. */
+            /** @description Albion city of the island. `None` for a hideout. */
             island_city?: string | null;
             /**
              * Format: int64
              * @description Island that owns the tab where this split's loot sits, if a location was set.
              */
             island_id?: number | null;
+            island_kind?: null | components["schemas"]["SplitLocationKind"];
             /** @description Island display name. */
             island_name?: string | null;
             /**
@@ -20398,6 +20488,23 @@ export interface components {
             status: components["schemas"]["SplitStatus"];
             /** @description Monotonic change timestamp used by incremental bot synchronization. */
             updated_at: string;
+        };
+        /** @description An open split stored in a tab, as listed on the Tabs page. */
+        SplitTabOpenSplit: {
+            /**
+             * @description Estimated market value of the loot.
+             * @example 1500000
+             */
+            estimated_market_value: string;
+            /** @description Linked event title, if any. */
+            event_title?: string | null;
+            /**
+             * Format: int64
+             * @description Split id.
+             */
+            id: number;
+            /** @description Split note, if any. */
+            note?: string | null;
         };
         /**
          * @description How several assignments of the same definition combine.
@@ -21124,6 +21231,11 @@ export interface components {
             /** @description Comma-separated seller account names; empty clears them. */
             bank_log_seller_accounts?: string | null;
             /**
+             * @description New guild fee percentage for splits stored in a city tab. Must be between 0 and 100.
+             * @example 15.00
+             */
+            city_split_fee?: string | null;
+            /**
              * @description New default split fee percentage. Must be between 0 and 100.
              * @example 20.00
              */
@@ -21238,17 +21350,25 @@ export interface components {
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_transaction_spam_channel_id?: string | null;
             /**
+             * @description New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.
+             * @example 10.00
+             */
+            hideout_split_fee?: string | null;
+            /**
              * @description New Albion market tax percentage for new splits. Must be between 0 and 100.
              * @example 6.00
              */
             market_tax_percent?: string | null;
         };
-        /** @description Request body to rename an island or move it to another city. */
+        /** @description Request body to rename a location, move it to another city, or change its kind. */
         UpdateIslandRequest: {
             /** @description New city key. Omit to keep the current value. */
             city?: string | null;
+            kind?: null | components["schemas"]["SplitLocationKind"];
             /** @description New name. Omit to keep the current value. */
             name?: string | null;
+            /** @description New hideout zone. Empty clears it. Omit to keep the current value. */
+            zone?: string | null;
         };
         /** @description Request body to rename or reorder a tab. */
         UpdateIslandTabRequest: {
@@ -21474,7 +21594,8 @@ export interface components {
             fee?: string | null;
             /**
              * Format: int64
-             * @description Move a pending split to another catalog tab. Cannot be cleared.
+             * @description Store the split in a catalog tab, or move it to another one. Cannot be cleared. When the
+             *     tab changes and `fee` is omitted, the fee follows the new tab's location kind.
              * @example 10
              */
             island_tab_id?: number | null;
@@ -37273,6 +37394,53 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateIslandTabRequest"];
+            };
+        };
+        responses: {
+            /** @description Tab updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SplitIslandView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    set_tab_occupancy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Island id */
+                id: number;
+                /** @description Tab id */
+                tab_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTabOccupancyRequest"];
             };
         };
         responses: {

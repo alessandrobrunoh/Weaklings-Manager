@@ -38,6 +38,8 @@ export interface ForumSplit extends SplitMoney {
   note?: string | null;
   island_name?: string | null;
   island_city?: string | null;
+  /** `city` or `hideout`; a hideout has no city. */
+  island_kind?: string | null;
   island_tab_name?: string | null;
   created_at: string;
   participants: readonly ForumParticipant[];
@@ -184,13 +186,20 @@ export function splitForumPost(ui: Kit, split: ForumSplit): UiMessage {
   const { t } = ui;
   const lines = moneyLines(ui, split);
   if (split.island_name || split.island_tab_name) {
+    const place =
+      split.island_kind === 'hideout'
+        ? t('split.forum.hideout')
+        : ui.plain(split.island_city ? cityName(split.island_city) : '—', 30);
     lines.push(
       t('split.forum.location', {
         island: ui.plain(split.island_name ?? '—', 60),
         tab: ui.plain(split.island_tab_name ?? '—', 60),
-        city: ui.plain(split.island_city ? cityName(split.island_city) : '—', 30),
+        city: place,
       }),
     );
+  } else if (split.status === 'pending' || split.status === 'awaiting_event') {
+    // The tab is optional at creation but required to complete the split.
+    lines.push(`-# ${t('split.forum.noTab')}`);
   }
   if (split.note?.trim()) lines.push(`-# ${t('split.forum.note', { note: ui.plain(split.note, 200) })}`);
 

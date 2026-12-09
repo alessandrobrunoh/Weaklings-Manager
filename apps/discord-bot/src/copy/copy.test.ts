@@ -44,7 +44,7 @@ test('no Italian string is left in English by mistake', () => {
   const en = leaves(DICTIONARIES.en);
   const it = leaves(DICTIONARIES.it);
   // Words that read the same in both languages.
-  const same = new Set(['warn.menu.name', 'help.detailTitle', 'common.modules.albion_link', 'common.modules.intel', 'common.modules.discord', 'common.modules.regears', 'common.modules.splits', 'common.modules.giveaways', 'progression.rankView.rewardKind.buff', 'progression.achievement.tier']);
+  const same = new Set(['warn.menu.name', 'help.detailTitle', 'common.modules.albion_link', 'common.modules.intel', 'common.modules.discord', 'common.modules.regears', 'common.modules.splits', 'common.modules.giveaways', 'progression.rankView.rewardKind.buff', 'progression.achievement.tier', 'split.forum.hideout']);
   for (const [key, text] of en) {
     if (same.has(key)) continue;
     // Only placeholders and punctuation: nothing to translate.

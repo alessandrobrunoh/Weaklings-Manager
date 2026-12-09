@@ -86,6 +86,7 @@ export type PermissionKey =
   | 'bank.view_others'
   | 'splits.manage'
   | 'splits.islands.manage'
+  | 'splits.tabs.manage'
   | 'users.create'
   | 'permissions.reload'
   | 'comps.build_categories.manage'
@@ -197,6 +198,8 @@ export interface SplitDetail {
   island_id: number | null;
   island_name: string | null;
   island_city: string | null;
+  /** `city` or `hideout`; a hideout has no city. */
+  island_kind?: 'city' | 'hideout' | null;
   island_tab_id: number | null;
   island_tab_name: string | null;
   participant_count: number;
