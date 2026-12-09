@@ -26,6 +26,7 @@ import {
   Tabs,
   type TabOption,
 } from '../../shared/components/tabs/tabs';
+import { IntelKillersPanel } from './intel-killers';
 import { MatchupMatrix } from './matchup-matrix';
 import { ScoutLibrary } from './scout-library';
 
@@ -35,9 +36,10 @@ const PAGE_LIMIT = 25;
 /**
  * Intel opponents: who we face and what they field.
  *
- * Four views. Guilds and Players are the enemy identities pulled from battle evidence
- * (`intel.opponents.view`, officers); Scouted comps and Matchups are the scout library and our
- * record against it (`intel.view`, every member). Members therefore land on Scouted comps.
+ * Five views. Guilds and Players are the enemy identities pulled from battle evidence, and
+ * Killers is who kills us and whom we kill over a period (all `intel.opponents.view`, officers);
+ * Scouted comps and Matchups are the scout library and our record against it (`intel.view`,
+ * every member). Members therefore land on Scouted comps.
  *
  * Guild and player tables load lazily — the player table only fetches once the Players tab is
  * first opened, since most visits only need one of the two lists.
@@ -45,7 +47,7 @@ const PAGE_LIMIT = 25;
 @Component({
   selector: 'app-opponents',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DataTable, DataTableCell, MatchupMatrix, PageStack, RouterLink, ScoutLibrary, Tabs],
+  imports: [DatePipe, DataTable, DataTableCell, IntelKillersPanel, MatchupMatrix, PageStack, RouterLink, ScoutLibrary, Tabs],
   styles: [`
     :host { display: block; color: var(--color-text); }
     :host ::ng-deep .rounded-xl, :host ::ng-deep .rounded-2xl,
@@ -64,6 +66,9 @@ const PAGE_LIMIT = 25;
         }
         @case ('matchups') {
           <app-matchup-matrix />
+        }
+        @case ('killers') {
+          <app-intel-killers />
         }
         @case ('guilds') {
           <app-data-table
@@ -286,7 +291,7 @@ export class Opponents {
   protected readonly PAGE_LIMIT = PAGE_LIMIT;
   /** Guild and player dossiers are officer-only; the scout views are open to every member. */
   protected readonly canViewDossiers = computed(() => this.auth.hasPermission('intel.opponents.view'));
-  protected readonly tab = signal<'guilds' | 'players' | 'scouts' | 'matchups'>(
+  protected readonly tab = signal<'guilds' | 'players' | 'killers' | 'scouts' | 'matchups'>(
     this.auth.hasPermission('intel.opponents.view') ? 'guilds' : 'scouts',
   );
 
@@ -327,6 +332,7 @@ export class Opponents {
       ? [
           { id: 'guilds', label: this.t('intel.opponents.tab.guilds') },
           { id: 'players', label: this.t('intel.opponents.tab.players') },
+          { id: 'killers', label: this.t('intel.opponents.tab.killers') },
         ]
       : []),
     { id: 'scouts', label: this.t('intel.opponents.tab.scouts') },
@@ -438,11 +444,11 @@ export class Opponents {
   }
 
   protected onTabChange(tab: string): void {
-    if ((tab === 'guilds' || tab === 'players') && !this.canViewDossiers()) {
+    if ((tab === 'guilds' || tab === 'players' || tab === 'killers') && !this.canViewDossiers()) {
       return;
     }
     this.tab.set(
-      tab === 'players' || tab === 'scouts' || tab === 'matchups' ? tab : 'guilds',
+      tab === 'players' || tab === 'killers' || tab === 'scouts' || tab === 'matchups' ? tab : 'guilds',
     );
     if (tab === 'players' && !this.playersLoaded) {
       void this.loadGuildFilterOptions(1);

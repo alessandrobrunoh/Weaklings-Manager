@@ -1571,6 +1571,19 @@ pub async fn build_comps(
     })
 }
 
+/// Who kills us and whom we kill over `window`, from the stored kills of our fights.
+pub async fn build_killers(
+    db: &DatabaseConnection,
+    window: &Window,
+) -> Result<crate::killers::IntelKillers, AppError> {
+    let facts = load_facts(db, window, false).await?;
+    let battle_ids: Vec<i64> = facts
+        .iter()
+        .flat_map(|fact| fact.battle_ids.iter().copied())
+        .collect();
+    crate::killers::build(db, window.view(earliest_of(&facts)), &battle_ids).await
+}
+
 /// Every fight's players, merged across segments by player key: the first known role and
 /// weapon, deaths summed. A player counts as ours if any segment says so.
 async fn comp_fights(

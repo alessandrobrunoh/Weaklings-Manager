@@ -3628,6 +3628,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intel/killers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who kills us and whom we kill
+         * @description Both directions of the kill ledger over the period's fights: the credited killers (top damage dealer of the killing side, else the last hit), their weapons, and the guilds involved. Allies count as us. Read from the stored kills of each battle.
+         */
+        get: operations["killers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intel/leaderboards": {
         parameters: {
             query?: never;
@@ -8561,6 +8581,23 @@ export interface components {
                 total_items: number;
                 /** Format: int64 */
                 total_pages: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_IntelKillers: {
+            /** @description `GET /api/intel/killers`. */
+            data: {
+                /** @description Kills of our players (and allies). */
+                against_us: components["schemas"]["KillLedger"];
+                /** @description Kills credited to our players (and allies). */
+                by_us: components["schemas"]["KillLedger"];
+                period: components["schemas"]["PeriodView"];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -15326,6 +15363,12 @@ export interface components {
              */
             unavailable_guilds?: components["schemas"]["UnavailableGuild"][];
         };
+        /** @description A guild and how many kills it took part in on one side of the ledger. */
+        GuildKills: {
+            /** Format: int64 */
+            kills: number;
+            name: string;
+        };
         /** @description Per-guild loss estimate for one battle. */
         GuildLossEstimate: {
             /** Format: int64 */
@@ -15642,6 +15685,14 @@ export interface components {
             segments: number;
             started_at: string;
         };
+        /** @description `GET /api/intel/killers`. */
+        IntelKillers: {
+            /** @description Kills of our players (and allies). */
+            against_us: components["schemas"]["KillLedger"];
+            /** @description Kills credited to our players (and allies). */
+            by_us: components["schemas"]["KillLedger"];
+            period: components["schemas"]["PeriodView"];
+        };
         /** @description `GET /api/intel/overview`. */
         IntelOverview: {
             current: components["schemas"]["PeriodTotals"];
@@ -15849,6 +15900,16 @@ export interface components {
              * @example 980000
              */
             unit_price: string;
+        };
+        /** @description One direction of the ledger: who killed, with what, from which guilds. */
+        KillLedger: {
+            /** @description The killers' guilds when they kill us; the victims' guilds when we kill. */
+            guilds: components["schemas"]["GuildKills"][];
+            /** @description Credited killers, most kills first. */
+            killers: components["schemas"]["KillerShare"][];
+            /** Format: int64 */
+            kills: number;
+            weapons: components["schemas"]["WeaponShare"][];
         };
         /** @description A player who killed the member. */
         KillerShare: {
@@ -31441,6 +31502,51 @@ export interface operations {
                 };
             };
             /** @description Forbidden - lacks intel.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    killers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ledger computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelKillers"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.opponents.view */
             403: {
                 headers: {
                     [name: string]: unknown;

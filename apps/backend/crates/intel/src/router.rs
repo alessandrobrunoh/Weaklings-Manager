@@ -12,11 +12,12 @@ use axum::{
 use chrono::{DateTime, Utc};
 
 use crate::analytics::{
-    FightsQuery, IntelComps, IntelFightList, IntelOverview, IntelPlayer, IntelRoster,
-    PeriodParams, Window, build_comps, build_fights, build_overview, build_player, build_roster,
+    FightsQuery, IntelComps, IntelFightList, IntelOverview, IntelPlayer, IntelRoster, PeriodParams,
+    Window, build_comps, build_fights, build_killers, build_overview, build_player, build_roster,
 };
 use crate::auto_scout::{BackfillOutcome, scout_snapshots_before};
 use crate::cache::ReportCache;
+use crate::killers::IntelKillers;
 use crate::matchups::{MatchupReport, matchups};
 use crate::models::{
     CounterSuggestion, ScoutFilters, ScoutOutcome, ScoutedCompDetail, SimilarityHit,
@@ -137,6 +138,7 @@ pub fn router() -> Router {
         .route("/fights", get(our_fights))
         .route("/comps", get(our_comps))
         .route("/weapon-roles", get(weapon_roles))
+        .route("/killers", get(killers))
         .route("/roster", get(roster))
         .route("/roster/{user_id}", get(roster_member))
 }
@@ -870,6 +872,38 @@ pub async fn our_comps(
     Ok(Json(ApiResponse::new(
         build_comps(&db, &window, financials).await?,
     )))
+}
+
+/// Who kills us and whom we kill over a period.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.opponents.view`, or `400` for an unknown period.
+#[utoipa::path(
+    get,
+    path = "/api/intel/killers",
+    tag = "intel",
+    summary = "Who kills us and whom we kill",
+    description = "Both directions of the kill ledger over the period's fights: the credited \
+        killers (top damage dealer of the killing side, else the last hit), their weapons, and \
+        the guilds involved. Allies count as us. Read from the stored kills of each battle.",
+    security(("session_cookie" = ["intel.opponents.view"])),
+    params(PeriodParams),
+    responses(
+        (status = 200, description = "Ledger computed", body = ApiResponse<IntelKillers>),
+        (status = 400, description = "Invalid period", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks intel.opponents.view", body = ProblemDetails)
+    )
+)]
+pub async fn killers(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Query(params): Query<PeriodParams>,
+) -> Result<Json<ApiResponse<IntelKillers>>, AppError> {
+    user.require(&perms, Permission::IntelOpponentsView).await?;
+    let window = Window::resolve(&params)?;
+    Ok(Json(ApiResponse::new(build_killers(&db, &window).await?)))
 }
 
 /// One row of the weapon → role table the battle analytics classify players with.

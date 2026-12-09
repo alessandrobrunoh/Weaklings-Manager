@@ -3189,6 +3189,21 @@ export interface IntelCompAnalysis {
   role_deaths: IntelRoleDeaths[];
 }
 
+/** One direction of the kill ledger; `guilds` are the killers' guilds or the victims'. */
+export interface IntelKillLedger {
+  kills: number;
+  killers: IntelKillerShare[];
+  weapons: WeaponShare[];
+  guilds: { name: string; kills: number }[];
+}
+
+/** `GET /api/intel/killers`: who kills us and whom we kill (credited killer, allies count as us). */
+export interface IntelKillers {
+  period: IntelPeriodView;
+  against_us: IntelKillLedger;
+  by_us: IntelKillLedger;
+}
+
 /** One row of the weapon → role table (`GET /api/intel/weapon-roles`). */
 export interface IntelWeaponRoleRow {
   weapon: string;

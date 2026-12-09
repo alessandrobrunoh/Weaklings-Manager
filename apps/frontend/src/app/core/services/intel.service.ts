@@ -9,6 +9,7 @@ import type {
   IntelFightsQuery,
   IntelOverview,
   IntelPlayer,
+  IntelKillers,
   IntelRoster,
   IntelWeaponRoleRow,
   PlayerReport,
@@ -143,6 +144,11 @@ export class IntelService {
   /** The comps we fielded, with record and matchups. */
   comps(period: IntelPeriodQuery = {}): Observable<IntelComps> {
     return this.api.get<IntelComps>('/api/intel/comps', { ...period });
+  }
+
+  /** Who kills us and whom we kill over a period. Needs `intel.opponents.view`. */
+  killers(period: IntelPeriodQuery = {}): Observable<IntelKillers> {
+    return this.api.get<IntelKillers>('/api/intel/killers', { ...period });
   }
 
   /** The static weapon → role table battle analytics classify players with. */

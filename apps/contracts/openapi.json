@@ -5324,6 +5324,42 @@
         ],
         "type": "object"
       },
+      "ApiResponse_IntelKillers": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/killers`.",
+            "properties": {
+              "against_us": {
+                "$ref": "#/components/schemas/KillLedger",
+                "description": "Kills of our players (and allies)."
+              },
+              "by_us": {
+                "$ref": "#/components/schemas/KillLedger",
+                "description": "Kills credited to our players (and allies)."
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              }
+            },
+            "required": [
+              "period",
+              "against_us",
+              "by_us"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_IntelOverview": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -18462,6 +18498,23 @@
         ],
         "type": "object"
       },
+      "GuildKills": {
+        "description": "A guild and how many kills it took part in on one side of the ledger.",
+        "properties": {
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kills"
+        ],
+        "type": "object"
+      },
       "GuildLossEstimate": {
         "description": "Per-guild loss estimate for one battle.",
         "properties": {
@@ -19360,6 +19413,28 @@
         ],
         "type": "object"
       },
+      "IntelKillers": {
+        "description": "`GET /api/intel/killers`.",
+        "properties": {
+          "against_us": {
+            "$ref": "#/components/schemas/KillLedger",
+            "description": "Kills of our players (and allies)."
+          },
+          "by_us": {
+            "$ref": "#/components/schemas/KillLedger",
+            "description": "Kills credited to our players (and allies)."
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          }
+        },
+        "required": [
+          "period",
+          "against_us",
+          "by_us"
+        ],
+        "type": "object"
+      },
       "IntelOverview": {
         "description": "`GET /api/intel/overview`.",
         "properties": {
@@ -19809,6 +19884,42 @@
           "openalbion_item_name",
           "unit_price",
           "city"
+        ],
+        "type": "object"
+      },
+      "KillLedger": {
+        "description": "One direction of the ledger: who killed, with what, from which guilds.",
+        "properties": {
+          "guilds": {
+            "description": "The killers' guilds when they kill us; the victims' guilds when we kill.",
+            "items": {
+              "$ref": "#/components/schemas/GuildKills"
+            },
+            "type": "array"
+          },
+          "killers": {
+            "description": "Credited killers, most kills first.",
+            "items": {
+              "$ref": "#/components/schemas/KillerShare"
+            },
+            "type": "array"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weapons": {
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kills",
+          "killers",
+          "weapons",
+          "guilds"
         ],
         "type": "object"
       },
@@ -45628,6 +45739,93 @@
           }
         ],
         "summary": "Our fights for a period",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/intel/killers": {
+      "get": {
+        "description": "Both directions of the kill ledger over the period's fights: the credited killers (top damage dealer of the killing side, else the last hit), their weapons, and the guilds involved. Allies count as us. Read from the stored kills of each battle.",
+        "operationId": "killers",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelKillers"
+                }
+              }
+            },
+            "description": "Ledger computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.opponents.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.opponents.view"
+            ]
+          }
+        ],
+        "summary": "Who kills us and whom we kill",
         "tags": [
           "intel"
         ]
