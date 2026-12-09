@@ -14,9 +14,10 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { StatCard } from '../../shared/components/stat-card/stat-card';
+import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { buildTrendChart } from './intel-charts';
 import { IntelFormat } from './intel-format';
+import { IntelPatterns } from './intel-patterns';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 import { OutcomeChip } from './outcome-chip';
 
@@ -59,9 +60,10 @@ const MIN_DECIDED_FOR_RATE = 3;
     IntelPeriod,
     Loading,
     OutcomeChip,
+    IntelPatterns,
     PageStack,
     RouterLink,
-    StatCard,
+    SummaryBand,
   ],
   template: `
     <app-page-stack>
@@ -74,17 +76,7 @@ const MIN_DECIDED_FOR_RATE = 3;
           @if (d.current.fights === 0) {
             <app-empty-state icon="swords" [message]="t('intel.ov.empty')" [hint]="t('intel.ov.emptyHint')" />
           } @else {
-            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              @for (kpi of kpis(); track kpi.id) {
-                <app-stat-card
-                  [label]="kpi.label"
-                  [value]="kpi.value"
-                  [sub]="kpi.sub"
-                  [delta]="kpi.delta"
-                  [deltaDirection]="kpi.direction"
-                />
-              }
-            </div>
+            <app-summary-band [ariaLabel]="t('intel.ov.kpisAria')" [items]="summary()" />
 
             <div class="mt-4 grid gap-4 lg:grid-cols-3">
               <section class="card p-4 lg:col-span-2" aria-labelledby="intel-ov-trend">
@@ -132,6 +124,14 @@ const MIN_DECIDED_FOR_RATE = 3;
                 }
               </section>
             </div>
+
+            <app-intel-patterns
+              class="mt-4 block"
+              [cells]="d.rhythm ?? []"
+              [factors]="d.win_factors ?? []"
+              [sessions]="d.sessions ?? []"
+              [sessionCount]="d.session_count ?? 0"
+            />
 
             <section class="card mt-4 p-4" aria-labelledby="intel-ov-recent">
               <div class="mb-2 flex items-center justify-between gap-3">
@@ -330,6 +330,17 @@ export class IntelOverviewPage {
     }
     return list;
   });
+
+  /** The KPIs as one summary band; the change against the previous period rides in the hint. */
+  protected readonly summary = computed<readonly SummaryItem[]>(() =>
+    this.kpis().map((kpi) => ({
+      label: kpi.label,
+      value: kpi.value,
+      hint: [kpi.sub, kpi.delta ? this.t('intel.ov.vsPrevious', { delta: kpi.delta }) : undefined]
+        .filter(Boolean)
+        .join(' · '),
+    })),
+  );
 
   protected readonly changes = computed<Change[]>(() => {
     const d = this.data();

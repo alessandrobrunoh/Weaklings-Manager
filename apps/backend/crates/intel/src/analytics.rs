@@ -63,6 +63,10 @@ const ID_CHUNK: usize = 500;
 const RECENT_FIGHTS_LIMIT: usize = 8;
 /// Opponents shown on the overview.
 const TOP_OPPONENTS_LIMIT: usize = 5;
+/// Sessions listed on the overview.
+pub const RECENT_SESSIONS_LIMIT: usize = 10;
+/// Fights starting at most this long after the previous one belong to the same session.
+pub const SESSION_GAP_MINUTES: i64 = 40;
 /// Opponent names offered as filter options on the fights list.
 const OPPONENT_OPTIONS_LIMIT: usize = 40;
 /// Matchups kept per comp.
@@ -323,7 +327,62 @@ pub struct IntelOverview {
     pub recent_fights: Vec<IntelFightRow>,
     /// The enemy guilds we met most often.
     pub top_opponents: Vec<OpponentRecord>,
+    /// When we fight: one cell per weekday and UTC hour that saw a fight.
+    pub rhythm: Vec<RhythmCell>,
+    /// Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`].
+    pub sessions: Vec<SessionView>,
+    /// Every session in the period, not just the listed ones.
+    pub session_count: i64,
+    /// What our wins and our defeats looked like on average.
+    pub win_factors: Vec<WinFactor>,
     pub data_quality: DataQuality,
+}
+
+/// Fights that started in one weekday × hour slot of the period.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RhythmCell {
+    /// ISO weekday, `0` = Monday … `6` = Sunday, in UTC (Albion server time).
+    pub weekday: u32,
+    /// Hour of day `0..=23`, UTC.
+    pub hour: u32,
+    pub fights: i64,
+    pub wins: i64,
+    /// Fights with a decided outcome.
+    pub decided: i64,
+    /// `wins / decided` as `0..=100`; `None` when nothing was decided.
+    pub win_rate: Option<f64>,
+}
+
+/// Consecutive fights less than [`SESSION_GAP_MINUTES`] apart, counted as one evening.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SessionView {
+    /// Start of the first fight, RFC 3339.
+    pub started_at: String,
+    /// Start of the last fight, RFC 3339.
+    pub last_fight_at: String,
+    pub fights: i64,
+    pub wins: i64,
+    pub losses: i64,
+    pub draws: i64,
+    pub kills: i64,
+    pub deaths: i64,
+    pub kill_fame: i64,
+    /// Largest friendly turnout of any fight in the session. `None` without rollups.
+    pub peak_players: Option<i64>,
+}
+
+/// One measurable side of a fight, averaged separately over wins and defeats.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WinFactor {
+    /// `our_players`, `enemy_players` or `item_power_gap` (ours minus theirs).
+    pub key: String,
+    /// Mean over victories with a rollup; `None` when there were none.
+    pub wins_avg: Option<f64>,
+    /// Mean over defeats with a rollup; `None` when there were none.
+    pub losses_avg: Option<f64>,
+    /// Fights behind each mean.
+    pub wins_sample: i64,
+    pub losses_sample: i64,
 }
 
 /// A comp offered as a filter option.
@@ -1112,6 +1171,10 @@ pub async fn build_overview(
     let mut top_opponents = opponent_records(&facts);
     top_opponents.truncate(TOP_OPPONENTS_LIMIT);
 
+    let mut sessions = sessions_of(&facts);
+    let session_count = i64::try_from(sessions.len()).unwrap_or(i64::MAX);
+    sessions.truncate(RECENT_SESSIONS_LIMIT);
+
     Ok(IntelOverview {
         period: window.view(earliest_of(&facts)),
         current: tally_of(&facts).totals(financials),
@@ -1123,8 +1186,117 @@ pub async fn build_overview(
             .map(|fact| fight_row(fact, &names, financials))
             .collect(),
         top_opponents,
+        rhythm: rhythm_of(&facts),
+        sessions,
+        session_count,
+        win_factors: win_factors_of(&facts),
         data_quality: data_quality(&facts),
     })
+}
+
+/// Fights per weekday × UTC hour, only the slots that saw a fight, Monday first.
+fn rhythm_of(facts: &[FightFact]) -> Vec<RhythmCell> {
+    use chrono::{Datelike, Timelike};
+    let mut cells: BTreeMap<(u32, u32), Tally> = BTreeMap::new();
+    for fact in facts {
+        let at = fact.started_at.with_timezone(&chrono::Utc);
+        cells
+            .entry((at.weekday().num_days_from_monday(), at.hour()))
+            .or_default()
+            .add(fact);
+    }
+    cells
+        .into_iter()
+        .map(|((weekday, hour), tally)| RhythmCell {
+            weekday,
+            hour,
+            fights: tally.fights,
+            wins: tally.wins,
+            decided: tally.decided(),
+            win_rate: tally.win_rate(),
+        })
+        .collect()
+}
+
+/// Groups fights into sessions, newest first.
+///
+/// Fights are chained while each starts within [`SESSION_GAP_MINUTES`] of the
+/// previous one's start: a fight's end is not reliable enough to measure the
+/// gap from, and a mass rarely pauses longer than that between engagements.
+fn sessions_of(facts: &[FightFact]) -> Vec<SessionView> {
+    let mut ordered: Vec<&FightFact> = facts.iter().collect();
+    ordered.sort_by_key(|fact| fact.started_at);
+    let gap = Duration::minutes(SESSION_GAP_MINUTES);
+    let mut groups: Vec<Vec<&FightFact>> = Vec::new();
+    for fact in ordered {
+        match groups.last_mut() {
+            Some(group) if group.last().is_some_and(|last| fact.started_at - last.started_at <= gap) => {
+                group.push(fact);
+            }
+            _ => groups.push(vec![fact]),
+        }
+    }
+    groups
+        .into_iter()
+        .rev()
+        .map(|group| {
+            let mut tally = Tally::default();
+            for fact in &group {
+                tally.add(fact);
+            }
+            SessionView {
+                started_at: group[0].started_at.to_rfc3339(),
+                last_fight_at: group[group.len() - 1].started_at.to_rfc3339(),
+                fights: tally.fights,
+                wins: tally.wins,
+                losses: tally.losses,
+                draws: tally.draws,
+                kills: tally.kills,
+                deaths: tally.deaths,
+                kill_fame: tally.kill_fame,
+                peak_players: group.iter().filter_map(|fact| fact.stats.map(|s| s.players)).max(),
+            }
+        })
+        .collect()
+}
+
+/// Mean turnout and item-power gap in our victories versus our defeats.
+///
+/// Draws and undecided fights are left out on purpose: the point is the
+/// contrast between the two clear outcomes.
+fn win_factors_of(facts: &[FightFact]) -> Vec<WinFactor> {
+    type Measure = fn(&StatsFact) -> Option<f64>;
+    #[allow(clippy::cast_precision_loss)]
+    let measures: [(&str, Measure); 3] = [
+        ("our_players", |s| (s.players > 0).then_some(s.players as f64)),
+        ("enemy_players", |s| (s.enemy_players > 0).then_some(s.enemy_players as f64)),
+        ("item_power_gap", |s| {
+            (s.item_power > 0.0 && s.enemy_item_power > 0.0).then_some(s.item_power - s.enemy_item_power)
+        }),
+    ];
+    measures
+        .into_iter()
+        .map(|(key, measure)| {
+            let values = |outcome: BattleOutcome| -> Vec<f64> {
+                facts
+                    .iter()
+                    .filter(|fact| fact.outcome == outcome)
+                    .filter_map(|fact| fact.stats.as_ref().and_then(measure))
+                    .collect()
+            };
+            #[allow(clippy::cast_precision_loss)]
+            let mean = |values: &[f64]| (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64);
+            let wins = values(BattleOutcome::Victory);
+            let losses = values(BattleOutcome::Defeat);
+            WinFactor {
+                key: key.to_string(),
+                wins_avg: mean(&wins),
+                losses_avg: mean(&losses),
+                wins_sample: i64::try_from(wins.len()).unwrap_or(i64::MAX),
+                losses_sample: i64::try_from(losses.len()).unwrap_or(i64::MAX),
+            }
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2232,6 +2404,60 @@ mod tests {
             }),
             opponent: None,
         }
+    }
+
+    fn fact_at(outcome: BattleOutcome, started_at: &str, players: i64) -> FightFact {
+        let mut fact = fact(outcome, Some((players, 5, 5)));
+        fact.started_at = ts(started_at);
+        fact
+    }
+
+    #[test]
+    fn rhythm_buckets_by_utc_weekday_and_hour() {
+        // 2026-11-10 is a Tuesday; the +01:00 fight is 20:00 UTC as well.
+        let facts = [
+            fact_at(BattleOutcome::Victory, "2026-11-10T20:05:00Z", 20),
+            fact_at(BattleOutcome::Defeat, "2026-11-10T21:30:00+01:00", 20),
+            fact_at(BattleOutcome::Unknown, "2026-11-16T08:00:00Z", 20),
+        ];
+        let cells = rhythm_of(&facts);
+        assert_eq!(cells.len(), 2);
+        assert_eq!((cells[0].weekday, cells[0].hour), (0, 8));
+        assert_eq!(cells[0].win_rate, None);
+        assert_eq!((cells[1].weekday, cells[1].hour, cells[1].fights), (1, 20, 2));
+        assert_eq!(cells[1].win_rate, Some(50.0));
+    }
+
+    #[test]
+    fn sessions_chain_fights_less_than_forty_minutes_apart() {
+        let facts = [
+            fact_at(BattleOutcome::Victory, "2026-11-10T20:00:00Z", 18),
+            fact_at(BattleOutcome::Defeat, "2026-11-10T20:35:00Z", 25),
+            fact_at(BattleOutcome::Victory, "2026-11-10T21:15:00Z", 22),
+            // 41 minutes later: a new session.
+            fact_at(BattleOutcome::Draw, "2026-11-10T21:56:00Z", 10),
+        ];
+        let sessions = sessions_of(&facts);
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions[0].fights, 1, "newest first");
+        assert_eq!(sessions[1].fights, 3);
+        assert_eq!((sessions[1].wins, sessions[1].losses), (2, 1));
+        assert_eq!(sessions[1].peak_players, Some(25));
+        assert_eq!(sessions[1].last_fight_at, ts("2026-11-10T21:15:00Z").to_rfc3339());
+    }
+
+    #[test]
+    fn win_factors_contrast_victories_with_defeats_only() {
+        let mut won = fact_at(BattleOutcome::Victory, "2026-11-10T20:00:00Z", 30);
+        won.stats.as_mut().unwrap().item_power = 1_300.0;
+        let lost = fact_at(BattleOutcome::Defeat, "2026-11-10T21:00:00Z", 10);
+        let drawn = fact_at(BattleOutcome::Draw, "2026-11-10T22:00:00Z", 99);
+        let factors = win_factors_of(&[won, lost, drawn]);
+        let ours = factors.iter().find(|f| f.key == "our_players").unwrap();
+        assert_eq!((ours.wins_avg, ours.losses_avg), (Some(30.0), Some(10.0)));
+        assert_eq!((ours.wins_sample, ours.losses_sample), (1, 1));
+        let gap = factors.iter().find(|f| f.key == "item_power_gap").unwrap();
+        assert_eq!((gap.wins_avg, gap.losses_avg), (Some(200.0), Some(100.0)));
     }
 
     #[test]

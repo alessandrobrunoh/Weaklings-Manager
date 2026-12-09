@@ -8557,10 +8557,21 @@ export interface components {
                 previous?: null | components["schemas"]["PeriodTotals"];
                 /** @description The newest fights in the period. */
                 recent_fights: components["schemas"]["IntelFightRow"][];
+                /** @description When we fight: one cell per weekday and UTC hour that saw a fight. */
+                rhythm: components["schemas"]["RhythmCell"][];
+                /**
+                 * Format: int64
+                 * @description Every session in the period, not just the listed ones.
+                 */
+                session_count: number;
+                /** @description Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`]. */
+                sessions: components["schemas"]["SessionView"][];
                 /** @description The enemy guilds we met most often. */
                 top_opponents: components["schemas"]["OpponentRecord"][];
                 /** @description One bucket per calendar week, oldest first, quiet weeks included. */
                 weekly: components["schemas"]["WeekBucket"][];
+                /** @description What our wins and our defeats looked like on average. */
+                win_factors: components["schemas"]["WinFactor"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -15543,10 +15554,21 @@ export interface components {
             previous?: null | components["schemas"]["PeriodTotals"];
             /** @description The newest fights in the period. */
             recent_fights: components["schemas"]["IntelFightRow"][];
+            /** @description When we fight: one cell per weekday and UTC hour that saw a fight. */
+            rhythm: components["schemas"]["RhythmCell"][];
+            /**
+             * Format: int64
+             * @description Every session in the period, not just the listed ones.
+             */
+            session_count: number;
+            /** @description Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`]. */
+            sessions: components["schemas"]["SessionView"][];
             /** @description The enemy guilds we met most often. */
             top_opponents: components["schemas"]["OpponentRecord"][];
             /** @description One bucket per calendar week, oldest first, quiet weeks included. */
             weekly: components["schemas"]["WeekBucket"][];
+            /** @description What our wins and our defeats looked like on average. */
+            win_factors: components["schemas"]["WinFactor"][];
         };
         /** @description `GET /api/intel/roster/{user_id}`. */
         IntelPlayer: {
@@ -18369,6 +18391,33 @@ export interface components {
             /** @description Operator confirmed that all bot workers are stopped and no post exists. */
             confirm_no_post: boolean;
         };
+        /** @description Fights that started in one weekday × hour slot of the period. */
+        RhythmCell: {
+            /**
+             * Format: int64
+             * @description Fights with a decided outcome.
+             */
+            decided: number;
+            /** Format: int64 */
+            fights: number;
+            /**
+             * Format: int32
+             * @description Hour of day `0..=23`, UTC.
+             */
+            hour: number;
+            /**
+             * Format: int32
+             * @description ISO weekday, `0` = Monday … `6` = Sunday, in UTC (Albion server time).
+             */
+            weekday: number;
+            /**
+             * Format: double
+             * @description `wins / decided` as `0..=100`; `None` when nothing was decided.
+             */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
+        };
         /** @description One role and the permissions currently granted to it. */
         RolePermissionsView: {
             /** @description Linked Discord guild role snowflake, if any. */
@@ -18759,6 +18808,32 @@ export interface components {
             secondary_build_id?: number | null;
             /** @description Name of the secondary build, when available. */
             secondary_build_name?: string | null;
+        };
+        /** @description Consecutive fights less than [`SESSION_GAP_MINUTES`] apart, counted as one evening. */
+        SessionView: {
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            draws: number;
+            /** Format: int64 */
+            fights: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description Start of the last fight, RFC 3339. */
+            last_fight_at: string;
+            /** Format: int64 */
+            losses: number;
+            /**
+             * Format: int64
+             * @description Largest friendly turnout of any fight in the session. `None` without rollups.
+             */
+            peak_players?: number | null;
+            /** @description Start of the first fight, RFC 3339. */
+            started_at: string;
+            /** Format: int64 */
+            wins: number;
         };
         /** @description Discord voice channel created by the bot for a live event. */
         SetEventVoiceChannelRequest: {
@@ -20778,6 +20853,28 @@ export interface components {
             win_rate?: number | null;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description One measurable side of a fight, averaged separately over wins and defeats. */
+        WinFactor: {
+            /** @description `our_players`, `enemy_players` or `item_power_gap` (ours minus theirs). */
+            key: string;
+            /**
+             * Format: double
+             * @description Mean over defeats with a rollup; `None` when there were none.
+             */
+            losses_avg?: number | null;
+            /** Format: int64 */
+            losses_sample: number;
+            /**
+             * Format: double
+             * @description Mean over victories with a rollup; `None` when there were none.
+             */
+            wins_avg?: number | null;
+            /**
+             * Format: int64
+             * @description Fights behind each mean.
+             */
+            wins_sample: number;
         };
         /**
          * @description Request body to request withdrawal of one, several, or all of the caller's requestable

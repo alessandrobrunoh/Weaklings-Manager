@@ -89,6 +89,30 @@ function overview(over: Partial<IntelOverview> = {}): IntelOverview {
     ],
     top_opponents: [{ opponent: 'Nemesis', fights: 4, wins: 3, losses: 1, draws: 0, win_rate: 75 }],
     data_quality: { fights_without_stats: 0, fights_unknown_outcome: 0, fights_without_comp: 0 },
+    rhythm: [
+      { weekday: 1, hour: 20, fights: 5, wins: 4, decided: 5, win_rate: 80 },
+      { weekday: 5, hour: 19, fights: 7, wins: 2, decided: 7, win_rate: 28.6 },
+    ],
+    sessions: [
+      {
+        started_at: '2026-11-10T19:00:00Z',
+        last_fight_at: '2026-11-10T19:35:00Z',
+        fights: 3,
+        wins: 2,
+        losses: 1,
+        draws: 0,
+        kills: 30,
+        deaths: 12,
+        kill_fame: 900_000,
+        peak_players: 24,
+      },
+    ],
+    session_count: 6,
+    win_factors: [
+      { key: 'our_players', wins_avg: 22.5, losses_avg: 18, wins_sample: 6, losses_sample: 4 },
+      { key: 'enemy_players', wins_avg: 25, losses_avg: 31, wins_sample: 6, losses_sample: 4 },
+      { key: 'item_power_gap', wins_avg: 12, losses_avg: -20, wins_sample: 6, losses_sample: 4 },
+    ],
     ...over,
   };
 }
@@ -166,6 +190,19 @@ describe('IntelOverviewPage', () => {
     expect(text).toContain('What changed');
     expect(text).toContain('40% → 60%');
     expect(text).toContain('+20 pts');
+  });
+
+  it('shows when we fight, what our wins look like and recent sessions', async () => {
+    await mount();
+    await settle(fixture);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('When we fight');
+    expect(text).toContain('Busiest: Sat 19:00 (7 fights)');
+    expect(text).toContain('best win rate: Tue 20:00');
+    expect(text).toContain('Averages over 6 victories and 4 defeats');
+    expect(text).toContain('IP gap (ours − theirs)');
+    expect(text).toContain('Showing 1 of 6.');
+    expect(text).toContain('19:00–19:35 UTC');
   });
 
   it('says there is nothing to compare with when the previous period is missing', async () => {

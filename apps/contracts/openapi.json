@@ -5352,6 +5352,25 @@
                 },
                 "type": "array"
               },
+              "rhythm": {
+                "description": "When we fight: one cell per weekday and UTC hour that saw a fight.",
+                "items": {
+                  "$ref": "#/components/schemas/RhythmCell"
+                },
+                "type": "array"
+              },
+              "session_count": {
+                "description": "Every session in the period, not just the listed ones.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "sessions": {
+                "description": "Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`].",
+                "items": {
+                  "$ref": "#/components/schemas/SessionView"
+                },
+                "type": "array"
+              },
               "top_opponents": {
                 "description": "The enemy guilds we met most often.",
                 "items": {
@@ -5365,6 +5384,13 @@
                   "$ref": "#/components/schemas/WeekBucket"
                 },
                 "type": "array"
+              },
+              "win_factors": {
+                "description": "What our wins and our defeats looked like on average.",
+                "items": {
+                  "$ref": "#/components/schemas/WinFactor"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -5373,6 +5399,10 @@
               "weekly",
               "recent_fights",
               "top_opponents",
+              "rhythm",
+              "sessions",
+              "session_count",
+              "win_factors",
               "data_quality"
             ],
             "type": "object"
@@ -19145,6 +19175,25 @@
             },
             "type": "array"
           },
+          "rhythm": {
+            "description": "When we fight: one cell per weekday and UTC hour that saw a fight.",
+            "items": {
+              "$ref": "#/components/schemas/RhythmCell"
+            },
+            "type": "array"
+          },
+          "session_count": {
+            "description": "Every session in the period, not just the listed ones.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions": {
+            "description": "Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`].",
+            "items": {
+              "$ref": "#/components/schemas/SessionView"
+            },
+            "type": "array"
+          },
           "top_opponents": {
             "description": "The enemy guilds we met most often.",
             "items": {
@@ -19158,6 +19207,13 @@
               "$ref": "#/components/schemas/WeekBucket"
             },
             "type": "array"
+          },
+          "win_factors": {
+            "description": "What our wins and our defeats looked like on average.",
+            "items": {
+              "$ref": "#/components/schemas/WinFactor"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -19166,6 +19222,10 @@
           "weekly",
           "recent_fights",
           "top_opponents",
+          "rhythm",
+          "sessions",
+          "session_count",
+          "win_factors",
           "data_quality"
         ],
         "type": "object"
@@ -24511,6 +24571,52 @@
         ],
         "type": "object"
       },
+      "RhythmCell": {
+        "description": "Fights that started in one weekday × hour slot of the period.",
+        "properties": {
+          "decided": {
+            "description": "Fights with a decided outcome.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hour": {
+            "description": "Hour of day `0..=23`, UTC.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weekday": {
+            "description": "ISO weekday, `0` = Monday … `6` = Sunday, in UTC (Albion server time).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "win_rate": {
+            "description": "`wins / decided` as `0..=100`; `None` when nothing was decided.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "hour",
+          "fights",
+          "wins",
+          "decided"
+        ],
+        "type": "object"
+      },
       "RolePermissionsView": {
         "description": "One role and the permissions currently granted to it.",
         "properties": {
@@ -25435,6 +25541,67 @@
           "event_title",
           "comp_id",
           "comp_builds"
+        ],
+        "type": "object"
+      },
+      "SessionView": {
+        "description": "Consecutive fights less than [`SESSION_GAP_MINUTES`] apart, counted as one evening.",
+        "properties": {
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "draws": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_fight_at": {
+            "description": "Start of the last fight, RFC 3339.",
+            "type": "string"
+          },
+          "losses": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_players": {
+            "description": "Largest friendly turnout of any fight in the session. `None` without rollups.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "started_at": {
+            "description": "Start of the first fight, RFC 3339.",
+            "type": "string"
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started_at",
+          "last_fight_at",
+          "fights",
+          "wins",
+          "losses",
+          "draws",
+          "kills",
+          "deaths",
+          "kill_fame"
         ],
         "type": "object"
       },
@@ -29510,6 +29677,46 @@
           "kills",
           "deaths",
           "kill_fame"
+        ],
+        "type": "object"
+      },
+      "WinFactor": {
+        "description": "One measurable side of a fight, averaged separately over wins and defeats.",
+        "properties": {
+          "key": {
+            "description": "`our_players`, `enemy_players` or `item_power_gap` (ours minus theirs).",
+            "type": "string"
+          },
+          "losses_avg": {
+            "description": "Mean over defeats with a rollup; `None` when there were none.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "losses_sample": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wins_avg": {
+            "description": "Mean over victories with a rollup; `None` when there were none.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins_sample": {
+            "description": "Fights behind each mean.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "wins_sample",
+          "losses_sample"
         ],
         "type": "object"
       },

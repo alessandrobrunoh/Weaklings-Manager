@@ -95,3 +95,89 @@ export function buildTrendChart(spec: TrendChartSpec): IntelChartBuild {
     tableRows: points.map((point) => [point.label, String(point.bar), spec.formatLine(point.line)]),
   };
 }
+
+/** One weekday × hour slot of the rhythm heatmap. */
+export interface RhythmPoint {
+  /** 0 = Monday … 6 = Sunday. */
+  readonly weekday: number;
+  /** 0–23. */
+  readonly hour: number;
+  readonly fights: number;
+  readonly winRate: number | null;
+}
+
+export interface RhythmChartSpec {
+  readonly cells: readonly RhythmPoint[];
+  /** Seven localized weekday names, Monday first. */
+  readonly weekdays: readonly string[];
+  readonly fightsName: string;
+  readonly winRateName: string;
+  readonly weekdayHeader: string;
+  readonly hourHeader: string;
+  readonly formatRate: (value: number | null) => string;
+  readonly palette: ChartPalette;
+  readonly chrome: ChartChrome;
+}
+
+/**
+ * When we fight: a weekday × hour grid shaded by fight count, one hue from
+ * light to dark (sequential), so the busy evenings stand out at a glance. The
+ * win rate rides in the tooltip and the table twin instead of a second colour
+ * scale, which would make each cell encode two things at once.
+ */
+export function buildRhythmChart(spec: RhythmChartSpec): IntelChartBuild {
+  const { cells, palette, chrome } = spec;
+  const hours = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'));
+  const max = Math.max(1, ...cells.map((cell) => cell.fights));
+  const byKey = new Map(cells.map((cell) => [`${cell.weekday}:${cell.hour}`, cell]));
+  const axisLabel = { color: chrome.textMuted, fontSize: 12 };
+  const option: EChartsOption = {
+    aria: { enabled: true },
+    grid: { left: 8, right: 8, top: 8, bottom: 8, containLabel: true },
+    tooltip: {
+      formatter: (params: unknown) => {
+        const [hour, weekday] = (params as { value: [number, number, number] }).value;
+        const cell = byKey.get(`${weekday}:${hour}`);
+        if (!cell) return '';
+        return `<strong>${spec.weekdays[weekday]} ${hours[hour]}:00</strong><br/>${spec.fightsName}: ${cell.fights}<br/>${spec.winRateName}: ${spec.formatRate(cell.winRate)}`;
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: hours,
+      splitArea: { show: false },
+      axisTick: { show: false },
+      axisLine: { show: false },
+      axisLabel: { ...axisLabel, interval: 2 },
+    },
+    yAxis: {
+      type: 'category',
+      data: [...spec.weekdays],
+      inverse: true,
+      axisTick: { show: false },
+      axisLine: { show: false },
+      axisLabel,
+    },
+    visualMap: {
+      show: false,
+      min: 0,
+      max,
+      inRange: { color: [chrome.gridline, palette.fights] },
+    },
+    series: [
+      {
+        type: 'heatmap',
+        name: spec.fightsName,
+        data: cells.map((cell) => [cell.hour, cell.weekday, cell.fights]),
+        emphasis: { itemStyle: { borderColor: chrome.textPrimary, borderWidth: 1 } },
+      },
+    ],
+  };
+  return {
+    option,
+    tableHead: [spec.weekdayHeader, spec.hourHeader, spec.fightsName, spec.winRateName],
+    tableRows: [...cells]
+      .sort((a, b) => a.weekday - b.weekday || a.hour - b.hour)
+      .map((cell) => [spec.weekdays[cell.weekday], `${hours[cell.hour]}:00`, String(cell.fights), spec.formatRate(cell.winRate)]),
+  };
+}

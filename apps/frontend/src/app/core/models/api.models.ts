@@ -3041,7 +3041,48 @@ export interface IntelOverview {
   weekly: IntelWeek[];
   recent_fights: IntelFightRow[];
   top_opponents: IntelOpponentRecord[];
+  /** When we fight: one cell per weekday × UTC hour that saw a fight. */
+  rhythm: IntelRhythmCell[];
+  /** Sessions (fights < 40 min apart), newest first, capped. */
+  sessions: IntelSession[];
+  /** All sessions in the period, not just the listed ones. */
+  session_count: number;
+  /** Means over our victories versus our defeats. */
+  win_factors: IntelWinFactor[];
   data_quality: IntelDataQuality;
+}
+
+export interface IntelRhythmCell {
+  /** 0 = Monday … 6 = Sunday, UTC (server time). */
+  weekday: number;
+  /** 0–23, UTC. */
+  hour: number;
+  fights: number;
+  wins: number;
+  decided: number;
+  /** 0–100; null when nothing was decided. */
+  win_rate: number | null;
+}
+
+export interface IntelSession {
+  started_at: string;
+  last_fight_at: string;
+  fights: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  peak_players: number | null;
+}
+
+export interface IntelWinFactor {
+  key: 'our_players' | 'enemy_players' | 'item_power_gap';
+  wins_avg: number | null;
+  losses_avg: number | null;
+  wins_sample: number;
+  losses_sample: number;
 }
 
 export interface IntelCompOption {
