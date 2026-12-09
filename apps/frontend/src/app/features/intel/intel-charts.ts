@@ -31,43 +31,43 @@ export interface TrendChartSpec {
 }
 
 /**
- * Weekly trend: bars for volume, a line for the rate.
+ * Weekly trend: volume (bars) on top, the rate (line) below, sharing the week axis.
  *
- * Gaps stay gaps — a week with no decided fights breaks the line rather than dropping it to 0%.
+ * Two panels instead of two y-scales on one plot: a dual axis makes the reader compare two
+ * scales that have nothing in common. Gaps stay gaps — a week with no decided fights breaks the
+ * line rather than dropping it to 0%.
  */
 export function buildTrendChart(spec: TrendChartSpec): IntelChartBuild {
   const { points, palette, chrome } = spec;
   const labels = points.map((point) => point.label);
+  const axisLabel = { color: chrome.textMuted, fontSize: 12 };
+  const panelName = (name: string) => ({
+    name,
+    nameLocation: 'end' as const,
+    nameGap: 10,
+    nameTextStyle: { color: chrome.textSecondary, fontSize: 12, fontWeight: 600, align: 'left' as const },
+  });
   const option: EChartsOption = {
     aria: { enabled: true },
-    grid: { left: 8, right: 8, top: 36, bottom: 8, containLabel: true },
-    legend: {
-      top: 0,
-      left: 0,
-      icon: 'roundRect',
-      itemWidth: 12,
-      itemHeight: 8,
-      textStyle: { color: chrome.textSecondary, fontSize: 12 },
-    },
+    grid: [
+      { left: 8, right: 8, top: 28, height: '42%', containLabel: true },
+      { left: 8, right: 8, bottom: 8, height: '30%', containLabel: true },
+    ],
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: { type: 'category', data: labels, axisLabel: { color: chrome.textMuted, fontSize: 12 } },
+    xAxis: [
+      { type: 'category', data: labels, gridIndex: 0, axisLabel: { show: false } },
+      { type: 'category', data: labels, gridIndex: 1, axisLabel },
+    ],
     yAxis: [
+      { type: 'value', gridIndex: 0, minInterval: 1, axisLabel, ...panelName(spec.barName) },
       {
         type: 'value',
-        minInterval: 1,
-        axisLabel: { color: chrome.textMuted, fontSize: 12 },
-        splitLine: { show: true, lineStyle: { color: chrome.gridline } },
-      },
-      {
-        type: 'value',
+        gridIndex: 1,
         min: 0,
         ...(spec.linePercent ? { max: 100 } : {}),
-        axisLabel: {
-          color: chrome.textMuted,
-          fontSize: 12,
-          formatter: spec.linePercent ? '{value}%' : '{value}',
-        },
-        splitLine: { show: false },
+        axisLabel: { ...axisLabel, formatter: spec.linePercent ? '{value}%' : '{value}' },
+        ...panelName(spec.lineName),
       },
     ],
     series: [
@@ -75,18 +75,17 @@ export function buildTrendChart(spec: TrendChartSpec): IntelChartBuild {
         type: 'bar',
         name: spec.barName,
         data: points.map((point) => point.bar),
-        itemStyle: { color: palette.fights, borderRadius: [2, 2, 0, 0] },
-        barMaxWidth: 28,
+        itemStyle: { color: palette.fights },
       },
       {
         type: 'line',
         name: spec.lineName,
+        xAxisIndex: 1,
         yAxisIndex: 1,
         data: points.map((point) => point.line),
         connectNulls: false,
-        symbolSize: 6,
         itemStyle: { color: palette.ally },
-        lineStyle: { color: palette.ally, width: 2 },
+        lineStyle: { color: palette.ally },
       },
     ],
   };
