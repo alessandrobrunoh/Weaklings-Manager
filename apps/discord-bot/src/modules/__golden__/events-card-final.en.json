@@ -14,17 +14,9 @@
           "components": [
             {
               "type": 2,
-              "style": 3,
-              "label": "Join",
-              "custom_id": "v1:ev:join:42",
-              "disabled": true
-            },
-            {
-              "type": 2,
               "style": 2,
-              "label": "Leave",
-              "custom_id": "v1:ev:leave:42",
-              "disabled": true
+              "label": "View roster",
+              "custom_id": "v1:ev:roster:42"
             },
             {
               "type": 2,

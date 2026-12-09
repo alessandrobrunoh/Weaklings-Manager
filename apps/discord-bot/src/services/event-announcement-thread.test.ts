@@ -64,6 +64,16 @@ test("refreshEventSignupCard finds a Components V2 card by its framework join bu
   assert.equal(edits.length, 1);
 });
 
+test("refreshEventSignupCard finds a website-signup card by its Roster button", async () => {
+  const { thread, edits } = threadWith([
+    { id: "other-event", components: [{ components: [{ components: [{ customId: EVENT_IDS.roster(7) }] }] }] },
+    { id: "card", components: [{ components: [{ components: [{ customId: EVENT_IDS.roster(42) }] }] }] },
+  ]);
+  const messageId = await refreshEventSignupCard(thread, { id: 42 }, CARD, "Test", "gone");
+  assert.equal(messageId, "card");
+  assert.equal(edits.length, 1);
+});
+
 test("refreshEventSignupCard reports a thread without a card", async () => {
   const { thread, edits } = threadWith([{ id: "chatter", components: [] }]);
   assert.equal(await refreshEventSignupCard(thread, { id: 42 }, CARD, "Test"), null);

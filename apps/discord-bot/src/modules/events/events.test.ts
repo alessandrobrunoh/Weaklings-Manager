@@ -128,47 +128,37 @@ test('a legacy Join button runs the new signup, with the same checks', async () 
 
 // ── Signup ──────────────────────────────────────────────────────────────────
 
-test('Join on an organized event asks for the role, with the free seats', async () => {
+test('Join on an organized event answers with the website link and signs nobody up', async () => {
   fakeRuntime();
-  const api = new FakeActorApi()
-    .on('GET', 'api/events/42', event())
-    .on('GET', 'api/events/42/signup-options', {
-      is_already_registered: false,
-      builds: [
-        { build_id: 10, name: 'Main Tank', role: 'tank', availability: 'allowed' },
-        { build_id: 11, name: 'Locked', role: 'healer', availability: 'not_certified' },
-      ],
-    });
+  const api = new FakeActorApi().on('GET', 'api/events/42', event());
   const { router } = testRouter({ api });
   const click = fakeButton(evJoin.encode({ event: 42 })) as Fake;
   await router.dispatch(click);
   const reply = text(click.last());
-  assert.match(reply, /Pick your role/);
-  assert.match(reply, /v1:ev:role:42:/);
-  assert.equal(api.writes().length, 0, 'nothing is signed up before the build is picked');
+  assert.match(reply, /Sign up for Castle Fight on the website/);
+  assert.match(reply, /https:\/\/guild\.example\/events\/42/);
+  assert.equal(api.writes().length, 0);
 });
 
-test('picking a build signs up, invites to the thread and refreshes the card', async () => {
+test('a build select still open from before website-only signups signs nobody up', async () => {
   const { calls } = fakeRuntime();
   const api = new FakeActorApi()
     .on('GET', 'api/events/42', event())
     .on('GET', 'api/events/42/signup-options', {
       is_already_registered: false,
       builds: [{ build_id: 10, name: 'Main Tank', role: 'tank', availability: 'allowed' }],
-    })
-    .on('POST', 'api/events/42/participate', event());
+    });
   const { router } = testRouter({ api });
   const pick = fakeSelect(evBuild.encode({ event: 42, guild: '' }), ['10']) as Fake;
   await router.dispatch(pick);
-  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [['api/events/42/participate', { primary_build_id: 10 }]]);
-  assert.match(text(pick.last()), /Playing \*\*Main Tank\*\*/);
-  assert.ok(calls.includes('addToThread:42:100000000000000001'));
-  assert.ok(calls.includes('refresh'));
+  assert.equal(api.writes().length, 0);
+  assert.match(text(pick.last()), /on the website/);
+  assert.ok(!calls.includes('refresh'));
 });
 
-test('a closed event takes no signups', async () => {
+test('a closed flash mass takes no signups', async () => {
   fakeRuntime();
-  const api = new FakeActorApi().on('GET', 'api/events/42', event({ status: 'stopped' }));
+  const api = new FakeActorApi().on('GET', 'api/events/42', event({ event_kind: 'flash', comp_id: null, comp_builds: [], status: 'stopped' }));
   const { router } = testRouter({ api });
   const click = fakeButton(evJoin.encode({ event: 42 })) as Fake;
   await router.dispatch(click);
@@ -186,16 +176,27 @@ test('/join outside an event thread says where to use it', async () => {
   assert.equal(api.calls.length, 0);
 });
 
-test('/event leave typed in an event thread acts on that event', async () => {
+test('/event leave typed in an event thread acts on that flash mass', async () => {
   fakeRuntime({ eventForThread: (_g, thread) => (thread === '800000000000000001' ? 42 : null) });
   const api = new FakeActorApi()
-    .on('GET', 'api/events/42', event({ participants: [{ user_id: 5, username: 'officer', discord_id: '100000000000000001', primary_build_id: 10, primary_build_name: 'Main Tank' }] }))
+    .on('GET', 'api/events/42', event({ event_kind: 'flash', comp_id: null, comp_builds: [], participants: [{ user_id: 5, username: 'officer', discord_id: '100000000000000001', primary_build_id: null, primary_build_name: 'Fill' }] }))
     .on('DELETE', 'api/events/42/participate', null);
   const { router } = testRouter({ api });
   const command = fakeCommand({ name: 'event', sub: 'leave', channel: { id: '800000000000000001', thread: true } }) as Fake;
   await router.dispatch(command);
   assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [['DELETE', 'api/events/42/participate']]);
   assert.match(text(command.last()), /You left Castle Fight/);
+});
+
+test('/leave on an organized event links to the website instead of leaving', async () => {
+  fakeRuntime({ eventForThread: (_g, thread) => (thread === '800000000000000001' ? 42 : null) });
+  const api = new FakeActorApi().on('GET', 'api/events/42', event());
+  const { router } = testRouter({ api });
+  const command = fakeCommand({ name: 'leave', channel: { id: '800000000000000001', thread: true } }) as Fake;
+  await router.dispatch(command);
+  assert.equal(api.writes().length, 0);
+  assert.match(text(command.last()), /Leave Castle Fight on the website/);
+  assert.match(text(command.last()), /Manage your signup on the website/);
 });
 
 // ── Management ──────────────────────────────────────────────────────────────

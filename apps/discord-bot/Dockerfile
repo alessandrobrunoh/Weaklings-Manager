@@ -31,6 +31,13 @@ FROM node:22-slim AS runtime
 # Run as a non-root user for defence-in-depth: limits blast radius if the
 # process is ever compromised via a dependency vulnerability.
 WORKDIR /app
+
+# The slim image ships no fonts; sharp draws the event banners' text with
+# DejaVu Sans through fontconfig.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends fonts-dejavu-core fontconfig \
+  && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system bot \
   && useradd --system --gid bot --create-home bot \
   && mkdir -p /app/data \

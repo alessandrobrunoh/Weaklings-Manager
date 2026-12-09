@@ -8,7 +8,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 |---|---|
 | List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
 | Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
-| Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's Join, Leave, View roster and Manage buttons |
+| Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's View roster and Manage buttons and its "Sign up on the website" link. Organized events and calls to arms are signed up for on the website only: join/leave (commands, old card buttons, open signup menus) reply with the website link; flash masses keep Join/Leave on Discord |
 | Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
 | Manage Event | `/event edit`, `start`, `stop`, `cancel`, `uncancel`, `archive`, `remind`, `participant add/remove`, `battles link`, or Manage on the card (the organizer or `events.manage`) |
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
@@ -105,6 +105,8 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - Every member-triggered request carries the member (`X-Discord-Id`); a request without it reaches the backend as the superadmin `bot_system`. Framework modules can only use the member client.
 - Ephemeral replies of framework commands follow the member's Discord language; their public messages and DMs follow the server's. Only Italian and English are written.
 - `event_kind` decides event routing: flash masses go only to the flash-mass channel; every organized event goes to the Call-to-arms channel. `call_to_arms` changes urgency, not destination.
+- Organized events and calls to arms are signed up for, and left, on the website only. The bot still opens the signup thread and keeps its card current with the roster grouped by build; the announcement and the card link to `FRONTEND_URL/events/{id}` and carry no Join/Leave.
+- Event announcements carry a banner drawn by the bot in the tenant's brand colours (`GET api/admin/branding`, website defaults when unset) with the Discord server icon (static PNG, also for animated icons); a call to arms adds a gold frame, corner ornaments and a ribbon.
 - Flash masses are binary Join/Leave events with no composition or build selection. The poller waits 30 seconds before the public ping; the creator gets a private Undo button during that window.
 
 ## Side Effects
