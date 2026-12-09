@@ -3313,26 +3313,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/fights/trends": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get fight trends
-         * @description Compares the latest 30 days with the preceding 30 days. Combat totals use persisted canonical-fight snapshots; roster build and comp selections use linked event participants.
-         */
-        get: operations["get_fight_trends"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/fights/{id}": {
         parameters: {
             query?: never;
@@ -3620,26 +3600,6 @@ export interface paths {
          * @description Scores every scout against one of our own comps, expanded from its build quantities into virtual players. Comp variants do not inherit their parent's builds.
          */
         get: operations["threats_to_comp"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/intel/fights": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Our fights for a period
-         * @description Canonical fights from our side: outcome (as stored on the fight), opponent guild, comp, friendly and enemy player counts, kills, deaths, fame and item power. Filter by outcome, opponent name, comp and friendly player count; sort by start time, players, kills, deaths, kill fame or K/D. `summary` covers every fight matching the filters, and `opponents`/`comps` list the filter options for the whole period. Rows link to the fight detail page by `fight_id`.
-         */
-        get: operations["our_fights"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8371,26 +8331,6 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
-        ApiResponse_FightTrendView: {
-            /** @description Explicit limits and results of roster-to-snapshot matching. */
-            data: {
-                /** @description UTC time at which the rolling windows were evaluated. */
-                generated_at: string;
-                /** @description Metrics for the most recent 30 complete days. */
-                last_30_days: components["schemas"]["FightTrendPeriod"];
-                /** @description Metrics for the 30 days immediately preceding `last_30_days`. */
-                previous_30_days: components["schemas"]["FightTrendPeriod"];
-                /** @description Canonical fights beginning on each UTC date in the recent window, including days with zero fights. */
-                rolling_daily_fight_counts: components["schemas"]["FightTrendDay"][];
-            };
-            /** @description Indicates the outcome of the request, always "success" for this envelope. */
-            status: string;
-        };
-        /**
-         * @description The standard success wrapper envelope (`JSend` style) for generics.
-         *
-         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
-         */
         ApiResponse_GuildReport: {
             /** @description The whole aggregate. */
             data: {
@@ -8624,34 +8564,6 @@ export interface components {
                  * @description Fights not linked to an event, so counted in no comp row.
                  */
                 unattributed_fights: number;
-            };
-            /** @description Indicates the outcome of the request, always "success" for this envelope. */
-            status: string;
-        };
-        /**
-         * @description The standard success wrapper envelope (`JSend` style) for generics.
-         *
-         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
-         */
-        ApiResponse_IntelFightList: {
-            /** @description `GET /api/intel/fights`: a page of fights plus what the filters were applied to. */
-            data: {
-                /** @description Comps fielded in the period (before filtering). */
-                comps: components["schemas"]["CompOption"][];
-                /** Format: int64 */
-                current_page: number;
-                items: components["schemas"]["IntelFightRow"][];
-                /** Format: int64 */
-                limit: number;
-                /** @description Enemy guilds met in the period (before filtering), most frequent first. */
-                opponents: string[];
-                period: components["schemas"]["PeriodView"];
-                /** @description Totals over every fight matching the filters, not just this page. */
-                summary: components["schemas"]["PeriodTotals"];
-                /** Format: int64 */
-                total_items: number;
-                /** Format: int64 */
-                total_pages: number;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -12020,12 +11932,6 @@ export interface components {
             /** @description Sort column. Allowed: `name`, `created_at` (default), `category`. */
             sort?: string | null;
         };
-        /** @description A comp offered as a filter option. */
-        CompOption: {
-            /** Format: int64 */
-            comp_id: number;
-            name: string;
-        };
         /** @description Historical performance of a comp across linked event sessions. */
         CompPerformanceView: {
             /**
@@ -15004,102 +14910,6 @@ export interface components {
             phases: components["schemas"]["MomentumPhase"][];
             summary: components["schemas"]["MomentumSummary"];
         };
-        FightTrendCoverage: {
-            /** Format: int64 */
-            fights_with_snapshots: number;
-            /** Format: int64 */
-            fights_with_winner_data: number;
-            /** Format: int64 */
-            linked_event_fights: number;
-            /** Format: int64 */
-            linked_events: number;
-            /** Format: int64 */
-            persisted_segments: number;
-            /** Format: int64 */
-            total_segments: number;
-        };
-        FightTrendDay: {
-            /** @description UTC calendar date (`YYYY-MM-DD`). */
-            date: string;
-            /** Format: int64 */
-            fights: number;
-        };
-        /**
-         * @description One comparable 30-day fight-trend period. Combat values only include fights with a persisted
-         *     snapshot; `coverage` describes precisely how much canonical fight data that excludes.
-         */
-        FightTrendPeriod: {
-            /**
-             * Format: int64
-             * @description Fights with at least one persisted segment snapshot, used for kills, deaths and fame.
-             */
-            combat_sample_size: number;
-            coverage: components["schemas"]["FightTrendCoverage"];
-            /** Format: int64 */
-            deaths: number;
-            /**
-             * Format: int64
-             * @description All canonical fights that started in this period.
-             */
-            fight_sample_size: number;
-            /** Format: double */
-            kd_ratio?: number | null;
-            /** Format: int64 */
-            kill_fame: number;
-            /** Format: int64 */
-            kills: number;
-            /** Format: int64 */
-            losses: number;
-            /**
-             * @description Planned roster selections counted once per linked canonical fight. A repeated event linked
-             *     to multiple fights intentionally contributes to each fight's participation sample.
-             */
-            planned_participation: components["schemas"]["FightTrendPlannedParticipation"];
-            /**
-             * Format: double
-             * @description Win percentage in the `0..=100` range, the same scale as every other `win_rate` in the
-             *     API. `None` when no fight has winner data.
-             */
-            win_rate?: number | null;
-            /**
-             * Format: int64
-             * @description Fights with a friendly guild summary that can establish a win or loss.
-             */
-            win_sample_size: number;
-            window_ended_at: string;
-            window_started_at: string;
-            /** Format: int64 */
-            wins: number;
-        };
-        FightTrendPlannedParticipation: {
-            comp_assignments: components["schemas"]["FightTrendSelectionCount"][];
-            /** Format: int64 */
-            linked_events: number;
-            /** Format: int64 */
-            linked_fights: number;
-            /** Format: int64 */
-            planned_participant_assignments: number;
-            primary_build_assignments: components["schemas"]["FightTrendSelectionCount"][];
-            secondary_build_assignments: components["schemas"]["FightTrendSelectionCount"][];
-        };
-        FightTrendSelectionCount: {
-            /** Format: int64 */
-            count: number;
-            /** Format: int64 */
-            id: number;
-            name?: string | null;
-        };
-        /** @description Explicit limits and results of roster-to-snapshot matching. */
-        FightTrendView: {
-            /** @description UTC time at which the rolling windows were evaluated. */
-            generated_at: string;
-            /** @description Metrics for the most recent 30 complete days. */
-            last_30_days: components["schemas"]["FightTrendPeriod"];
-            /** @description Metrics for the 30 days immediately preceding `last_30_days`. */
-            previous_30_days: components["schemas"]["FightTrendPeriod"];
-            /** @description Canonical fights beginning on each UTC date in the recent window, including days with zero fights. */
-            rolling_daily_fight_counts: components["schemas"]["FightTrendDay"][];
-        };
         /** @description Full detail view for `GET /api/fingerprints/{id}`. */
         FingerprintDetail: components["schemas"]["FingerprintRollup"] & {
             /** @description Canonical `"slot:base_item_id"` string this identity was built from. */
@@ -15704,25 +15514,6 @@ export interface components {
              * @description Fights not linked to an event, so counted in no comp row.
              */
             unattributed_fights: number;
-        };
-        /** @description `GET /api/intel/fights`: a page of fights plus what the filters were applied to. */
-        IntelFightList: {
-            /** @description Comps fielded in the period (before filtering). */
-            comps: components["schemas"]["CompOption"][];
-            /** Format: int64 */
-            current_page: number;
-            items: components["schemas"]["IntelFightRow"][];
-            /** Format: int64 */
-            limit: number;
-            /** @description Enemy guilds met in the period (before filtering), most frequent first. */
-            opponents: string[];
-            period: components["schemas"]["PeriodView"];
-            /** @description Totals over every fight matching the filters, not just this page. */
-            summary: components["schemas"]["PeriodTotals"];
-            /** Format: int64 */
-            total_items: number;
-            /** Format: int64 */
-            total_pages: number;
         };
         /** @description One fight, from our side. */
         IntelFightRow: {
@@ -30718,35 +30509,6 @@ export interface operations {
             };
         };
     };
-    get_fight_trends: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Fight trends */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_FightTrendView"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     get_fight: {
         parameters: {
             query?: never;
@@ -31571,69 +31333,6 @@ export interface operations {
             };
             /** @description Comp not found or has no builds */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    our_fights: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
-                period: string | null;
-                /** @description Custom window start, RFC 3339. */
-                from: string | null;
-                /** @description Custom window end, RFC 3339. */
-                to: string | null;
-                /** @description `victory`, `defeat`, `draw` or `unknown`. */
-                outcome: string | null;
-                /** @description Case-insensitive substring of the opponent guild name. */
-                opponent: string | null;
-                /** @description Only fights planned with this comp. */
-                comp_id: number | null;
-                /** @description Minimum distinct friendly players. */
-                min_players: number | null;
-                /** @description Maximum distinct friendly players. */
-                max_players: number | null;
-                /** @description `started_at` (default), `players`, `kills`, `deaths`, `kill_fame` or `kd`. */
-                sort: string | null;
-                /** @description `asc` or `desc` (default). */
-                order: string | null;
-                /** @description Page number, 1-indexed. */
-                page: number | null;
-                /** @description Page size, defaults to 10. */
-                limit: number | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Fights listed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_IntelFightList"];
-                };
-            };
-            /** @description Invalid filter */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - lacks intel.view */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

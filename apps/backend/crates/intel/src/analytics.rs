@@ -1,12 +1,13 @@
 //! Our side of the story: how the guild is doing, fight by fight, player by player, comp by comp.
 //!
 //! The scout library and the enemy dossiers answer "who are we fighting". This module answers the
-//! other half of Intel: **how are we doing**. It serves four views over one selectable period:
+//! other half of Intel: **how are we doing**. It serves these views over one selectable period
+//! (the fight list itself is the battles page):
 //!
 //! - [`build_overview`]: headline numbers, the previous period for comparison, a weekly trend.
-//! - [`build_fights`]: our canonical fights, filterable and sortable.
 //! - [`build_comps`]: the comps we fielded, with record and matchups.
 //! - [`build_roster`] / [`build_player`]: the guild's members, with a per-member drill-down.
+//! - [`build_killers`] / [`build_alliance`]: who kills us, and how much each guild of our side weighs.
 //!
 //! # Where the numbers come from
 //!
@@ -46,7 +47,6 @@ use crate::report::WeaponShare;
 use backend_battles::battles::outcome::BattleOutcome;
 use backend_battles::battles::roles::{ROLE_UNKNOWN, ROLE_UNOBSERVED, normalize_item_id};
 use backend_core::errors::AppError;
-use backend_core::pagination::{PaginationParams, SortOrder, paginate_vec, resolve_sort_key};
 use backend_core::ratios::{kill_death_ratio, ratio_percent};
 use backend_entities::albion::{albion_link, albion_member_stats};
 use backend_entities::battles_evidence::{battle_guild_stat, battle_player_stat};
@@ -69,8 +69,6 @@ const TOP_OPPONENTS_LIMIT: usize = 5;
 pub const RECENT_SESSIONS_LIMIT: usize = 10;
 /// Fights starting at most this long after the previous one belong to the same session.
 pub const SESSION_GAP_MINUTES: i64 = 40;
-/// Opponent names offered as filter options on the fights list.
-const OPPONENT_OPTIONS_LIMIT: usize = 40;
 /// Matchups kept per comp.
 const COMP_MATCHUPS_LIMIT: usize = 8;
 /// Weapons shown on a roster row.
@@ -385,72 +383,6 @@ pub struct WinFactor {
     /// Fights behind each mean.
     pub wins_sample: i64,
     pub losses_sample: i64,
-}
-
-/// A comp offered as a filter option.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompOption {
-    pub comp_id: i64,
-    pub name: String,
-}
-
-/// `GET /api/intel/fights`: a page of fights plus what the filters were applied to.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct IntelFightList {
-    pub period: PeriodView,
-    pub items: Vec<IntelFightRow>,
-    pub total_items: u64,
-    pub total_pages: u64,
-    pub current_page: u64,
-    pub limit: u64,
-    /// Totals over every fight matching the filters, not just this page.
-    pub summary: PeriodTotals,
-    /// Enemy guilds met in the period (before filtering), most frequent first.
-    pub opponents: Vec<String>,
-    /// Comps fielded in the period (before filtering).
-    pub comps: Vec<CompOption>,
-}
-
-/// Query parameters for `GET /api/intel/fights`.
-///
-/// Fields are inline rather than flattened: axum's `Query` cannot deserialize non-string fields
-/// through a flattened struct.
-#[derive(Debug, Clone, Deserialize, IntoParams)]
-pub struct FightsQuery {
-    /// `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.
-    pub period: Option<String>,
-    /// Custom window start, RFC 3339.
-    pub from: Option<String>,
-    /// Custom window end, RFC 3339.
-    pub to: Option<String>,
-    /// `victory`, `defeat`, `draw` or `unknown`.
-    pub outcome: Option<String>,
-    /// Case-insensitive substring of the opponent guild name.
-    pub opponent: Option<String>,
-    /// Only fights planned with this comp.
-    pub comp_id: Option<i64>,
-    /// Minimum distinct friendly players.
-    pub min_players: Option<i64>,
-    /// Maximum distinct friendly players.
-    pub max_players: Option<i64>,
-    /// `started_at` (default), `players`, `kills`, `deaths`, `kill_fame` or `kd`.
-    pub sort: Option<String>,
-    /// `asc` or `desc` (default).
-    pub order: Option<String>,
-    /// Page number, 1-indexed.
-    pub page: Option<u64>,
-    /// Page size, defaults to 10.
-    pub limit: Option<u64>,
-}
-
-impl FightsQuery {
-    fn period(&self) -> PeriodParams {
-        PeriodParams {
-            period: self.period.clone(),
-            from: self.from.clone(),
-            to: self.to.clone(),
-        }
-    }
 }
 
 /// One comp we fielded.
@@ -1321,155 +1253,6 @@ fn win_factors_of(facts: &[FightFact]) -> Vec<WinFactor> {
             }
         })
         .collect()
-}
-
-// ---------------------------------------------------------------------------------------------
-// Fights
-// ---------------------------------------------------------------------------------------------
-
-#[derive(Clone, Copy)]
-enum FightSort {
-    StartedAt,
-    Players,
-    Kills,
-    Deaths,
-    KillFame,
-    Kd,
-}
-
-/// Builds a filtered, sorted, paginated list of our fights.
-pub async fn build_fights(
-    db: &DatabaseConnection,
-    query: &FightsQuery,
-    financials: bool,
-) -> Result<IntelFightList, AppError> {
-    let window = Window::resolve(&query.period())?;
-    let sort = resolve_sort_key(
-        query.sort.as_deref(),
-        &[
-            ("started_at", FightSort::StartedAt),
-            ("players", FightSort::Players),
-            ("kills", FightSort::Kills),
-            ("deaths", FightSort::Deaths),
-            ("kill_fame", FightSort::KillFame),
-            ("kd", FightSort::Kd),
-        ],
-        FightSort::StartedAt,
-    )?;
-    let order = SortOrder::from_query(query.order.as_deref());
-    let outcome = query
-        .outcome
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            BattleOutcome::from_query(value)
-                .ok_or_else(|| AppError::Validation(format!("unknown fight outcome '{value}'")))
-        })
-        .transpose()?;
-    let opponent_filter = query
-        .opponent
-        .as_deref()
-        .map(|value| value.trim().to_ascii_lowercase())
-        .filter(|value| !value.is_empty());
-
-    let facts = load_facts(db, &window, true).await?;
-    let names = comp_names(db, &facts).await?;
-
-    let opponents: Vec<String> = {
-        let mut records = opponent_records(&facts);
-        records.truncate(OPPONENT_OPTIONS_LIMIT);
-        records.into_iter().map(|record| record.opponent).collect()
-    };
-    let comps = {
-        let mut options: Vec<CompOption> = facts
-            .iter()
-            .filter_map(|fact| fact.comp_id)
-            .collect::<HashSet<i64>>()
-            .into_iter()
-            .map(|comp_id| CompOption {
-                comp_id,
-                name: comp_label(comp_id, &names),
-            })
-            .collect();
-        options.sort_by(|a, b| a.name.cmp(&b.name).then(a.comp_id.cmp(&b.comp_id)));
-        options
-    };
-
-    let mut matching: Vec<&FightFact> = facts
-        .iter()
-        .filter(|fact| outcome.is_none_or(|wanted| fact.outcome == wanted))
-        .filter(|fact| query.comp_id.is_none_or(|id| fact.comp_id == Some(id)))
-        .filter(|fact| {
-            opponent_filter.as_deref().is_none_or(|needle| {
-                fact.opponent
-                    .as_deref()
-                    .is_some_and(|name| name.to_ascii_lowercase().contains(needle))
-            })
-        })
-        .filter(|fact| {
-            let players = fact.stats.map(|s| s.players);
-            query
-                .min_players
-                .is_none_or(|min| players.is_some_and(|p| p >= min))
-                && query
-                    .max_players
-                    .is_none_or(|max| players.is_some_and(|p| p <= max))
-        })
-        .collect();
-
-    let summary = tally_of(matching.iter().copied()).totals(financials);
-
-    matching.sort_by(|a, b| {
-        let ordering = match sort {
-            FightSort::StartedAt => a.started_at.cmp(&b.started_at),
-            FightSort::Players => a.stats.map(|s| s.players).cmp(&b.stats.map(|s| s.players)),
-            FightSort::Kills => a.stats.map(|s| s.kills).cmp(&b.stats.map(|s| s.kills)),
-            FightSort::Deaths => a.stats.map(|s| s.deaths).cmp(&b.stats.map(|s| s.deaths)),
-            FightSort::KillFame => a
-                .stats
-                .map(|s| s.kill_fame)
-                .cmp(&b.stats.map(|s| s.kill_fame)),
-            FightSort::Kd => {
-                let kd = |fact: &FightFact| fact.stats.map(|s| kill_death_ratio(s.kills, s.deaths));
-                kd(a)
-                    .partial_cmp(&kd(b))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            }
-        };
-        let ordering = match order {
-            SortOrder::Asc => ordering,
-            SortOrder::Desc => ordering.reverse(),
-        };
-        ordering.then_with(|| match order {
-            SortOrder::Asc => a.id.cmp(&b.id),
-            SortOrder::Desc => b.id.cmp(&a.id),
-        })
-    });
-
-    let rows: Vec<IntelFightRow> = matching
-        .into_iter()
-        .map(|fact| fight_row(fact, &names, financials))
-        .collect();
-    let page = paginate_vec(
-        rows,
-        &PaginationParams {
-            page: query.page,
-            limit: query.limit,
-        },
-    );
-
-    Ok(IntelFightList {
-        period: window.view(earliest_of(&facts)),
-        items: page.items,
-        total_items: page.total_items,
-        total_pages: page.total_pages,
-        current_page: page.current_page,
-        limit: page.limit,
-        summary,
-        opponents,
-        comps,
-    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2933,145 +2716,6 @@ mod tests {
             .unwrap();
         assert!(overview.current.estimated_silver_lost.is_none());
         assert!(overview.recent_fights[0].estimated_silver_lost.is_none());
-    }
-
-    #[tokio::test]
-    async fn fights_are_filtered_by_outcome_opponent_comp_and_size() {
-        let db = seed_db().await;
-        let owner = insert_user(&db, "owner", None).await;
-        let comp_id = insert_comp(&db, "Frontline", owner).await;
-        let event_id = insert_event(&db, "ZvZ night", comp_id, owner).await;
-        seed_fight(Seed {
-            db: &db,
-            started_at: "2026-11-11T20:00:00Z",
-            outcome: "victory",
-            event_id: Some(event_id),
-            battle_id: 1,
-            opponent: "Alpha Guild",
-            players: 40,
-            kills: 30,
-            deaths: 5,
-        })
-        .await;
-        seed_fight(Seed {
-            db: &db,
-            started_at: "2026-11-10T20:00:00Z",
-            outcome: "defeat",
-            event_id: None,
-            battle_id: 2,
-            opponent: "Beta Guild",
-            players: 10,
-            kills: 2,
-            deaths: 9,
-        })
-        .await;
-
-        let base = FightsQuery {
-            period: Some("30d".to_string()),
-            from: None,
-            to: None,
-            outcome: None,
-            opponent: None,
-            comp_id: None,
-            min_players: None,
-            max_players: None,
-            sort: None,
-            order: None,
-            page: None,
-            limit: None,
-        };
-        // `build_fights` resolves "now" itself, so anchor the fixtures to a custom window.
-        let all = FightsQuery {
-            period: None,
-            from: Some("2026-11-01T00:00:00Z".to_string()),
-            to: Some("2026-11-12T00:00:00Z".to_string()),
-            ..base.clone()
-        };
-        let listed = build_fights(&db, &all, true).await.unwrap();
-        assert_eq!(listed.total_items, 2);
-        assert_eq!(listed.items[0].fight_id, 1, "newest first by default");
-        assert_eq!(listed.items[0].comp_name.as_deref(), Some("Frontline"));
-        assert_eq!(listed.items[0].opponent.as_deref(), Some("Alpha Guild"));
-        assert_eq!(listed.summary.fights, 2);
-        assert_eq!(listed.comps.len(), 1);
-        assert_eq!(listed.opponents.len(), 2);
-
-        let wins = build_fights(
-            &db,
-            &FightsQuery {
-                outcome: Some("victory".to_string()),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(wins.total_items, 1);
-        assert_eq!(wins.summary.wins, 1);
-        // The filter options stay unfiltered so the dropdowns do not collapse.
-        assert_eq!(wins.opponents.len(), 2);
-
-        let by_opponent = build_fights(
-            &db,
-            &FightsQuery {
-                opponent: Some("beta".to_string()),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(by_opponent.items.len(), 1);
-        assert_eq!(by_opponent.items[0].fight_id, 2);
-
-        let by_comp = build_fights(
-            &db,
-            &FightsQuery {
-                comp_id: Some(comp_id),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(by_comp.total_items, 1);
-
-        let large = build_fights(
-            &db,
-            &FightsQuery {
-                min_players: Some(30),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(large.total_items, 1);
-        assert_eq!(large.items[0].fight_id, 1);
-
-        let none = build_fights(
-            &db,
-            &FightsQuery {
-                outcome: Some("draw".to_string()),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(none.total_items, 0);
-        assert!(none.summary.win_rate.is_none());
-
-        let bad = build_fights(
-            &db,
-            &FightsQuery {
-                outcome: Some("flawless".to_string()),
-                ..all
-            },
-            true,
-        )
-        .await;
-        assert!(bad.is_err());
     }
 
     #[tokio::test]

@@ -13,9 +13,8 @@ use chrono::{DateTime, Utc};
 
 use crate::alliance::IntelAlliance;
 use crate::analytics::{
-    FightsQuery, IntelComps, IntelFightList, IntelOverview, IntelPlayer, IntelRoster, PeriodParams,
-    Window, build_alliance, build_comps, build_fights, build_killers, build_overview, build_player,
-    build_roster,
+    IntelComps, IntelOverview, IntelPlayer, IntelRoster, PeriodParams, Window, build_alliance,
+    build_comps, build_killers, build_overview, build_player, build_roster,
 };
 use crate::auto_scout::{BackfillOutcome, scout_snapshots_before};
 use crate::cache::ReportCache;
@@ -137,7 +136,6 @@ pub fn router() -> Router {
         .route("/report/refresh", post(refresh_guild_report))
         .route("/players/{user_id}", get(player_report))
         .route("/overview", get(overview))
-        .route("/fights", get(our_fights))
         .route("/comps", get(our_comps))
         .route("/weapon-roles", get(weapon_roles))
         .route("/killers", get(killers))
@@ -797,45 +795,6 @@ pub async fn overview(
     let window = Window::resolve(&params)?;
     Ok(Json(ApiResponse::new(
         build_overview(&db, &window, financials).await?,
-    )))
-}
-
-/// Our fights over a period, filterable and sortable.
-///
-/// # Errors
-///
-/// Returns `403 Forbidden` without `intel.view`, or `400` for an unknown period, outcome or sort.
-#[utoipa::path(
-    get,
-    path = "/api/intel/fights",
-    tag = "intel",
-    summary = "Our fights for a period",
-    description = "Canonical fights from our side: outcome (as stored on the fight), opponent \
-        guild, comp, friendly and enemy player counts, kills, deaths, fame and item power. \
-        Filter by outcome, opponent name, comp and friendly player count; sort by start time, \
-        players, kills, deaths, kill fame or K/D. `summary` covers every fight matching the \
-        filters, and `opponents`/`comps` list the filter options for the whole period. Rows link \
-        to the fight detail page by `fight_id`.",
-    security(("session_cookie" = ["intel.view"])),
-    params(FightsQuery),
-    responses(
-        (status = 200, description = "Fights listed", body = ApiResponse<IntelFightList>),
-        (status = 400, description = "Invalid filter", body = ProblemDetails),
-        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
-    )
-)]
-pub async fn our_fights(
-    user: UserContext,
-    Extension(perms): Extension<Permissions>,
-    Extension(db): Extension<sea_orm::DatabaseConnection>,
-    Query(query): Query<FightsQuery>,
-) -> Result<Json<ApiResponse<IntelFightList>>, AppError> {
-    user.require(&perms, Permission::IntelView).await?;
-    let financials = user
-        .has_permission(&perms, Permission::IntelReportView)
-        .await;
-    Ok(Json(ApiResponse::new(
-        build_fights(&db, &query, financials).await?,
     )))
 }
 
