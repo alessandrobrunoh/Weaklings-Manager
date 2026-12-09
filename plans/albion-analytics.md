@@ -1,6 +1,6 @@
 # Analisi Albion: integrare le statistiche dello showcase nel gestionale
 
-> Stato: **proposta**, nessuna implementazione. Modalità: Full (backend + frontend + dati, molte pagine esistenti toccate).
+> Stato: **slice 0–8 implementate** sul branch `feat/albion-analytics` (09-12-2026). Modalità: Full (backend + frontend + dati, molte pagine esistenti toccate).
 > Fonti: ispezione di `apps/backend`, `apps/frontend`, `docs/mockups/showcase/` (09-12-2026). I percorsi sono relativi a `apps/`.
 
 ## 1. Obiettivo
@@ -143,3 +143,10 @@ Ogni slice è un commit (o più) indipendente sul branch `feat/albion-analytics`
 - **§4.6 Statistiche di vita (slice 4)**: la tabella `albion_member_stats` tiene solo l'ultima copia per personaggio (Albion dà totali di vita, non storici). Il worker per tenant passa ogni ora e scarica solo se la copia ha più di 20 ore, con lo stesso controllo di stato tenant della battle sync. Pesca/agricoltura/Crystal League sono salvati, nel roster si mostrano PvE, raccolta, crafting, pesca e agricoltura.
 - **§4.7 Membro (slice 4)**: `IntelPlayer` aggiunge `deaths` (chi lo uccide e con cosa, dalle colonne `credited_*`, ripiego sull'ultimo colpo per le kill vecchie) e `guild_lifetime` (mediana di gilda per ogni cifra di vita).
 - **§5 Componenti condivisi**: il fight ha i suoi componenti (`app-fight-sides`, `app-fight-kills`) alimentati da DTO del backend; `battle-detail` ha solo smesso di dedurre i ruoli. La migrazione del kill feed della battaglia sugli stessi componenti resta da fare (richiede lo stesso DTO risolto per la battaglia).
+
+### Scostamenti in implementazione (slice 5–8)
+
+- **§4.7 Composizioni (slice 5)**: `GET /api/intel/comps` aggiunge `analysis` (funzione pura `comp_analysis::analyze`): ruoli per taglia del fight, win rate per quota healer, mix di ruoli nostri/avversari, armi con il loro record (almeno 2 fight), morti per ruolo. La tabella armi → ruolo è un pannello di riferimento caricato solo all'apertura (`GET /api/intel/weapon-roles`).
+- **§4.7 Avversari (slice 6)**: `GET /api/intel/killers` legge `battle_kills` (colonne `credited_*`, ripiego sull'ultimo colpo) nelle due direzioni; il lato è deciso per battaglia da `battle_player_stats.is_friendly`, quindi gli alleati contano come noi. Nessuna tabella `battle_kill_participants`: le colonne bastano. Nuovo tab "Chi ci uccide" dentro Avversari, con `intel.opponents.view`.
+- **§4.7 Alleanza (slice 7)**: `GET /api/intel/alliance` usa `battle_guild_stats` (righe amiche) dei fight del periodo: per gilda presenza, record, giocatori medi, kill, fame e quota di giocatori/kill della nostra parte. "Insieme" = due o più nostre gilde nello stesso fight, così funziona anche per i tenant alleanza senza gilda propria. La storia dei tag d'alleanza e i cambi di gilda dello showcase restano fuori (servono dati che il gestionale non salva).
+- **§5 Pulizia (slice 8)**: `/guild` e `/fights/trends` reindirizzano a `/intel`, `/intel/fights` a `/battles` (il tab Fight di Intel sparisce; i filtri per comp e taglia di quella lista non hanno un equivalente in Battaglie, il record per comp è in Composizioni). Dal report di gilda l'unica parte senza altra casa, le operazioni eventi (riempimento posti, ruoli scoperti, inattivi), va in Intel → Membri come pannello solo officer; economia resta in `/admin/finance`, classifiche in `/season`. Tolte 115 chiavi i18n rimaste orfane. Nessuna pagina toccata usava `app-stat-card`. Gli endpoint backend `GET /api/intel/fights` e `GET /api/fights/trends` non hanno più client e restano da rimuovere.
