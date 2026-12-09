@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Mass</title>
+<link rel="stylesheet" href="showcase.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="lib.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const { D, C } = SC;
+const MIN_OPTIONS = [1, 3, 5, 8, 10, 15];
+const params = new URLSearchParams(location.search);
+const MIN = Math.max(1, Number(params.get('min')) || 5);
+const SESSION_GAP = 40 * 60; // battles closer than this belong to the same mass night
+const HOURS = [...Array(24).keys()];
+const hh = (h) => `${String(((h % 24) + 24) % 24).padStart(2, '0')}:00`;
+const hourDec = (t) => { const d = new Date(t * 1000); return d.getHours() + d.getMinutes() / 60; };
+const weekKey = (t) => { const d = new Date(t * 1000); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return SC.dayKey(d.getTime() / 1000); };
+const longDay = (key) => new Date(key).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'short' });
+const kd = (k, d) => (d ? k / d : k);
+const HEAT = ['#2b2c36', '#3a4a8a', '#5865f2', '#a3aaf5'];
+const VMAP = { orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: C.muted }, inRange: { color: HEAT } };
+
+// ---------------------------------------------------------------- data
+const allBattles = D.battles;
+const masses = allBattles.filter((b) => b.us.p >= MIN).map((b) => ({
+  ...b, dur: Math.max(0, b.end - b.start), h: SC.hourOf(b.start), wd: SC.weekdayOf(b.start), day: SC.dayKey(b.start), names: b.ourPlayers.map((p) => p.n),
+}));
+const memberNames = new Set(D.members.map((m) => m.n));
+
+const sessions = [];
+masses.forEach((b) => {
+  const s = sessions[sessions.length - 1];
+  if (s && b.start - s.end <= SESSION_GAP) { s.list.push(b); s.end = Math.max(s.end, b.end); b.names.forEach((n) => s.names.add(n)); }
+  else sessions.push({ start: b.start, end: b.end, list: [b], names: new Set(b.names) });
+});
+sessions.forEach((s) => { s.dur = s.end - s.start; s.k = SC.sum(s.list, (b) => b.us.k); s.d = SC.sum(s.list, (b) => b.us.d); s.peak = Math.max(...s.list.map((b) => b.us.p)); });
+
+const P = {};
+masses.forEach((b, i) => b.ourPlayers.forEach((p) => {
+  const r = P[p.n] || (P[p.n] = { n: p.n, m: 0, k: 0, d: 0, kf: 0, hours: {}, wd: {}, last: 0, first: Infinity, idx: new Set() });
+  r.m++; r.k += p.k; r.d += p.d; r.kf += p.kf;
+  r.hours[b.h] = (r.hours[b.h] || 0) + 1; r.wd[b.wd] = (r.wd[b.wd] || 0) + 1;
+  r.last = Math.max(r.last, b.start); r.first = Math.min(r.first, b.start); r.idx.add(i);
+}));
+const players = Object.values(P).sort((a, b) => b.m - a.m || b.kf - a.kf);
+players.forEach((r) => {
+  r.rate = (r.m / masses.length) * 100;
+  r.sessions = sessions.filter((s) => s.names.has(r.n)).length;
+  r.favH = Number(SC.top(r.hours, 1)[0][0]);
+  r.member = memberNames.has(r.n);
+});
+const never = D.members.filter((m) => !P[m.n]).sort((a, b) => b.kf - a.kf);
+
+// ---------------------------------------------------------------- page
+const main = SC.page({
+  title: 'Mass',
+  subtitle: `Quando, quanto e chi massa in ${SC.esc(D.guild.name)}. Un mass è una battaglia in cui eravamo almeno in <b>${MIN}</b>; le battaglie a meno di 40 minuti l'una dall'altra formano una <b>serata di mass</b>.`,
+  active: 'mass.html',
+  meta: allBattles.length ? [`Battaglie dal ${SC.date(allBattles[0].start)} al ${SC.date(allBattles[allBattles.length - 1].start)}`, 'Orari in ora locale'] : [],
+});
+const picker = SC.append(main.querySelector('.hero'), `<label class="row" style="gap:8px;margin-top:6px"><span class="eyebrow">Conta come mass da</span><select class="select" aria-label="Minimo dei nostri presenti">${MIN_OPTIONS.map((n) => `<option value="${n}" ${n === MIN ? 'selected' : ''}>${n} ${n === 1 ? 'giocatore' : 'giocatori'} in su</option>`).join('')}</select></label>`);
+picker.querySelector('select').addEventListener('change', (ev) => { location.search = `?min=${ev.target.value}`; });
+
+if (!masses.length) {
+  SC.append(main, `<section class="card"><p class="insight">Nessuna battaglia con almeno ${MIN} dei nostri. Abbassa la soglia.</p></section>`);
+} else {
+  render();
+}
+
+function render() {
+  const hourCount = HOURS.map((h) => masses.filter((b) => b.h === h).length);
+  const hourPres = HOURS.map((h) => SC.sum(masses.filter((b) => b.h === h), (b) => b.us.p));
+  let bestS = 0, best = -1;
+  for (let s = 0; s < 24; s++) { const v = hourCount[s] + hourCount[(s + 1) % 24] + hourCount[(s + 2) % 24]; if (v > best) { best = v; bestS = s; } }
+  const peakH = hourCount.indexOf(Math.max(...hourCount));
+  const sizes = masses.map((b) => b.us.p);
+  const core = players.filter((r) => r.rate >= 50).length;
+
+  SC.band(main, [
+    { l: 'Mass', v: SC.int(masses.length), h: `su ${allBattles.length} battaglie` },
+    { l: 'Serate di mass', v: SC.int(sessions.length), h: `durata media ${SC.mmss(SC.avg(sessions, (s) => s.dur) / 60)} h` },
+    { l: 'Presenti per mass', v: SC.int(SC.median(sizes)), h: `mediana · media ${SC.dec(SC.avg(sizes), 1)} · record ${Math.max(...sizes)}` },
+    { l: 'Ora di punta', v: hh(peakH), c: 'pos', h: `${hourCount[peakH]} mass partono in quell'ora` },
+    { l: 'Giocatori diversi', v: SC.int(players.length), h: `${core} fissi (almeno metà dei mass)` },
+    { l: 'Presenze totali', v: SC.int(SC.sum(sizes)), h: `${SC.int(SC.sum(masses, (b) => b.us.k))} kill · ${SC.int(SC.sum(masses, (b) => b.us.d))} morti` },
+  ]);
+
+  // ============================================================ QUANDO
+  SC.heading(main, 'Quando massiamo', 'Ore, giorni e serate: le fasce in cui la gilda si muove in gruppo.');
+  const g1 = SC.grid(main);
+
+  const wraps = bestS + 2 > 23;
+  SC.section(g1, {
+    title: 'A che ora massiamo', wide: true,
+    insight: `La fascia d'oro è <b>${hh(bestS)}–${hh(bestS + 3)}</b>: lì partono ${best} mass su ${masses.length} (${SC.pct((best / masses.length) * 100)}). Le barre contano i mass per ora di inizio, la linea dice quanti eravamo in media.`,
+    legend: [[C.primary, 'Mass'], [C.warning, 'Presenti in media']],
+    option: {
+      grid: { top: 16, bottom: 30, left: 40, right: 44 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const h = ps[0].dataIndex; return `<b>${hh(h)}–${hh(h + 1)}</b><br>${hourCount[h]} mass · ${hourPres[h]} presenze<br>${hourCount[h] ? SC.dec(hourPres[h] / hourCount[h], 1) : '—'} presenti in media`; } },
+      xAxis: { type: 'category', data: HOURS.map(String), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => hh(Number(v)) } },
+      yAxis: [{ type: 'value', minInterval: 1, ...SC.AXIS }, { type: 'value', ...SC.AXIS, splitLine: { show: false } }],
+      series: [
+        { name: 'Mass', type: 'bar', data: hourCount.map((v, h) => ({ value: v, itemStyle: { color: h === peakH ? C.primary : '#3f4aa8', borderRadius: [4, 4, 0, 0] } })), barMaxWidth: 26,
+          markArea: wraps ? undefined : { silent: true, itemStyle: { color: 'rgba(88,101,242,0.10)' }, label: { show: true, position: 'insideTop', color: C.sec, fontSize: 11, formatter: 'fascia d\'oro' }, data: [[{ xAxis: String(bestS) }, { xAxis: String(bestS + 2) }]] } },
+        { name: 'Presenti in media', type: 'line', yAxisIndex: 1, smooth: true, connectNulls: true, data: hourCount.map((c, h) => (c ? +(hourPres[h] / c).toFixed(1) : null)), lineStyle: { color: C.warning, width: 2 }, itemStyle: { color: C.warning }, symbolSize: 6 },
+      ],
+    }, height: 320,
+  });
+
+  const maxPres = Math.max(...hourPres);
+  SC.section(g1, {
+    title: "L'orologio del mass",
+    insight: `Presenze totali per ora del giorno, come un quadrante di 24 ore. Il picco è alle <b>${hh(hourPres.indexOf(maxPres))}</b> con ${maxPres} presenze.`,
+    option: {
+      polar: { radius: ['14%', '80%'] }, tooltip: { ...SC.TOOLTIP, formatter: (p) => `${hh(p.dataIndex)}: <b>${p.value}</b> presenze in ${hourCount[p.dataIndex]} mass` },
+      angleAxis: { type: 'category', data: HOURS.map((h) => `${h}`), startAngle: 90, clockwise: true, axisLine: { lineStyle: { color: C.axis } }, axisTick: { show: false }, axisLabel: { color: C.muted, fontSize: 11 }, splitLine: { show: true, lineStyle: { color: C.grid } } },
+      radiusAxis: { axisLabel: { show: false }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: C.grid, type: 'dashed' } } },
+      series: [{ type: 'bar', coordinateSystem: 'polar', data: hourPres.map((v) => ({ value: v, itemStyle: { color: v >= maxPres * 0.6 ? C.primary : v > 0 ? '#3a4a8a' : C.surface } })), barCategoryGap: '6%', itemStyle: { borderRadius: 3 } }],
+    }, height: 340,
+  });
+
+  const cells = {};
+  masses.forEach((b) => { const key = `${b.wd}-${b.h}`; (cells[key] = cells[key] || []).push(b); });
+  const punch = Object.entries(cells).map(([key, l]) => { const [d, h] = key.split('-').map(Number); return [h, d, l.length, SC.sum(l, (b) => b.us.p)]; });
+  const bestCell = punch.slice().sort((a, b) => b[2] - a[2] || b[3] - a[3])[0];
+  SC.section(g1, {
+    title: 'Giorno e ora',
+    insight: `Mass per giorno della settimana e ora. L'appuntamento fisso: <b>${SC.WEEKDAYS[bestCell[1]]} alle ${hh(bestCell[0])}</b> (${bestCell[2]} mass).`,
+    option: {
+      grid: { top: 10, bottom: 50, left: 44, right: 10 }, tooltip: { ...SC.TOOLTIP, formatter: (p) => `${SC.WEEKDAYS[p.value[1]]} ${hh(p.value[0])}: <b>${p.value[2]}</b> mass · ${SC.dec(p.value[3] / p.value[2], 1)} presenti in media` },
+      xAxis: { type: 'category', data: HOURS.map(String), ...SC.AXIS }, yAxis: { type: 'category', data: SC.WEEKDAYS, inverse: true, ...SC.AXIS },
+      visualMap: { ...VMAP, min: 0, max: Math.max(...punch.map((p) => p[2])), dimension: 2 },
+      series: [{ type: 'heatmap', data: punch, itemStyle: { borderColor: C.surface, borderWidth: 2, borderRadius: 3 } }],
+    }, height: 320,
+  });
+
+  const wdCount = SC.WEEKDAYS.map((_, d) => masses.filter((b) => b.wd === d).length);
+  const wdAvg = SC.WEEKDAYS.map((_, d) => { const l = masses.filter((b) => b.wd === d); return l.length ? +SC.avg(l, (b) => b.us.p).toFixed(1) : null; });
+  const bestWd = wdCount.indexOf(Math.max(...wdCount));
+  SC.section(g1, {
+    title: 'I giorni del mass',
+    insight: `Il giorno con più mass è il <b>${['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'][bestWd]}</b> (${wdCount[bestWd]}). La linea mostra quanti eravamo in media.`,
+    legend: [[C.ally, 'Mass'], [C.warning, 'Presenti in media']],
+    option: {
+      grid: { top: 16, bottom: 30, left: 36, right: 40 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: SC.WEEKDAYS, ...SC.AXIS }, yAxis: [{ type: 'value', minInterval: 1, ...SC.AXIS }, { type: 'value', ...SC.AXIS, splitLine: { show: false } }],
+      series: [
+        { name: 'Mass', type: 'bar', data: wdCount, barMaxWidth: 34, itemStyle: { color: C.ally, borderRadius: [4, 4, 0, 0] } },
+        { name: 'Presenti in media', type: 'line', yAxisIndex: 1, data: wdAvg, connectNulls: true, smooth: true, lineStyle: { color: C.warning, width: 2 }, itemStyle: { color: C.warning } },
+      ],
+    }, height: 320,
+  });
+
+  const dayPres = {}, dayMass = {};
+  masses.forEach((b) => { dayPres[b.day] = (dayPres[b.day] || 0) + b.us.p; dayMass[b.day] = (dayMass[b.day] || 0) + 1; });
+  const bestDay = SC.top(dayPres, 1)[0];
+  const calendarCard = SC.section(g1, {
+    title: 'Il mese dei mass', wide: true,
+    insight: `Ogni giorno colorato per presenze totali, il numero è quanti mass. ${Object.keys(dayMass).length} giorni con almeno un mass. Il giorno più pieno: <b>${longDay(bestDay[0])}</b> con ${bestDay[1]} presenze.`,
+    option: {
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => `${longDay(p.value[0])}<br><b>${p.value[2]}</b> mass · ${p.value[1]} presenze` },
+      visualMap: { ...VMAP, min: 0, max: bestDay[1], dimension: 1 },
+      calendar: {
+        top: 30, left: 40, right: 20, cellSize: ['auto', 30], range: [SC.dayKey(allBattles[0].start), SC.dayKey(allBattles[allBattles.length - 1].start)],
+        itemStyle: { color: C.bg, borderColor: C.surface, borderWidth: 3 }, splitLine: { lineStyle: { color: C.axis } },
+        dayLabel: { firstDay: 1, color: C.muted, fontSize: 11, nameMap: ['D', 'L', 'M', 'M', 'G', 'V', 'S'] },
+        monthLabel: { color: C.sec, fontSize: 12, nameMap: ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'] }, yearLabel: { show: false },
+      },
+      series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: Object.keys(dayPres).map((d) => [d, dayPres[d], dayMass[d]]), label: { show: true, color: '#fff', fontSize: 11, formatter: (p) => p.value[2] } }],
+    }, height: 300,
+  }).card;
+
+  SC.section(g1, {
+    title: 'Ogni mass nel tempo', wide: true,
+    insight: 'Un punto per mass: giorno in orizzontale, ora di inizio in verticale, grandezza per quanti eravamo. Blu se abbiamo fatto più kill che morti, rosso se il contrario.',
+    legend: [[C.ally, 'Più kill'], [C.enemy, 'Più morti'], [C.third, 'Pari']],
+    option: {
+      grid: { top: 16, bottom: 36, left: 50, right: 20 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => { const b = masses[p.dataIndex]; return `<b>${SC.dateTime(b.start)}</b><br>${b.us.p} dei nostri su ${b.players} · durata ${SC.mmss(b.dur)}<br>Noi: ${b.us.k} kill, ${b.us.d} morti`; } },
+      xAxis: { type: 'time', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => SC.date(v / 1000) } },
+      yAxis: { type: 'value', min: 0, max: 24, interval: 3, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => (v === 24 ? '24:00' : hh(v)) } },
+      series: [{ type: 'scatter', data: masses.map((b) => ({ value: [b.start * 1000, +hourDec(b.start).toFixed(2)], symbolSize: 6 + Math.sqrt(b.us.p) * 5, itemStyle: { color: b.us.k > b.us.d ? C.ally : b.us.k < b.us.d ? C.enemy : C.third, opacity: 0.8, borderColor: C.surface, borderWidth: 1 } })) }],
+    }, height: 340,
+  });
+
+  const sess = sessions.slice().reverse();
+  const minH = Math.floor(Math.min(...sess.map((s) => hourDec(s.start))));
+  const maxH = Math.ceil(Math.max(...sess.map((s) => hourDec(s.start) + s.dur / 3600)));
+  SC.section(g1, {
+    title: 'Le serate di mass', wide: true,
+    insight: `Ogni riga è una serata, dalla prima all'ultima battaglia. Il numero è quanti di noi si sono visti in tutta la serata. La più lunga: <b>${SC.dateTime(sessions.slice().sort((a, b) => b.dur - a.dur)[0].start)}</b>, ${SC.mmss(Math.max(...sessions.map((s) => s.dur)) / 60)} ore.`,
+    option: {
+      grid: { top: 10, bottom: 30, left: 120, right: 50 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => { const s = sess[p.dataIndex]; return `<b>${SC.dateTime(s.start)} → ${SC.time(s.end)}</b><br>${s.list.length} battaglie · ${s.names.size} giocatori diversi · picco ${s.peak}<br>${s.k} kill, ${s.d} morti`; } },
+      xAxis: { type: 'value', min: minH, max: maxH, interval: 1, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => hh(v) } },
+      yAxis: { type: 'category', data: sess.map((s) => SC.dateTime(s.start)), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, fontSize: 10 } },
+      series: [
+        { type: 'bar', stack: 'g', silent: true, data: sess.map((s) => +hourDec(s.start).toFixed(2)), itemStyle: { color: 'transparent' }, tooltip: { show: false } },
+        { type: 'bar', stack: 'g', barWidth: 10, data: sess.map((s) => ({ value: Math.max(0.08, s.dur / 3600), itemStyle: { color: s.k >= s.d ? C.ally : C.enemy, borderRadius: 4 } })), label: { show: true, position: 'right', color: C.sec, fontSize: 10, formatter: (p) => sess[p.dataIndex].names.size } },
+      ],
+    }, height: Math.max(260, sess.length * 18 + 50),
+  });
+
+  const sBuckets = [['< 5 min', 0, 300], ['5–15 min', 300, 900], ['15–30 min', 900, 1800], ['30–60 min', 1800, 3600], ['1–2 ore', 3600, 7200], ['oltre 2 ore', 7200, Infinity]];
+  const sbRows = sBuckets.map(([l, a, b]) => { const list = sessions.filter((s) => s.dur >= a && s.dur < b); return { l, n: list.length, ppl: list.length ? +SC.avg(list, (s) => s.names.size).toFixed(1) : null }; });
+  const sessionLengthCard = SC.section(g1, {
+    title: 'Quanto dura una serata',
+    insight: `Serate per durata. Mediana: <b>${Math.round(SC.median(sessions.map((s) => s.dur)) / 60)} minuti</b>. La linea dice quanti giocatori diversi passano in media.`,
+    legend: [[C.info, 'Serate'], [C.warning, 'Giocatori in media']],
+    option: {
+      grid: { top: 16, bottom: 30, left: 36, right: 40 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: sbRows.map((r) => r.l), ...SC.AXIS }, yAxis: [{ type: 'value', minInterval: 1, ...SC.AXIS }, { type: 'value', ...SC.AXIS, splitLine: { show: false } }],
+      series: [
+        { name: 'Serate', type: 'bar', data: sbRows.map((r) => r.n), barMaxWidth: 34, itemStyle: { color: C.info, borderRadius: [4, 4, 0, 0] } },
+        { name: 'Giocatori in media', type: 'line', yAxisIndex: 1, data: sbRows.map((r) => r.ppl), connectNulls: true, lineStyle: { color: C.warning, width: 2 }, itemStyle: { color: C.warning } },
+      ],
+    }, height: 300,
+  }).card;
+
+  const fBuckets = [['< 1 min', 0, 60], ['1–3 min', 60, 180], ['3–5 min', 180, 300], ['5–10 min', 300, 600], ['10–20 min', 600, 1200], ['oltre 20', 1200, Infinity]];
+  const fightLengthCard = SC.section(g1, {
+    title: 'Quanto dura un fight',
+    insight: `Durata di ogni battaglia di mass, dalla prima all'ultima kill. Mediana: <b>${SC.mmss(SC.median(masses.map((b) => b.dur)))}</b>.`,
+    option: {
+      grid: { top: 16, bottom: 30, left: 36, right: 16 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: fBuckets.map((b) => b[0]), ...SC.AXIS }, yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      series: [{ name: 'Mass', type: 'bar', data: fBuckets.map(([, a, b]) => masses.filter((m) => m.dur >= a && m.dur < b).length), barMaxWidth: 34, itemStyle: { color: C.cat[6], borderRadius: [4, 4, 0, 0] } }],
+    }, height: 300,
+  }).card;
+  // Keep the half-width cards in pairs so the wide ones never leave a hole in the grid.
+  g1.insertBefore(fightLengthCard, calendarCard);
+
+  // ============================================================ QUANTO
+  SC.heading(main, 'Quanto massiamo', 'Quanti siamo, come cambia nel tempo e se più gente vuol dire fight migliori.');
+  const g2 = SC.grid(main);
+
+  const sizeCount = SC.countBy(masses, (b) => b.us.p);
+  const sizeKeys = Object.keys(sizeCount).map(Number).sort((a, b) => a - b);
+  SC.section(g2, {
+    title: 'Quanti siamo',
+    insight: `Mass per numero dei nostri presenti. Di solito siamo <b>${SC.int(SC.median(sizes))}</b>; il ${SC.pct((masses.filter((b) => b.us.p >= 10).length / masses.length) * 100)} dei mass arriva a 10 o più.`,
+    option: {
+      grid: { top: 16, bottom: 36, left: 36, right: 16 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => `${ps[0].name} dei nostri: <b>${ps[0].value}</b> mass` },
+      xAxis: { type: 'category', data: sizeKeys.map(String), name: 'presenti', nameLocation: 'middle', nameGap: 24, ...SC.AXIS }, yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      series: [{ type: 'bar', data: sizeKeys.map((s) => sizeCount[s]), barMaxWidth: 26, itemStyle: { color: C.primary, borderRadius: [4, 4, 0, 0] } }],
+    }, height: 300,
+  });
+
+  const ma = masses.map((_, i) => { const w = masses.slice(Math.max(0, i - 4), i + 1); return +SC.avg(w, (b) => b.us.p).toFixed(1); });
+  const half = Math.floor(masses.length / 2);
+  const firstHalf = SC.avg(masses.slice(0, half), (b) => b.us.p), secondHalf = SC.avg(masses.slice(half), (b) => b.us.p);
+  SC.section(g2, {
+    title: 'Presenze nel tempo',
+    insight: `Ogni punto è un mass, la linea è la media sugli ultimi 5. ${half ? `Nella seconda metà del periodo siamo in media <b>${SC.dec(secondHalf, 1)}</b> contro ${SC.dec(firstHalf, 1)} della prima (${secondHalf >= firstHalf ? 'in crescita' : 'in calo'}).` : ''}`,
+    legend: [[C.ally, 'Presenti'], [C.warning, 'Media mobile']],
+    option: {
+      grid: { top: 16, bottom: 30, left: 36, right: 16 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis' },
+      xAxis: { type: 'time', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => SC.date(v / 1000) } }, yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      series: [
+        { name: 'Presenti', type: 'scatter', data: masses.map((b) => [b.start * 1000, b.us.p]), symbolSize: 8, itemStyle: { color: C.ally, opacity: 0.7 } },
+        { name: 'Media mobile', type: 'line', smooth: true, symbol: 'none', data: masses.map((b, i) => [b.start * 1000, ma[i]]), lineStyle: { color: C.warning, width: 2.5 }, areaStyle: { color: 'rgba(253,162,32,0.08)' } },
+      ],
+    }, height: 300,
+  });
+
+  const weeks = SC.groupBy(masses, (b) => weekKey(b.start));
+  const weekKeys = Object.keys(weeks).sort();
+  const seen = new Set();
+  const weekRows = weekKeys.map((w) => { const names = new Set(weeks[w].flatMap((b) => b.names)); const fresh = [...names].filter((n) => !seen.has(n)); fresh.forEach((n) => seen.add(n)); return { w, n: weeks[w].length, names: names.size, fresh: fresh.length, back: names.size - fresh.length }; });
+  SC.section(g2, {
+    title: 'Settimana per settimana',
+    insight: 'Giocatori diversi visti ai mass ogni settimana: in blu chi c\'era già, in verde chi si vede per la prima volta. La linea conta i mass.',
+    legend: [[C.ally, 'Già visti'], [C.success, 'Nuovi'], [C.warning, 'Mass']],
+    option: {
+      grid: { top: 16, bottom: 30, left: 36, right: 36 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: weekRows.map((r) => `sett. ${new Date(r.w).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`), ...SC.AXIS },
+      yAxis: [{ type: 'value', minInterval: 1, ...SC.AXIS }, { type: 'value', minInterval: 1, ...SC.AXIS, splitLine: { show: false } }],
+      series: [
+        { name: 'Già visti', type: 'bar', stack: 'p', data: weekRows.map((r) => r.back), barMaxWidth: 40, itemStyle: { color: C.ally } },
+        { name: 'Nuovi', type: 'bar', stack: 'p', data: weekRows.map((r) => r.fresh), itemStyle: { color: C.success, borderRadius: [4, 4, 0, 0] } },
+        { name: 'Mass', type: 'line', yAxisIndex: 1, data: weekRows.map((r) => r.n), lineStyle: { color: C.warning, width: 2 }, itemStyle: { color: C.warning } },
+      ],
+    }, height: 300,
+  });
+
+  const share = SC.avg(masses, (b) => b.us.p / b.players) * 100;
+  SC.section(g2, {
+    title: 'Noi e il resto del campo',
+    insight: `Quanti eravamo contro quanti giocatori c'erano in tutto (scala logaritmica). In media siamo il <b>${SC.pct(share)}</b> della battaglia. Punti più grandi = più kill nostre.`,
+    option: {
+      grid: { top: 16, bottom: 40, left: 44, right: 20 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => { const b = masses[p.dataIndex]; return `<b>${SC.dateTime(b.start)}</b><br>${b.us.p} dei nostri su ${b.players} (${SC.pct((b.us.p / b.players) * 100)})<br>${b.us.k} kill, ${b.us.d} morti`; } },
+      xAxis: { type: 'log', name: 'giocatori nella battaglia', nameLocation: 'middle', nameGap: 26, ...SC.AXIS }, yAxis: { type: 'value', name: 'dei nostri', minInterval: 1, ...SC.AXIS },
+      series: [{ type: 'scatter', data: masses.map((b) => ({ value: [b.players, b.us.p], symbolSize: 6 + Math.sqrt(b.us.k) * 4, itemStyle: { color: b.us.k > b.us.d ? C.ally : b.us.k < b.us.d ? C.enemy : C.third, opacity: 0.75 } })) }],
+    }, height: 300,
+  });
+
+  const zb = [[1, 4], [5, 9], [10, 14], [15, Infinity]].filter(([, b]) => b >= MIN).map(([a, b]) => [Math.max(a, MIN), b]);
+  const zRows = zb.map(([a, b]) => { const l = masses.filter((m) => m.us.p >= a && m.us.p <= b); const k = SC.sum(l, (m) => m.us.k), d = SC.sum(l, (m) => m.us.d); return { l: b === Infinity ? `${a}+` : `${a}–${b}`, n: l.length, kd: l.length ? +kd(k, d).toFixed(2) : null, win: l.length ? Math.round((l.filter((m) => m.us.k > m.us.d).length / l.length) * 100) : null }; });
+  const bestZ = zRows.filter((r) => r.n).sort((a, b) => b.kd - a.kd)[0];
+  SC.section(g2, {
+    title: 'Più siamo, meglio va?',
+    insight: `Mass raggruppati per quanti eravamo. Il rapporto kill/morti migliore arriva con <b>${bestZ.l}</b> dei nostri (${SC.dec(bestZ.kd)}). La linea è la percentuale di mass chiusi con più kill che morti.`,
+    legend: [[C.primary, 'K/D'], [C.success, '% in attivo']],
+    option: {
+      grid: { top: 16, bottom: 30, left: 40, right: 44 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = zRows[ps[0].dataIndex]; return `<b>${r.l} dei nostri</b> · ${r.n} mass<br>K/D ${SC.dec(r.kd)} · ${r.win ?? '—'}% in attivo`; } },
+      xAxis: { type: 'category', data: zRows.map((r) => `${r.l} (${r.n})`), ...SC.AXIS },
+      yAxis: [{ type: 'value', ...SC.AXIS }, { type: 'value', min: 0, max: 100, ...SC.AXIS, splitLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, formatter: '{value}%' } }],
+      series: [
+        { name: 'K/D', type: 'bar', data: zRows.map((r) => r.kd), barMaxWidth: 40, itemStyle: { color: C.primary, borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: C.sec, fontSize: 11, formatter: (p) => SC.dec(p.value) } },
+        { name: '% in attivo', type: 'line', yAxisIndex: 1, data: zRows.map((r) => r.win), lineStyle: { color: C.success, width: 2 }, itemStyle: { color: C.success }, symbolSize: 8 },
+      ],
+    }, height: 300,
+  });
+
+  g2.appendChild(sessionLengthCard);
+
+  // ============================================================ CHI
+  SC.heading(main, 'Chi massa', 'Presenze di ogni giocatore: chi c\'è sempre, a che ora, con chi, e chi non si vede.');
+  const g3 = SC.grid(main);
+
+  const topP = players.slice(0, 30);
+  SC.section(g3, {
+    title: 'Classifica presenze', wide: true,
+    insight: `Mass a cui ha partecipato ogni giocatore (primi ${topP.length}). In testa: <b>${SC.esc(players[0].n)}</b>, presente nel ${SC.pct(players[0].rate)} dei mass. In grigio chi oggi non è più in gilda.`,
+    legend: [[C.primary, 'Membro'], [C.third, 'Non più in gilda']],
+    option: {
+      grid: { top: 6, bottom: 20, left: 120, right: 70 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = topP[ps[0].dataIndex]; return `<b>${SC.esc(r.n)}</b><br>${r.m} mass (${SC.pct(r.rate)}) · ${r.sessions} serate<br>${r.k} kill, ${r.d} morti · ${SC.k(r.kf)} fame`; } },
+      xAxis: { type: 'value', minInterval: 1, ...SC.AXIS }, yAxis: { type: 'category', inverse: true, data: topP.map((r) => r.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+      series: [{ type: 'bar', data: topP.map((r) => ({ value: r.m, itemStyle: { color: r.member ? C.primary : C.third } })), barWidth: 12, itemStyle: { borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono', formatter: (p) => `${p.value} · ${SC.pct(topP[p.dataIndex].rate)}` } }],
+    }, height: topP.length * 22 + 40,
+  });
+
+  const presence = [];
+  topP.forEach((r, yi) => masses.forEach((b, xi) => { const p = b.ourPlayers.find((x) => x.n === r.n); if (p) presence.push([xi, yi, p.k, p.d]); }));
+  SC.section(g3, {
+    title: "Chi c'era, mass per mass", wide: true,
+    insight: 'Righe = giocatori, colonne = mass in ordine di tempo. Una cella piena vuol dire presente; più è chiara, più kill ha fatto. Si vedono subito i fissi e chi è sparito.',
+    option: {
+      grid: { top: 10, bottom: 70, left: 120, right: 16 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${SC.esc(topP[p.value[1]].n)}</b><br>${SC.dateTime(masses[p.value[0]].start)}<br>${p.value[2]} kill, ${p.value[3]} morti` },
+      xAxis: { type: 'category', data: masses.map((b) => SC.date(b.start)), ...SC.AXIS, splitArea: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, rotate: 45, fontSize: 10 } },
+      yAxis: { type: 'category', data: topP.map((r) => r.n), inverse: true, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', fontSize: 11 } },
+      visualMap: { ...VMAP, min: 0, max: Math.max(1, ...presence.map((p) => p[2])), dimension: 2, text: ['più kill', '0'], inRange: { color: ['#3a4a8a', '#5865f2', '#a3aaf5'] } },
+      series: [{ type: 'heatmap', data: presence, itemStyle: { borderColor: C.surface, borderWidth: 1, borderRadius: 2 } }],
+    }, height: topP.length * 18 + 110,
+  });
+
+  const topH = players.slice(0, 25);
+  const ph = []; topH.forEach((r, yi) => HOURS.forEach((h) => { if (r.hours[h]) ph.push([h, yi, r.hours[h]]); }));
+  SC.section(g3, {
+    title: 'Chi massa a che ora', wide: true,
+    insight: 'Per ogni giocatore, a quanti mass ha partecipato in ciascuna ora del giorno. Utile per sapere su chi contare a ogni orario.',
+    option: {
+      grid: { top: 10, bottom: 50, left: 120, right: 16 }, tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${SC.esc(topH[p.value[1]].n)}</b> alle ${hh(p.value[0])}: ${p.value[2]} mass` },
+      xAxis: { type: 'category', data: HOURS.map(String), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => hh(Number(v)) } },
+      yAxis: { type: 'category', data: topH.map((r) => r.n), inverse: true, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', fontSize: 11 } },
+      visualMap: { ...VMAP, min: 0, max: Math.max(...ph.map((p) => p[2])), dimension: 2 },
+      series: [{ type: 'heatmap', data: ph, itemStyle: { borderColor: C.surface, borderWidth: 2, borderRadius: 3 } }],
+    }, height: topH.length * 20 + 80,
+  });
+
+  const tiers = [
+    ['Fissi (≥ 50%)', players.filter((r) => r.rate >= 50).length, C.primary],
+    ['Regolari (25–50%)', players.filter((r) => r.rate >= 25 && r.rate < 50).length, C.info],
+    ['Occasionali (< 25%)', players.filter((r) => r.rate < 25).length, C.warning],
+    ['Membri mai visti', never.length, C.third],
+  ];
+  SC.section(g3, {
+    title: 'Fissi, regolari, occasionali',
+    insight: `Giocatori divisi per percentuale di mass a cui partecipano. ${tiers[0][1]} fissi reggono il gruppo; ${never.length} membri della gilda non si sono mai visti a un mass del periodo.`,
+    option: {
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => `${p.name}: <b>${p.value}</b> (${p.percent}%)` }, legend: { ...SC.LEGEND, bottom: 0 },
+      series: [{ type: 'pie', radius: ['48%', '74%'], center: ['50%', '45%'], itemStyle: { borderColor: C.surface, borderWidth: 3, borderRadius: 6 }, label: { color: C.sec, formatter: '{c}' }, data: tiers.map(([name, value, color]) => ({ name, value, itemStyle: { color } })) }],
+    }, height: 320,
+  });
+
+  const regulars = players.filter((r) => r.m >= 2);
+  const kfTop = new Set(regulars.slice().sort((a, b) => b.kf - a.kf).slice(0, 8).map((r) => r.n));
+  SC.section(g3, {
+    title: 'Presenza e rendimento',
+    insight: 'Percentuale di mass a cui partecipa (orizzontale) contro kill per mass (verticale); grandezza = kill fame. In alto a destra chi c\'è sempre e porta kill. Solo chi ha almeno 2 mass.',
+    option: {
+      grid: { top: 16, bottom: 40, left: 44, right: 24 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => { const r = regulars[p.dataIndex]; return `<b>${SC.esc(r.n)}</b><br>${r.m} mass (${SC.pct(r.rate)})<br>${SC.dec(r.k / r.m)} kill per mass · K/D ${SC.dec(kd(r.k, r.d))}<br>${SC.k(r.kf)} fame`; } },
+      xAxis: { type: 'value', name: '% mass', nameLocation: 'middle', nameGap: 26, max: 100, ...SC.AXIS }, yAxis: { type: 'value', name: 'kill per mass', ...SC.AXIS },
+      series: [{ type: 'scatter', data: regulars.map((r) => ({ value: [+r.rate.toFixed(1), +(r.k / r.m).toFixed(2)], symbolSize: 8 + Math.sqrt(r.kf / Math.max(...regulars.map((x) => x.kf), 1)) * 26, itemStyle: { color: r.member ? C.primary : C.third, opacity: 0.8 }, label: { show: kfTop.has(r.n), formatter: r.n, position: 'top', color: C.sec, fontSize: 10 } })) }],
+    }, height: 320,
+  });
+
+  const pairCount = {};
+  masses.forEach((b) => { const ns = b.names.filter((n) => P[n].m >= 3).sort(); for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) { const key = `${ns[i]}|${ns[j]}`; pairCount[key] = (pairCount[key] || 0) + 1; } });
+  const pairs = SC.top(pairCount, 12).map(([key, n]) => { const [a, b] = key.split('|'); return { a, b, n, j: Math.round((n / (P[a].m + P[b].m - n)) * 100) }; });
+  if (pairs.length) SC.section(g3, {
+    title: 'Gli inseparabili',
+    insight: `Le coppie che si vedono più spesso allo stesso mass. <b>${SC.esc(pairs[0].a)}</b> e <b>${SC.esc(pairs[0].b)}</b> sono insieme in ${pairs[0].n} mass. Nel tooltip, quanto si sovrappongono le loro presenze.`,
+    option: {
+      grid: { top: 6, bottom: 20, left: 190, right: 40 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = pairs[ps[0].dataIndex]; return `<b>${SC.esc(r.a)} + ${SC.esc(r.b)}</b><br>${r.n} mass insieme · ${r.j}% delle loro presenze coincide`; } },
+      xAxis: { type: 'value', minInterval: 1, ...SC.AXIS }, yAxis: { type: 'category', inverse: true, data: pairs.map((r) => `${r.a} + ${r.b}`), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+      series: [{ type: 'bar', data: pairs.map((r) => r.n), barWidth: 12, itemStyle: { color: C.cat[4], borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono' } }],
+    }, height: pairs.length * 24 + 40,
+  });
+
+  const guests = players.filter((r) => !r.member);
+  SC.section(g3, {
+    title: 'Chi non si vede',
+    insight: `${never.length} membri attuali non compaiono in nessun mass del periodo (ordinati per kill fame lifetime). Sotto, chi ha massato con noi ma oggi non è più in gilda.`,
+    html: `<div class="stack" style="display:grid;gap:14px">
+      <div><span class="eyebrow">Membri mai visti al mass</span><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${never.map((m) => SC.chip(`${SC.esc(m.n)} · ${SC.k(m.kf)}`, 'neutral')).join('') || '<span class="hint">Nessuno: tutti hanno massato almeno una volta.</span>'}</div></div>
+      <div><span class="eyebrow">Ex membri o ospiti</span><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${guests.map((r) => SC.chip(`${SC.esc(r.n)} · ${r.m} mass`, 'warning')).join('') || '<span class="hint">Nessuno.</span>'}</div></div>
+    </div>`,
+  });
+
+  const maxM = players[0].m;
+  SC.section(g3, {
+    title: 'Scheda presenze', wide: true,
+    insight: 'Tutti i giocatori visti ai mass, con serate, ultimo mass, ora preferita e rendimento.',
+    html: SC.table(players, [
+      { label: 'Giocatore', render: (r) => `${SC.avatar(r.n)} ${SC.esc(r.n)}${r.member ? '' : ` ${SC.chip('ex', 'warning')}`}` },
+      { label: 'Mass', num: true, render: (r) => `${r.m} ${SC.bar(r.m, maxM)}` },
+      { label: '% mass', num: true, render: (r) => SC.chip(SC.pct(r.rate), r.rate >= 50 ? 'success' : r.rate >= 25 ? 'info' : 'neutral') },
+      { label: 'Serate', num: true, render: (r) => `${r.sessions}/${sessions.length}` },
+      { label: 'Ultimo mass', num: true, render: (r) => SC.date(r.last) },
+      { label: 'Ora preferita', num: true, render: (r) => hh(r.favH) },
+      { label: 'Kill', num: true, render: (r) => SC.int(r.k) },
+      { label: 'Morti', num: true, render: (r) => SC.int(r.d) },
+      { label: 'K/D', num: true, render: (r) => SC.dec(kd(r.k, r.d)) },
+      { label: 'Kill fame', num: true, render: (r) => SC.k(r.kf) },
+    ], { max: 200 }),
+  });
+}
+</script>
+</body>
+</html>

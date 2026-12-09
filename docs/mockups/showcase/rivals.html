@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Avversari</title>
+<link rel="stylesheet" href="showcase.css">
+<style>
+  .rolebar { display: flex; height: 10px; border-radius: var(--radius-full); overflow: hidden; background: var(--color-border); }
+  .rolebar > span { display: block; height: 100%; }
+  .scout-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .scout-stats b { font-size: 16px; }
+  .wpn { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font: 600 11px var(--font-mono); color: var(--color-text-secondary); }
+  .h2h-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .src { font: 600 11px var(--font-mono); color: var(--color-text-muted); }
+  .dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+  .dots i { width: 8px; height: 8px; border-radius: var(--radius-full); display: inline-block; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="feed.js"></script>
+<script src="lib.js"></script>
+<script src="feed-lib.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const { D, C } = SC;
+const NOG = '(senza gilda)';
+const ROLES4 = ['tank', 'healer', 'support', 'dps'];
+const params = new URLSearchParams(location.search);
+const gOf = (p) => (p && p.g) || NOG;
+const pidOf = (p) => (FX.F.players[p] ? FX.F.players[p][1] : String(p));
+const OUT_DOT = { win: C.ally, loss: C.enemy, draw: C.warning, none: C.third };
+
+// ================================================================= kill-level data (data.js)
+// Our kills: any event of the guild kill feed whose victim is not on our side.
+// Our deaths: every recorded member death. The killer is the TOP-DAMAGE participant (SC.killer), not the
+// API "Killer", which is only the last hit. Guard: the API lists at most 4 participants, often only the
+// healers; a "top damage" of a few dozen points means the real damage dealers are missing, so the last
+// hit is the better guess there.
+const MIN_DMG = 400;
+const realKiller = (e) => { const k = SC.killer(e); return k !== e.k && !(k.dmg >= MIN_DMG) ? e.k : k; };
+/** Same rule on a feed kill (FX): {p, name, w, side} of the real killer. */
+const feedKiller = (x) => {
+  const d = (x.parts.find((p) => p.p === x.top) || {}).dmg || 0;
+  return x.top === x.killer || d >= MIN_DMG ? { p: x.top, name: x.topName, w: x.topW, side: x.topSide } : { p: x.killer, name: x.killerName, w: x.kw, side: x.killerSide };
+};
+const killsEv = D.events.filter((e) => !SC.isOurs(e.v) && (SC.isGuild(e.k) || (e.ps || []).some(SC.isGuild)));
+const deathsEv = D.deaths.filter((e) => SC.isGuild(e.v) && !SC.isOurs(realKiller(e)));
+const firstK = Math.min(...killsEv.map((e) => e.t)), lastK = Math.max(...killsEv.map((e) => e.t));
+const deathsW = deathsEv.filter((e) => e.t >= firstK && e.t <= lastK);
+const P = (p) => ({ id: p.id, n: p.n, g: gOf(p), a: p.a || '', w: p.w || null, ip: p.ip || null });
+
+// icons: FX keeps a sample item per weapon base, data.js events fill the gaps
+const evSample = {};
+[...D.events, ...D.deaths].forEach((e) => [e.k, e.v, ...(e.ps || [])].forEach((p) => { if (p && p.w) { const b = SC.base(p.w); if (b && !evSample[b]) evSample[b] = p.w; } }));
+const sample = (b) => FX.sampleItem(b) || evSample[b] || null;
+const wName = (b) => FX.weaponName(b);
+
+// ================================================================= fight-level data (feed)
+// Every fight (battleboards of the same fight merged) where Weaklings took part. The enemy guilds come from
+// the battle kill feed (side "e") or, when that feed was not downloaded, from guild kills and member deaths
+// that the API links to one of the fight's battleboards.
+const fightOfBattle = new Map(FX.F.battles.map((b) => [b.id, b.fight]));
+const evFight = {};
+const evPush = (e, key) => { const fid = e.b && fightOfBattle.get(e.b); if (fid) { (evFight[fid] = evFight[fid] || { kills: [], deaths: [] })[key].push(e); } };
+killsEv.forEach((e) => evPush(e, 'kills'));
+deathsEv.forEach((e) => evPush(e, 'deaths'));
+
+const evGear = (list) => {
+  const m = new Map();
+  list.forEach((e) => [[e.v, 3], [e.k, 2], ...(e.ps || []).map((p) => [p, 1])].forEach(([p, wt]) => {
+    if (!p || !p.id) return;
+    const o = m.get(p.id);
+    if (p.w && (!o || wt > o.wt)) m.set(p.id, { w: p.w, ip: p.ip || (o && o.ip) || null, wt });
+    else if (o && !o.ip && p.ip) o.ip = p.ip;
+  }));
+  return m;
+};
+const archetype = (rows) => {
+  const obs = rows.filter((r) => r.role !== 'unknown');
+  if (obs.length < 5 || obs.length < rows.length * 0.6) return null;
+  const dps = obs.filter((r) => r.role === 'dps');
+  const melee = dps.filter((r) => r.kind === 'Melee').length, ranged = dps.filter((r) => r.kind === 'Ranged').length;
+  if (!dps.length) return 'Misto';
+  return melee / dps.length >= 0.6 ? 'Brawl' : ranged / dps.length >= 0.6 ? 'Ranged' : 'Misto';
+};
+
+const analyse = (f) => {
+  const rowOf = new Map(f.rows.map((r) => [r.p, r]));
+  const ev = evFight[f.id];
+  const K = [];
+  const enemyG = new Set();
+  const evPlayers = {};
+  let gear = new Map(), src = null;
+  if (f.kills.length) {
+    src = 'feed';
+    f.rows.forEach((r) => { if (r.side === 'e') enemyG.add(r.guild); });
+    f.kills.forEach((x) => {
+      const vOurs = FX.isOurs(x.victimSide);
+      const kOurs = !vOurs && (FX.isOurs(x.killerSide) || x.parts.some((p) => FX.isOurs(p.side)));
+      if (!vOurs && !kOurs) return; // a kill between other guilds
+      const rk = feedKiller(x);
+      const top = rowOf.get(rk.p), vr = rowOf.get(x.victim);
+      K.push({
+        t: x.t, death: vOurs, fame: x.fame, fid: f.id, lastW: x.kw,
+        v: { id: pidOf(x.victim), n: x.victimName, g: vr ? vr.guild : '?', a: vr ? vr.alliance : '', w: x.vw, ip: x.vip, us: x.victimSide === 'u' },
+        k: { id: pidOf(rk.p), n: rk.name, g: top ? top.guild : '?', a: top ? top.alliance : '', w: rk.w, ip: (top && top.ip) || (rk.p === x.killer ? x.kip : null) },
+        parts: x.parts.filter((p) => p.dmg > 0 && !FX.isOurs(p.side)).map((p) => { const r = rowOf.get(p.p); return { id: pidOf(p.p), n: p.name, g: r ? r.guild : '?', a: r ? r.alliance : '', dmg: p.dmg, w: r ? r.w : null }; }),
+      });
+    });
+  } else if (ev) {
+    src = 'events';
+    gear = evGear([...ev.kills, ...ev.deaths]);
+    const note = (p) => { const g = gOf(p); enemyG.add(g); (evPlayers[g] = evPlayers[g] || new Map()).set(p.id, P(p)); };
+    ev.kills.forEach((e) => { note(e.v); K.push({ t: e.t, death: false, fame: e.f, fid: f.id, lastW: e.k.w, v: P(e.v), k: P(realKiller(e)), parts: [] }); });
+    ev.deaths.forEach((e) => {
+      const k = realKiller(e);
+      [k, ...(e.ps || [])].forEach((p) => { if (p && !SC.isOurs(p) && (p === k || p.dmg > 0)) note(p); });
+      K.push({ t: e.t, death: true, fame: e.f, fid: f.id, lastW: e.k.w, v: { ...P(e.v), us: true }, k: P(k),
+        parts: (e.ps || []).filter((p) => p.dmg > 0 && !SC.isOurs(p)).map((p) => ({ id: p.id, n: p.n, g: gOf(p), a: p.a || '', dmg: p.dmg, w: p.w || null })) });
+    });
+  }
+  const enemies = new Map();
+  enemyG.forEach((g) => {
+    let rows = f.rows.filter((r) => r.guild === g && !FX.isOurs(r.side)).map((r) => {
+      const ge = gear.get(pidOf(r.p));
+      const w = r.w || (ge && ge.w) || null;
+      const ri = SC.roleInfo(w);
+      return { id: pidOf(r.p), n: r.name, a: r.alliance, w, ip: r.ip || (ge && ge.ip) || null, k: r.k, d: r.d, kf: r.kf, role: w ? ri.role : 'unknown', kind: w ? ri.kind : '' };
+    });
+    if (!rows.length && evPlayers[g]) rows = [...evPlayers[g].values()].map((p) => { const ri = SC.roleInfo(p.w); return { ...p, k: 0, d: 0, kf: 0, role: p.w ? ri.role : 'unknown', kind: p.w ? ri.kind : '' }; });
+    if (!rows.length) return;
+    enemies.set(g, { g, rows, alliance: (rows.find((r) => r.a) || {}).a || '', k: 0, d: 0, kf: 0, df: 0 });
+  });
+  K.forEach((x) => {
+    const e = enemies.get(x.death ? x.k.g : x.v.g);
+    if (!e) return;
+    if (x.death) { e.d++; e.df += x.fame; } else { e.k++; e.kf += x.fame; }
+  });
+  const enemyRows = [...enemies.values()].flatMap((e) => e.rows);
+  const ourRows = f.rows.filter((r) => FX.isOurs(r.side));
+  return {
+    f, src, K, enemies, enemyRows, ourRows, enemyN: enemyRows.length, ourN: ourRows.length,
+    ourArch: src === 'feed' ? archetype(ourRows) : null, theirArch: src === 'feed' ? archetype(enemyRows) : null,
+    kf: SC.sum(K.filter((x) => !x.death && enemies.has(x.v.g)), (x) => x.fame), df: SC.sum(K.filter((x) => x.death && enemies.has(x.k.g)), (x) => x.fame),
+  };
+};
+
+const ALL = FX.fights({ min: 1 });
+const FA = ALL.map(analyse);
+const IDF = FA.filter((a) => a.enemies.size); // fights with at least one identified enemy guild
+const byFid = new Map(FA.map((a) => [a.f.id, a]));
+
+// ---------------------------------------------------------------- per enemy guild, over the month
+const R = {};
+IDF.forEach((a) => a.enemies.forEach((e, g) => {
+  const r = R[g] = R[g] || { name: g, alliances: {}, fights: [], w: 0, l: 0, dr: 0, k: 0, d: 0, kf: 0, df: 0, ns: [], enemyNs: [], ourNs: [], roles: {}, weapons: {}, ips: [], hours: {}, days: {}, players: new Map() };
+  r.fights.push(a);
+  if (a.f.outcome === 'win') r.w++; else if (a.f.outcome === 'loss') r.l++; else if (a.f.outcome === 'draw') r.dr++;
+  r.k += e.k; r.d += e.d; r.kf += e.kf; r.df += e.df;
+  r.ns.push(e.rows.length); r.enemyNs.push(a.enemyN); r.ourNs.push(a.ourN);
+  if (e.alliance) r.alliances[e.alliance] = (r.alliances[e.alliance] || 0) + 1;
+  r.hours[SC.hourOf(a.f.s)] = (r.hours[SC.hourOf(a.f.s)] || 0) + 1;
+  r.days[SC.dayKey(a.f.s)] = (r.days[SC.dayKey(a.f.s)] || 0) + 1;
+  e.rows.forEach((p) => {
+    r.roles[p.role] = (r.roles[p.role] || 0) + 1;
+    if (p.w) { const b = SC.base(p.w); r.weapons[b] = (r.weapons[b] || 0) + 1; }
+    if (p.ip) r.ips.push(p.ip);
+    const x = r.players.get(p.id) || { id: p.id, n: p.n, g, fights: 0, bbK: 0, kills: 0, assists: 0, dmg: 0, fame: 0, weapons: {}, ips: [] };
+    x.fights++; x.bbK += p.k || 0;
+    if (p.w) { const b = SC.base(p.w); x.weapons[b] = (x.weapons[b] || 0) + 1; }
+    if (p.ip) x.ips.push(p.ip);
+    r.players.set(p.id, x);
+  });
+}));
+// damage and real kills on us, credited to enemy players of the guild
+IDF.forEach((a) => a.K.filter((x) => x.death).forEach((x) => {
+  const r = R[x.k.g];
+  if (r) {
+    const pl = r.players.get(x.k.id) || { id: x.k.id, n: x.k.n, g: x.k.g, fights: 1, bbK: 0, kills: 0, assists: 0, dmg: 0, fame: 0, weapons: x.k.w ? { [SC.base(x.k.w)]: 1 } : {}, ips: x.k.ip ? [x.k.ip] : [] };
+    pl.kills++; pl.fame += x.fame; r.players.set(x.k.id, pl);
+  }
+  x.parts.forEach((p) => {
+    const rr = R[p.g]; if (!rr) return;
+    const pl = rr.players.get(p.id); if (!pl) return;
+    pl.dmg += p.dmg; if (p.id !== x.k.id) pl.assists++;
+  });
+}));
+const list = Object.values(R).map((r) => {
+  const obs = SC.sum(ROLES4, (ro) => r.roles[ro] || 0);
+  return { ...r, n: r.fights.length, net: r.kf - r.df, alliance: SC.top(r.alliances, 1)[0]?.[0] || '', obs,
+    ip: r.ips.length ? SC.avg(r.ips) : null, typical: SC.median(r.ns), maxN: Math.max(...r.ns), enemyTypical: SC.median(r.enemyNs), ourTypical: SC.median(r.ourNs),
+    wr: r.w + r.l ? (r.w / (r.w + r.l)) * 100 : null };
+});
+const named = list.filter((r) => r.name !== NOG && r.name !== '?').sort((a, b) => b.n - a.n || (b.kf + b.df) - (a.kf + a.df));
+const byName = Object.fromEntries(named.map((r) => [r.name, r]));
+
+// ---------------------------------------------------------------- our deaths, merged (member deaths + battle kill feed)
+const memberDeathT = new Map();
+deathsEv.forEach((e) => { const l = memberDeathT.get(e.v.id) || []; l.push(e.t); memberDeathT.set(e.v.id, l); });
+const allDeaths = [
+  ...deathsEv.map((e) => { const k = realKiller(e); return { t: e.t, fame: e.f, v: P(e.v), k: P(k), lastW: e.k.w, lastN: e.k.n,
+    parts: (e.ps || []).filter((p) => p.dmg > 0 && !SC.isOurs(p) && p.id !== k.id).map((p) => ({ id: p.id, n: p.n, g: gOf(p), w: p.w || null })) }; }),
+  ...FA.filter((a) => a.src === 'feed').flatMap((a) => a.K.filter((x) => x.death && x.v.us && !(memberDeathT.get(x.v.id) || []).some((t) => Math.abs(t - x.t) <= 3))
+    .map((x) => ({ ...x, lastN: null, parts: x.parts.filter((p) => p.id !== x.k.id) }))),
+];
+
+// ================================================================= page
+const totW = SC.sum(IDF, (a) => (a.f.outcome === 'win' ? 1 : 0)), totL = SC.sum(IDF, (a) => (a.f.outcome === 'loss' ? 1 : 0));
+const totKf = SC.sum(IDF, (a) => a.kf), totDf = SC.sum(IDF, (a) => a.df);
+const feedN = IDF.filter((a) => a.src === 'feed').length;
+const main = SC.page({
+  title: 'Avversari',
+  subtitle: 'Chi affrontiamo nelle battaglie del mese: record contro ogni gilda, che composizione portano davvero contro di noi, chi ci fa più male e quando si presentano. "Noi" nei fight = Weaklings + alleanza. Il killer di una morte è sempre chi ha fatto più danno, non l\'ultimo colpo.',
+  active: 'rivals.html',
+  meta: [
+    `${ALL.length} fight del mese con Weaklings · nemici riconosciuti in <b>${IDF.length}</b> (${feedN} dal kill feed della battaglia, ${IDF.length - feedN} da kill e morti della gilda)`,
+    `Kill feed della gilda dal ${SC.date(firstK)} al ${SC.date(lastK)} · ${deathsEv.length} morti di membri dal ${SC.date(Math.min(...deathsEv.map((e) => e.t)))}`,
+    'Gilda e alleanza del nemico al momento dello scontro',
+  ],
+});
+
+const nem = {};
+allDeaths.forEach((e) => {
+  const n = nem[e.k.id] = nem[e.k.id] || { p: e.k, kills: 0, assists: 0, victims: new Set(), weapons: {}, ips: [], fame: 0, last: 0 };
+  n.kills++; n.fame += e.fame; n.victims.add(e.v.n); n.last = Math.max(n.last, e.t);
+  if (e.k.w) n.weapons[e.k.w] = (n.weapons[e.k.w] || 0) + 1;
+  if (e.k.ip) n.ips.push(e.k.ip);
+});
+allDeaths.forEach((e) => e.parts.forEach((p) => { const n = nem[p.id] = nem[p.id] || { p, kills: 0, assists: 0, victims: new Set(), weapons: {}, ips: [], fame: 0, last: 0 }; n.assists++; n.victims.add(e.v.n); if (p.w) n.weapons[p.w] = (n.weapons[p.w] || 0) + 1; }));
+const nemList = Object.values(nem).sort((a, b) => b.kills - a.kills || b.assists - a.assists);
+const qualified = named.filter((r) => r.n >= 3);
+// favourite = we win at least as often as we lose AND take more fame from them; nemesis guild = the opposite
+const bestRival = qualified.filter((r) => r.w >= r.l && r.net > 0).sort((a, b) => (b.w - b.l) - (a.w - a.l) || b.net - a.net)[0];
+const worstRival = qualified.filter((r) => r.l >= r.w && r.net < 0).sort((a, b) => (b.l - b.w) - (a.l - a.w) || a.net - b.net)[0];
+SC.band(main, [
+  { l: 'Gilde nemiche nel mese', v: SC.int(named.length), h: `${SC.int(SC.sum(named, (r) => r.players.size))} giocatori nemici visti` },
+  { l: 'Fight contro nemici noti', v: `${totW}–${totL}`, c: totW >= totL ? 'pos' : 'neg', h: `vinti–persi su ${IDF.length} fight` },
+  { l: 'Fame presa / persa', v: `${SC.k(totKf)} / ${SC.k(totDf)}`, c: totKf >= totDf ? 'pos' : 'neg', h: `bilancio ${SC.signed(totKf - totDf)}` },
+  { l: 'Rivale preferito', v: bestRival ? SC.esc(bestRival.name) : '—', c: 'pos', h: bestRival ? `${bestRival.w}–${bestRival.l} · ${SC.signed(bestRival.net)} fame` : '' },
+  { l: 'Bestia nera', v: worstRival ? SC.esc(worstRival.name) : '—', c: 'neg', h: worstRival ? `${worstRival.w}–${worstRival.l} · ${SC.signed(worstRival.net)} fame` : '' },
+  { l: 'Nemesi', v: nemList[0] ? SC.esc(nemList[0].p.n) : '—', c: 'neg', h: nemList[0] ? `${nemList[0].kills} nostri morti col suo danno più alto (${SC.esc(nemList[0].p.g)})` : '' },
+]);
+
+// ---------------------------------------------------------------- local helpers
+/** Horizontal bar chart whose category labels carry the item icon. rows: [{type, label, value, color?}] */
+const iconBars = (rows, { color = C.enemy, name = 'Volte', fmt = (v) => v, tip } = {}) => {
+  const rich = { name: { color: '#e3e4ef', fontSize: 12, padding: [0, 0, 0, 6] } };
+  rows.forEach((r, i) => { rich[`i${i}`] = { height: 24, width: 24, backgroundColor: { image: SC.icon(r.type, 64) } }; });
+  return {
+    grid: { top: 6, bottom: 20, left: 190, right: 50 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = rows[ps[0].dataIndex]; return `<b>${SC.esc(r.label)}</b><br>${name}: ${fmt(ps[0].value)}${tip ? `<br>${tip(r)}` : ''}`; } },
+    xAxis: { type: 'value', ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: rows.map((r) => r.label), ...SC.AXIS, axisLine: { show: false },
+      axisLabel: { ...SC.AXIS.axisLabel, formatter: (v, i) => `{i${i}|}{name|${v.length > 22 ? v.slice(0, 21) + '…' : v}}`, rich } },
+    series: [{ type: 'bar', name, data: rows.map((r) => ({ value: r.value, itemStyle: { color: r.color || color, borderRadius: [0, 4, 4, 0] } })), barWidth: 12,
+      label: { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono', formatter: (p) => fmt(p.value) } }],
+  };
+};
+const roleBar = (roles) => {
+  const tot = SC.sum(ROLES4, (r) => roles[r] || 0);
+  if (!tot) return '<span class="hint">Armi non osservate</span>';
+  return `<div class="rolebar" role="img" aria-label="${ROLES4.map((r) => `${SC.ROLE_LABEL[r]} ${SC.pct(((roles[r] || 0) / tot) * 100)}`).join(', ')}">${ROLES4.map((r) => (roles[r] ? `<span style="flex:${roles[r]};background:${SC.ROLE_COLOR[r]}" title="${SC.ROLE_LABEL[r]} ${SC.pct((roles[r] / tot) * 100)}"></span>` : '')).join('')}</div>
+    <div class="row hint" style="gap:10px;margin-top:4px">${ROLES4.map((r) => `<span><i class="swatch" style="background:${SC.ROLE_COLOR[r]}"></i> ${SC.ROLE_LABEL[r]} ${SC.pct(((roles[r] || 0) / tot) * 100)}</span>`).join('')}</div>`;
+};
+const weaponIcons = (weapons, n = 6, size = 34) => SC.top(weapons, n).map(([b, c]) => `<span class="wpn">${SC.iconImg(sample(b), size, `${wName(b)} · ${SC.ROLE_LABEL[SC.role(b)]} ×${c}`)}×${c}</span>`).join('') || '<span class="hint">—</span>';
+const record = (r) => `<span class="pos">${r.w}</span>–<span class="neg">${r.l}</span>${r.dr ? `–<span class="muted">${r.dr}</span>` : ''}`;
+const hoursStrip = (hours) => {
+  const hs = [...Array(24).keys()].map((h) => hours[h] || 0), max = Math.max(...hs, 1);
+  return `<div style="display:flex;align-items:flex-end;gap:1px;height:26px;margin-top:4px" aria-hidden="true">${hs.map((v, h) => `<span title="${h}:00 · ${v}" style="flex:1;height:${Math.max(6, (v / max) * 100)}%;background:${v ? C.primary : C.grid};border-radius:var(--radius-xs);opacity:${v ? 0.45 + (0.55 * v) / max : 1}"></span>`).join('')}</div>
+    <div class="row spread hint" style="font-size:11px"><span>0</span><span>12</span><span>23</span></div>`;
+};
+const peak = (hours) => { const h = SC.top(hours, 1)[0]; return h ? `${h[0]}:00–${(Number(h[0]) + 1) % 24}:00` : '—'; };
+const guildLink = (name) => `<a href="?guild=${encodeURIComponent(name)}#h2h">${SC.esc(name)}</a>`;
+
+// ================================================================= 1. record del mese
+SC.heading(main, 'Il mese contro ogni gilda', `Record dei fight (esito del nostro lato) e bilancio della fame scambiata direttamente con quella gilda. Solo fight in cui la gilda risulta nemica: ${IDF.length} su ${ALL.length}.`);
+const g1 = SC.grid(main);
+const top15 = named.slice(0, 15);
+SC.section(g1, {
+  title: 'Vinti e persi contro le gilde più incontrate',
+  insight: `Le 15 gilde nemiche con più fight contro di noi. Prima: <b>${SC.esc(top15[0]?.name || '—')}</b> con ${top15[0]?.n || 0} fight (${top15[0] ? `${top15[0].w}–${top15[0].l}` : ''}). Clicca una barra per il testa a testa.`,
+  legend: [[C.ally, 'Vinti'], [C.warning, 'Pari / senza esito'], [C.enemy, 'Persi']],
+  height: 460,
+  option: {
+    grid: { top: 6, bottom: 24, left: 150, right: 30 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = top15[ps[0].dataIndex]; return `<b>${SC.esc(r.name)}</b>${r.alliance ? ` <span style="color:#9ea3b8">[${SC.esc(r.alliance)}]</span>` : ''}<br>${r.n} fight · ${r.w} vinti · ${r.l} persi<br>Fame presa ${SC.k(r.kf)} · persa ${SC.k(r.df)}`; } },
+    xAxis: { type: 'value', ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: top15.map((r) => r.name), ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 140, overflow: 'truncate' } },
+    series: [
+      { name: 'Vinti', type: 'bar', stack: 'x', barWidth: 12, data: top15.map((r) => r.w), itemStyle: { color: C.ally } },
+      { name: 'Pari', type: 'bar', stack: 'x', barWidth: 12, data: top15.map((r) => r.n - r.w - r.l), itemStyle: { color: C.warning } },
+      { name: 'Persi', type: 'bar', stack: 'x', barWidth: 12, data: top15.map((r) => r.l), itemStyle: { color: C.enemy, borderRadius: [0, 4, 4, 0] } },
+    ],
+  },
+}).chart.on('click', (p) => { const r = top15[p.dataIndex]; if (r) location.href = `?guild=${encodeURIComponent(r.name)}#h2h`; });
+
+const bubbles = named.slice(0, 40);
+const maxFame = Math.max(1, ...bubbles.map((r) => r.kf + r.df));
+SC.section(g1, {
+  title: 'Mappa delle rivalità',
+  insight: 'Ogni bolla è una gilda: più a destra più fight contro di noi, più in alto più fame le abbiamo tolto rispetto a quella persa, più grande più fame è girata. In basso a destra i rivali veri.',
+  height: 460,
+  option: {
+    grid: { top: 20, bottom: 44, left: 64, right: 20 },
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => { const r = bubbles[p.dataIndex]; return `<b>${SC.esc(r.name)}</b><br>${r.n} fight · ${r.w}–${r.l}<br>Bilancio fame ${SC.signed(r.net)}`; } },
+    xAxis: { type: 'value', name: 'Fight contro di noi', nameLocation: 'middle', nameGap: 28, minInterval: 1, ...SC.AXIS, splitLine: { lineStyle: { color: C.grid, type: 'dashed' } } },
+    yAxis: { type: 'value', name: 'Bilancio fame', nameLocation: 'middle', nameGap: 48, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+    series: [{
+      type: 'scatter',
+      data: bubbles.map((r) => ({ value: [r.n, r.net], itemStyle: { color: r.net > 0 ? C.ally : r.net < 0 ? C.enemy : C.third, opacity: 0.75, borderColor: '#2b2c36', borderWidth: 1 } })),
+      symbolSize: (v, p) => 10 + 40 * Math.sqrt((bubbles[p.dataIndex].kf + bubbles[p.dataIndex].df) / maxFame),
+      label: { show: true, position: 'top', color: '#babcd9', fontSize: 10, formatter: (p) => (p.dataIndex < 10 ? bubbles[p.dataIndex].name : '') },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: C.axis, type: 'dashed' }, label: { show: false }, data: [{ yAxis: 0 }] },
+    }],
+  },
+});
+
+SC.section(g1, {
+  title: 'Record completo',
+  wide: true,
+  insight: `Tutte le gilde nemiche con almeno 2 fight contro di noi (${named.filter((r) => r.n >= 2).length}). "Di solito" = mediana dei loro giocatori nel fight; "nemici in campo" = tutte le gilde nemiche insieme.`,
+  html: SC.table(named.filter((r) => r.n >= 2), [
+    { label: 'Gilda', render: (r) => `<b>${guildLink(r.name)}</b>${r.alliance ? ` <span class="hint">[${SC.esc(r.alliance)}]</span>` : ''}` },
+    { label: 'Fight', num: true, render: (r) => r.n },
+    { label: 'V–P', num: true, render: record },
+    { label: 'Vittorie', render: (r) => (r.wr === null ? '—' : `${SC.bar(r.wr, 100, r.wr >= 50 ? C.ally : C.enemy)} <span class="num muted">${SC.pct(r.wr)}</span>`) },
+    { label: 'Kill / morti', num: true, render: (r) => `<span class="pos">${r.k}</span> / <span class="neg">${r.d}</span>` },
+    { label: 'Fame presa', num: true, render: (r) => SC.k(r.kf) },
+    { label: 'Fame persa', num: true, render: (r) => SC.k(r.df) },
+    { label: 'Bilancio', num: true, render: (r) => `<span class="${r.net >= 0 ? 'pos' : 'neg'}">${SC.signed(r.net)}</span>` },
+    { label: 'Di solito', num: true, render: (r) => `${SC.int(r.typical)} <span class="hint">max ${r.maxN}</span>` },
+    { label: 'Nemici in campo', num: true, render: (r) => `${SC.int(r.enemyTypical)} <span class="hint">noi ${SC.int(r.ourTypical)}</span>` },
+    { label: 'IP medio', num: true, render: (r) => SC.int(r.ip) },
+    { label: 'Ultimo', render: (r) => `<span class="hint">${SC.date(Math.max(...r.fights.map((a) => a.f.s)))}</span>` },
+  ], { max: 40 }),
+});
+
+// ================================================================= 2. scouting
+SC.heading(main, 'Schede scouting', 'Le gilde nemiche che incontriamo di più, con la composizione che hanno portato davvero contro di noi (armi viste nei fight, ruolo dalla tabella armi).');
+const scout = named.filter((r) => r.n >= 2).slice(0, 9);
+SC.append(main, `<div class="tiles">${scout.map((r) => {
+  const tone = r.w > r.l ? 'success' : r.w < r.l ? 'error' : 'neutral';
+  const tops = [...r.players.values()].sort((a, b) => b.kills - a.kills || b.dmg - a.dmg || b.fights - a.fights).slice(0, 4);
+  return `<article class="tile ${r.w >= r.l ? 'tile--ours' : 'tile--enemy'}">
+    <div class="row spread"><h4>${SC.esc(r.name)}</h4>${SC.chip(r.w > r.l ? 'La battiamo' : r.w < r.l ? 'Ci batte' : 'Pari', tone)}</div>
+    <span class="hint">${r.alliance ? `[${SC.esc(r.alliance)}] · ` : ''}${r.players.size} giocatori visti · ${r.n} fight · ultimo ${SC.date(Math.max(...r.fights.map((a) => a.f.s)))}</span>
+    <div class="scout-stats">
+      <span><span class="hint">Record</span><br><b class="num">${record(r)}</b></span>
+      <span><span class="hint">Di solito</span><br><b class="num">${SC.int(r.typical)}</b> <span class="hint">max ${r.maxN}</span></span>
+      <span><span class="hint">IP medio</span><br><b class="num">${SC.int(r.ip)}</b></span>
+      <span><span class="hint">Fame presa</span><br><b class="num pos">${SC.k(r.kf)}</b></span>
+      <span><span class="hint">Fame persa</span><br><b class="num neg">${SC.k(r.df)}</b></span>
+      <span><span class="hint">Nemici in campo</span><br><b class="num">${SC.int(r.enemyTypical)}</b> <span class="hint">noi ${SC.int(r.ourTypical)}</span></span>
+    </div>
+    <div><span class="hint">Composizione contro di noi (${r.obs} presenze con arma)</span><div style="margin-top:4px">${roleBar(r.roles)}</div></div>
+    <div><span class="hint">Armi più viste</span><div class="row" style="gap:6px;margin-top:4px">${weaponIcons(r.weapons, 7, 32)}</div></div>
+    <div><span class="hint">Più pericolosi</span><div class="hint" style="color:#e3e4ef">${tops.length ? tops.map((p) => `${SC.esc(p.n)}${p.kills ? ` <span class="neg">${p.kills}</span>` : ''}`).join(', ') : '—'}</div></div>
+    <div><span class="hint">Orari dei fight · picco ${peak(r.hours)}</span>${hoursStrip(r.hours)}</div>
+    <a href="?guild=${encodeURIComponent(r.name)}#h2h">Testa a testa →</a>
+  </article>`;
+}).join('')}</div>`);
+
+// ================================================================= 3. testa a testa
+const pickName = params.get('guild') && byName[params.get('guild')] ? params.get('guild') : named[0]?.name;
+const H = byName[pickName];
+const h2hHead = SC.heading(main, 'Testa a testa', 'Scegli una gilda: ogni fight contro di lei, cosa porta, chi ci uccide e con cosa.');
+h2hHead.id = 'h2h';
+const picker = SC.append(main, `<label class="h2h-pick"><span class="eyebrow">Gilda</span><select class="select" aria-label="Gilda nemica">${named.map((r) => `<option value="${SC.esc(r.name)}" ${r.name === pickName ? 'selected' : ''}>${SC.esc(r.name)}${r.alliance ? ` [${SC.esc(r.alliance)}]` : ''} · ${r.n} fight</option>`).join('')}</select></label>`);
+picker.querySelector('select').addEventListener('change', (ev) => { location.href = `?guild=${encodeURIComponent(ev.target.value)}#h2h`; });
+
+if (H) {
+  const hf = H.fights.slice().sort((a, b) => a.f.s - b.f.s);
+  SC.band(main, [
+    { l: 'Fight', v: SC.int(H.n), h: `${hf.filter((a) => a.src === 'feed').length} con kill feed completo` },
+    { l: 'Record', v: `${H.w}–${H.l}${H.dr ? `–${H.dr}` : ''}`, c: H.w >= H.l ? 'pos' : 'neg', h: H.wr === null ? '' : `${SC.pct(H.wr)} vinti` },
+    { l: 'Kill / morti con loro', v: `${H.k} / ${H.d}`, h: `fame ${SC.k(H.kf)} / ${SC.k(H.df)}` },
+    { l: 'Bilancio fame', v: SC.signed(H.net), c: H.net >= 0 ? 'pos' : 'neg', h: 'solo kill scambiate con loro' },
+    { l: 'Si presentano in', v: SC.int(H.typical), h: `max ${H.maxN} · nemici totali ${SC.int(H.enemyTypical)} · noi ${SC.int(H.ourTypical)}` },
+    { l: 'IP medio', v: SC.int(H.ip), h: `${H.ips.length} osservazioni` },
+  ], true);
+  const gh = SC.grid(main);
+
+  SC.section(gh, {
+    title: 'Fight per fight: numeri in campo',
+    insight: `Barre: noi contro loro e le altre gilde nemiche nello stesso fight. Il pallino sotto è l'esito. Clicca per aprire il fight.`,
+    legend: [[C.ally, 'Noi'], [C.enemy, SC.esc(H.name)], ['#f0a3a3', 'Altri nemici']],
+    height: 320,
+    option: {
+      grid: { top: 16, bottom: 50, left: 40, right: 12 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const a = hf[ps[0].dataIndex]; const e = a.enemies.get(H.name); return `<b>${SC.dateTime(a.f.s)}</b> · ${FX.OUTCOME_LABEL[a.f.outcome]}<br>Noi ${a.ourN} · ${SC.esc(H.name)} ${e.rows.length} · altri nemici ${a.enemyN - e.rows.length}<br>Kill su di loro ${e.k} · morti per loro ${e.d}`; } },
+      xAxis: { type: 'category', data: hf.map((a) => SC.dateTime(a.f.s)), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, rotate: hf.length > 8 ? 35 : 0 } },
+      yAxis: { type: 'value', ...SC.AXIS },
+      series: [
+        { name: 'Noi', type: 'bar', barMaxWidth: 16, data: hf.map((a) => ({ value: a.ourN, itemStyle: { color: C.ally, borderRadius: [3, 3, 0, 0] } })) },
+        { name: H.name, type: 'bar', stack: 'e', barMaxWidth: 16, data: hf.map((a) => a.enemies.get(H.name).rows.length), itemStyle: { color: C.enemy } },
+        { name: 'Altri nemici', type: 'bar', stack: 'e', barMaxWidth: 16, data: hf.map((a) => a.enemyN - a.enemies.get(H.name).rows.length), itemStyle: { color: '#f0a3a3', borderRadius: [3, 3, 0, 0] } },
+        { name: 'Esito', type: 'scatter', symbolSize: 9, data: hf.map((a) => ({ value: 0, itemStyle: { color: OUT_DOT[a.f.outcome] } })), tooltip: { show: false } },
+      ],
+    },
+  }).chart.on('click', (p) => { const a = hf[p.dataIndex]; if (a) location.href = `fights.html?id=${a.f.id}`; });
+
+  // their comp vs ours in the same fights
+  const ourRoles = {}; hf.forEach((a) => a.ourRows.forEach((r) => { ourRoles[r.role] = (ourRoles[r.role] || 0) + 1; }));
+  const pieData = (roles) => ROLES4.map((r) => ({ name: SC.ROLE_LABEL[r], value: roles[r] || 0, itemStyle: { color: SC.ROLE_COLOR[r] } })).filter((x) => x.value);
+  const share = (roles, r) => { const t = SC.sum(ROLES4, (x) => roles[x] || 0); return t ? ((roles[r] || 0) / t) * 100 : 0; };
+  SC.section(gh, {
+    title: 'La loro composizione contro la nostra',
+    insight: `Presenze per ruolo negli stessi fight (giocatori con arma vista). Healer: loro <b>${SC.pct(share(H.roles, 'healer'))}</b>, noi ${SC.pct(share(ourRoles, 'healer'))}. Tank: loro ${SC.pct(share(H.roles, 'tank'))}, noi ${SC.pct(share(ourRoles, 'tank'))}.`,
+    legend: ROLES4.map((r) => [SC.ROLE_COLOR[r], SC.ROLE_LABEL[r]]),
+    height: 320,
+    option: {
+      tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: (p) => `${p.seriesName} · ${p.name}: ${p.value} (${SC.pct(p.percent)})` },
+      title: [{ text: SC.esc(H.name), left: '25%', top: '46%', textAlign: 'center', textStyle: { color: '#fff', fontSize: 12, fontWeight: 600 } }, { text: 'Noi', left: '75%', top: '46%', textAlign: 'center', textStyle: { color: '#fff', fontSize: 12, fontWeight: 600 } }],
+      series: [
+        { name: H.name, type: 'pie', radius: ['40%', '66%'], center: ['25%', '50%'], padAngle: 2, itemStyle: { borderRadius: 4, borderColor: C.surface, borderWidth: 2 }, label: { color: C.sec, fontSize: 11, formatter: (p) => SC.pct(p.percent) }, data: pieData(H.roles) },
+        { name: 'Noi', type: 'pie', radius: ['40%', '66%'], center: ['75%', '50%'], padAngle: 2, itemStyle: { borderRadius: 4, borderColor: C.surface, borderWidth: 2 }, label: { color: C.sec, fontSize: 11, formatter: (p) => SC.pct(p.percent) }, data: pieData(ourRoles) },
+      ],
+    },
+  });
+
+  const hw = SC.top(H.weapons, 10).map(([b, v]) => ({ type: sample(b), label: wName(b), value: v, color: SC.ROLE_COLOR[SC.role(b)] }));
+  SC.section(gh, {
+    title: 'Le armi che portano',
+    insight: hw.length ? `Presenze per arma nei fight contro di noi, colore = ruolo. In testa <b>${SC.esc(hw[0].label)}</b> (${hw[0].value}).` : 'Nessuna arma osservata per questa gilda.',
+    height: Math.max(160, 30 * hw.length + 30),
+    option: iconBars(hw, { name: 'Presenze', tip: (r) => SC.ROLE_LABEL[SC.role(r.type)] }),
+  });
+
+  const hd = allDeaths.filter((e) => e.k.g === H.name);
+  const hdw = SC.top(SC.countBy(hd.filter((e) => e.k.w), (e) => SC.base(e.k.w)), 10).map(([b, v]) => ({ type: sample(b), label: wName(b), value: v, color: SC.ROLE_COLOR[SC.role(b)] }));
+  SC.section(gh, {
+    title: 'Con cosa ci uccidono',
+    insight: hd.length ? `${hd.length} nostri morti dove il danno più alto è di un giocatore di ${SC.esc(H.name)}. Arma più letale: <b>${SC.esc(hdw[0]?.label || '—')}</b>.` : `Nessuna nostra morte attribuita a ${SC.esc(H.name)}.`,
+    height: Math.max(160, 30 * hdw.length + 30),
+    option: iconBars(hdw, { name: 'Morti', tip: (r) => SC.ROLE_LABEL[SC.role(r.type)] }),
+  });
+
+  const hp = [...H.players.values()].sort((a, b) => b.kills - a.kills || b.dmg - a.dmg || b.fights - a.fights);
+  SC.section(gh, {
+    title: `I giocatori di ${SC.esc(H.name)}`,
+    insight: `${hp.length} giocatori visti contro di noi. "Kill su di noi" = nostri morti col loro danno più alto; "danno" = danno fatto sui nostri morti.`,
+    html: SC.table(hp, [
+      { label: 'Giocatore', render: (p) => `<span class="cell">${SC.avatar(p.n, false)}<b>${SC.esc(p.n)}</b></span>` },
+      { label: 'Arma', render: (p) => { const w = SC.top(p.weapons, 1)[0]; return w ? `<span class="cell">${SC.iconImg(sample(w[0]), 28)}<span class="hint">${SC.esc(wName(w[0]))}<br>${SC.ROLE_LABEL[SC.role(w[0])]}</span></span>` : '—'; } },
+      { label: 'Fight', num: true, render: (p) => p.fights },
+      { label: 'Kill su di noi', num: true, render: (p) => p.kills },
+      { label: 'Assist', num: true, render: (p) => p.assists },
+      { label: 'Danno', num: true, render: (p) => SC.k(p.dmg) },
+      { label: 'Kill in battaglia', num: true, render: (p) => p.bbK },
+      { label: 'IP', num: true, render: (p) => SC.int(SC.avg(p.ips)) },
+    ], { max: 20 }),
+  });
+
+  SC.section(gh, {
+    title: 'Tutti i fight contro di loro',
+    insight: 'Dal più recente. "Fonte": kill feed completo della battaglia, oppure solo kill e morti della gilda.',
+    html: SC.table(hf.slice().reverse(), [
+      { label: 'Quando', render: (a) => SC.dateTime(a.f.s) },
+      { label: 'Esito', render: (a) => SC.chip(FX.OUTCOME_LABEL[a.f.outcome], FX.OUTCOME_TONE[a.f.outcome]) },
+      { label: 'Noi', num: true, render: (a) => a.ourN },
+      { label: 'Loro', num: true, render: (a) => a.enemies.get(H.name).rows.length },
+      { label: 'Nemici', num: true, render: (a) => a.enemyN },
+      { label: 'K / M con loro', num: true, render: (a) => { const e = a.enemies.get(H.name); return `<span class="pos">${e.k}</span> / <span class="neg">${e.d}</span>`; } },
+      { label: 'Fame', num: true, render: (a) => { const e = a.enemies.get(H.name); const n = e.kf - e.df; return `<span class="${n >= 0 ? 'pos' : 'neg'}">${SC.signed(n)}</span>`; } },
+      { label: 'Fonte', render: (a) => `<span class="src">${a.src === 'feed' ? 'kill feed' : 'gilda'}</span>` },
+      { label: '', render: (a) => `<a href="fights.html?id=${a.f.id}">Apri</a>` },
+    ], { max: 40 }),
+  });
+}
+
+// ================================================================= 4. timeline & alliances
+SC.heading(main, 'Quando e con chi', 'Chi abbiamo affrontato ogni giorno del mese e le alleanze dietro le gilde.');
+const g4 = SC.grid(main);
+const tlGuilds = named.slice(0, 15);
+const dayKeys = [...new Set(IDF.map((a) => SC.dayKey(a.f.s)))].sort();
+const allDays = [];
+if (dayKeys.length) { for (let t = new Date(dayKeys[0]).getTime() / 1000 + 43200; SC.dayKey(t) <= dayKeys[dayKeys.length - 1]; t += 86400) allDays.push(SC.dayKey(t)); }
+const tl = [];
+tlGuilds.forEach((r, y) => allDays.forEach((d, x) => { if (r.days[d]) tl.push([x, y, r.days[d]]); }));
+const busiestDay = SC.top(SC.countBy(IDF, (a) => SC.dayKey(a.f.s)), 1)[0];
+SC.section(g4, {
+  title: 'Il calendario dei rivali',
+  wide: true,
+  insight: `Fight al giorno contro le 15 gilde più incontrate. Giorno con più fight contro nemici noti: <b>${busiestDay ? new Date(busiestDay[0]).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'short' }) : '—'}</b> (${busiestDay?.[1] || 0}).`,
+  height: 460,
+  option: {
+    grid: { top: 10, bottom: 64, left: 150, right: 20 },
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${SC.esc(tlGuilds[p.value[1]].name)}</b> · ${new Date(allDays[p.value[0]]).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}: ${p.value[2]} fight` },
+    xAxis: { type: 'category', data: allDays.map((d) => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), ...SC.AXIS, splitArea: { show: false } },
+    yAxis: { type: 'category', inverse: true, data: tlGuilds.map((r) => r.name), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 140, overflow: 'truncate' } },
+    visualMap: { min: 0, max: Math.max(1, ...tl.map((x) => x[2])), orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: C.muted }, inRange: { color: ['#4a2a33', '#b44b55', '#e66767', '#f6b0b0'] } },
+    series: [{ type: 'heatmap', data: tl, itemStyle: { borderColor: C.surface, borderWidth: 2, borderRadius: 3 }, label: { show: true, color: '#fff', fontSize: 10 } }],
+  },
+});
+
+const AL = {};
+IDF.forEach((a) => {
+  const seen = new Set();
+  a.enemies.forEach((e) => {
+    const tag = e.alliance || '';
+    if (!tag) return;
+    const x = AL[tag] = AL[tag] || { tag, fights: 0, w: 0, l: 0, guilds: {}, ns: [], kf: 0, df: 0 };
+    x.guilds[e.g] = (x.guilds[e.g] || 0) + 1; x.kf += e.kf; x.df += e.df;
+    if (!seen.has(tag)) { seen.add(tag); x.fights++; if (a.f.outcome === 'win') x.w++; else if (a.f.outcome === 'loss') x.l++; x.ns.push(SC.sum([...a.enemies.values()].filter((o) => o.alliance === tag), (o) => o.rows.length)); }
+  });
+});
+const alList = Object.values(AL).sort((a, b) => b.fights - a.fights);
+const alTop = alList.slice(0, 12);
+SC.section(g4, {
+  title: 'Alleanze nemiche',
+  insight: alTop.length ? `Alleanza che affrontiamo di più: <b>${SC.esc(alTop[0].tag)}</b>, ${alTop[0].fights} fight (${alTop[0].w}–${alTop[0].l}) con ${Object.keys(alTop[0].guilds).length} gilde diverse. Le barre sono divise per esito.` : 'Nessuna alleanza nemica riconosciuta.',
+  legend: [[C.ally, 'Vinti'], [C.warning, 'Pari'], [C.enemy, 'Persi']],
+  height: 380,
+  option: {
+    grid: { top: 6, bottom: 24, left: 80, right: 30 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const x = alTop[ps[0].dataIndex]; return `<b>${SC.esc(x.tag)}</b> · ${x.fights} fight (${x.w}–${x.l})<br>Di solito ${SC.int(SC.median(x.ns))} giocatori<br>Fame presa ${SC.k(x.kf)} · persa ${SC.k(x.df)}<br><span style="color:#9ea3b8">${SC.top(x.guilds, 5).map(([g]) => SC.esc(g)).join(', ')}</span>`; } },
+    xAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: alTop.map((x) => x.tag), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: [
+      { name: 'Vinti', type: 'bar', stack: 'a', barWidth: 12, data: alTop.map((x) => x.w), itemStyle: { color: C.ally } },
+      { name: 'Pari', type: 'bar', stack: 'a', barWidth: 12, data: alTop.map((x) => x.fights - x.w - x.l), itemStyle: { color: C.warning } },
+      { name: 'Persi', type: 'bar', stack: 'a', barWidth: 12, data: alTop.map((x) => x.l), itemStyle: { color: C.enemy, borderRadius: [0, 4, 4, 0] } },
+    ],
+  },
+});
+SC.section(g4, {
+  title: 'Le alleanze in dettaglio',
+  insight: 'Gilde di ogni alleanza viste contro di noi, quante persone portano di solito e il bilancio della fame.',
+  html: SC.table(alList, [
+    { label: 'Alleanza', render: (x) => `<b>${SC.esc(x.tag)}</b>` },
+    { label: 'Fight', num: true, render: (x) => x.fights },
+    { label: 'V–P', num: true, render: (x) => `<span class="pos">${x.w}</span>–<span class="neg">${x.l}</span>` },
+    { label: 'Di solito', num: true, render: (x) => SC.int(SC.median(x.ns)) },
+    { label: 'Bilancio', num: true, render: (x) => `<span class="${x.kf >= x.df ? 'pos' : 'neg'}">${SC.signed(x.kf - x.df)}</span>` },
+    { label: 'Gilde', render: (x) => `<span class="hint">${SC.top(x.guilds, 4).map(([g]) => (byName[g] ? guildLink(g) : SC.esc(g))).join(', ')}${Object.keys(x.guilds).length > 4 ? ` +${Object.keys(x.guilds).length - 4}` : ''}</span>` },
+  ], { max: 15 }),
+});
+
+// ================================================================= 5. matchups
+SC.heading(main, 'Matchup', 'Come va a seconda della nostra composizione e dei numeri. Composizione = come sono fatti i DPS del lato (mischia o distanza), solo nei fight con kill feed e almeno 5 armi viste per lato.');
+const g5 = SC.grid(main, 'grid-3');
+const ARCH = ['Brawl', 'Misto', 'Ranged'];
+const ARCH_LABEL = { Brawl: 'Brawl (mischia)', Misto: 'Misto', Ranged: 'Ranged (distanza)' };
+const mu = FA.filter((a) => a.ourArch && a.theirArch && a.f.outcome !== 'none');
+const cell = {};
+mu.forEach((a) => { const key = `${a.ourArch}|${a.theirArch}`; const c = cell[key] = cell[key] || { w: 0, l: 0, n: 0 }; c.n++; if (a.f.outcome === 'win') c.w++; else if (a.f.outcome === 'loss') c.l++; });
+const muData = [];
+ARCH.forEach((o, y) => ARCH.forEach((t, x) => { const c = cell[`${o}|${t}`]; if (c) muData.push({ value: [x, y, c.w + c.l ? Math.round((c.w / (c.w + c.l)) * 100) : 50], c }); }));
+SC.section(g5, {
+  title: 'Noi contro loro, per composizione',
+  insight: mu.length ? `${mu.length} fight classificati. Ogni cella: % di vittorie e fight giocati. Righe = la nostra composizione, colonne = la loro.` : 'Troppi pochi fight con composizioni osservate.',
+  height: 300,
+  option: {
+    grid: { top: 30, bottom: 50, left: 110, right: 10 },
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `Noi ${ARCH_LABEL[ARCH[p.value[1]]]} contro ${ARCH_LABEL[ARCH[p.value[0]]]}<br>${p.data.c.w} vinti · ${p.data.c.l} persi su ${p.data.c.n}` },
+    xAxis: { type: 'category', data: ARCH.map((a) => `Loro ${a}`), position: 'top', ...SC.AXIS, axisLine: { show: false } },
+    yAxis: { type: 'category', data: ARCH.map((a) => `Noi ${a}`), inverse: true, ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    visualMap: { min: 0, max: 100, dimension: 2, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, itemWidth: 10, text: ['vinciamo', 'perdiamo'], textStyle: { color: C.muted, fontSize: 11 }, inRange: { color: [C.enemy, '#33353f', C.ally] } },
+    series: [{ type: 'heatmap', data: muData, itemStyle: { borderColor: C.surface, borderWidth: 3, borderRadius: 4 }, label: { show: true, color: '#fff', fontSize: 12, fontFamily: 'Geist Mono', formatter: (p) => `${p.value[2]}%\n${p.data.c.n} fight` } }],
+  },
+});
+
+const numBuckets = [['In inferiorità', (x) => x < 0.8], ['Pari numeri', (x) => x >= 0.8 && x <= 1.25], ['In superiorità', (x) => x > 1.25]];
+const healBuckets = [['Healer < 15%', (x) => x < 15], ['Healer 15–25%', (x) => x >= 15 && x <= 25], ['Healer > 25%', (x) => x > 25]];
+const wl = (lst) => ({ w: lst.filter((a) => a.f.outcome === 'win').length, l: lst.filter((a) => a.f.outcome === 'loss').length, n: lst.length });
+const decided = IDF.filter((a) => a.f.outcome === 'win' || a.f.outcome === 'loss');
+const numRows = numBuckets.map(([label, test]) => ({ label, ...wl(decided.filter((a) => a.enemyN && a.ourN && test(a.ourN / a.enemyN))) }));
+const healOf = (a) => { const obs = a.ourRows.filter((r) => r.role !== 'unknown'); return obs.length >= 5 && obs.length >= a.ourRows.length * 0.6 ? (obs.filter((r) => r.role === 'healer').length / obs.length) * 100 : null; };
+const healRows = healBuckets.map(([label, test]) => ({ label, ...wl(decided.filter((a) => a.src === 'feed' && healOf(a) !== null && test(healOf(a)))) }));
+const wrBar = (rowsX, title, insight) => SC.section(g5, {
+  title, insight, height: 300, legend: [[C.ally, 'Vinti'], [C.enemy, 'Persi']],
+  option: {
+    grid: { top: 20, bottom: 30, left: 40, right: 10 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = rowsX[ps[0].dataIndex]; return `<b>${r.label}</b><br>${r.w} vinti · ${r.l} persi${r.w + r.l ? ` (${SC.pct((r.w / (r.w + r.l)) * 100)})` : ''}`; } },
+    xAxis: { type: 'category', data: rowsX.map((r) => r.label), ...SC.AXIS },
+    yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+    series: [
+      { name: 'Vinti', type: 'bar', stack: 'o', barMaxWidth: 40, data: rowsX.map((r) => r.w), itemStyle: { color: C.ally } },
+      { name: 'Persi', type: 'bar', stack: 'o', barMaxWidth: 40, data: rowsX.map((r) => r.l), itemStyle: { color: C.enemy, borderRadius: [3, 3, 0, 0] },
+        label: { show: true, position: 'top', color: C.sec, fontFamily: 'Geist Mono', fontSize: 11, formatter: (p) => { const r = rowsX[p.dataIndex]; return r.w + r.l ? SC.pct((r.w / (r.w + r.l)) * 100) : ''; } } },
+    ],
+  },
+});
+wrBar(numRows, 'Numeri: noi contro i nemici in campo', `Rapporto tra i nostri giocatori e tutti i nemici riconosciuti nel fight (${decided.length} fight con esito). In parità numerica vinciamo il <b>${numRows[1].w + numRows[1].l ? SC.pct((numRows[1].w / (numRows[1].w + numRows[1].l)) * 100) : '—'}</b>.`);
+wrBar(healRows, 'Quanti healer portiamo', `Quota di healer sul nostro lato (ruolo dalla tabella armi) e risultato. ${SC.sum(healRows, (r) => r.n)} fight con armi osservate.`);
+
+// ================================================================= 6. players
+SC.heading(main, 'I giocatori', 'Chi ci fa più male nei fight, le nemesi su tutte le nostre morti e le nostre vittime abituali.');
+const g6 = SC.grid(main);
+const rivalPlayers = named.flatMap((r) => [...r.players.values()].map((p) => ({ ...p, alliance: r.alliance }))).sort((a, b) => b.kills - a.kills || b.dmg - a.dmg).filter((p) => p.kills || p.dmg);
+SC.section(g6, {
+  title: 'I più pericolosi nei fight',
+  insight: `Giocatori nemici per nostri morti col loro danno più alto e per danno fatto sui nostri morti, solo nei fight del mese. In testa <b>${SC.esc(rivalPlayers[0]?.n || '—')}</b> (${SC.esc(rivalPlayers[0]?.g || '')}).`,
+  html: SC.table(rivalPlayers, [
+    { label: 'Giocatore', render: (p) => `<span class="cell">${SC.avatar(p.n, false)}<span><b>${SC.esc(p.n)}</b><br><span class="hint">${byName[p.g] ? guildLink(p.g) : SC.esc(p.g)}${p.alliance ? ` · ${SC.esc(p.alliance)}` : ''}</span></span></span>` },
+    { label: 'Arma', render: (p) => { const w = SC.top(p.weapons, 1)[0]; return w ? `<span class="cell">${SC.iconImg(sample(w[0]), 28)}<span class="hint">${SC.esc(wName(w[0]))}<br>${SC.ROLE_LABEL[SC.role(w[0])]}</span></span>` : '—'; } },
+    { label: 'Fight', num: true, render: (p) => p.fights },
+    { label: 'Kill su di noi', num: true, render: (p) => p.kills },
+    { label: 'Danno', num: true, render: (p) => SC.k(p.dmg) },
+    { label: 'IP', num: true, render: (p) => SC.int(SC.avg(p.ips)) },
+  ], { max: 15 }),
+});
+
+SC.section(g6, {
+  title: 'Nemesi',
+  insight: `Su tutte le ${allDeaths.length} nostre morti registrate, chi aveva fatto più danno (kill) o ha contribuito con danno (assist). <b>${SC.esc(nemList[0]?.p.n || '—')}</b> ha colpito ${nemList[0]?.victims.size || 0} membri diversi.`,
+  html: SC.table(nemList, [
+    { label: 'Giocatore', render: (n) => `<span class="cell">${SC.avatar(n.p.n, false)}<span><b>${SC.esc(n.p.n)}</b><br><span class="hint">${SC.esc(n.p.g)}${n.p.a ? ` · ${SC.esc(n.p.a)}` : ''}</span></span></span>` },
+    { label: 'Arma', render: (n) => { const w = SC.top(n.weapons, 1)[0]; return w ? `<span class="cell">${SC.iconImg(w[0], 28)}<span class="hint">${SC.esc(SC.itemName(w[0]))}<br>${SC.ROLE_LABEL[SC.role(w[0])]}</span></span>` : '—'; } },
+    { label: 'Kill', num: true, render: (n) => n.kills },
+    { label: 'Assist', num: true, render: (n) => n.assists },
+    { label: 'Membri colpiti', num: true, render: (n) => n.victims.size },
+    { label: 'IP medio', num: true, render: (n) => SC.int(SC.avg(n.ips)) },
+    { label: 'Fame', num: true, render: (n) => SC.k(n.fame) },
+  ], { max: 15 }),
+});
+
+const victims = {};
+killsEv.forEach((e) => {
+  const k = realKiller(e);
+  const v = victims[e.v.id] = victims[e.v.id] || { p: e.v, times: 0, fame: 0, killers: {}, weapons: {}, last: 0 };
+  v.times++; v.fame += e.f; v.killers[k.n] = (v.killers[k.n] || 0) + 1; v.last = Math.max(v.last, e.t);
+  if (e.v.w) v.weapons[e.v.w] = (v.weapons[e.v.w] || 0) + 1;
+});
+const vicList = Object.values(victims).sort((a, b) => b.times - a.times || b.fame - a.fame);
+SC.section(g6, {
+  title: 'Vittime preferite',
+  insight: `${SC.int(vicList.length)} giocatori diversi uccisi dal ${SC.date(firstK)}; <b>${vicList.filter((v) => v.times > 1).length}</b> più di una volta. "Più spesso da" = chi ha fatto più danno sulla vittima.`,
+  html: SC.table(vicList, [
+    { label: 'Giocatore', render: (v) => `<span class="cell">${SC.avatar(v.p.n, false)}<span><b>${SC.esc(v.p.n)}</b><br><span class="hint">${SC.esc(gOf(v.p))}</span></span></span>` },
+    { label: 'Arma', render: (v) => { const w = SC.top(v.weapons, 1)[0]; return w ? SC.iconImg(w[0], 28) : '—'; } },
+    { label: 'Uccisioni', num: true, render: (v) => v.times },
+    { label: 'Fame', num: true, render: (v) => SC.k(v.fame) },
+    { label: 'Più spesso da', render: (v) => { const t = SC.top(v.killers, 1)[0]; return `${SC.esc(t[0])} <span class="hint">×${t[1]}</span>`; } },
+    { label: 'Ultima', render: (v) => `<span class="hint">${SC.date(v.last)}</span>` },
+  ], { max: 15 }),
+});
+
+const treeRoot = {};
+killsEv.forEach((e) => { const a = e.v.a || 'Nessuna alleanza', g = gOf(e.v); treeRoot[a] = treeRoot[a] || {}; treeRoot[a][g] = (treeRoot[a][g] || 0) + e.f; });
+const treeData = Object.entries(treeRoot).map(([a, gs]) => ({ name: a, value: SC.sum(Object.values(gs)), children: Object.entries(gs).map(([g, v]) => ({ name: g, value: v })) })).sort((x, y) => y.value - x.value);
+const topAlly = treeData.find((t) => t.name !== 'Nessuna alleanza') || treeData[0];
+SC.section(g6, {
+  title: 'Da chi prendiamo la fame',
+  insight: `Fame delle nostre kill dal ${SC.date(firstK)}, per alleanza e gilda della vittima. Alleanza più redditizia: <b>${SC.esc(topAlly?.name || '—')}</b> con ${SC.k(topAlly?.value || 0)}.`,
+  height: 420,
+  option: {
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${SC.esc(p.treePathInfo.slice(1).map((x) => x.name).join(' › '))}</b><br>${SC.k(p.value)} fame` },
+    series: [{
+      type: 'treemap', roam: false, nodeClick: 'zoomToNode', top: 30, bottom: 6, left: 0, right: 0,
+      breadcrumb: { show: true, top: 0, itemStyle: { color: C.surface, borderColor: C.grid, textStyle: { color: C.sec } } },
+      label: { show: true, color: '#fff', fontSize: 12, formatter: (p) => `${p.name}\n${SC.k(p.value)}` },
+      upperLabel: { show: true, height: 22, color: '#fff', fontWeight: 600, backgroundColor: 'transparent' },
+      itemStyle: { borderColor: C.bg, borderWidth: 2, gapWidth: 2 },
+      levels: [{ itemStyle: { borderColor: C.bg, borderWidth: 4, gapWidth: 4 } }, { colorSaturation: [0.35, 0.6], itemStyle: { borderColorSaturation: 0.5, gapWidth: 1, borderWidth: 1 } }],
+      data: treeData.slice(0, 30).map((t, i) => ({ ...t, itemStyle: { color: C.cat[i % C.cat.length] } })),
+    }],
+  },
+});
+
+// ================================================================= 7. weapons & gear
+SC.heading(main, 'Armi ed equip del nemico', 'Con cosa ci uccidono davvero (danno più alto) e con che equip si presentano.');
+const g7 = SC.grid(main);
+const killerW = SC.countBy(allDeaths.filter((e) => e.k.w), (e) => SC.base(e.k.w));
+const kwRows = SC.top(killerW, 12).map(([b, v]) => ({ type: sample(b), label: wName(b), value: v, color: SC.ROLE_COLOR[SC.role(b)] }));
+SC.section(g7, {
+  title: 'Le armi che ci uccidono',
+  insight: `Arma di chi ha fatto più danno in ognuna delle ${allDeaths.length} nostre morti, colore = ruolo. In testa <b>${SC.esc(kwRows[0]?.label || '—')}</b> (${kwRows[0]?.value || 0}).`,
+  legend: ROLES4.map((r) => [SC.ROLE_COLOR[r], SC.ROLE_LABEL[r]]),
+  height: 420,
+  option: iconBars(kwRows, { name: 'Morti', tip: (r) => SC.ROLE_LABEL[SC.role(r.type)] }),
+});
+
+// why the killer matters: role of the last hit vs role of the top damage
+const withLast = allDeaths.filter((e) => e.lastW && e.k.w);
+const ROLES5 = [...ROLES4, 'unknown'];
+const lastRoles = SC.countBy(withLast, (e) => SC.role(e.lastW)), topRoles = SC.countBy(withLast, (e) => SC.role(e.k.w));
+const changed = withLast.filter((e) => SC.base(e.lastW) !== SC.base(e.k.w)).length;
+const shift = ROLES5.map((r) => [r, (topRoles[r] || 0) - (lastRoles[r] || 0)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+SC.section(g7, {
+  title: 'Ultimo colpo o danno più alto?',
+  insight: `L'API indica come killer solo chi dà l'ultimo colpo. Nel <b>${SC.pct((changed / Math.max(1, withLast.length)) * 100)}</b> delle nostre morti l'arma dell'ultimo colpo è diversa da quella di chi ha fatto più danno${shift && shift[1] ? `; il ruolo che cambia di più è <b>${SC.ROLE_LABEL[shift[0]]}</b> (${lastRoles[shift[0]] || 0} → ${topRoles[shift[0]] || 0})` : ''}. Se l'API non mostra danni veri tra i partecipanti (ne elenca al massimo 4, spesso solo healer) resta l'ultimo colpo.`,
+  legend: ROLES5.map((r) => [SC.ROLE_COLOR[r], SC.ROLE_LABEL[r]]),
+  height: 260,
+  option: {
+    grid: { top: 10, bottom: 30, left: 130, right: 20 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: (p) => `${p.name} · ${p.seriesName}: ${p.value} morti` },
+    xAxis: { type: 'value', ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: ['Ultimo colpo (API)', 'Danno più alto'], ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: ROLES5.map((r) => ({ name: SC.ROLE_LABEL[r], type: 'bar', stack: 'r', barWidth: 22, itemStyle: { color: SC.ROLE_COLOR[r] }, data: [lastRoles[r] || 0, topRoles[r] || 0],
+      label: { show: true, color: '#1d1e26', fontSize: 11, fontWeight: 700, formatter: (p) => (p.value >= withLast.length * 0.06 ? p.value : '') } })),
+  },
+});
+
+const ipPairs = allDeaths.filter((e) => e.v.ip > 0 && e.k.ip > 0).map((e) => ({ value: [e.v.ip, e.k.ip], e }));
+const better = ipPairs.filter((p) => p.value[1] > p.value[0]).length;
+const lo = Math.floor(Math.min(...ipPairs.flatMap((p) => p.value)) / 50) * 50, hi = Math.ceil(Math.max(...ipPairs.flatMap((p) => p.value)) / 50) * 50;
+SC.section(g7, {
+  title: 'Equip: loro contro noi quando moriamo',
+  insight: `Nel <b>${SC.pct((better / Math.max(1, ipPairs.length)) * 100)}</b> delle morti chi ci ha fatto più danno aveva IP più alto del nostro (sopra la diagonale). Divario medio ${SC.signed(Math.round(SC.avg(ipPairs, (p) => p.value[1] - p.value[0]) || 0), SC.int)} IP.`,
+  height: 380,
+  option: {
+    grid: { top: 16, bottom: 44, left: 56, right: 16 },
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => { const e = ipPairs[p.dataIndex].e; return `${SC.esc(e.k.n)} (IP ${e.k.ip}) su ${SC.esc(e.v.n)} (IP ${e.v.ip})<br><span style="color:#9ea3b8">${SC.dateTime(e.t)}</span>`; } },
+    xAxis: { type: 'value', name: 'IP del nostro membro', nameLocation: 'middle', nameGap: 28, min: lo, max: hi, ...SC.AXIS },
+    yAxis: { type: 'value', name: 'IP del killer', nameLocation: 'middle', nameGap: 42, min: lo, max: hi, ...SC.AXIS },
+    series: [{
+      type: 'scatter', symbolSize: 7, data: ipPairs.map((p) => ({ value: p.value, itemStyle: { color: p.value[1] > p.value[0] ? C.enemy : C.ally, opacity: 0.65 } })),
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: C.third, type: 'dashed' }, label: { color: C.muted, formatter: 'stesso IP', position: 'insideEndTop' }, data: [[{ coord: [lo, lo] }, { coord: [hi, hi] }]] },
+    }],
+  },
+});
+
+const compRivals = named.filter((r) => r.obs >= 8).slice(0, 12);
+const hShare = (r) => (r.roles.healer || 0) / Math.max(1, r.obs);
+const healHeavy = compRivals.slice().sort((a, b) => hShare(b) - hShare(a))[0];
+SC.section(g7, {
+  title: 'Che composizione portano',
+  insight: `Ruoli (tabella armi) dei giocatori di ogni gilda nei fight contro di noi, gilde con almeno 8 presenze con arma. Più healer in proporzione: <b>${SC.esc(healHeavy?.name || '—')}</b> (${SC.pct(healHeavy ? hShare(healHeavy) * 100 : 0)}).`,
+  legend: ROLES4.map((r) => [SC.ROLE_COLOR[r], SC.ROLE_LABEL[r]]),
+  height: 380,
+  option: {
+    grid: { top: 10, bottom: 24, left: 150, right: 20 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = compRivals[ps[0].dataIndex]; return `<b>${SC.esc(r.name)}</b> · ${r.obs} presenze<br>` + ROLES4.map((ro) => `${SC.ROLE_LABEL[ro]}: ${r.roles[ro] || 0}`).join('<br>'); } },
+    xAxis: { type: 'value', max: 100, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: '{value}%' } },
+    yAxis: { type: 'category', inverse: true, data: compRivals.map((r) => r.name), ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 140, overflow: 'truncate' } },
+    series: ROLES4.map((ro) => ({ name: SC.ROLE_LABEL[ro], type: 'bar', stack: 'r', barWidth: 14, itemStyle: { color: SC.ROLE_COLOR[ro] }, data: compRivals.map((r) => +(((r.roles[ro] || 0) / r.obs) * 100).toFixed(1)) })),
+  },
+});
+
+const ipGuilds = named.filter((r) => r.ips.length >= 5).slice(0, 12);
+const quant = (a, q) => { const s = [...a].sort((x, y) => x - y); const i = (s.length - 1) * q; const l = Math.floor(i), h = Math.ceil(i); return s[l] + (s[h] - s[l]) * (i - l); };
+const ourIps = IDF.flatMap((a) => a.ourRows.map((r) => r.ip)).filter((v) => v > 0);
+const ourMed = SC.median(ourIps);
+const richest = ipGuilds.slice().sort((a, b) => SC.median(b.ips) - SC.median(a.ips))[0];
+SC.section(g7, {
+  title: 'Quanto sono equipaggiati',
+  insight: `IP dei giocatori nemici nei fight contro di noi: scatola dal 25° al 75° percentile, linea = mediana. La nostra mediana negli stessi fight è <b>${SC.int(ourMed)}</b>; la gilda più equipaggiata è <b>${SC.esc(richest?.name || '—')}</b> (${SC.int(SC.median(richest?.ips || []))}).`,
+  height: 380,
+  option: {
+    grid: { top: 16, bottom: 24, left: 150, right: 30 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: (p) => { const r = ipGuilds[p.dataIndex]; return r ? `<b>${SC.esc(r.name)}</b><br>min ${SC.int(Math.min(...r.ips))} · mediana ${SC.int(SC.median(r.ips))} · max ${SC.int(Math.max(...r.ips))}<br>${r.ips.length} osservazioni` : ''; } },
+    xAxis: { type: 'value', scale: true, ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: ipGuilds.map((r) => r.name), ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 140, overflow: 'truncate' } },
+    series: [{
+      type: 'boxplot', itemStyle: { color: 'rgba(230,103,103,0.25)', borderColor: C.enemy }, boxWidth: [8, 16],
+      data: ipGuilds.map((r) => [Math.min(...r.ips), quant(r.ips, 0.25), SC.median(r.ips), quant(r.ips, 0.75), Math.max(...r.ips)]),
+      markLine: ourMed ? { silent: true, symbol: 'none', lineStyle: { color: C.ally, type: 'dashed', width: 2 }, label: { color: C.ally, formatter: 'noi', position: 'end' }, data: [{ xAxis: ourMed }] } : undefined,
+    }],
+  },
+});
+
+// ================================================================= 8. clock & network
+SC.heading(main, 'Orari e rete', 'Le ore degli scontri e quali gilde ci attaccano insieme.');
+const g8 = SC.grid(main);
+const hk = Array(24).fill(0), hdd = Array(24).fill(0);
+killsEv.forEach((e) => hk[SC.hourOf(e.t)]++); deathsW.forEach((e) => hdd[SC.hourOf(e.t)]++);
+const bestH = hk.map((v, h) => [h, v - hdd[h]]).sort((a, b) => b[1] - a[1])[0];
+const worstH = hk.map((v, h) => [h, v - hdd[h]]).sort((a, b) => a[1] - b[1])[0];
+SC.section(g8, {
+  title: 'Orologio degli scontri',
+  insight: `Kill e morti per ora del giorno dal ${SC.date(firstK)} (ora italiana). Ora migliore le <b>${bestH[0]}:00</b> (${SC.signed(bestH[1], SC.int)}), peggiore le <b>${worstH[0]}:00</b> (${SC.signed(worstH[1], SC.int)}).`,
+  legend: [[C.ally, 'Kill'], [C.enemy, 'Morti']],
+  height: 420,
+  option: {
+    polar: { radius: ['14%', '78%'] },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => `<b>${ps[0].name}:00</b><br>${ps.map((p) => `${p.seriesName}: ${p.value}`).join('<br>')}` },
+    angleAxis: { type: 'category', data: [...Array(24).keys()].map(String), startAngle: 90, clockwise: true, axisLine: { lineStyle: { color: C.axis } }, axisLabel: { color: C.muted, fontSize: 11 }, axisTick: { show: false }, splitLine: { show: true, lineStyle: { color: C.grid } } },
+    radiusAxis: { axisLine: { show: false }, axisLabel: { color: C.muted, fontSize: 10 }, splitLine: { lineStyle: { color: C.grid, type: 'dashed' } }, axisTick: { show: false } },
+    series: [
+      { name: 'Kill', type: 'bar', coordinateSystem: 'polar', data: hk, itemStyle: { color: C.ally, borderRadius: 3 }, barGap: '0%' },
+      { name: 'Morti', type: 'bar', coordinateSystem: 'polar', data: hdd, itemStyle: { color: C.enemy, borderRadius: 3 } },
+    ],
+  },
+});
+
+const netGuilds = named.slice(0, 18);
+const netSet = new Set(netGuilds.map((r) => r.name));
+const coop = {};
+allDeaths.forEach((e) => {
+  const gs = [...new Set([e.k.g, ...e.parts.map((p) => p.g)])].filter((g) => netSet.has(g));
+  for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) { const key = [gs[i], gs[j]].sort().join('|'); coop[key] = (coop[key] || 0) + 1; }
+});
+const maxN = Math.max(1, ...netGuilds.map((r) => r.n));
+const nodes = [{ name: D.guild.name, symbolSize: 54, itemStyle: { color: C.primary }, label: { fontWeight: 700 } }, ...netGuilds.map((r) => ({ name: r.name, value: r.n, symbolSize: 12 + 30 * Math.sqrt(r.n / maxN), itemStyle: { color: r.w > r.l ? C.ally : r.w < r.l ? C.enemy : C.third } }))];
+const links = [
+  ...netGuilds.map((r) => ({ source: D.guild.name, target: r.name, value: r.n, lineStyle: { width: 1 + 6 * (r.n / maxN), color: r.w >= r.l ? C.ally : C.enemy, opacity: 0.55, curveness: 0.15 } })),
+  ...Object.entries(coop).map(([key, v]) => { const [a, b] = key.split('|'); return { source: a, target: b, value: v, lineStyle: { width: Math.min(8, 1 + v), color: C.warning, opacity: 0.7, type: 'dashed', curveness: 0.3 } }; }),
+];
+const coopTop = SC.top(coop, 1)[0];
+SC.section(g8, {
+  title: 'La rete delle gilde',
+  insight: `Linee blu/rosse: fight contro di noi (spessore = quanti, colore = chi vince di più). Linee arancioni: gilde che hanno fatto danno insieme sulle nostre morti.${coopTop ? ` La coppia più frequente: <b>${SC.esc(coopTop[0].replace('|', ' + '))}</b> (${coopTop[1]} morti).` : ''}`,
+  height: 520,
+  option: {
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => (p.dataType === 'edge' ? `${SC.esc(p.data.source)} — ${SC.esc(p.data.target)}: ${p.data.value}` : `<b>${SC.esc(p.name)}</b>${p.value ? `<br>${p.value} fight` : ''}`) },
+    series: [{
+      type: 'graph', layout: 'circular', circular: { rotateLabel: true }, roam: true, data: nodes, links,
+      label: { show: true, position: 'right', color: '#e3e4ef', fontSize: 11 }, emphasis: { focus: 'adjacency', lineStyle: { width: 6 } },
+      center: ['50%', '50%'], zoom: 0.78,
+    }],
+  },
+});
+</script>
+</body>
+</html>

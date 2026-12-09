@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Gilda</title>
+<link rel="stylesheet" href="showcase.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="lib.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const { D, C } = SC;
+const M = D.members;
+const REGION = { Royal: 'Royal', Outlands: 'Outlands', Avalon: 'Strade di Avalon', Hellgate: 'Hellgate', CorruptedDungeon: 'Dungeon corrotti', Mists: 'Mists' };
+const REGION_COLOR = { Royal: '#5865f2', Outlands: '#e66767', Avalon: '#00b0f4', Hellgate: '#fda220', CorruptedDungeon: '#eb459e', Mists: '#57f287' };
+const RES = { Fiber: 'Fibra', Hide: 'Pelli', Ore: 'Minerale', Rock: 'Pietra', Wood: 'Legno' };
+const RES_COLOR = { Fiber: '#57f287', Hide: '#fda220', Ore: '#7c8195', Rock: '#a3aaf5', Wood: '#b8e986' };
+const ACT = [
+  ['PvP', (m) => m.kf, C.enemy], ['PvE', (m) => m.pve.Total || 0, C.primary], ['Raccolta', (m) => m.gatRegion.Total || 0, '#57f287'],
+  ['Crafting', (m) => m.craft, C.warning], ['Pesca', (m) => m.fish, C.info], ['Agricoltura', (m) => m.farm, '#b8e986'],
+];
+const totalFame = (m) => SC.sum(ACT, ([, f]) => f(m));
+// A kill is credited to whoever did the most damage (SC.killer), not to the API "Killer" (last hit).
+// Guard: the API lists at most 4 participants, often only healers; a "top damage" of a few dozen points
+// means the real damage dealers are missing, so the last hit stays.
+const MIN_DMG = 400;
+const realKiller = (e) => { const k = SC.killer(e); return k !== e.k && !(k.dmg >= MIN_DMG) ? e.k : k; };
+const guildKills = D.events.filter((e) => !SC.isOurs(e.v) && SC.isGuild(realKiller(e)));
+const killsBy = SC.countBy(guildKills, (e) => realKiller(e).id);
+const deathsBy = SC.countBy(D.deaths, (e) => e.v.id);
+const quantiles = (vals) => { const s = [...vals].sort((a, b) => a - b); const q = (p) => { const i = (s.length - 1) * p; const lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); }; return [s[0], q(0.25), q(0.5), q(0.75), s[s.length - 1]]; };
+
+const main = SC.page({
+  title: `${SC.esc(D.guild.name)} · Gilda`,
+  subtitle: 'Il profilo completo dei membri: quanto combattono, dove fanno PvE, chi raccoglie, chi produce e quando la gilda è attiva.',
+  active: 'guild.html',
+  meta: [
+    `Fondata da <b>${SC.esc(D.guild.founder)}</b> il ${new Date(D.guild.founded * 1000).toLocaleDateString('it-IT')}`,
+    `${SC.int(D.guild.memberCount)} membri · ${M.length} con statistiche lifetime`,
+    `Alleanza <b>${SC.esc(D.alliance.tag)}</b> (${D.alliance.guilds.map(SC.esc).join(', ')})`,
+  ],
+});
+
+const sumKf = SC.sum(M, (m) => m.kf), sumDf = SC.sum(M, (m) => m.df);
+SC.band(main, [
+  { l: 'Kill fame membri', v: SC.k(sumKf), c: 'pos', h: `Death fame ${SC.k(sumDf)}` },
+  { l: 'Rapporto medio', v: SC.dec(SC.median(M.map((m) => m.ratio || 0))), h: 'mediana kill/death fame' },
+  { l: 'PvE fame', v: SC.k(SC.sum(M, (m) => m.pve.Total || 0)), h: 'somma lifetime' },
+  { l: 'Raccolta', v: SC.k(SC.sum(M, (m) => m.gatRegion.Total || 0)), h: 'fame di raccolta' },
+  { l: 'Crafting', v: SC.k(SC.sum(M, (m) => m.craft)), h: 'fame di crafting' },
+  { l: 'Pesca + agricoltura', v: SC.k(SC.sum(M, (m) => m.fish + m.farm)), h: `${SC.k(SC.sum(M, (m) => m.fish))} pesca` },
+]);
+
+// ---------------------------------------------------------------- PvP profile
+SC.heading(main, 'PvP', 'Chi combatte e quanto rende: fame storica dal profilo di ogni membro.');
+let g = SC.grid(main);
+const pvp = M.filter((m) => m.kf > 0 && m.df > 0);
+const best = [...pvp].sort((a, b) => (b.ratio || 0) - (a.ratio || 0))[0];
+const lo = Math.min(...pvp.map((m) => Math.min(m.kf, m.df))), hi = Math.max(...pvp.map((m) => Math.max(m.kf, m.df)));
+SC.section(g, {
+  title: 'Kill fame contro death fame',
+  insight: `Sopra la diagonale chi ha preso più fame di quanta ne ha persa: <b>${pvp.filter((m) => m.kf > m.df).length}</b> membri su ${pvp.length}. Miglior rapporto: <b>${SC.esc(best.n)}</b> (${SC.dec(best.ratio)}). La bolla è grande quanto la PvE fame.`,
+  option: {
+    grid: { top: 16, bottom: 46, left: 64, right: 20 },
+    tooltip: { ...SC.TOOLTIP, formatter: ({ data }) => data.m ? `<b>${SC.esc(data.m.n)}</b><br>Kill fame ${SC.k(data.m.kf)}<br>Death fame ${SC.k(data.m.df)}<br>Rapporto ${SC.dec(data.m.ratio)}<br>PvE ${SC.k(data.m.pve.Total)}` : '' },
+    xAxis: { type: 'log', name: 'Death fame', nameLocation: 'middle', nameGap: 28, min: lo, max: hi, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+    yAxis: { type: 'log', name: 'Kill fame', nameLocation: 'middle', nameGap: 48, min: lo, max: hi, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+    series: [{
+      type: 'scatter', data: pvp.map((m) => ({ value: [m.df, m.kf], m, itemStyle: { color: m.kf >= m.df ? C.ally : C.enemy } })),
+      symbolSize: (v, p) => 6 + Math.sqrt((p.data.m.pve.Total || 0) / 1e6) * 1.6, itemStyle: { opacity: 0.75, borderColor: C.surface, borderWidth: 1 },
+      label: { show: true, position: 'top', color: C.sec, fontSize: 11, formatter: (p) => (p.data.m.kf > 1.5e8 || (p.data.m.ratio || 0) > 2.5 ? p.data.m.n : '') },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: C.third, type: 'dashed' }, label: { color: C.muted, fontSize: 11, formatter: 'rapporto 1' }, data: [[{ coord: [lo, lo] }, { coord: [hi, hi] }]] },
+    }],
+  }, height: 360,
+});
+
+const ratios = M.map((m) => m.ratio || 0).filter((r) => r > 0);
+const qs = quantiles(ratios);
+const iqr = qs[3] - qs[1];
+const outliers = M.filter((m) => m.ratio && (m.ratio > qs[3] + 1.5 * iqr || m.ratio < qs[1] - 1.5 * iqr));
+SC.section(g, {
+  title: 'Distribuzione del rapporto fame',
+  insight: `Metà dei membri sta tra <b>${SC.dec(qs[1])}</b> e <b>${SC.dec(qs[3])}</b> (mediana ${SC.dec(qs[2])}). ${outliers.length ? `Fuori scala: ${outliers.map((m) => `<b>${SC.esc(m.n)}</b> (${SC.dec(m.ratio)})`).join(', ')}.` : 'Nessun valore anomalo.'}`,
+  option: {
+    grid: { top: 20, bottom: 40, left: 100, right: 30 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: (p) => p.seriesType === 'boxplot' ? `Min ${SC.dec(qs[0])}<br>Q1 ${SC.dec(qs[1])}<br>Mediana ${SC.dec(qs[2])}<br>Q3 ${SC.dec(qs[3])}<br>Max ${SC.dec(qs[4])}` : `<b>${SC.esc(p.data.n)}</b>: ${SC.dec(p.data.value[0])}` },
+    xAxis: { type: 'value', name: 'kill fame ÷ death fame', nameLocation: 'middle', nameGap: 26, ...SC.AXIS },
+    yAxis: { type: 'category', data: ['Rapporto'], ...SC.AXIS },
+    series: [
+      { type: 'boxplot', data: [qs], itemStyle: { color: 'rgba(88,101,242,0.25)', borderColor: C.primary, borderWidth: 2 }, boxWidth: [30, 60] },
+      { type: 'scatter', data: M.filter((m) => m.ratio).map((m) => ({ value: [m.ratio, 'Rapporto'], n: m.n })), symbolSize: 7, itemStyle: { color: C.sec, opacity: 0.55 },
+        label: { show: true, position: 'top', color: C.sec, fontSize: 11, formatter: (p) => (outliers.some((o) => o.n === p.data.n) ? p.data.n : '') } },
+    ],
+  }, height: 360,
+});
+
+// ---------------------------------------------------------------- player types
+SC.heading(main, 'Che tipo di giocatori abbiamo', 'Ogni fame lifetime (PvP, PvE, raccolta, crafting, pesca, agricoltura) messa a confronto.');
+g = SC.grid(main);
+const byTotal = [...M].sort((a, b) => totalFame(b) - totalFame(a)).slice(0, 28);
+const dominant = (m) => ACT.reduce((a, b) => (b[1](m) > a[1](m) ? b : a))[0];
+const domCount = SC.countBy(M, dominant);
+SC.section(g, {
+  title: 'Il mix di ogni membro', wide: true,
+  insight: `Per ${SC.top(domCount, 1)[0][1]} membri su ${M.length} l'attività principale è <b>${SC.top(domCount, 1)[0][0]}</b>. ${domCount.PvP ? `<b>${domCount.PvP}</b> hanno più fame PvP che di ogni altra cosa.` : ''} I primi 28 membri per fame totale, ogni barra è il 100% della loro fame.`,
+  legend: ACT.map(([n, , c]) => [c, n]),
+  option: {
+    grid: { top: 8, bottom: 24, left: 110, right: 70 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const m = byTotal[ps[0].dataIndex]; return `<b>${SC.esc(m.n)}</b> · totale ${SC.k(totalFame(m))}<br>` + ACT.map(([n, f]) => `${n}: ${SC.k(f(m))} (${SC.pct(f(m) / totalFame(m) * 100)})`).join('<br>'); } },
+    xAxis: { type: 'value', max: 100, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: '{value}%' } },
+    yAxis: { type: 'category', inverse: true, data: byTotal.map((m) => m.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: ACT.map(([n, f, c], i) => ({
+      name: n, type: 'bar', stack: 'mix', barWidth: 12, itemStyle: { color: c },
+      data: byTotal.map((m) => +(f(m) / totalFame(m) * 100).toFixed(1)),
+      label: i === ACT.length - 1 ? { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono', fontSize: 11, formatter: ({ dataIndex }) => SC.k(totalFame(byTotal[dataIndex])) } : undefined,
+    })),
+  }, height: 640,
+});
+
+const actThresholds = [['PvP', (m) => m.kf > 1e6], ['PvE', (m) => (m.pve.Total || 0) > 1e7], ['Raccolta', (m) => (m.gatRegion.Total || 0) > 1e5], ['Crafting', (m) => m.craft > 1e6], ['Pesca', (m) => m.fish > 1e5], ['Agricoltura', (m) => m.farm > 1e5], ['Crystal League', (m) => m.crystal > 0]];
+const share = actThresholds.map(([n, f]) => [n, M.filter(f).length / M.length * 100]);
+SC.section(g, {
+  title: 'Quanto è diffusa ogni attività',
+  insight: `Percentuale di membri con fame significativa in ogni attività. PvE la fa il <b>${SC.pct(share[1][1])}</b>, la raccolta il ${SC.pct(share[2][1])}, il crafting il ${SC.pct(share[3][1])}.`,
+  option: {
+    tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: () => share.map(([n, v]) => `${n}: ${SC.pct(v)}`).join('<br>') },
+    radar: { radius: '68%', indicator: share.map(([n]) => ({ name: n, max: 100 })), axisName: { color: C.sec, fontSize: 12 }, splitLine: { lineStyle: { color: C.grid } }, splitArea: { areaStyle: { color: ['rgba(255,255,255,0.01)', 'rgba(255,255,255,0.03)'] } }, axisLine: { lineStyle: { color: C.grid } } },
+    series: [{ type: 'radar', symbolSize: 6, data: [{ name: 'Membri attivi', value: share.map((s) => +s[1].toFixed(1)), lineStyle: { color: C.primary, width: 2 }, itemStyle: { color: C.primary }, areaStyle: { color: 'rgba(88,101,242,0.3)' }, label: { show: true, color: '#fff', fontSize: 11, formatter: (p) => SC.pct(p.value) } }] }],
+  }, height: 340,
+});
+
+const dims = [['Kill fame', (m) => m.kf], ['Death fame', (m) => m.df], ['PvE', (m) => m.pve.Total || 0], ['Raccolta', (m) => m.gatRegion.Total || 0], ['Crafting', (m) => m.craft], ['Agricoltura', (m) => m.farm]];
+const topKf = new Set([...M].sort((a, b) => b.kf - a.kf).slice(0, 5).map((m) => m.n));
+SC.section(g, {
+  title: 'Tutti i membri su sei assi',
+  insight: `Ogni linea è un membro (scala logaritmica). In evidenza i 5 con più kill fame: ${[...topKf].map((n) => `<b>${SC.esc(n)}</b>`).join(', ')}.`,
+  option: {
+    parallelAxis: dims.map(([n], i) => ({ dim: i, name: n, type: 'log', min: 1e3, nameTextStyle: { color: C.sec, fontSize: 11 }, axisLine: { lineStyle: { color: C.axis } }, axisLabel: { color: C.muted, fontSize: 11, formatter: SC.k }, splitLine: { show: false } })),
+    parallel: { left: 40, right: 60, top: 40, bottom: 24 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: (p) => `<b>${SC.esc(p.name)}</b>` },
+    series: [{ type: 'parallel', smooth: true, data: M.map((m) => ({ name: m.n, value: dims.map(([, f]) => Math.max(1e3, f(m))), lineStyle: topKf.has(m.n) ? { color: C.warning, width: 2.5, opacity: 0.95 } : { color: C.ally, width: 1, opacity: 0.3 } })) }],
+  }, height: 340,
+});
+
+// ---------------------------------------------------------------- PvE
+SC.heading(main, 'PvE', 'Dove fa fame la gilda, regione per regione.');
+g = SC.grid(main);
+const regionTotals = Object.keys(REGION).map((r) => [r, SC.sum(M, (m) => m.pve[r] || 0)]).sort((a, b) => b[1] - a[1]);
+const pveAll = SC.sum(regionTotals, (r) => r[1]);
+SC.section(g, {
+  title: 'PvE fame per regione e membro',
+  insight: `La regione principale è <b>${REGION[regionTotals[0][0]]}</b> con il ${SC.pct(regionTotals[0][1] / pveAll * 100)} della PvE fame della gilda, poi ${REGION[regionTotals[1][0]]} (${SC.pct(regionTotals[1][1] / pveAll * 100)}). Ogni riquadro è un membro.`,
+  option: {
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `${p.treePathInfo.slice(1).map((x) => SC.esc(x.name)).join(' › ')}<br><b>${SC.k(p.value)}</b> PvE fame` },
+    series: [{
+      type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, top: 4, left: 4, right: 4, bottom: 4,
+      label: { color: '#fff', fontSize: 11, formatter: (p) => `${p.name}\n${SC.k(p.value)}` },
+      upperLabel: { show: true, height: 22, color: '#fff', fontWeight: 600, fontSize: 12, formatter: (p) => `${p.name} · ${SC.k(p.value)}` },
+      levels: [{ itemStyle: { borderColor: C.surface, borderWidth: 3, gapWidth: 3 } }, { itemStyle: { borderColor: C.surface, borderWidth: 1, gapWidth: 1 }, colorSaturation: [0.35, 0.6] }],
+      data: regionTotals.map(([r]) => ({
+        name: REGION[r], itemStyle: { color: REGION_COLOR[r] },
+        children: M.filter((m) => (m.pve[r] || 0) > 0).sort((a, b) => b.pve[r] - a.pve[r]).slice(0, 14).map((m) => ({ name: m.n, value: m.pve[r] })),
+      })),
+    }],
+  }, height: 440,
+});
+
+const pveTop = [...M].sort((a, b) => (b.pve.Total || 0) - (a.pve.Total || 0)).slice(0, 15);
+SC.section(g, {
+  title: 'I farmer della gilda',
+  insight: `<b>${SC.esc(pveTop[0].n)}</b> ha ${SC.k(pveTop[0].pve.Total)} di PvE fame, ${SC.pct(pveTop[0].pve.Total / pveAll * 100)} di tutta la gilda. Colori per regione.`,
+  legend: Object.keys(REGION).map((r) => [REGION_COLOR[r], REGION[r]]),
+  option: {
+    grid: { top: 8, bottom: 24, left: 110, right: 60 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: SC.k },
+    xAxis: { type: 'value', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+    yAxis: { type: 'category', inverse: true, data: pveTop.map((m) => m.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: Object.keys(REGION).map((r, i, arr) => ({ name: REGION[r], type: 'bar', stack: 'p', barWidth: 12, data: pveTop.map((m) => m.pve[r] || 0), itemStyle: { color: REGION_COLOR[r] },
+      label: i === arr.length - 1 ? { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono', fontSize: 11, formatter: ({ dataIndex }) => SC.k(pveTop[dataIndex].pve.Total) } : undefined })),
+  }, height: 440,
+});
+
+// ---------------------------------------------------------------- gathering & crafting
+SC.heading(main, 'Economia', 'Raccolta, crafting, pesca e agricoltura: chi tiene in piedi la banca.');
+g = SC.grid(main);
+const resTotals = Object.keys(RES).map((r) => [r, SC.sum(M, (m) => m.gat[r] || 0)]).sort((a, b) => b[1] - a[1]);
+const gatRegionTotals = ['Royal', 'Outlands', 'Avalon'].map((r) => [r, SC.sum(M, (m) => m.gatRegion[r] || 0)]);
+const gatAll = SC.sum(resTotals, (r) => r[1]);
+SC.section(g, {
+  title: 'Cosa raccogliamo e chi lo raccoglie',
+  insight: `Risorsa più raccolta: <b>${RES[resTotals[0][0]]}</b> (${SC.pct(resTotals[0][1] / gatAll * 100)}). Per regione: ${gatRegionTotals.map(([r, v]) => `${REGION[r]} ${SC.pct(v / Math.max(1, SC.sum(gatRegionTotals, (x) => x[1])) * 100)}`).join(', ')}. Anello interno risorsa, esterno i membri.`,
+  option: {
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `${SC.esc(p.name)}: <b>${SC.k(p.value)}</b>` },
+    series: [{
+      type: 'sunburst', radius: ['14%', '92%'], sort: 'desc', itemStyle: { borderColor: C.surface, borderWidth: 2 },
+      label: { color: '#fff', fontSize: 11, minAngle: 8 },
+      levels: [{}, { r0: '14%', r: '45%', label: { rotate: 0, fontWeight: 600 } }, { r0: '45%', r: '92%', label: { align: 'right', fontSize: 11 } }],
+      data: resTotals.map(([r, v]) => {
+        const kids = M.filter((m) => (m.gat[r] || 0) > 0).sort((a, b) => b.gat[r] - a.gat[r]);
+        const shown = kids.slice(0, 6);
+        const rest = v - SC.sum(shown, (m) => m.gat[r]);
+        return { name: RES[r], itemStyle: { color: RES_COLOR[r] }, children: [...shown.map((m) => ({ name: m.n, value: m.gat[r] })), ...(rest > 0 ? [{ name: 'Altri', value: rest, itemStyle: { color: C.third } }] : [])] };
+      }),
+    }],
+  }, height: 420,
+});
+
+const gatTop = [...M].sort((a, b) => (b.gatRegion.Total || 0) - (a.gatRegion.Total || 0)).slice(0, 12);
+SC.section(g, {
+  title: 'I raccoglitori',
+  insight: `<b>${SC.esc(gatTop[0].n)}</b> guida con ${SC.k(gatTop[0].gatRegion.Total)} di fame di raccolta, soprattutto ${RES[Object.entries(gatTop[0].gat).sort((a, b) => b[1] - a[1])[0][0]].toLowerCase()}.`,
+  legend: Object.keys(RES).map((r) => [RES_COLOR[r], RES[r]]),
+  option: {
+    grid: { top: 8, bottom: 24, left: 110, right: 20 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: SC.k },
+    xAxis: { type: 'value', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+    yAxis: { type: 'category', inverse: true, data: gatTop.map((m) => m.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: Object.keys(RES).map((r) => ({ name: RES[r], type: 'bar', stack: 'g', barWidth: 12, data: gatTop.map((m) => m.gat[r] || 0), itemStyle: { color: RES_COLOR[r] } })),
+  }, height: 420,
+});
+
+const lead = (f) => [...M].sort((a, b) => f(b) - f(a)).slice(0, 8);
+const crafters = lead((m) => m.craft), fishers = lead((m) => m.fish), farmers = lead((m) => m.farm);
+const miniGrid = (i) => ({ top: 30, left: `${4 + i * 33}%`, width: '24%', bottom: 20, containLabel: true });
+SC.section(g, {
+  title: 'Artigiani, pescatori, contadini', wide: true,
+  insight: `Crafting: <b>${SC.esc(crafters[0].n)}</b> (${SC.k(crafters[0].craft)}). Pesca: <b>${SC.esc(fishers[0].n)}</b> (${SC.k(fishers[0].fish)}). Agricoltura: <b>${SC.esc(farmers[0].n)}</b> (${SC.k(farmers[0].farm)}).`,
+  option: {
+    title: [['Crafting', 0], ['Pesca', 1], ['Agricoltura', 2]].map(([t, i]) => ({ text: t, left: `${4 + i * 33}%`, top: 0, textStyle: { color: C.sec, fontSize: 12, fontWeight: 600 } })),
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: SC.k },
+    grid: [0, 1, 2].map(miniGrid),
+    xAxis: [0, 1, 2].map((i) => ({ gridIndex: i, type: 'value', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } })),
+    yAxis: [crafters, fishers, farmers].map((list, i) => ({ gridIndex: i, type: 'category', inverse: true, data: list.map((m) => m.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } })),
+    series: [[crafters, (m) => m.craft, C.warning], [fishers, (m) => m.fish, C.info], [farmers, (m) => m.farm, '#b8e986']].map(([list, f, color], i) => ({
+      type: 'bar', xAxisIndex: i, yAxisIndex: i, barWidth: 10, data: list.map(f), itemStyle: { color, borderRadius: [0, 3, 3, 0] },
+    })),
+  }, height: 300,
+});
+
+// ---------------------------------------------------------------- activity
+SC.heading(main, 'Attività recente', `Dal kill feed della gilda (${guildKills.length} kill) e dalle statistiche aggiornate di ogni membro.`);
+g = SC.grid(main);
+const dayCount = SC.countBy(guildKills, (e) => SC.dayKey(e.t));
+const days = Object.keys(dayCount).sort();
+SC.section(g, {
+  title: 'Calendario delle kill',
+  insight: `${days.length} giorni con kill su ${Math.round((Math.max(...guildKills.map((e) => e.t)) - Math.min(...guildKills.map((e) => e.t))) / 86400) + 1}. Record: <b>${new Date(SC.top(dayCount, 1)[0][0]).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</b> con ${SC.top(dayCount, 1)[0][1]} kill.`,
+  option: {
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `${new Date(p.value[0]).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}: <b>${p.value[1]}</b> kill` },
+    visualMap: { min: 0, max: Math.max(...Object.values(dayCount)), orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: C.muted }, inRange: { color: ['#2b2c36', '#3a4a8a', '#5865f2', '#a3aaf5'] } },
+    calendar: {
+      top: 40, left: 40, right: 20, cellSize: ['auto', 26], range: [days[0], days[days.length - 1]], orient: 'horizontal',
+      itemStyle: { color: C.bg, borderColor: C.surface, borderWidth: 3 }, splitLine: { lineStyle: { color: C.axis } },
+      dayLabel: { firstDay: 1, color: C.muted, fontSize: 11, nameMap: ['D', 'L', 'M', 'M', 'G', 'V', 'S'] },
+      monthLabel: { color: C.sec, fontSize: 12, nameMap: ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'] },
+      yearLabel: { show: false },
+    },
+    series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: days.map((d) => [d, dayCount[d]]), label: { show: true, color: '#fff', fontSize: 11, formatter: (p) => p.value[1] } }],
+  }, height: 300,
+});
+
+const now = D.generatedAt;
+const buckets = [['oggi', 1], ['1–3 giorni', 3], ['3–7 giorni', 7], ['1–2 settimane', 14], ['2–4 settimane', 30], ['oltre un mese', Infinity]];
+const ageOf = (m) => (now - (m.seen || 0)) / 86400;
+const bucketOf = (m) => buckets.findIndex(([, max]) => ageOf(m) < max);
+const bucketCount = buckets.map((_, i) => M.filter((m) => bucketOf(m) === i));
+const stale = M.filter((m) => ageOf(m) >= 14);
+SC.section(g, {
+  title: 'Da quanto non si aggiornano le statistiche',
+  insight: `L'API aggiorna le statistiche di un giocatore quando è attivo: <b>${bucketCount[0].length + bucketCount[1].length}</b> membri aggiornati negli ultimi 3 giorni, <b>${stale.length}</b> fermi da più di due settimane${stale.length ? ` (${stale.slice(0, 6).map((m) => SC.esc(m.n)).join(', ')}${stale.length > 6 ? '…' : ''})` : ''}.`,
+  option: {
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${p.name}</b>: ${p.value} membri<br>${bucketCount[p.dataIndex].slice(0, 12).map((m) => SC.esc(m.n)).join(', ')}` },
+    angleAxis: { type: 'category', data: buckets.map((b) => b[0]), axisLine: { lineStyle: { color: C.axis } }, axisLabel: { color: C.sec, fontSize: 11 } },
+    radiusAxis: { axisLine: { show: false }, axisLabel: { color: C.muted, fontSize: 11 }, splitLine: { lineStyle: { color: C.grid } } },
+    polar: { radius: ['12%', '78%'] },
+    series: [{ type: 'bar', coordinateSystem: 'polar', data: bucketCount.map((l, i) => ({ value: l.length, itemStyle: { color: [C.success, '#b8e986', C.ally, C.warning, '#ffb86b', C.enemy][i] } })), roundCap: true,
+      label: { show: true, position: 'middle', color: '#1d1e26', fontWeight: 700, fontSize: 11, formatter: (p) => (p.value ? p.value : '') } }],
+  }, height: 300,
+});
+
+const topKillers = Object.entries(killsBy).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([id]) => id);
+const nameOf = Object.fromEntries(M.map((m) => [m.id, m.n]));
+guildKills.forEach((e) => { const k = realKiller(e); nameOf[k.id] = nameOf[k.id] || k.n; });
+const heatCount = SC.countBy(guildKills, (e) => `${realKiller(e).id}|${SC.dayKey(e.t)}`);
+const heat = [];
+topKillers.forEach((id, y) => days.forEach((d, x) => { const n = heatCount[`${id}|${d}`] || 0; if (n) heat.push([x, y, n]); }));
+const steady = topKillers.map((id) => [id, days.filter((d) => heatCount[`${id}|${d}`]).length]).sort((a, b) => b[1] - a[1])[0];
+SC.section(g, {
+  title: 'Chi uccide, giorno per giorno', wide: true,
+  insight: `I 15 membri con più kill (a chi ha fatto più danno sulla vittima, non a chi dà l'ultimo colpo). Il più costante è <b>${SC.esc(nameOf[steady[0]])}</b>, con kill in ${steady[1]} giorni diversi su ${days.length}.`,
+  option: {
+    grid: { top: 10, bottom: 60, left: 110, right: 20 },
+    tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${SC.esc(nameOf[topKillers[p.value[1]]])}</b> · ${new Date(days[p.value[0]]).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}: ${p.value[2]} kill` },
+    xAxis: { type: 'category', data: days.map((d) => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: topKillers.map((id) => nameOf[id]), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    visualMap: { min: 0, max: Math.max(...heat.map((h) => h[2])), orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: C.muted }, inRange: { color: ['#2b3550', '#3987e5', '#a3cdf7'] } },
+    series: [{ type: 'heatmap', data: heat, itemStyle: { borderColor: C.surface, borderWidth: 2, borderRadius: 3 }, label: { show: true, color: '#fff', fontSize: 11 } }],
+  }, height: 480,
+});
+
+// ---------------------------------------------------------------- alliance & tables
+SC.heading(main, 'Alleanza e classifiche');
+g = SC.grid(main);
+const others = Math.max(0, (D.alliance.players || 0) - (D.guild.memberCount || 0));
+const otherGuilds = D.alliance.guilds.filter((n) => n !== D.guild.name);
+SC.section(g, {
+  title: `Alleanza ${SC.esc(D.alliance.tag)}`,
+  insight: `${SC.esc(D.alliance.name)}, fondata da <b>${SC.esc(D.alliance.founder)}</b> il ${new Date(D.alliance.founded * 1000).toLocaleDateString('it-IT')}. ${SC.esc(D.guild.name)} porta <b>${SC.pct(D.guild.memberCount / D.alliance.players * 100)}</b> dei ${D.alliance.players} giocatori.`,
+  option: {
+    tooltip: { ...SC.TOOLTIP, trigger: 'item', formatter: '{b}: {c} giocatori ({d}%)' },
+    series: [
+      { type: 'pie', radius: ['52%', '78%'], padAngle: 2, itemStyle: { borderRadius: 6, borderColor: C.surface, borderWidth: 2 },
+        label: { color: C.sec, fontSize: 12, formatter: '{b}\n{c}' },
+        data: [{ name: D.guild.name, value: D.guild.memberCount, itemStyle: { color: C.ally } }, { name: otherGuilds.join(', ') || 'Altre gilde', value: others, itemStyle: { color: C.third } }] },
+      { type: 'gauge', radius: '42%', startAngle: 90, endAngle: -270, min: 0, max: 100, pointer: { show: false }, progress: { show: false }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+        detail: { valueAnimation: true, offsetCenter: [0, 0], color: '#fff', fontSize: 22, fontFamily: 'Geist Mono', formatter: (v) => `${Math.round(v)}%` }, title: { show: false }, data: [{ value: D.guild.memberCount / D.alliance.players * 100 }] },
+    ],
+  }, height: 300,
+});
+
+const tp = D.guild.topPlayers;
+SC.section(g, {
+  title: 'Top player secondo Albion',
+  insight: `La classifica che l'API calcola per la gilda (kill totali da sempre). <b>${SC.esc(tp[0].n)}</b> è primo con ${SC.int(tp[0].kills)} kill. Nota: l'API aggiorna questo dato con ritardo.`,
+  html: SC.table(tp, [
+    { label: '#', render: (r, i) => `<span class="num muted">${i + 1}</span>` },
+    { label: 'Giocatore', render: (r) => `<span class="cell">${SC.avatar(r.n)}<b>${SC.esc(r.n)}</b></span>` },
+    { label: 'Kill', num: true, render: (r) => SC.int(r.kills) },
+    { label: 'Kill fame', num: true, render: (r) => SC.k(r.kf) },
+    { label: 'Death fame', num: true, render: (r) => SC.k(r.df) },
+    { label: 'Rapporto', num: true, render: (r) => SC.chip(SC.dec(r.ratio), r.ratio >= 1.2 ? 'success' : r.ratio >= 0.9 ? 'neutral' : 'error') },
+  ]),
+});
+
+const maxKf = Math.max(...M.map((m) => m.kf)), maxPve = Math.max(...M.map((m) => m.pve.Total || 0)), maxGat = Math.max(...M.map((m) => m.gatRegion.Total || 0)), maxCraft = Math.max(...M.map((m) => m.craft));
+const rows = [...M].sort((a, b) => b.kf - a.kf);
+SC.section(g, {
+  title: 'Tutti i membri', wide: true,
+  insight: `${M.length} membri ordinati per kill fame. Kill recenti dal kill feed (${guildKills.length} kill, assegnate a chi ha fatto più danno), morti recenti dalle ultime morti registrate di ogni membro.`,
+  html: SC.table(rows, [
+    { label: '#', render: (r, i) => `<span class="num muted">${i + 1}</span>` },
+    { label: 'Membro', render: (r) => `<span class="cell">${SC.avatar(r.n)}<a href="player.html?id=${encodeURIComponent(r.id)}"><b>${SC.esc(r.n)}</b></a>${r.id === D.guild.founderId ? SC.chip('Fondatore', 'info') : ''}</span>` },
+    { label: 'Kill fame', render: (r) => `<span class="cell">${SC.bar(r.kf, maxKf, C.ally)}<span class="num">${SC.k(r.kf)}</span></span>` },
+    { label: 'Death fame', num: true, render: (r) => SC.k(r.df) },
+    { label: 'Rapporto', num: true, render: (r) => SC.chip(SC.dec(r.ratio), (r.ratio || 0) >= 1.2 ? 'success' : (r.ratio || 0) >= 0.9 ? 'neutral' : 'error') },
+    { label: 'PvE', render: (r) => `<span class="cell">${SC.bar(r.pve.Total || 0, maxPve, C.primary)}<span class="num">${SC.k(r.pve.Total)}</span></span>` },
+    { label: 'Raccolta', render: (r) => `<span class="cell">${SC.bar(r.gatRegion.Total || 0, maxGat, '#57f287')}<span class="num">${SC.k(r.gatRegion.Total)}</span></span>` },
+    { label: 'Crafting', render: (r) => `<span class="cell">${SC.bar(r.craft, maxCraft, C.warning)}<span class="num">${SC.k(r.craft)}</span></span>` },
+    { label: 'Kill recenti', num: true, render: (r) => SC.int(killsBy[r.id] || 0) },
+    { label: 'Morti recenti', num: true, render: (r) => SC.int(deathsBy[r.id] || 0) },
+    { label: 'Statistiche', render: (r) => `<span class="muted">${r.seen ? `${Math.max(0, Math.round(ageOf(r)))} g fa` : '—'}</span>` },
+  ], { max: 60 }),
+});
+</script>
+</body>
+</html>

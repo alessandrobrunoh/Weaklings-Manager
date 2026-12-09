@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Fight</title>
+<link rel="stylesheet" href="showcase.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="feed.js"></script>
+<script src="lib.js"></script>
+<script src="feed-lib.js"></script>
+<style>
+  .fl-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+  .fl-controls label { display: inline-flex; align-items: center; gap: 8px; }
+  .input { background: var(--color-chrome); border: 1px solid var(--color-border); border-radius: var(--radius-inputs); color: #fff; font: 13px var(--font-sans); padding: 8px 10px; min-height: 36px; min-width: 220px; }
+  .th-sort { appearance: none; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; white-space: nowrap; }
+  .th-sort:hover { color: #fff; }
+  .table tr.clickable { cursor: pointer; }
+  .table tr.is-sel td { background: rgba(88, 101, 242, .16); }
+  .scroll-y { max-height: 600px; overflow: auto; }
+  .side-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: var(--radius-badges); font-size: 11px; font-weight: 600; white-space: nowrap;
+    color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); }
+  .comp-cols { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+  .comp { background: var(--color-bg); border: 1px solid var(--color-border); border-top: 3px solid var(--side); border-radius: var(--radius-cards); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .comp h4 { margin: 0; font-size: 15px; }
+  .rolebar { display: flex; height: 10px; border-radius: var(--radius-full); overflow: hidden; background: var(--color-border); }
+  .rolebar > span { display: block; height: 100%; }
+  .rolecounts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--color-text-secondary); }
+  .rolecounts span { display: inline-flex; align-items: center; gap: 5px; }
+  .wgrid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .wcell { position: relative; display: inline-flex; }
+  .wcell b { position: absolute; right: -5px; bottom: -5px; font: 600 10px var(--font-mono); background: var(--color-chrome); border: 1px solid var(--color-border); border-radius: 6px; padding: 0 4px; line-height: 15px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; font-size: 13px; margin: 0; }
+  .kv dt { color: var(--color-text-muted); }
+  .kv dd { margin: 0; min-width: 0; }
+  .notice { border-color: rgba(253, 162, 32, .45); }
+  .fight-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-inputs); background: var(--color-surface); color: var(--color-text-secondary); font: 600 12px var(--font-sans); }
+  .btn:hover { color: #fff; text-decoration: none; border-color: var(--color-border-strong); }
+  .strip { display: inline-flex; gap: 3px; }
+  .wlist { display: flex; flex-direction: column; gap: 6px; }
+  .wlist .row { gap: 10px; flex-wrap: nowrap; }
+  .wlist .grow { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 11px; color: var(--color-text-muted); }
+  .cols-2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .cols-2 h4 { margin: 0 0 8px; font-size: 13px; color: var(--color-text-secondary); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+const { C } = SC;
+const { SIDE_LABEL, SIDE_COLOR, isOurs } = FX;
+const params = new URLSearchParams(location.search);
+const MIN_OPTIONS = [1, 3, 5, 8, 10, 15];
+const MIN = Math.max(1, Number(params.get('min')) || 5);
+const ROLES = ['tank', 'healer', 'support', 'dps', 'unknown'];
+const ROLE_NAME = { ...SC.ROLE_LABEL, unknown: 'Non visto' };
+const KIND_COLOR = { kill: C.ally, death: C.enemy, other: C.third };
+const KIND_LABEL = { kill: 'Kill nostra', death: 'Morte nostra', other: 'Tra altri' };
+const OUT_LABEL = FX.OUTCOME_LABEL, OUT_TONE = FX.OUTCOME_TONE;
+const OUT_COLOR = { win: C.success, loss: C.error, draw: C.warning, none: C.third };
+const OUT_ORDER = { win: 3, draw: 2, none: 1, loss: 0 };
+const href = (id) => `?${new URLSearchParams({ min: MIN, id })}#fight`;
+const maxOr = (arr, d = 0) => (arr.length ? Math.max(...arr) : d);
+const esc = SC.esc;
+const sideChip = (s) => `<span class="side-chip" style="--c:${SIDE_COLOR[s] || C.third}">${SIDE_LABEL[s] || s}</span>`;
+const roleDot = (r) => `<span class="cell"><i class="swatch" style="background:${SC.ROLE_COLOR[r]}"></i>${ROLE_NAME[r]}</span>`;
+const wr = (w, l) => (w + l ? (w / (w + l)) * 100 : null);
+const guildTag = (g, a) => `${esc(g || '—')}${a ? ` <span class="tag">[${esc(a)}]</span>` : ''}`;
+
+// ---------------------------------------------------------------- per-fight summary (list)
+const boardSide = (b, test) => { const gs = b.guilds.filter((g) => test(g.side)); return { k: SC.sum(gs, (g) => g.k), d: SC.sum(gs, (g) => g.d), kf: SC.sum(gs, (g) => g.kf) }; };
+const summary = (f) => {
+  // Kills/deaths from the official battleboard totals (complete even when the feed is missing or partial).
+  const bt = f.boards.map((b) => boardSide(b, isOurs));
+  const boardKills = SC.sum(f.boards, (b) => b.kills);
+  const feedKills = f.kills.length;
+  const partial = feedKills > 0 && (feedKills < boardKills * 0.95 || f.boards.some((b) => b.kills > 0 && !b.kills_.length));
+  const enemyRows = f.rows.filter((r) => r.side === 'e');
+  const mainAlliance = (enemyRows.find((r) => r.guild === f.mainEnemy) || {}).alliance || '';
+  const ourDeaths = f.kills.filter((x) => isOurs(x.victimSide) && !isOurs(x.killerSide));
+  // Sides e/f are derived from the kill feed: without it every non-allied guild is 't'. Then count everyone else
+  // present as the opponents and guess the main one from the official guild totals (most kills + deaths).
+  const sidesKnown = feedKills > 0;
+  const others = f.rows.filter((r) => !isOurs(r.side)).length;
+  let mainGuess = null;
+  if (!sidesKnown) {
+    const gt = {};
+    f.boards.forEach((b) => b.guilds.filter((g) => !isOurs(g.side)).forEach((g) => { gt[g.name] = (gt[g.name] || 0) + g.k + g.d; }));
+    const best = SC.top(gt, 1)[0];
+    mainGuess = best && best[1] > 0 ? best[0] : null;
+  }
+  return {
+    f, id: f.id, s: f.s, dur: f.dur, rounds: f.rounds, u: f.us.n, a: f.ours.n - f.us.n, ours: f.ours.n, en: f.enemy.n, fr: f.friends.n,
+    sidesKnown, opp: sidesKnown ? f.enemy.n : others, mainGuess,
+    t: f.rows.filter((r) => r.side === 't').length,
+    k: SC.sum(bt, (x) => x.k), d: SC.sum(bt, (x) => x.d), kf: SC.sum(bt, (x) => x.kf),
+    bal: feedKills ? f.ours.kf - f.ours.df : null, fkf: feedKills ? f.ours.kf : null, fdf: feedKills ? f.ours.df : null,
+    feedKills, boardKills, feedShare: boardKills ? feedKills / boardKills : 0, partial,
+    outcome: f.outcome, mainEnemy: f.mainEnemy, mainAlliance, obs: f.observedShare,
+    search: [...new Set(enemyRows.flatMap((r) => [r.guild, r.alliance]))].join(' ').toLowerCase(),
+    healLost: feedKills ? ourDeaths.filter((x) => x.vRole === 'healer').length : null,
+    ipU: f.ours.ip, ipE: f.enemy.ip,
+  };
+};
+const ALL = FX.fights({ min: MIN }).map(summary);
+const decided = (l) => l.filter((x) => x.outcome === 'win' || x.outcome === 'loss');
+
+const pickDefault = () => {
+  let pool = ALL.filter((x) => x.feedKills).map((x) => x.f);
+  if (!pool.length) pool = FX.fights({ min: 1, withFeed: true });
+  if (!pool.length) pool = FX.fights({ min: 1 });
+  if (!pool.length) return null;
+  const last = maxOr(pool.map((f) => f.s));
+  return pool.filter((f) => f.s >= last - 3 * 86400).sort((a, b) => b.players - a.players || b.s - a.s)[0].id;
+};
+const qid = Number(params.get('id'));
+const SEL = qid && FX.fight(qid) ? qid : pickDefault();
+
+// ---------------------------------------------------------------- page
+const main = SC.page({
+  title: 'Fight',
+  subtitle: `Tutti i fight in cui c'era ${esc(SC.D.guild.name)}, ricostruiti dai battleboard ufficiali. Un <b>fight</b> unisce i battleboard dello stesso scontro (round successivi o board spezzati dal server). Sotto la lista, il fight selezionato analizzato kill per kill.`,
+  active: 'fights.html',
+  meta: [
+    ALL.length ? `Fight dal ${SC.date(ALL[0].s)} al ${SC.date(ALL[ALL.length - 1].s)}` : 'Nessun fight',
+    `${sideChip('u')} ${sideChip('a')} = noi · ${sideChip('f')} = hanno combattuto solo i nostri nemici · ${sideChip('e')} = hanno scambiato kill con noi · ${sideChip('t')}`,
+    'Orari in ora locale',
+  ],
+});
+const picker = SC.append(main.querySelector('.hero'), `<label class="row" style="gap:8px;margin-top:6px"><span class="eyebrow">Fight con almeno</span><select class="select" aria-label="Minimo dei nostri presenti">${MIN_OPTIONS.map((n) => `<option value="${n}" ${n === MIN ? 'selected' : ''}>${n} ${n === 1 ? 'giocatore Weaklings (tutti)' : 'giocatori Weaklings'}</option>`).join('')}</select></label>`);
+picker.querySelector('select').addEventListener('change', (ev) => { location.search = `?min=${ev.target.value}`; });
+
+if (ALL.length) renderOverview(); else SC.append(main, `<section class="card"><p class="insight">Nessun fight con almeno ${MIN} giocatori Weaklings. Abbassa la soglia.</p></section>`);
+if (SEL) renderFight(FX.fight(SEL)); else SC.append(main, '<section class="card notice"><p class="insight">Nessun fight da analizzare.</p></section>');
+
+// ================================================================= OVERVIEW
+function renderOverview() {
+  const dec = decided(ALL);
+  const W = ALL.filter((x) => x.outcome === 'win').length, L = ALL.filter((x) => x.outcome === 'loss').length;
+  const withFeed = ALL.filter((x) => x.feedKills);
+  const sumK = SC.sum(ALL, (x) => x.k), sumD = SC.sum(ALL, (x) => x.d);
+  const sumBal = SC.sum(withFeed, (x) => x.bal);
+  const sizes = ALL.map((x) => x.ours);
+
+  SC.heading(main, 'Tutti i fight', `${ALL.length} fight con almeno ${MIN} giocatori Weaklings. Kill e morti vengono dai totali ufficiali dei battleboard; il bilancio fame e l'esito dal kill feed quando c'è.`);
+  SC.band(main, [
+    { l: 'Fight', v: SC.int(ALL.length), h: `${ALL.filter((x) => x.rounds > 1).length} in più round · ${withFeed.length} con kill feed` },
+    { l: 'Vinti / persi', v: `${W} / ${L}`, c: W >= L ? 'pos' : 'neg', h: `${ALL.filter((x) => x.outcome === 'draw').length} pari · ${ALL.filter((x) => x.outcome === 'none').length} senza kill nostre` },
+    { l: 'Win rate', v: SC.pct(wr(W, L)), c: W >= L ? 'pos' : 'neg', h: 'sui fight decisi' },
+    { l: 'Kill / Morti', v: `${SC.int(sumK)} / ${SC.int(sumD)}`, c: sumK >= sumD ? 'pos' : 'neg', h: `K/M ${SC.dec(sumD ? sumK / sumD : sumK)} · noi + alleanza` },
+    { l: 'Bilancio fame', v: withFeed.length ? SC.signed(sumBal) : '—', c: sumBal >= 0 ? 'pos' : 'neg', h: `${SC.k(SC.sum(withFeed, (x) => x.fkf))} fatta · ${SC.k(SC.sum(withFeed, (x) => x.fdf))} persa (fight con feed)` },
+    { l: 'Presenti (noi + alleanza)', v: SC.int(SC.median(sizes)), h: `mediana · record ${maxOr(sizes)}` },
+  ]);
+
+  const g = SC.grid(main);
+
+  // ---- results timeline
+  const streak = (() => { const l = dec.slice().reverse(); if (!l.length) return null; let n = 0; while (n < l.length && l[n].outcome === l[0].outcome) n++; return { n, o: l[0].outcome }; })();
+  const last10 = dec.slice(-10);
+  const tl = SC.section(g, {
+    title: 'Esiti nel tempo',
+    wide: true,
+    insight: `${last10.length ? `Ultimi ${last10.length} fight decisi: <b>${last10.filter((x) => x.outcome === 'win').length} vinti</b>, ${last10.filter((x) => x.outcome === 'loss').length} persi.` : ''}${streak ? ` Serie in corso: ${streak.n} ${streak.o === 'win' ? (streak.n === 1 ? 'vittoria' : 'vittorie') : (streak.n === 1 ? 'sconfitta' : 'sconfitte')}.` : ''} Barre: nostre kill sopra, morti sotto; il pallino è quanti eravamo, colorato per esito. Clicca un fight per analizzarlo.`,
+    legend: [[C.ally, 'Kill'], [C.enemy, 'Morti'], [C.success, 'Vittoria'], [C.error, 'Sconfitta'], [C.warning, 'Pari'], [C.third, 'Senza kill']],
+    height: 320,
+    option: {
+      grid: { top: 16, bottom: ALL.length > 50 ? 64 : 40, left: 44, right: 44 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const x = ALL[ps[0].dataIndex]; return `<b>${SC.dateTime(x.s)}</b> · ${OUT_LABEL[x.outcome]}<br>Noi ${x.ours} (${x.u} W${x.a ? ` + ${x.a} all.` : ''}) contro ${x.opp} ${x.sidesKnown ? 'nemici' : 'altri presenti'}<br>Kill ${x.k} · morti ${x.d}${x.bal !== null ? ` · fame ${SC.signed(x.bal)}` : ' · senza feed'}<br>${x.rounds} round · nemico principale ${esc(x.mainEnemy || (x.mainGuess ? x.mainGuess + '?' : '—'))}`; } },
+      dataZoom: ALL.length > 50 ? [{ type: 'inside', start: Math.max(0, 100 - (50 / ALL.length) * 100), end: 100 }, { type: 'slider', bottom: 8, height: 16, borderColor: C.grid, fillerColor: 'rgba(88,101,242,0.15)', textStyle: { color: C.muted }, start: Math.max(0, 100 - (50 / ALL.length) * 100), end: 100 }] : undefined,
+      xAxis: { type: 'category', data: ALL.map((x) => SC.dateTime(x.s)), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, hideOverlap: true } },
+      yAxis: [{ type: 'value', name: 'kill / morti', ...SC.AXIS, minInterval: 1, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => String(Math.abs(v)) } }, { type: 'value', name: 'presenti', ...SC.AXIS, splitLine: { show: false }, minInterval: 1 }],
+      series: [
+        { name: 'Kill', type: 'bar', stack: 'kd', data: ALL.map((x) => x.k), itemStyle: { color: C.ally, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 14 },
+        { name: 'Morti', type: 'bar', stack: 'kd', data: ALL.map((x) => -x.d), itemStyle: { color: C.enemy, borderRadius: [0, 0, 3, 3] }, barMaxWidth: 14 },
+        { name: 'Presenti', type: 'scatter', yAxisIndex: 1, symbolSize: 8, data: ALL.map((x) => ({ value: x.ours, itemStyle: { color: OUT_COLOR[x.outcome], borderColor: C.surface, borderWidth: 1 } })) },
+      ],
+    },
+  });
+  tl.chart.on('click', (p) => { if (ALL[p.dataIndex]) location.href = href(ALL[p.dataIndex].id); });
+
+  // ---- numbers advantage vs outcome
+  const adv = dec.filter((x) => x.ours >= x.opp), dis = dec.filter((x) => x.ours < x.opp);
+  const winsOf = (l) => l.filter((x) => x.outcome === 'win').length;
+  const outSeries = (o, name) => ({ name, type: 'scatter', data: ALL.filter((x) => x.outcome === o).map((x) => ({ value: [x.ours - x.opp, x.k - x.d], x })), symbolSize: (v, p) => 6 + Math.sqrt(p.data.x.ours + p.data.x.opp) * 1.4, itemStyle: { color: OUT_COLOR[o], opacity: 0.75, borderColor: C.surface } });
+  const nv = SC.section(g, {
+    title: 'Vantaggio numerico ed esito',
+    insight: `In superiorità o parità numerica vinciamo il <b>${SC.pct(wr(winsOf(adv), adv.length - winsOf(adv)))}</b> dei fight (${adv.length}); in inferiorità il <b>${SC.pct(wr(winsOf(dis), dis.length - winsOf(dis)))}</b> (${dis.length}). Asse X: noi + alleanza meno nemici (nei fight senza feed i lati non si distinguono e contano tutti gli altri presenti); asse Y: kill meno morti.`,
+    legend: [[C.success, 'Vittoria'], [C.error, 'Sconfitta'], [C.warning, 'Pari']],
+    height: 320,
+    option: {
+      grid: { top: 16, bottom: 44, left: 48, right: 16 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => { const x = p.data.x; return `<b>${SC.dateTime(x.s)}</b> · ${OUT_LABEL[x.outcome]}<br>${x.ours} noi contro ${x.opp} ${x.sidesKnown ? 'nemici' : 'altri presenti (senza feed)'}<br>Kill ${x.k} · morti ${x.d}`; } },
+      xAxis: { type: 'value', name: 'differenza numerica', nameLocation: 'middle', nameGap: 28, ...SC.AXIS },
+      yAxis: { type: 'value', name: 'kill − morti', ...SC.AXIS },
+      series: [
+        { ...outSeries('win', 'Vittoria'), markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: C.axis, type: 'dashed' }, data: [{ xAxis: 0 }, { yAxis: 0 }] } },
+        outSeries('loss', 'Sconfitta'), outSeries('draw', 'Pari'),
+      ],
+    },
+  });
+  nv.chart.on('click', (p) => { if (p.data && p.data.x) location.href = href(p.data.x.id); });
+
+  // ---- IP gap vs outcome
+  const ipF = withFeed.filter((x) => x.ipU && x.ipE);
+  const ipHi = decided(ipF.filter((x) => x.ipU >= x.ipE)), ipLo = decided(ipF.filter((x) => x.ipU < x.ipE));
+  const ipc = SC.section(g, {
+    title: 'Gap di item power ed esito',
+    insight: ipF.length ? `Con IP medio pari o superiore al nemico vinciamo il <b>${SC.pct(wr(winsOf(ipHi), ipHi.length - winsOf(ipHi)))}</b> (${ipHi.length} fight); sotto il <b>${SC.pct(wr(winsOf(ipLo), ipLo.length - winsOf(ipLo)))}</b> (${ipLo.length}). Gap medio ${SC.signed(SC.avg(ipF, (x) => x.ipU - x.ipE), SC.int)} IP. Solo fight con kill feed (l'IP si vede solo lì).` : 'Nessun fight con kill feed e IP noto per entrambi i lati.',
+    legend: [[C.success, 'Vittoria'], [C.error, 'Sconfitta'], [C.warning, 'Pari']],
+    height: 320,
+    option: {
+      grid: { top: 16, bottom: 44, left: 56, right: 16 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => { const x = p.data.x; return `<b>${SC.dateTime(x.s)}</b> · ${OUT_LABEL[x.outcome]}<br>IP noi ${SC.int(x.ipU)} · nemici ${SC.int(x.ipE)}<br>Bilancio fame ${SC.signed(x.bal)}`; } },
+      xAxis: { type: 'value', name: 'IP medio noi − nemici', nameLocation: 'middle', nameGap: 28, ...SC.AXIS },
+      yAxis: { type: 'value', name: 'bilancio fame', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+      series: ['win', 'loss', 'draw'].map((o, i) => ({ name: OUT_LABEL[o], type: 'scatter', symbolSize: 10, itemStyle: { color: OUT_COLOR[o], opacity: 0.8, borderColor: C.surface }, data: ipF.filter((x) => x.outcome === o).map((x) => ({ value: [Math.round(x.ipU - x.ipE), x.bal], x })),
+        markLine: i === 0 ? { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: C.axis, type: 'dashed' }, data: [{ xAxis: 0 }, { yAxis: 0 }] } : undefined })),
+    },
+  });
+  ipc.chart.on('click', (p) => { if (p.data && p.data.x) location.href = href(p.data.x.id); });
+
+  // ---- fame balance distribution
+  const BK = [[-Infinity, -5e6, '< −5M'], [-5e6, -1e6, '−5M…−1M'], [-1e6, -25e4, '−1M…−250K'], [-25e4, 0, '−250K…0'], [0, 25e4, '0…250K'], [25e4, 1e6, '250K…1M'], [1e6, 5e6, '1M…5M'], [5e6, Infinity, '> 5M']];
+  const bIdx = (v) => BK.findIndex(([a, b]) => v >= a && v < b);
+  const bCount = BK.map(() => 0); withFeed.forEach((x) => { bCount[bIdx(x.bal)] += 1; });
+  const best = withFeed.slice().sort((a, b) => b.bal - a.bal)[0], worst = withFeed.slice().sort((a, b) => a.bal - b.bal)[0];
+  SC.section(g, {
+    title: 'Distribuzione del bilancio fame',
+    insight: withFeed.length ? `Bilancio mediano <b>${SC.signed(SC.median(withFeed.map((x) => x.bal)))}</b> su ${withFeed.length} fight con feed. Miglior fight: ${SC.dateTime(best.s)} (${SC.signed(best.bal)}); peggiore: ${SC.dateTime(worst.s)} (${SC.signed(worst.bal)}).` : 'Nessun fight con kill feed in questa selezione.',
+    height: 300,
+    option: {
+      grid: { top: 16, bottom: 44, left: 36, right: 12 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => `<b>${BK[ps[0].dataIndex][2]}</b><br>${ps[0].value} fight` },
+      xAxis: { type: 'category', data: BK.map((b) => b[2]), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, rotate: 25 } },
+      yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      series: [{ type: 'bar', data: bCount.map((v, i) => ({ value: v, itemStyle: { color: i < 4 ? C.enemy : C.ally, borderRadius: [4, 4, 0, 0] } })), barMaxWidth: 36, label: { show: true, position: 'top', color: C.muted, fontSize: 11, formatter: (p) => (p.value ? p.value : '') } }],
+    },
+  });
+
+  // ---- rounds per fight
+  const RB = ['1', '2', '3', '4+'];
+  const rb = (x) => RB[Math.min(3, x.rounds - 1)];
+  const single = decided(ALL.filter((x) => x.rounds === 1)), multi = decided(ALL.filter((x) => x.rounds > 1));
+  SC.section(g, {
+    title: 'Round per fight',
+    insight: `${ALL.filter((x) => x.rounds > 1).length} fight su ${ALL.length} sono spezzati in più battleboard. Win rate: <b>${SC.pct(wr(winsOf(single), single.length - winsOf(single)))}</b> nei fight a board singolo, <b>${SC.pct(wr(winsOf(multi), multi.length - winsOf(multi)))}</b> in quelli a più round.`,
+    legend: ['win', 'loss', 'draw', 'none'].map((o) => [OUT_COLOR[o], OUT_LABEL[o] === '—' ? 'Senza kill' : OUT_LABEL[o]]),
+    height: 300,
+    option: {
+      grid: { top: 16, bottom: 44, left: 40, right: 12 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: RB, name: 'battleboard nel fight', nameLocation: 'middle', nameGap: 28, ...SC.AXIS },
+      yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      series: ['win', 'loss', 'draw', 'none'].map((o) => ({ name: OUT_LABEL[o] === '—' ? 'Senza kill' : OUT_LABEL[o], type: 'bar', stack: 'r', barMaxWidth: 40, itemStyle: { color: OUT_COLOR[o] }, data: RB.map((r) => ALL.filter((x) => rb(x) === r && x.outcome === o).length) })),
+    },
+  });
+
+  // ---- healers lost vs outcome
+  const HB = ['0', '1', '2', '3+'];
+  const hb = (x) => HB[Math.min(3, x.healLost)];
+  const h0 = decided(withFeed.filter((x) => x.healLost === 0)), h2 = decided(withFeed.filter((x) => x.healLost >= 2));
+  SC.section(g, {
+    title: 'Healer persi ed esito',
+    insight: withFeed.length ? `Senza perdere healer vinciamo il <b>${SC.pct(wr(winsOf(h0), h0.length - winsOf(h0)))}</b> dei fight (${h0.length}); perdendone 2 o più il <b>${SC.pct(wr(winsOf(h2), h2.length - winsOf(h2)))}</b> (${h2.length}). Healer = ruolo dell'arma alla morte, dal kill feed.` : 'Serve il kill feed per contare gli healer caduti.',
+    legend: ['win', 'loss', 'draw'].map((o) => [OUT_COLOR[o], OUT_LABEL[o]]),
+    height: 300,
+    option: {
+      grid: { top: 16, bottom: 44, left: 40, right: 12 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: HB, name: 'nostri healer morti nel fight', nameLocation: 'middle', nameGap: 28, ...SC.AXIS },
+      yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      series: ['win', 'loss', 'draw'].map((o) => ({ name: OUT_LABEL[o], type: 'bar', stack: 'h', barMaxWidth: 40, itemStyle: { color: OUT_COLOR[o] }, data: HB.map((h) => withFeed.filter((x) => hb(x) === h && x.outcome === o).length) })),
+    },
+  });
+
+  // ---- record against main enemies
+  const byEnemy = Object.entries(SC.groupBy(dec.filter((x) => x.mainEnemy), (x) => x.mainEnemy))
+    .map(([n, l]) => ({ n, a: l[0].mainAlliance, w: winsOf(l), l: l.length - winsOf(l), tot: l.length })).sort((a, b) => b.tot - a.tot || b.l - a.l).slice(0, 10);
+  const nemesis = byEnemy.slice().sort((a, b) => b.l - a.l || a.w - b.w)[0];
+  const prey = byEnemy.slice().sort((a, b) => b.w - a.w || a.l - b.l)[0];
+  SC.section(g, {
+    title: 'Contro chi vinciamo e perdiamo',
+    insight: byEnemy.length ? `Bestia nera: <b>${esc(nemesis.n)}</b> (vinti ${nemesis.w}, persi ${nemesis.l}). Preda preferita: <b>${esc(prey.n)}</b> (vinti ${prey.w}, persi ${prey.l}). Nemico principale = gilda nemica con più giocatori nel fight; solo fight con kill feed, gli unici in cui i nemici sono riconoscibili.` : 'Nessun fight deciso con un nemico principale.',
+    legend: [[C.success, 'Vinti'], [C.error, 'Persi']],
+    height: Math.max(220, byEnemy.length * 28 + 40),
+    option: {
+      grid: { top: 8, bottom: 24, left: 140, right: 24 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const x = byEnemy[ps[0].dataIndex]; return `<b>${esc(x.n)}</b>${x.a ? ` [${esc(x.a)}]` : ''}<br>${x.w} vinti · ${x.l} persi`; } },
+      xAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      yAxis: { type: 'category', inverse: true, data: byEnemy.map((x) => x.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 130, overflow: 'truncate' } },
+      series: [
+        { name: 'Vinti', type: 'bar', stack: 'e', barWidth: 14, data: byEnemy.map((x) => x.w), itemStyle: { color: C.success } },
+        { name: 'Persi', type: 'bar', stack: 'e', barWidth: 14, data: byEnemy.map((x) => x.l), itemStyle: { color: C.error, borderRadius: [0, 3, 3, 0] } },
+      ],
+    },
+  });
+
+  // ---- the sortable list
+  const COLS = [
+    { key: 's', label: 'Data', val: (x) => x.s, render: (x) => `<span class="num">${SC.dateTime(x.s)}</span>` },
+    { key: 'dur', label: 'Durata', num: true, val: (x) => x.dur, render: (x) => SC.mmss(x.dur) },
+    { key: 'rounds', label: 'Round', num: true, val: (x) => x.rounds, render: (x) => (x.rounds > 1 ? `<b>${x.rounds}</b>` : '1') },
+    { key: 'ours', label: 'Noi', num: true, val: (x) => x.ours, render: (x) => `${x.u}${x.a ? `<span class="muted"> +${x.a}</span>` : ''}` },
+    { key: 'en', label: 'Nemici', num: true, val: (x) => x.opp, render: (x) => (x.sidesKnown ? `${x.en}` : `<span class="muted" title="Senza kill feed i lati non si distinguono: tutti gli altri presenti">${x.opp}?</span>`) },
+    { key: 'fr', label: 'Amici', num: true, val: (x) => x.fr, render: (x) => (!x.sidesKnown ? '<span class="muted">—</span>' : x.fr ? `${x.fr}` : '<span class="muted">0</span>') },
+    { key: 'outcome', label: 'Esito', val: (x) => OUT_ORDER[x.outcome], render: (x) => `${SC.chip(OUT_LABEL[x.outcome], OUT_TONE[x.outcome])}${x.partial ? ` <span class="chip chip--warning" title="Kill feed presente solo per una parte dei battleboard: l'esito si basa su quella parte">feed parziale</span>` : ''}` },
+    { key: 'kd', label: 'K / M', num: true, val: (x) => x.k - x.d, render: (x) => `<span class="pos">${x.k}</span> / <span class="neg">${x.d}</span>` },
+    { key: 'bal', label: 'Bilancio fame', num: true, val: (x) => x.bal, render: (x) => (x.bal === null ? `<span class="muted" title="Senza kill feed: si conosce solo la fame fatta">+${SC.k(x.kf)} fatta</span>` : `<span class="${x.bal >= 0 ? 'pos' : 'neg'}">${SC.signed(x.bal)}</span>`) },
+    { key: 'enemy', label: 'Nemico principale', val: (x) => (x.mainEnemy || x.mainGuess || '').toLowerCase(), render: (x) => (x.mainEnemy ? guildTag(x.mainEnemy, x.mainAlliance) : x.mainGuess ? `<span class="muted" title="Senza kill feed: gilda non alleata con più kill + morti nei totali ufficiali">${esc(x.mainGuess)}?</span>` : '<span class="muted">—</span>') },
+    { key: 'ip', label: 'IP noi / loro', num: true, val: (x) => (x.ipU && x.ipE ? x.ipU - x.ipE : null), render: (x) => (x.ipU && x.ipE ? `${SC.int(x.ipU)} / ${SC.int(x.ipE)}` : '<span class="muted">—</span>') },
+    { key: 'cov', label: 'Copertura', num: true, val: (x) => x.feedShare * 2 + x.obs, render: (x) => `${x.feedKills ? `feed ${x.feedKills}/${x.boardKills}` : '<span class="muted">no feed</span>'} · ${SC.pct(x.obs * 100)} visti` },
+    { key: 'go', label: '', render: (x) => `<a href="${href(x.id)}">Analizza</a>` },
+  ];
+  const lc = SC.section(main, {
+    title: 'Lista dei fight',
+    wide: true,
+    insight: `Clicca un'intestazione per ordinare, una riga per aprire il fight. <b>Copertura</b>: kill presenti nel feed rispetto ai totali ufficiali, e quota di giocatori di cui abbiamo visto l'equipaggiamento (solo chi compare nel feed). Filtri ed esito valgono solo per la tabella.`,
+    html: `<div class="fl-controls">
+      <label><span class="eyebrow">Cerca nemico</span><input class="input" type="search" placeholder="gilda o alleanza nemica" aria-label="Cerca gilda o alleanza nemica"></label>
+      <nav class="seg" aria-label="Esito">${[['all', 'Tutti'], ['win', 'Vittorie'], ['loss', 'Sconfitte'], ['draw', 'Pari']].map(([v, l], i) => `<button type="button" data-o="${v}" aria-pressed="${i === 0}">${l}</button>`).join('')}</nav>
+      <label><input type="checkbox" class="feed-only"> <span class="eyebrow">solo con kill feed</span></label>
+      <span class="hint count"></span>
+    </div><div class="tbl"></div>`,
+  });
+  const box = lc.body.querySelector('.tbl'), search = lc.body.querySelector('input[type=search]'), feedOnly = lc.body.querySelector('.feed-only'), countEl = lc.body.querySelector('.count');
+  let sortKey = 's', sortDir = -1, outF = 'all';
+  const renderTable = () => {
+    const q = search.value.trim().toLowerCase();
+    const col = COLS.find((c) => c.key === sortKey);
+    const rows = ALL.filter((x) => (outF === 'all' || x.outcome === outF) && (!feedOnly.checked || x.feedKills) && (!q || x.search.includes(q)))
+      .sort((a, b) => { const va = col.val(a), vb = col.val(b); if (va === null || va === undefined) return 1; if (vb === null || vb === undefined) return -1; return (va > vb ? 1 : va < vb ? -1 : 0) * sortDir; });
+    countEl.textContent = `${rows.length} di ${ALL.length} fight`;
+    box.innerHTML = `<div class="table-scroll scroll-y"><table class="table"><thead><tr>${COLS.map((c) => `<th scope="col" class="${c.num ? 'r' : ''}" ${c.val ? `aria-sort="${c.key === sortKey ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}"` : ''}>${c.val ? `<button type="button" class="th-sort" data-k="${c.key}">${c.label}${c.key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</button>` : c.label}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((x) => `<tr class="clickable ${x.id === SEL ? 'is-sel' : ''}" data-id="${x.id}">${COLS.map((c) => `<td class="${c.num ? 'r num' : ''}">${c.render(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  };
+  box.addEventListener('click', (ev) => {
+    const b = ev.target.closest('.th-sort');
+    if (b) { const k = b.dataset.k; if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'enemy' ? 1 : -1; } renderTable(); return; }
+    const tr = ev.target.closest('tr[data-id]');
+    if (tr && !ev.target.closest('a')) location.href = href(tr.dataset.id);
+  });
+  lc.body.querySelectorAll('[data-o]').forEach((btn) => btn.addEventListener('click', () => {
+    outF = btn.dataset.o; lc.body.querySelectorAll('[data-o]').forEach((o) => o.setAttribute('aria-pressed', String(o === btn))); renderTable();
+  }));
+  search.addEventListener('input', renderTable);
+  feedOnly.addEventListener('change', renderTable);
+  renderTable();
+}
+
+// ================================================================= ONE FIGHT
+function renderFight(fx) {
+  const S = summary(fx);
+  const rowOf = new Map(fx.rows.map((r) => [r.p, r]));
+  const hasFeed = fx.kills.length > 0;
+  const T0 = fx.s;
+  const TEND = Math.max(fx.e, hasFeed ? fx.kills[fx.kills.length - 1].t : fx.e);
+  const DUR = Math.max(60, TEND - T0);
+  const MAXMIN = Math.ceil(DUR / 60);
+  const clock = (t) => SC.mmss(Math.max(0, t - T0));
+  const rel = (t) => (t - T0) / 60;
+  const kindOf = (x) => (isOurs(x.killerSide) && !isOurs(x.victimSide) ? 'kill' : isOurs(x.victimSide) && !isOurs(x.killerSide) ? 'death' : 'other');
+  const roundOf = new Map(); fx.boards.forEach((b, i) => b.kills_.forEach((x) => roundOf.set(x, i)));
+  const sides = ['u', 'a', 'f', 'e', 't'].filter((s) => fx.rows.some((r) => r.side === s));
+  // Without the feed the sides e/f cannot be told apart: everyone not allied sits in 't'.
+  const sideName = (s) => (!hasFeed && s === 't' ? 'Altri presenti' : SIDE_LABEL[s]);
+  const noAllianceTag = (side) => isOurs(side); // feed.js keeps the first alliance tag seen in the month: stale for our own guilds
+  const ourRows = fx.rows.filter((r) => isOurs(r.side)), enRows = fx.rows.filter((r) => r.side === 'e');
+
+  // Enriched kills. Real killer = k.top (top damage dealer on the killer's side, see tools/extract_feed.py).
+  // byDmg tells whether the feed really showed that damage or k.top fell back to the last hit.
+  const KS = fx.kills.map((x) => {
+    const tp = x.parts.find((q) => q.p === x.top);
+    const byDmg = !!tp && tp.dmg > 0 && tp.dmg >= tp.heal;
+    const p = x.top;
+    const r = rowOf.get(p);
+    const w = x.top === x.killer ? x.kw || (r && r.w) || null : (r && r.w) || x.topW || null;
+    const vr = rowOf.get(x.victim);
+    return {
+      ...x, kind: kindOf(x), round: roundOf.get(x) ?? 0,
+      rk: { p, name: x.topName, side: r ? r.side : x.topSide, guild: r ? r.guild : '—', alliance: r ? r.alliance : '', w, role: w ? SC.role(w) : 'unknown', byDmg, share: byDmg ? x.topShare : null, ip: x.top === x.killer ? x.kip : (r && r.ip) || null },
+      vGuild: vr ? vr.guild : '—', vAlliance: vr ? vr.alliance : '',
+    };
+  });
+  const K = KS.filter((x) => x.kind === 'kill'), Dd = KS.filter((x) => x.kind === 'death'), O = KS.filter((x) => x.kind === 'other');
+  const byDmgShare = KS.length ? (KS.filter((x) => x.rk.byDmg).length / KS.length) * 100 : 0;
+  const killerNote = `Killer = chi ha fatto più danno alla vittima dal suo lato; quando il feed non lo mostra (elenca al massimo 4 partecipanti, spesso healer) resta l'ultimo colpo. Attribuite per danno: ${SC.pct(byDmgShare)} delle kill.`;
+
+  // ---- rounds
+  const RD = fx.boards.map((b, i) => {
+    const o = boardSide(b, isOurs);
+    const feedN = b.kills_.length;
+    const bk = KS.filter((x) => x.round === i);
+    const kfF = SC.sum(bk.filter((x) => x.kind === 'kill'), (x) => x.fame), dfF = SC.sum(bk.filter((x) => x.kind === 'death'), (x) => x.fame);
+    const bal = feedN ? kfF - dfF : null;
+    const byCount = o.k > o.d ? 'win' : o.k < o.d ? 'loss' : 'draw';
+    const res = !(o.k + o.d) ? 'none' : bal !== null && bal !== 0 ? (bal > 0 ? 'win' : 'loss') : byCount;
+    return { b, i, ...o, feedN, bal, kfF, dfF, res, nOurs: b.rows.filter((r) => isOurs(r.side)).length, nEn: b.rows.filter((r) => r.side === 'e').length, nFr: b.rows.filter((r) => r.side === 'f').length, players: b.rows.length };
+  });
+
+  // ---- header
+  const pos = ALL.findIndex((x) => x.id === fx.id);
+  const prev = pos > 0 ? ALL[pos - 1] : null, next = pos >= 0 && pos < ALL.length - 1 ? ALL[pos + 1] : null;
+  const h = SC.heading(main, `Fight del ${SC.dateTime(fx.s)}`, `${fx.rounds} battleboard (${fx.boards.map((b) => `<span class="mono">#${b.id}</span>`).join(', ')}) · nemico principale <b>${esc(fx.mainEnemy || (S.mainGuess ? `${S.mainGuess}?` : '—'))}</b> · esito per noi ${SC.chip(OUT_LABEL[fx.outcome], OUT_TONE[fx.outcome])}${S.partial ? ' ' + SC.chip('feed parziale', 'warning') : ''}`);
+  h.id = 'fight';
+  SC.append(main, `<div class="fight-nav">${prev ? `<a class="btn" href="${href(prev.id)}">← ${SC.dateTime(prev.s)}</a>` : ''}${next ? `<a class="btn" href="${href(next.id)}">${SC.dateTime(next.s)} →</a>` : ''}${pos < 0 ? `<span class="hint">Questo fight non rientra nel filtro attuale (almeno ${MIN} Weaklings).</span>` : ''}</div>`);
+
+  const ourHealLost = Dd.filter((x) => x.vRole === 'healer').length;
+  const enHealDown = KS.filter((x) => x.victimSide === 'e' && x.vRole === 'healer').length;
+  const ourHealers = ourRows.filter((r) => r.role === 'healer').length, enHealers = enRows.filter((r) => r.role === 'healer').length;
+  const ipGap = S.ipU && S.ipE ? S.ipU - S.ipE : null;
+  SC.band(main, [
+    { l: 'Quando', v: SC.time(fx.s), h: `${SC.date(fx.s)} · fino alle ${SC.time(TEND)} · ${SC.mmss(DUR)} min` },
+    { l: 'Round', v: SC.int(fx.rounds), h: fx.rounds > 1 ? `vinti ${RD.filter((r) => r.res === 'win').length}, persi ${RD.filter((r) => r.res === 'loss').length}` : 'board unico' },
+    hasFeed
+      ? { l: 'Noi contro nemici', v: `${S.ours} vs ${S.en}`, c: S.ours >= S.en ? 'pos' : 'neg', h: `${S.u} Weaklings${S.a ? ` + ${S.a} alleanza` : ''} · ${S.fr} amici · ${S.t} terzi` }
+      : { l: 'Noi contro altri presenti', v: `${S.ours} vs ${S.opp}`, h: `${S.u} Weaklings${S.a ? ` + ${S.a} alleanza` : ''} · senza feed i nemici non si distinguono` },
+    { l: 'Kill / Morti (noi)', v: `${S.k} / ${S.d}`, c: S.k >= S.d ? 'pos' : 'neg', h: `${S.boardKills} kill totali nel fight` },
+    hasFeed ? { l: 'Bilancio fame', v: SC.signed(S.bal), c: S.bal >= 0 ? 'pos' : 'neg', h: `${SC.k(S.fkf)} fatta · ${SC.k(S.fdf)} persa${S.partial ? ' (feed parziale)' : ''}` } : { l: 'Fame fatta', v: SC.k(S.kf), h: 'senza feed la fame persa non è nota' },
+    { l: 'IP medio', v: `${SC.int(S.ipU)} / ${SC.int(S.ipE)}`, c: ipGap === null ? '' : ipGap >= 0 ? 'pos' : 'neg', h: ipGap === null ? 'noi / nemici' : `noi / nemici · gap ${SC.signed(ipGap, SC.int)}` },
+    hasFeed ? { l: 'Healer caduti', v: `${ourHealLost} / ${enHealDown}`, c: ourHealLost <= enHealDown ? 'pos' : 'neg', h: `nostri su ${ourHealers} / nemici su ${enHealers}` } : { l: 'Healer in campo', v: `${ourHealers} / ${enHealers}`, h: 'noi / nemici (solo visti)' },
+    { l: 'Copertura dati', v: hasFeed ? `${S.feedKills}/${S.boardKills}` : 'no feed', c: hasFeed && !S.partial ? 'pos' : '', h: `kill nel feed · ${SC.pct(S.obs * 100)} giocatori visti` },
+  ]);
+
+  // ================================================== ROUNDS
+  SC.heading(main, 'Round per round', 'Ogni battleboard del fight come segmento sulla linea del tempo, colorato con il risultato per noi. K/M dai totali ufficiali del board, bilancio fame dal kill feed.');
+  const gR = SC.grid(main);
+  const decisive = RD.slice().sort((a, b) => Math.abs(b.bal ?? (b.k - b.d)) - Math.abs(a.bal ?? (a.k - a.d)))[0];
+  const rLabel = (r) => `R${r.i + 1} · ${SC.time(r.b.s)}`;
+  const rc = SC.section(gR, {
+    title: 'Linea dei round',
+    wide: true,
+    insight: fx.rounds > 1 ? `${fx.rounds} round: vinti <b>${RD.filter((r) => r.res === 'win').length}</b>, persi <b>${RD.filter((r) => r.res === 'loss').length}</b>. Il round che ha pesato di più: <b>R${decisive.i + 1}</b> (${decisive.k}–${decisive.d}${decisive.bal !== null ? `, ${SC.signed(decisive.bal)} fame` : ''}).${!hasFeed ? ' Nessun round ha kill feed: vale solo il conteggio ufficiale (risultato per numero di kill).' : `${RD.some((r) => !r.feedN && r.b.kills) ? ' Alcuni round non hanno kill feed: lì vale solo il conteggio ufficiale.' : ''} I puntini sono le kill: blu nostre, rosse nostre morti, grigie tra altri.`}` : `Un solo battleboard: il fight non è stato spezzato dal server. ${RD[0].k}–${RD[0].d} per noi.`,
+    legend: [[C.success, 'Round vinto'], [C.error, 'Round perso'], [C.warning, 'Pari'], [C.third, 'Senza kill nostre']],
+    height: Math.max(140, RD.length * 46 + 60),
+    option: {
+      grid: { top: 12, bottom: 40, left: 110, right: 24 },
+      tooltip: { ...SC.TOOLTIP, formatter: (p) => {
+        if (p.seriesName === 'Kill') { const x = p.data.x; return `<b>+${clock(x.t)}</b> · ${KIND_LABEL[x.kind]}<br>${esc(x.rk.name)} → ${esc(x.victimName)} · ${SC.k(x.fame)} fame`; }
+        const r = RD[p.dataIndex]; if (!r) return '';
+        return `<b>Round ${r.i + 1}</b> · board #${r.b.id}<br>${SC.time(r.b.s)}–${SC.time(r.b.e)} (${SC.mmss(r.b.e - r.b.s)})<br>${r.players} giocatori: ${r.nOurs} noi · ${r.nEn} nemici · ${r.nFr} amici<br>Kill ${r.k} · morti ${r.d}${r.bal !== null ? `<br>Fame fatta ${SC.k(r.kfF)} · persa ${SC.k(r.dfF)} · bilancio ${SC.signed(r.bal)}` : `<br>Kill fame ufficiale ${SC.k(r.kf)} · kill feed assente`}`;
+      } },
+      xAxis: { type: 'value', min: 0, max: MAXMIN, name: 'minuti dall\'inizio', nameLocation: 'middle', nameGap: 26, ...SC.AXIS },
+      yAxis: { type: 'category', inverse: true, data: RD.map(rLabel), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+      series: [
+        { name: 'offset', type: 'bar', stack: 'g', silent: true, itemStyle: { color: 'transparent' }, data: RD.map((r) => +rel(r.b.s).toFixed(2)), barWidth: 22, tooltip: { show: false } },
+        { name: 'Round', type: 'bar', stack: 'g', barWidth: 22, data: RD.map((r) => ({ value: Math.max(0.2, (r.b.e - r.b.s) / 60), itemStyle: { color: OUT_COLOR[r.res], opacity: 0.35, borderColor: OUT_COLOR[r.res], borderWidth: 1, borderRadius: 4 } })),
+          label: { show: true, position: 'insideLeft', color: '#fff', fontSize: 11, fontFamily: 'Geist Mono', formatter: (p) => { const r = RD[p.dataIndex]; return `${r.k}–${r.d}${r.bal !== null ? ` · ${SC.signed(r.bal)}` : ''}`; } } },
+        { name: 'Kill', type: 'scatter', symbolSize: 6, z: 5, data: KS.map((x) => ({ value: [+rel(x.t).toFixed(3), x.round], x, itemStyle: { color: KIND_COLOR[x.kind], borderColor: C.surface, borderWidth: 1 } })) },
+      ],
+    },
+  });
+  SC.append(rc.body, `<div class="tiles" style="margin-top:12px">${RD.map((r) => {
+    const tone = { win: ['Vinto', 'success', 'tile--ours'], loss: ['Perso', 'error', 'tile--enemy'], draw: ['Pari', 'warning', ''], none: ['Senza kill nostre', 'neutral', ''] }[r.res];
+    const tot = Math.max(1, r.k + r.d);
+    return `<div class="tile ${tone[2]}">
+      <div class="row spread"><h4>Round ${r.i + 1}</h4>${SC.chip(tone[0], tone[1])}</div>
+      <span class="hint num">${SC.time(r.b.s)}–${SC.time(r.b.e)} · ${SC.mmss(r.b.e - r.b.s)} · board #${r.b.id}</span>
+      <span class="hint">${r.players} giocatori: <b>${r.nOurs}</b> noi · <b>${r.nEn}</b> nemici${r.nFr ? ` · ${r.nFr} amici` : ''}</span>
+      <div class="row"><span class="num pos">${r.k} kill</span><span class="num neg">${r.d} morti</span><span class="num muted">${SC.k(r.feedN ? r.kfF : r.kf)} fame fatta</span></div>
+      <span class="minibar" style="width:100%"><span style="width:${(r.k / tot) * 100}%;background:${C.ally}"></span></span>
+      <span class="hint">${r.feedN ? `Bilancio fame <b class="${r.bal >= 0 ? 'pos' : 'neg'}">${SC.signed(r.bal)}</b> · feed ${r.feedN}/${r.b.kills} kill` : (r.b.kills ? `Kill feed assente: ${r.b.kills} kill solo nei totali ufficiali` : 'Nessuna kill nel board')}</span>
+    </div>`;
+  }).join('')}</div>`);
+
+  if (!hasFeed) {
+    SC.append(main, `<section class="card notice"><div class="card-head"><div><h3 class="section-title">Kill feed mancante</h3><p class="insight">Per questo fight il kill feed non è stato scaricato: mostro solo roster e totali ufficiali dei battleboard. Mancano momentum, engage, killer, armi ed equipaggiamento (i ruoli risultano quasi tutti "non visto").</p></div></div></section>`);
+  }
+
+  // ================================================== HOW IT WENT (feed)
+  let EN = [];
+  if (hasFeed) {
+    SC.heading(main, 'Come è andata', `Il fight minuto per minuto dal kill feed. Le bande colorate sono gli engage (kill a meno di 45 secondi l'una dall'altra), le linee tratteggiate l'inizio di un nuovo round.`);
+    const gH = SC.grid(main);
+
+    // ---- momentum per minute
+    const NB = MAXMIN + 1;
+    const mb = (t) => Math.min(NB - 1, Math.max(0, Math.floor((t - T0) / 60)));
+    const labels = [...Array(NB).keys()].map((i) => `${i}′`);
+    const kfm = Array(NB).fill(0), dfm = Array(NB).fill(0), km = Array(NB).fill(0), dm = Array(NB).fill(0), om = Array(NB).fill(0);
+    KS.forEach((x) => { const i = mb(x.t); if (x.kind === 'kill') { kfm[i] += x.fame; km[i] += 1; } else if (x.kind === 'death') { dfm[i] += x.fame; dm[i] += 1; } else om[i] += 1; });
+    let run = 0; const cum = kfm.map((v, i) => (run += v - dfm[i]));
+    let lead = 0, swings = 0; cum.forEach((v) => { const s = Math.sign(v); if (s && s !== lead) { if (lead) swings += 1; lead = s; } });
+    const net = kfm.map((v, i) => v - dfm[i]);
+    const bestM = net.indexOf(Math.max(...net)), worstM = net.indexOf(Math.min(...net));
+    EN = SC.engages(KS, 45).map((g, i) => {
+      const k = g.events.filter((x) => x.kind === 'kill'), d = g.events.filter((x) => x.kind === 'death'), o = g.events.filter((x) => x.kind === 'other');
+      const kf = SC.sum(k, (x) => x.fame), df = SC.sum(d, (x) => x.fame);
+      const res = !k.length && !d.length ? 'none' : kf - df > 0 ? 'win' : kf - df < 0 ? 'loss' : k.length > d.length ? 'win' : k.length < d.length ? 'loss' : 'draw';
+      const first = g.events.find((x) => x.kind !== 'other');
+      return { i: i + 1, start: g.start, end: g.end, events: g.events, k, d, o, kf, df, bal: kf - df, res, opener: first ? first.kind : null,
+        hl: d.filter((x) => x.vRole === 'healer').length, eh: k.filter((x) => x.vRole === 'healer').length,
+        topK: SC.top(SC.countBy(k.filter((x) => isOurs(x.rk.side)), (x) => x.rk.name), 1)[0] || null };
+    });
+    SC.section(gH, {
+      title: 'Momentum',
+      wide: true,
+      insight: `Bilancio finale <b>${SC.signed(cum[cum.length - 1])}</b> fame; ${swings ? `il vantaggio è passato di mano <b>${swings}</b> ${swings === 1 ? 'volta' : 'volte'}` : `il vantaggio in fame ${cum[cum.length - 1] >= 0 ? 'è stato nostro' : 'è stato loro'} dall'inizio alla fine`}. Minuto migliore: <b>${bestM}′</b> (${SC.signed(net[bestM])}), peggiore: <b>${worstM}′</b> (${SC.signed(net[worstM])}). Barre: fame fatta (sopra) e persa (sotto) per minuto; linea: bilancio cumulato.`,
+      legend: [[C.ally, 'Fame fatta'], [C.enemy, 'Fame persa'], [C.warning, 'Bilancio cumulato'], [C.third, 'Kill tra altri']],
+      height: 340,
+      option: {
+        grid: { top: 24, bottom: 34, left: 52, right: 56 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const i = ps[0].dataIndex; return `<b>Minuto ${i}–${i + 1}</b><br>Fame fatta ${SC.k(kfm[i])} (${km[i]} kill)<br>Fame persa ${SC.k(dfm[i])} (${dm[i]} morti)<br>Kill tra altri ${om[i]}<br>Bilancio cumulato <b>${SC.signed(cum[i])}</b>`; } },
+        xAxis: { type: 'category', data: labels, ...SC.AXIS },
+        yAxis: [{ type: 'value', name: 'fame / minuto', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } }, { type: 'value', name: 'cumulato', ...SC.AXIS, splitLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } }, { type: 'value', show: false, minInterval: 1 }],
+        series: [
+          { name: 'Fame fatta', type: 'bar', stack: 'm', data: kfm, itemStyle: { color: C.ally, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 18,
+            markArea: { silent: true, label: { show: true, color: C.sec, fontSize: 10, position: 'insideTop' }, data: EN.map((g) => [{ name: `E${g.i}`, xAxis: labels[mb(g.start)], itemStyle: { color: g.res === 'win' ? 'rgba(57,135,229,0.10)' : g.res === 'loss' ? 'rgba(230,103,103,0.10)' : 'rgba(124,129,149,0.08)' } }, { xAxis: labels[mb(g.end)] }]) },
+            markLine: { silent: true, symbol: 'none', lineStyle: { color: C.sec, type: 'dashed', width: 1 }, label: { color: C.sec, fontSize: 10, formatter: (p) => p.name }, data: RD.slice(1).map((r) => ({ name: `R${r.i + 1}`, xAxis: labels[mb(r.b.s)] })) } },
+          { name: 'Fame persa', type: 'bar', stack: 'm', data: dfm.map((v) => -v), itemStyle: { color: C.enemy, borderRadius: [0, 0, 3, 3] }, barMaxWidth: 18 },
+          { name: 'Bilancio cumulato', type: 'line', yAxisIndex: 1, data: cum, symbol: 'none', smooth: 0.2, lineStyle: { color: C.warning, width: 2.5 },
+            areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(253,162,32,0.18)' }, { offset: 1, color: 'rgba(253,162,32,0)' }] } } },
+          { name: 'Kill tra altri', type: 'line', yAxisIndex: 2, data: om, symbol: 'none', step: 'middle', lineStyle: { color: C.third, width: 1.2, type: 'dotted' } },
+        ],
+      },
+    });
+
+    // ---- engages
+    const decE = EN.slice().sort((a, b) => Math.abs(b.bal) - Math.abs(a.bal))[0];
+    const openedByUs = EN.filter((g) => g.opener === 'kill').length;
+    SC.section(gH, {
+      title: 'Gli engage uno per uno',
+      wide: true,
+      insight: `${EN.length} engage: vinti <b>${EN.filter((g) => g.res === 'win').length}</b>, persi <b>${EN.filter((g) => g.res === 'loss').length}</b>${EN.some((g) => g.res === 'none') ? `, ${EN.filter((g) => g.res === 'none').length} senza di noi` : ''}. Il più pesante: <b>E${decE.i}</b> a +${clock(decE.start)} (${decE.k.length}–${decE.d.length}, ${SC.signed(decE.bal)}). Abbiamo aperto noi (prima kill) ${openedByUs} engage su ${EN.filter((g) => g.opener).length}.`,
+      html: `<div class="tiles">${EN.map((g) => {
+        const tone = { win: ['Vinto', 'success', 'tile--ours'], loss: ['Perso', 'error', 'tile--enemy'], none: ['Senza di noi', 'neutral', ''], draw: ['Pari', 'warning', ''] }[g.res];
+        const tot = Math.max(1, g.k.length + g.d.length);
+        return `<div class="tile ${tone[2]}">
+          <div class="row spread"><h4>Engage ${g.i} <span class="hint">· R${g.events[0].round + 1}</span></h4>${SC.chip(tone[0], tone[1])}</div>
+          <span class="hint num">+${clock(g.start)} → +${clock(g.end)} · ${SC.mmss(g.end - g.start)} · ${g.events.length} kill</span>
+          <div class="row"><span class="num pos">${g.k.length} kill</span><span class="num neg">${g.d.length} morti</span>${g.o.length ? `<span class="num muted">${g.o.length} tra altri</span>` : ''}</div>
+          <span class="minibar" style="width:100%"><span style="width:${(g.k.length / tot) * 100}%;background:${C.ally}"></span></span>
+          <span class="hint">Fame <b class="${g.bal >= 0 ? 'pos' : 'neg'}">${SC.signed(g.bal)}</b> · healer: persi ${g.hl}, uccisi ${g.eh}</span>
+          <span class="hint">${g.opener ? `Aperto da <b>${g.opener === 'kill' ? 'noi' : 'loro'}</b>` : 'Solo kill tra altri'}${g.topK ? ` · top killer nostro <b>${esc(g.topK[0])}</b> (${g.topK[1]})` : ''}</span>
+        </div>`;
+      }).join('')}</div>`,
+    });
+
+    // ---- heartbeat
+    const maxF = Math.max(1, ...KS.map((x) => x.fame));
+    const jitter = (i) => ((((i + 1) * 7919) % 1000) / 1000 - 0.5) * 0.6;
+    const beat = (kind, y) => KS.map((x, i) => [x, i]).filter(([x]) => x.kind === kind).map(([x, i]) => ({ value: [+rel(x.t).toFixed(3), y + jitter(i)], x, symbol: x.vRole === 'healer' ? 'diamond' : 'circle', symbolSize: 6 + Math.sqrt(x.fame / maxF) * 22 }));
+    const richest = KS.slice().sort((a, b) => b.fame - a.fame)[0];
+    SC.section(gH, {
+      title: 'Battito del fight',
+      insight: `Ogni punto è una kill: sopra le nostre, sotto le nostre morti, al centro quelle tra altri. Più grande = più fame, rombo = healer caduto. La kill più ricca: <b>${esc(richest.victimName)}</b> (${esc(richest.vGuild)}) a +${clock(richest.t)}, ${SC.k(richest.fame)} fame.`,
+      legend: [[C.ally, 'Uccidiamo'], [C.third, 'Tra altri'], [C.enemy, 'Moriamo']],
+      height: 300,
+      option: {
+        grid: { top: 12, bottom: 40, left: 84, right: 16 },
+        tooltip: { ...SC.TOOLTIP, formatter: (p) => { const x = p.data.x; return `<b>+${clock(x.t)}</b> · R${x.round + 1} · ${SC.k(x.fame)} fame<br>${esc(x.rk.name)} <span style="color:${C.muted}">(${esc(x.rk.guild)})</span> → ${esc(x.victimName)} <span style="color:${C.muted}">(${esc(x.vGuild)})</span><br>Arma killer: ${esc(SC.itemName(x.rk.w))}${x.rk.byDmg ? '' : ' (ultimo colpo)'} · vittima ${ROLE_NAME[x.vRole]}`; } },
+        xAxis: { type: 'value', min: 0, max: MAXMIN, name: 'minuti', nameLocation: 'middle', nameGap: 26, ...SC.AXIS },
+        yAxis: { type: 'value', min: -1.6, max: 1.6, interval: 1, ...SC.AXIS, splitLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => ({ 1: 'Uccidiamo', 0: 'Tra altri', '-1': 'Moriamo' }[Math.round(v)] || '') } },
+        series: [
+          { name: 'Uccidiamo', type: 'scatter', data: beat('kill', 1), itemStyle: { color: C.ally, opacity: 0.85 },
+            markArea: { silent: true, itemStyle: { color: 'rgba(255,255,255,0.035)' }, data: EN.map((g) => [{ xAxis: rel(g.start) - 0.05 }, { xAxis: rel(g.end) + 0.05 }]) } },
+          { name: 'Tra altri', type: 'scatter', data: beat('other', 0), itemStyle: { color: C.third, opacity: 0.6 } },
+          { name: 'Moriamo', type: 'scatter', data: beat('death', -1), itemStyle: { color: C.enemy, opacity: 0.85 } },
+        ],
+      },
+    });
+
+    // ---- kill race
+    const race = (() => {
+      let k = 0, d = 0, lead2 = 0; const ks = [[0, 0]], ds = [[0, 0]], flips = [];
+      KS.forEach((x) => {
+        if (x.kind === 'other') return;
+        if (x.kind === 'kill') { k += 1; ks.push([rel(x.t), k]); } else { d += 1; ds.push([rel(x.t), d]); }
+        const now = Math.sign(k - d);
+        if (now !== 0 && now !== lead2) { if (lead2 !== 0) flips.push({ x: rel(x.t), y: Math.max(k, d), ours: now > 0, t: x.t }); lead2 = now; }
+      });
+      ks.push([rel(TEND), k]); ds.push([rel(TEND), d]);
+      return { ks, ds, flips, k, d };
+    })();
+    SC.section(gH, {
+      title: 'Corsa alle kill',
+      insight: race.flips.length ? `Il comando nel conteggio kill è passato di mano <b>${race.flips.length}</b> ${race.flips.length === 1 ? 'volta' : 'volte'}; l'ultimo sorpasso a +${clock(race.flips[race.flips.length - 1].t)}, ${race.flips[race.flips.length - 1].ours ? 'a nostro favore' : 'a favore loro'}. Finale ${race.k}–${race.d}.` : `Nessun sorpasso: ${race.k > race.d ? 'siamo stati avanti' : race.k < race.d ? 'siamo stati dietro' : 'in parità'} per tutto il fight (${race.k}–${race.d}).`,
+      legend: [[C.ally, 'Nostre kill'], [C.enemy, 'Nostre morti']],
+      height: 300,
+      option: {
+        grid: { top: 16, bottom: 40, left: 40, right: 16 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', valueFormatter: (v) => SC.int(v) },
+        xAxis: { type: 'value', min: 0, max: MAXMIN, name: 'minuti', nameLocation: 'middle', nameGap: 26, ...SC.AXIS },
+        yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+        series: [
+          { name: 'Nostre kill', type: 'line', step: 'end', data: race.ks, symbol: 'none', lineStyle: { color: C.ally, width: 2.5 }, areaStyle: { color: 'rgba(57,135,229,0.12)' },
+            markPoint: { symbol: 'pin', symbolSize: 34, label: { fontSize: 10, color: '#fff', formatter: (p) => (p.data.ours ? 'noi' : 'loro') }, data: race.flips.map((f) => ({ coord: [f.x, f.y], ours: f.ours, itemStyle: { color: f.ours ? C.ally : C.enemy } })) } },
+          { name: 'Nostre morti', type: 'line', step: 'end', data: race.ds, symbol: 'none', lineStyle: { color: C.enemy, width: 2.5 }, areaStyle: { color: 'rgba(230,103,103,0.10)' } },
+        ],
+      },
+    });
+
+    // ---- opening
+    const first = KS[0];
+    const firstUs = KS.find((x) => x.kind !== 'other');
+    const firstDeath = Dd[0], firstKill = K[0];
+    const firstOurHealer = Dd.find((x) => x.vRole === 'healer'), firstEnHealer = K.find((x) => x.vRole === 'healer');
+    const win60 = firstUs ? KS.filter((x) => x.t >= firstUs.t && x.t < firstUs.t + 60) : [];
+    const k60 = win60.filter((x) => x.kind === 'kill').length, d60 = win60.filter((x) => x.kind === 'death').length;
+    const first5 = KS.filter((x) => x.kind !== 'other').slice(0, 5);
+    const k5 = first5.filter((x) => x.kind === 'kill').length;
+    const who = (x) => (x.kind === 'kill' ? 'noi' : x.kind === 'death' ? `loro (${esc(x.rk.guild)})` : `altri (${esc(x.rk.guild)} su ${esc(x.vGuild)})`);
+    const killLine = (x) => (x ? `+${clock(x.t)} · ${SC.iconImg(x.rk.w, 22)} <b>${esc(x.rk.name)}</b> → ${SC.iconImg(x.vw, 22)} <b>${esc(x.victimName)}</b> <span class="tag">${ROLE_NAME[x.vRole]}</span>` : '<span class="muted">—</span>');
+    SC.section(gH, {
+      title: 'Apertura e first blood',
+      insight: firstUs ? `Ha aperto <b>${firstUs.kind === 'kill' ? 'il nostro lato' : 'il nemico'}</b> con la prima kill che ci riguarda, a +${clock(firstUs.t)} dall'inizio del fight.${RD.some((r) => r.b.s <= firstUs.t && !r.feedN && r.b.kills) ? ' Attenzione: un round precedente non ha kill feed, l\'apertura reale può essere prima.' : ''} Nel primo minuto dal first blood ${k60}–${d60}; nelle prime 5 kill che ci riguardano ${k5}–${first5.length - k5}. ${firstOurHealer && firstEnHealer ? (firstOurHealer.t < firstEnHealer.t ? 'Abbiamo perso un healer <b>prima</b> di toglierne uno a loro.' : 'Abbiamo tolto un healer a loro <b>prima</b> di perderne uno.') : ''}` : 'Nessuna kill che coinvolga il nostro lato.',
+      html: `<dl class="kv">
+        <dt>Prima kill del fight</dt><dd>${killLine(first)}<br><span class="hint">di ${who(first)}</span></dd>
+        <dt>Prima nostra kill</dt><dd>${killLine(firstKill)}</dd>
+        <dt>Prima nostra morte</dt><dd>${killLine(firstDeath)}</dd>
+        <dt>Primo healer nemico ucciso</dt><dd>${killLine(firstEnHealer)}</dd>
+        <dt>Primo nostro healer perso</dt><dd>${killLine(firstOurHealer)}</dd>
+        <dt>Primo engage</dt><dd>${EN[0] ? `+${clock(EN[0].start)} · ${EN[0].k.length}–${EN[0].d.length} · ${SC.chip(OUT_LABEL[EN[0].res] === '—' ? 'Senza di noi' : OUT_LABEL[EN[0].res], OUT_TONE[EN[0].res])}` : '—'}</dd>
+        <dt>Primo minuto dal first blood</dt><dd><span class="pos num">${k60} kill</span> · <span class="neg num">${d60} morti</span></dd>
+      </dl>`,
+    });
+
+    // ---- healer & tank losses
+    const lossLine = (filter) => { let n = 0; const out = [[0, 0]]; KS.filter(filter).forEach((x) => { n += 1; out.push([+rel(x.t).toFixed(3), n]); }); out.push([+rel(TEND).toFixed(3), n]); return out; };
+    const ourHL = lossLine((x) => isOurs(x.victimSide) && x.vRole === 'healer'), enHL = lossLine((x) => x.victimSide === 'e' && x.vRole === 'healer');
+    const ourTL = lossLine((x) => isOurs(x.victimSide) && x.vRole === 'tank'), enTL = lossLine((x) => x.victimSide === 'e' && x.vRole === 'tank');
+    const fOurH = KS.find((x) => isOurs(x.victimSide) && x.vRole === 'healer'), fEnH = KS.find((x) => x.victimSide === 'e' && x.vRole === 'healer');
+    const ourHealDeaths = KS.filter((x) => isOurs(x.victimSide) && x.vRole === 'healer').length, enHealDeaths = KS.filter((x) => x.victimSide === 'e' && x.vRole === 'healer').length;
+    SC.section(gH, {
+      title: 'Healer e tank caduti nel tempo',
+      insight: `Healer persi: <b>${ourHealDeaths}</b> nostri (su ${ourHealers} in campo) contro <b>${enHealDeaths}</b> nemici (su ${enHealers}, uccisi da chiunque). Primo healer caduto: nostro ${fOurH ? `a +${clock(fOurH.t)} (${esc(fOurH.victimName)})` : 'mai'}, nemico ${fEnH ? `a +${clock(fEnH.t)} (${esc(fEnH.victimName)})` : 'mai'}. Chi resta senza cure di solito perde il fight. Tratteggio = tank.`,
+      legend: [[C.ally, 'Nostri healer'], [C.enemy, 'Healer nemici'], [C.primary, 'Nostri tank'], [C.warning, 'Tank nemici']],
+      height: 300,
+      option: {
+        grid: { top: 16, bottom: 40, left: 40, right: 16 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', valueFormatter: (v) => SC.int(v) },
+        xAxis: { type: 'value', min: 0, max: MAXMIN, name: 'minuti', nameLocation: 'middle', nameGap: 26, ...SC.AXIS },
+        yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+        series: [
+          { name: 'Nostri healer', type: 'line', step: 'end', data: ourHL, symbol: 'none', lineStyle: { color: C.ally, width: 2.5 } },
+          { name: 'Healer nemici', type: 'line', step: 'end', data: enHL, symbol: 'none', lineStyle: { color: C.enemy, width: 2.5 } },
+          { name: 'Nostri tank', type: 'line', step: 'end', data: ourTL, symbol: 'none', lineStyle: { color: C.primary, width: 1.5, type: 'dashed' } },
+          { name: 'Tank nemici', type: 'line', step: 'end', data: enTL, symbol: 'none', lineStyle: { color: C.warning, width: 1.5, type: 'dashed' } },
+        ],
+      },
+    });
+  }
+
+  // ================================================== WHO WAS THERE
+  SC.heading(main, 'Chi c\'era e con cosa', 'Composizione di ogni lato dal roster ufficiale. Ruolo e item power si conoscono solo per chi compare nel kill feed (killer, vittime, partecipanti, gruppo del killer): gli altri sono "non visti", mai contati come DPS.');
+  const gC = SC.grid(main);
+  const compCol = (s) => {
+    const c = FX.comp(fx, (x) => x === s);
+    const ips = c.rows.map((r) => r.ip).filter(Boolean);
+    const known = c.n - c.roles.unknown;
+    const weapons = SC.top(c.weapons, 20);
+    const guilds = SC.top(SC.countBy(c.rows, (r) => r.guild), 5);
+    const ratio = c.roles.healer ? `1 healer ogni ${SC.dec((known - c.roles.healer) / c.roles.healer, 1)} non healer visti` : (known ? 'nessun healer visto' : '');
+    return `<div class="comp" style="--side:${SIDE_COLOR[s]}">
+      <div class="row spread"><h4>${sideName(s)}</h4><span class="num"><b>${c.n}</b> <span class="muted">giocatori</span></span></div>
+      <div class="rolebar">${ROLES.map((r) => (c.roles[r] ? `<span style="width:${(c.roles[r] / c.n) * 100}%;background:${SC.ROLE_COLOR[r]}" title="${ROLE_NAME[r]}: ${c.roles[r]}"></span>` : '')).join('')}</div>
+      <div class="rolecounts">${ROLES.map((r) => `<span><i class="swatch" style="background:${SC.ROLE_COLOR[r]}"></i>${ROLE_NAME[r]} <b class="num">${c.roles[r]}</b></span>`).join('')}</div>
+      <span class="hint">IP medio <b>${SC.int(SC.avg(ips))}</b> (${ips.length} noti) · visti ${c.observed}/${c.n} (${SC.pct((c.observed / Math.max(1, c.n)) * 100)})${ratio ? ` · ${ratio}` : ''}</span>
+      <div class="wgrid">${weapons.length ? weapons.map(([b, n]) => `<span class="wcell">${SC.iconImg(FX.sampleItem(b), 36, FX.weaponName(b))}<b>${n}</b></span>`).join('') : '<span class="hint">Nessuna arma vista.</span>'}</div>
+      ${s !== 'u' ? `<span class="hint">${guilds.map(([gn, n]) => `${esc(gn)} <b>${n}</b>`).join(' · ')}${Object.keys(SC.countBy(c.rows, (r) => r.guild)).length > 5 ? ' · …' : ''}</span>` : ''}
+    </div>`;
+  };
+  const compU = FX.comp(fx, isOurs), compE = FX.comp(fx, (s) => s === 'e');
+  const hShare = (c) => { const kn = c.n - c.roles.unknown; return kn ? (c.roles.healer / kn) * 100 : null; };
+  const anySeen = fx.rows.some((r) => r.observed);
+  SC.section(gC, {
+    title: 'Le composizioni a confronto',
+    wide: true,
+    insight: !anySeen ? `Nessun equipaggiamento visto: senza kill feed ruoli, armi e IP non sono noti. Si conoscono solo i numeri: <b>${S.ours}</b> noi (${S.u} Weaklings${S.a ? ` + ${S.a} alleanza` : ''}) e <b>${S.opp}</b> altri presenti.` : `Noi ${compU.n} (${compU.roles.tank} tank, ${compU.roles.healer} healer, ${compU.roles.support} support, ${compU.roles.dps} dps${compU.roles.unknown ? `, ${compU.roles.unknown} non ${compU.roles.unknown === 1 ? 'visto' : 'visti'}` : ''}) contro ${compE.n} nemici (${compE.roles.tank} tank, ${compE.roles.healer} healer, ${compE.roles.support} support, ${compE.roles.dps} dps${compE.roles.unknown ? `, ${compE.roles.unknown} non ${compE.roles.unknown === 1 ? 'visto' : 'visti'}` : ''}). Healer sul totale visto: <b>${SC.pct(hShare(compU))}</b> da noi, <b>${SC.pct(hShare(compE))}</b> da loro. Il numero sull'icona è quanti giocatori usavano quell'arma.`,
+    html: `<div class="comp-cols">${sides.map(compCol).join('')}</div>`,
+  });
+
+  // ---- role counts per side
+  if (anySeen) SC.section(gC, {
+    title: 'Ruoli per lato',
+    insight: `Tank in campo: <b>${compU.roles.tank}</b> noi contro <b>${compE.roles.tank}</b> loro; healer <b>${compU.roles.healer}</b> contro <b>${compE.roles.healer}</b>. Il grigio sono i giocatori mai comparsi nel feed: più è lungo, meno è affidabile la lettura.`,
+    legend: ROLES.map((r) => [SC.ROLE_COLOR[r], ROLE_NAME[r]]),
+    height: Math.max(180, sides.length * 44 + 40),
+    option: {
+      grid: { top: 8, bottom: 28, left: 90, right: 20 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+      yAxis: { type: 'category', inverse: true, data: sides.map(sideName), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+      series: ROLES.map((r) => ({ name: ROLE_NAME[r], type: 'bar', stack: 'r', barWidth: 20, itemStyle: { color: SC.ROLE_COLOR[r], borderColor: C.surface, borderWidth: 1 }, data: sides.map((s) => FX.comp(fx, (x) => x === s).roles[r]),
+        label: { show: true, color: '#fff', fontSize: 10, fontFamily: 'Geist Mono', formatter: (p) => (p.value >= 2 ? p.value : '') } })),
+    },
+  });
+
+  // ---- IP distribution per side
+  const quant = (arr, p) => { const s = [...arr].sort((a, b) => a - b); const i = (s.length - 1) * p; const lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+  const ipSides = sides.filter((s) => fx.rows.some((r) => r.side === s && r.ip));
+  const ipOf = (s) => fx.rows.filter((r) => r.side === s && r.ip).map((r) => r.ip);
+  const medOurs = SC.median(ourRows.filter((r) => r.ip).map((r) => r.ip)), medEn = SC.median(enRows.filter((r) => r.ip).map((r) => r.ip));
+  if (ipSides.length) {
+    SC.section(gC, {
+      title: 'Item power per lato',
+      insight: medOurs && medEn ? `IP mediano <b>${SC.int(medOurs)}</b> noi contro <b>${SC.int(medEn)}</b> nemici: ${medOurs >= medEn ? `vantaggio nostro di ${SC.int(medOurs - medEn)}` : `svantaggio di ${SC.int(medEn - medOurs)}`} IP. Scatola = metà centrale dei giocatori, baffi = minimo e massimo. IP letto nel kill feed.` : 'IP noto solo per un lato: serve il kill feed.',
+      height: Math.max(200, ipSides.length * 50 + 50),
+      option: {
+        grid: { top: 10, bottom: 36, left: 90, right: 20 },
+        tooltip: { ...SC.TOOLTIP, formatter: (p) => { const s = ipSides[p.dataIndex]; const a = ipOf(s); return `<b>${SIDE_LABEL[s]}</b> · ${a.length} giocatori con IP noto<br>min ${SC.int(quant(a, 0))} · Q1 ${SC.int(quant(a, 0.25))}<br>mediana <b>${SC.int(quant(a, 0.5))}</b><br>Q3 ${SC.int(quant(a, 0.75))} · max ${SC.int(quant(a, 1))}`; } },
+        xAxis: { type: 'value', scale: true, name: 'IP', nameLocation: 'middle', nameGap: 24, ...SC.AXIS },
+        yAxis: { type: 'category', inverse: true, data: ipSides.map((s) => SIDE_LABEL[s]), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+        series: [{ type: 'boxplot', boxWidth: [10, 22], data: ipSides.map((s) => { const a = ipOf(s); return { value: [quant(a, 0), quant(a, 0.25), quant(a, 0.5), quant(a, 0.75), quant(a, 1)], itemStyle: { color: `${SIDE_COLOR[s]}40`, borderColor: SIDE_COLOR[s], borderWidth: 1.5 } }; }) }],
+      },
+    });
+  }
+
+  // ---- enemy guilds composition
+  const enG = SC.top(SC.countBy(enRows, (r) => r.guild), 10).map(([n]) => n);
+  if (enG.length) {
+    const gAll = (n) => (enRows.find((r) => r.guild === n) || {}).alliance || '';
+    const roleIn = (n, r) => enRows.filter((x) => x.guild === n && x.role === r).length;
+    const bigG = enG[0];
+    SC.section(gC, {
+      title: 'Le gilde nemiche e il loro comp',
+      insight: `<b>${esc(bigG)}</b>${gAll(bigG) ? ` [${esc(gAll(bigG))}]` : ''} era la più numerosa con ${enRows.filter((r) => r.guild === bigG).length} giocatori (${roleIn(bigG, 'healer')} healer, ${roleIn(bigG, 'tank')} tank). ${Object.keys(SC.countBy(enRows, (r) => r.guild)).length} gilde nemiche in tutto; ${new Set(enRows.map((r) => r.alliance).filter(Boolean)).size} alleanze.`,
+      legend: ROLES.map((r) => [SC.ROLE_COLOR[r], ROLE_NAME[r]]),
+      height: Math.max(200, enG.length * 30 + 40),
+      option: {
+        grid: { top: 8, bottom: 24, left: 150, right: 20 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const n = enG[ps[0].dataIndex]; return `<b>${esc(n)}</b>${gAll(n) ? ` [${esc(gAll(n))}]` : ''}<br>${ps.filter((p) => p.value).map((p) => `${p.marker}${p.seriesName}: ${p.value}`).join('<br>')}`; } },
+        xAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+        yAxis: { type: 'category', inverse: true, data: enG.map((n) => (gAll(n) ? `${n} [${gAll(n)}]` : n)), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 140, overflow: 'truncate' } },
+        series: ROLES.map((r) => ({ name: ROLE_NAME[r], type: 'bar', stack: 'g', barWidth: 14, itemStyle: { color: SC.ROLE_COLOR[r] }, data: enG.map((n) => roleIn(n, r)) })),
+      },
+    });
+  }
+
+  // ---- side summary table
+  const sideRow = (s) => {
+    const test = (x) => x === s;
+    const rs = fx.rows.filter((r) => r.side === s);
+    const bt = fx.boards.map((b) => boardSide(b, test));
+    const kk = KS.filter((x) => x.killerSide === s && x.victimSide !== s), dd = KS.filter((x) => x.victimSide === s && x.killerSide !== s);
+    return { s, n: rs.length, obs: rs.filter((r) => r.observed).length, ip: SC.avg(rs.filter((r) => r.ip), (r) => r.ip), k: SC.sum(bt, (x) => x.k), d: SC.sum(bt, (x) => x.d), kf: hasFeed ? SC.sum(kk, (x) => x.fame) : SC.sum(bt, (x) => x.kf),
+      df: hasFeed ? SC.sum(dd, (x) => x.fame) : null, hk: kk.filter((x) => x.vRole === 'healer').length, hd: dd.filter((x) => x.vRole === 'healer').length,
+      dmg: SC.sum(rs, (r) => r.dmg), heal: SC.sum(rs, (r) => r.heal), healers: rs.filter((r) => r.role === 'healer').length, tanks: rs.filter((r) => r.role === 'tank').length };
+  };
+  const SR = sides.map(sideRow);
+  SC.section(gC, {
+    title: 'Riepilogo per lato',
+    wide: true,
+    insight: `Kill e morti dai totali ufficiali dei board (le gilde nemiche possono anche uccidersi tra loro: per questo le kill dei nemici non coincidono con le nostre morti). ${hasFeed ? 'Fame fatta/persa (fame totale della vittima) e healer uccisi/persi dal kill feed.' : 'Fame fatta = kill fame ufficiale; senza feed fame persa e healer caduti non sono noti.'}`,
+    html: SC.table(SR, [
+      { label: 'Lato', render: (x) => (hasFeed ? sideChip(x.s) : `<span class="side-chip" style="--c:${SIDE_COLOR[x.s]}">${sideName(x.s)}</span>`) },
+      { label: 'Giocatori', num: true, render: (x) => `${x.n} <span class="muted">(${x.obs} visti)</span>` },
+      { label: 'Tank / Healer', num: true, render: (x) => `${x.tanks} / ${x.healers}` },
+      { label: 'IP medio', num: true, render: (x) => SC.int(x.ip) },
+      { label: 'Kill / Morti', num: true, render: (x) => `<span class="pos">${x.k}</span> / <span class="neg">${x.d}</span>` },
+      { label: 'Fame fatta', num: true, render: (x) => SC.k(x.kf) },
+      { label: 'Fame persa', num: true, render: (x) => (x.df === null ? '—' : SC.k(x.df)) },
+      { label: 'Healer uccisi / persi', num: true, render: (x) => (hasFeed ? `${x.hk} / ${x.hd}` : '—') },
+      { label: 'Danno*', num: true, render: (x) => SC.k(x.dmg) },
+      { label: 'Cure*', num: true, render: (x) => SC.k(x.heal) },
+    ]) + '<p class="hint" style="margin-top:8px">* danno e cure registrati nel feed: solo i 4 maggiori contributori di ogni kill, quindi il danno dei DPS è sottostimato e le cure degli healer sovrarappresentate.</p>',
+  });
+
+  // ================================================== WHO KILLED WHOM
+  SC.heading(main, 'Chi ha ucciso chi', hasFeed ? killerNote : 'Totali ufficiali per gilda dei battleboard (senza kill feed non si sa chi ha ucciso chi).');
+  const gK = SC.grid(main);
+
+  // ---- guild board (official totals, works without feed)
+  const GB = {};
+  fx.boards.forEach((b) => b.guilds.forEach((gg) => {
+    const e = GB[gg.name] || (GB[gg.name] = { n: gg.name, a: gg.alliance, side: gg.side, k: 0, d: 0, kf: 0 });
+    e.k += gg.k; e.d += gg.d; e.kf += gg.kf; if (e.side === 't' && gg.side !== 't') e.side = gg.side;
+  }));
+  Object.values(GB).forEach((e) => { e.p = fx.rows.filter((r) => r.guild === e.n).length; });
+  Object.values(GB).forEach((e) => { if (noAllianceTag(e.side)) e.a = ''; });
+  const gbl = Object.values(GB).filter((e) => e.k + e.d > 0).sort((a, b) => (b.k + b.d) - (a.k + a.d) || b.p - a.p).slice(0, 14);
+  const bestG = gbl.slice().sort((a, b) => b.kf - a.kf)[0];
+  if (gbl.length) {
+    SC.section(gK, {
+      title: 'Tabellone per gilda',
+      insight: `Più kill fame: <b>${esc(bestG.n)}</b>${bestG.a ? ` [${esc(bestG.a)}]` : ''} con ${SC.k(bestG.kf)} (${bestG.k} kill, ${bestG.d} morti, ${bestG.p} giocatori). Kill a destra, morti a sinistra, colore = lato. Totali ufficiali sommati su tutti i round.`,
+      legend: sides.map((s) => [SIDE_COLOR[s], sideName(s)]),
+      height: Math.max(220, gbl.length * 26 + 40),
+      option: {
+        grid: { top: 6, bottom: 24, left: 140, right: 30 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const x = gbl[ps[0].dataIndex]; return `<b>${esc(x.n)}</b>${x.a ? ` [${esc(x.a)}]` : ''} · ${sideName(x.side)}<br>${x.p} giocatori · ${x.k} kill · ${x.d} morti<br>${SC.k(x.kf)} kill fame`; } },
+        xAxis: { type: 'value', minInterval: 1, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v) => String(Math.abs(v)) } },
+        yAxis: { type: 'category', inverse: true, data: gbl.map((x) => x.n), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 130, overflow: 'truncate' } },
+        series: [
+          { name: 'Kill', type: 'bar', stack: 'g', barWidth: 12, data: gbl.map((x) => ({ value: x.k, itemStyle: { color: SIDE_COLOR[x.side], borderRadius: [0, 3, 3, 0] } })) },
+          { name: 'Morti', type: 'bar', stack: 'g', barWidth: 12, data: gbl.map((x) => ({ value: -x.d, itemStyle: { color: `${SIDE_COLOR[x.side]}70`, borderRadius: [3, 0, 0, 3] } })) },
+        ],
+      },
+    });
+  }
+
+  if (hasFeed) {
+    // ---- guild matrix (estimated killer guild -> victim guild)
+    const gk = (x) => x.rk.guild || '—';
+    const involve = {};
+    KS.forEach((x) => { involve[gk(x)] = (involve[gk(x)] || 0) + 1; involve[x.vGuild] = (involve[x.vGuild] || 0) + 1; });
+    const hg = SC.top(involve, 10).map((x) => x[0]);
+    const ourGuilds = new Set(ourRows.map((r) => r.guild));
+    const cell = {};
+    KS.forEach((x) => { const a = gk(x), b = x.vGuild; if (hg.includes(a) && hg.includes(b)) cell[`${a}|${b}`] = (cell[`${a}|${b}`] || 0) + 1; });
+    const hData = Object.entries(cell).map(([key, v]) => { const [a, b] = key.split('|'); return [hg.indexOf(b), hg.indexOf(a), v]; });
+    const topPair = Object.entries(cell).sort((a, b) => b[1] - a[1])[0];
+    const gLabel = { formatter: (v) => (ourGuilds.has(v) ? `{o|${v}}` : `{e|${v}}`), rich: { o: { color: '#7fb0ef', fontSize: 11, fontWeight: 600 }, e: { color: '#e3e4ef', fontSize: 11 } }, width: 110, overflow: 'truncate' };
+    SC.section(gK, {
+      title: 'Matrice delle kill tra gilde',
+      insight: topPair ? `Lo scambio più sanguinoso: <b>${esc(topPair[0].split('|')[0])}</b> ha ucciso ${topPair[1]} giocatori di <b>${esc(topPair[0].split('|')[1])}</b>. Righe: gilda del killer (per danno); colonne: gilda della vittima. In blu le gilde del nostro lato.` : 'Troppo poche kill per una matrice.',
+      height: 400,
+      option: {
+        grid: { top: 10, bottom: 100, left: 120, right: 16 },
+        tooltip: { ...SC.TOOLTIP, formatter: (p) => `<b>${esc(hg[p.value[1]])}</b> → ${esc(hg[p.value[0]])}: <b>${p.value[2]}</b> kill` },
+        xAxis: { type: 'category', data: hg, ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, ...gLabel, rotate: 40 } },
+        yAxis: { type: 'category', data: hg, inverse: true, ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, ...gLabel } },
+        visualMap: { show: false, min: 0, max: Math.max(1, ...hData.map((d) => d[2])), inRange: { color: ['#33353f', '#3a4a8a', '#5865f2', '#a3aaf5'] } },
+        series: [{ type: 'heatmap', data: hData, itemStyle: { borderColor: C.surface, borderWidth: 3, borderRadius: 4 }, label: { show: true, color: '#fff', fontSize: 11, fontFamily: 'Geist Mono' } }],
+      },
+    });
+
+    // ---- deaths by role per side
+    const dGroups = [['ours', 'Noi', C.ally, (s) => isOurs(s)], ['f', 'Amici', SIDE_COLOR.f, (s) => s === 'f'], ['e', 'Nemici', C.enemy, (s) => s === 'e'], ['t', 'Terzi', C.third, (s) => s === 't']]
+      .filter(([, , , t]) => KS.some((x) => t(x.victimSide)));
+    const dCount = (t, r) => KS.filter((x) => t(x.victimSide) && x.vRole === r).length;
+    const dShare = (t, r) => { const n = KS.filter((x) => t(x.victimSide)).length; return n ? (dCount(t, r) / n) * 100 : null; };
+    SC.section(gK, {
+      title: 'Morti per ruolo e lato',
+      insight: `Gli healer sono il <b>${SC.pct(dShare(isOurs, 'healer'))}</b> delle nostre morti e il <b>${SC.pct(dShare((s) => s === 'e', 'healer'))}</b> di quelle nemiche; i tank il ${SC.pct(dShare(isOurs, 'tank'))} contro il ${SC.pct(dShare((s) => s === 'e', 'tank'))}. Ruolo = arma della vittima al momento della morte (sempre nota).`,
+      legend: dGroups.map(([, l, c]) => [c, l]),
+      height: 300,
+      option: {
+        grid: { top: 16, bottom: 30, left: 36, right: 12 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+        xAxis: { type: 'category', data: ROLES.map((r) => ROLE_NAME[r]), ...SC.AXIS },
+        yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+        series: dGroups.map(([, l, c, t]) => ({ name: l, type: 'bar', barMaxWidth: 18, itemStyle: { color: c, borderRadius: [3, 3, 0, 0] }, data: ROLES.map((r) => dCount(t, r)) })),
+      },
+    });
+
+    // ---- sankeys
+    const sankey = (list, victimPrefix) => {
+      const wn = (x) => (x.rk.w ? FX.weaponName(SC.base(x.rk.w)) : 'Arma non vista');
+      const cnt = SC.countBy(list, wn);
+      const topW = SC.top(cnt, 9).map((x) => x[0]);
+      const name = (x) => (topW.includes(wn(x)) ? wn(x) : 'Altre armi');
+      const links = {}, wRole = {};
+      list.forEach((x) => { const key = `${name(x)}|${victimPrefix} ${ROLE_NAME[x.vRole]}`; links[key] = (links[key] || 0) + 1; wRole[name(x)] = name(x) === 'Altre armi' ? 'unknown' : x.rk.role; });
+      const nodes = new Set(); Object.keys(links).forEach((key) => key.split('|').forEach((n) => nodes.add(n)));
+      const roleKey = Object.fromEntries(ROLES.map((r) => [`${victimPrefix} ${ROLE_NAME[r]}`, r]));
+      return {
+        tooltip: { ...SC.TOOLTIP, formatter: (p) => (p.dataType === 'edge' ? `${esc(p.data.source)} → ${esc(p.data.target)}: <b>${p.data.value}</b>` : `${esc(p.name)}: <b>${p.value}</b>`) },
+        series: [{ type: 'sankey', left: 8, right: 120, top: 8, bottom: 8, nodeWidth: 12, nodeGap: 8, draggable: false,
+          data: [...nodes].map((n) => ({ name: n, itemStyle: { color: SC.ROLE_COLOR[roleKey[n] || wRole[n] || 'unknown'], borderWidth: 0 } })),
+          links: Object.entries(links).map(([key, value]) => { const [source, target] = key.split('|'); return { source, target, value }; }),
+          lineStyle: { color: 'source', opacity: 0.32, curveness: 0.5 }, label: { color: '#e3e4ef', fontSize: 11 }, emphasis: { focus: 'adjacency' } }],
+        top: SC.top(cnt, 1)[0],
+      };
+    };
+    const skK = sankey(K, 'Nemico'), skD = sankey(Dd, 'Nostro');
+    const vTop = (l) => SC.top(SC.countBy(l, (x) => ROLE_NAME[x.vRole]), 1)[0];
+    const { top: kTopW, ...skKopt } = skK; const { top: dTopW, ...skDopt } = skD;
+    if (K.length) {
+      SC.section(gK, {
+        title: 'Con cosa uccidiamo, chi cade',
+        insight: `Arma del killer nelle nostre ${K.length} kill: in testa <b>${esc(kTopW[0])}</b> (${kTopW[1]}). Il ruolo nemico che cade di più: <b>${esc(vTop(K)[0])}</b> (${vTop(K)[1]}). Colore del nodo = ruolo.`,
+        legend: ROLES.map((r) => [SC.ROLE_COLOR[r], ROLE_NAME[r]]),
+        height: Math.max(280, Math.min(460, K.length * 9 + 120)),
+        option: skKopt,
+      });
+    }
+    if (Dd.length) {
+      SC.section(gK, {
+        title: 'Cosa ci ha ucciso',
+        insight: `${Dd.length === 1 ? 'Nella nostra unica morte' : `Nelle nostre ${Dd.length} morti`} l'arma nemica più letale è <b>${esc(dTopW[0])}</b> (${dTopW[1]}). Il nostro ruolo che cade di più: <b>${esc(vTop(Dd)[0])}</b> (${vTop(Dd)[1]}).`,
+        legend: ROLES.map((r) => [SC.ROLE_COLOR[r], ROLE_NAME[r]]),
+        height: Math.max(280, Math.min(460, Dd.length * 9 + 120)),
+        option: skDopt,
+      });
+    }
+
+    // ---- killer role (validation that healers do not "kill")
+    const krole = (l, r) => l.filter((x) => x.rk.role === r).length;
+    SC.section(gK, {
+      title: 'Ruolo di chi uccide',
+      insight: `${K.length ? `Nelle nostre kill il killer era DPS nel <b>${SC.pct((krole(K, 'dps') / K.length) * 100)}</b> dei casi` : 'Nessuna nostra kill'}; ${Dd.length ? `nelle nostre morti il killer nemico era DPS nel <b>${SC.pct((krole(Dd, 'dps') / Dd.length) * 100)}</b>` : 'nessuna nostra morte'}. Barra piena = attribuita per danno, chiara = ultimo colpo (danno non registrato).`,
+      legend: [[C.ally, 'Nostre kill'], [C.enemy, 'Nostre morti']],
+      height: 300,
+      option: {
+        grid: { top: 16, bottom: 30, left: 36, right: 12 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+        xAxis: { type: 'category', data: ROLES.map((r) => ROLE_NAME[r]), ...SC.AXIS },
+        yAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+        series: [
+          { name: 'Nostre kill · per danno', type: 'bar', stack: 'k', barMaxWidth: 20, itemStyle: { color: C.ally }, data: ROLES.map((r) => K.filter((x) => x.rk.role === r && x.rk.byDmg).length) },
+          { name: 'Nostre kill · ultimo colpo', type: 'bar', stack: 'k', barMaxWidth: 20, itemStyle: { color: 'rgba(57,135,229,0.45)', borderRadius: [3, 3, 0, 0] }, data: ROLES.map((r) => K.filter((x) => x.rk.role === r && !x.rk.byDmg).length) },
+          { name: 'Nostre morti · per danno', type: 'bar', stack: 'd', barMaxWidth: 20, itemStyle: { color: C.enemy }, data: ROLES.map((r) => Dd.filter((x) => x.rk.role === r && x.rk.byDmg).length) },
+          { name: 'Nostre morti · ultimo colpo', type: 'bar', stack: 'd', barMaxWidth: 20, itemStyle: { color: 'rgba(230,103,103,0.45)', borderRadius: [3, 3, 0, 0] }, data: ROLES.map((r) => Dd.filter((x) => x.rk.role === r && !x.rk.byDmg).length) },
+        ],
+      },
+    });
+
+    // ---- weapon lists
+    const wl = (list, key, color) => {
+      const m = {};
+      list.forEach((x) => { const w = key(x); if (!w) return; const b = SC.base(w); (m[b] = m[b] || { b, w, n: 0, fame: 0 }); m[b].n += 1; m[b].fame += x.fame; });
+      const rows = Object.values(m).sort((a, b) => b.n - a.n || b.fame - a.fame).slice(0, 10);
+      const mx = maxOr(rows.map((r) => r.n), 1);
+      return rows.length ? `<div class="wlist">${rows.map((r) => `<div class="row">${SC.iconImg(r.w, 30, FX.weaponName(r.b))}<span class="grow">${esc(FX.weaponName(r.b))} <span class="tag">${ROLE_NAME[SC.role(r.w)]}</span></span>${SC.bar(r.n, mx, color)}<span class="num" style="min-width:24px;text-align:right">${r.n}</span></div>`).join('')}</div>` : '<p class="hint">Nessuna.</p>';
+    };
+    const ourLostW = SC.top(SC.countBy(Dd, (x) => (x.vw ? FX.weaponName(SC.base(x.vw)) : null)), 1)[0];
+    SC.section(gK, {
+      title: 'Armi: chi ci uccide e cosa perdiamo',
+      insight: `${ourLostW ? `La nostra arma caduta più spesso: <b>${esc(ourLostW[0])}</b> (${ourLostW[1]} morti).` : 'Nessuna nostra morte.'} Quattro elenchi: armi dei killer nemici nelle nostre morti, armi che avevamo in mano morendo, armi nemiche abbattute da noi e armi dei nostri killer.`,
+      html: `<div class="cols-2"><div><h4>Armi nemiche che ci hanno ucciso</h4>${wl(Dd, (x) => x.rk.w, C.enemy)}</div><div><h4>Le nostre armi cadute</h4>${wl(Dd, (x) => x.vw, C.ally)}</div><div><h4>Le armi nemiche che abbiamo abbattuto</h4>${wl(K, (x) => x.vw, C.warning)}</div><div><h4>Le nostre armi che uccidono</h4>${wl(K, (x) => x.rk.w, C.success)}</div></div>`,
+    });
+
+    // ---- IP scatter
+    const ipEv = KS.filter((x) => x.rk.ip && x.vip);
+    const ourIpW = ipEv.filter((x) => x.kind === 'kill');
+    const higher = ourIpW.filter((x) => x.rk.ip >= x.vip).length;
+    if (ipEv.length) {
+      const all = ipEv.flatMap((x) => [x.rk.ip, x.vip]);
+      const lo = Math.floor(Math.min(...all) / 50) * 50, hi = Math.ceil(Math.max(...all) / 50) * 50;
+      const ser = (kind, name, color, op) => ({ name, type: 'scatter', symbolSize: 9, itemStyle: { color, opacity: op, borderColor: C.surface }, data: ipEv.filter((x) => x.kind === kind).map((x) => ({ value: [x.rk.ip, x.vip], x })) });
+      SC.section(gK, {
+        title: 'Item power: chi uccide chi',
+        insight: ourIpW.length ? `Nelle nostre kill il killer aveva più IP della vittima nel <b>${SC.pct((higher / ourIpW.length) * 100)}</b> dei casi. Sotto la diagonale il killer era più equipaggiato, sopra la vittima.` : 'Nessuna nostra kill con IP noto.',
+        legend: [[C.ally, 'Nostre kill'], [C.enemy, 'Nostre morti'], [C.third, 'Tra altri']],
+        height: 340,
+        option: {
+          grid: { top: 16, bottom: 44, left: 56, right: 16 },
+          tooltip: { ...SC.TOOLTIP, formatter: (p) => { const x = p.data.x; return `${esc(x.rk.name)} <b>${SC.int(x.rk.ip)}</b> → ${esc(x.victimName)} <b>${SC.int(x.vip)}</b><br>Differenza ${SC.signed(x.rk.ip - x.vip, SC.int)} IP`; } },
+          xAxis: { type: 'value', name: 'IP del killer', nameLocation: 'middle', nameGap: 28, min: lo, max: hi, ...SC.AXIS },
+          yAxis: { type: 'value', name: 'IP della vittima', nameLocation: 'middle', nameGap: 40, min: lo, max: hi, ...SC.AXIS },
+          series: [
+            ser('other', 'Tra altri', C.third, 0.4),
+            { ...ser('kill', 'Nostre kill', C.ally, 0.85), markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: C.axis, type: 'dashed' }, data: [[{ coord: [lo, lo] }, { coord: [hi, hi] }]] } },
+            ser('death', 'Nostre morti', C.enemy, 0.85),
+          ],
+        },
+      });
+    }
+  }
+
+  // ================================================== DAMAGE & HEALING
+  if (hasFeed) {
+    SC.heading(main, 'Danno e cure', 'Danno e cure registrati nel kill feed, sommati sulle kill in cui il giocatore compare tra i 4 maggiori contributori: utili per confronti interni, non sono il danno totale del fight.');
+    const gD = SC.grid(main);
+    const dhSides = sides.filter((s) => fx.rows.some((r) => r.side === s && (r.dmg || r.heal)));
+    const sDmg = (s) => SC.sum(fx.rows.filter((r) => r.side === s), (r) => r.dmg), sHeal = (s) => SC.sum(fx.rows.filter((r) => r.side === s), (r) => r.heal);
+    const ourDmg = SC.sum(ourRows, (r) => r.dmg), ourHeal = SC.sum(ourRows, (r) => r.heal);
+    SC.section(gD, {
+      title: 'Danno contro cure per lato',
+      insight: `Il nostro lato: <b>${SC.k(ourDmg)}</b> danno e <b>${SC.k(ourHeal)}</b> cure registrati; i nemici ${SC.k(sDmg('e'))} e ${SC.k(sHeal('e'))}. Le cure sembrano enormi perché il feed tiene solo i 4 contributori maggiori (danno + cure) di ogni kill, quasi sempre healer: confronta i lati tra loro, non danno con cure.`,
+      legend: [[C.cat[4], 'Danno'], [C.success, 'Cure']],
+      height: 280,
+      option: {
+        grid: { top: 16, bottom: 30, left: 52, right: 12 },
+        tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => SC.int(v) },
+        xAxis: { type: 'category', data: dhSides.map((s) => SIDE_LABEL[s]), ...SC.AXIS },
+        yAxis: { type: 'value', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+        series: [
+          { name: 'Danno', type: 'bar', barMaxWidth: 26, itemStyle: { color: C.cat[4], borderRadius: [3, 3, 0, 0] }, data: dhSides.map(sDmg) },
+          { name: 'Cure', type: 'bar', barMaxWidth: 26, itemStyle: { color: C.success, borderRadius: [3, 3, 0, 0] }, data: dhSides.map(sHeal) },
+        ],
+      },
+    });
+    const rankBar = (list, field, label) => ({
+      grid: { top: 6, bottom: 20, left: 120, right: 50 },
+      tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const r = list[ps[0].dataIndex]; return `<b>${esc(r.name)}</b> · ${esc(SC.itemName(r.w))}<br>${label}: ${SC.int(r[field])}<br>${r.k} kill · ${r.d} morti`; } },
+      xAxis: { type: 'value', ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } },
+      yAxis: { type: 'category', inverse: true, data: list.map((r) => r.name), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef', width: 110, overflow: 'truncate' } },
+      series: [{ type: 'bar', barWidth: 12, data: list.map((r) => ({ value: r[field], itemStyle: { color: SC.ROLE_COLOR[r.role], borderRadius: [0, 3, 3, 0] } })), label: { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono', fontSize: 11, formatter: (p) => SC.k(p.value) } }],
+    });
+    const dmgL = ourRows.filter((r) => r.dmg > 0).sort((a, b) => b.dmg - a.dmg).slice(0, 12);
+    const healL = ourRows.filter((r) => r.heal > 0).sort((a, b) => b.heal - a.heal).slice(0, 12);
+    SC.section(gD, {
+      title: 'I nostri: classifica danni',
+      insight: dmgL.length ? `<b>${esc(dmgL[0].name)}</b> (${esc(FX.weaponName(SC.base(dmgL[0].w)))}) ha il ${SC.pct((dmgL[0].dmg / Math.max(1, ourDmg)) * 100)} del nostro danno registrato. Colore = ruolo.` : 'Nessun danno registrato per il nostro lato.',
+      legend: ROLES.slice(0, 4).map((r) => [SC.ROLE_COLOR[r], ROLE_NAME[r]]),
+      height: Math.max(180, dmgL.length * 24 + 30),
+      option: rankBar(dmgL, 'dmg', 'Danno'),
+    });
+    SC.section(gD, {
+      title: 'I nostri: classifica cure',
+      insight: healL.length ? `Il miglior healer: <b>${esc(healL[0].name)}</b> (${esc(FX.weaponName(SC.base(healL[0].w)))}) con ${SC.k(healL[0].heal)} cure registrate, il ${SC.pct((healL[0].heal / Math.max(1, ourHeal)) * 100)} delle nostre.` : 'Nessuna cura registrata per il nostro lato.',
+      legend: ROLES.slice(0, 4).map((r) => [SC.ROLE_COLOR[r], ROLE_NAME[r]]),
+      height: Math.max(180, healL.length * 24 + 30),
+      option: rankBar(healL, 'heal', 'Cure'),
+    });
+  }
+
+  // ================================================== PLAYERS
+  SC.heading(main, 'Giocatori', hasFeed ? `Kill e morti sono quelli ufficiali del battleboard; "kill per danno" conta le kill in cui il giocatore ha fatto più danno alla vittima. ${killerNote}` : 'Kill, morti e fame dal battleboard ufficiale. Senza kill feed equipaggiamento e IP non sono noti.');
+  const estK = SC.countBy(KS.filter((x) => x.rk.byDmg && x.rk.side !== x.victimSide), (x) => x.rk.p);
+  const lastH = SC.countBy(KS, (x) => x.killer);
+  const deathT = SC.groupBy(KS, (x) => x.victim);
+  const strip = (r) => `<span class="strip">${['w', 'oh', 'hd', 'ar', 'sh', 'cp', 'mt'].map((s) => SC.iconImg(r[s], 26)).join('')}</span>`;
+  const ourT = ourRows.slice().sort((a, b) => (a.side === b.side ? 0 : a.side === 'u' ? -1 : 1) || b.kf - a.kf || b.k - a.k);
+  const maxKf = maxOr(ourT.map((r) => r.kf), 1);
+  const ourDeadW = SC.top(SC.countBy(Dd, (x) => x.victimName), 1)[0];
+  SC.section(main, {
+    title: 'I nostri giocatori',
+    wide: true,
+    insight: `${ourT.length} giocatori del nostro lato (${S.u} Weaklings${S.a ? `, ${S.a} alleanza` : ''}), ${ourT.filter((r) => r.observed).length} con equipaggiamento visto. Più kill fame: <b>${ourT[0] ? esc(ourT[0].name) : '—'}</b> (${ourT[0] ? SC.k(ourT[0].kf) : '—'}).${ourDeadW && ourDeadW[1] > 1 ? ` Morto più volte: <b>${esc(ourDeadW[0])}</b> (${ourDeadW[1]}).` : ''}`,
+    html: SC.table(ourT, [
+      { label: 'Giocatore', render: (r) => `<span class="cell">${SC.avatar(r.name, true)}<span><b>${esc(r.name)}</b><br><span class="hint">${esc(r.guild)}</span></span></span>` },
+      { label: 'Ruolo', render: (r) => (r.observed ? roleDot(r.role) : '<span class="muted">non visto</span>') },
+      { label: 'Equipaggiamento', render: (r) => (r.observed ? strip(r) : '<span class="muted">—</span>') },
+      { label: 'IP', num: true, render: (r) => (r.ip ? SC.int(r.ip) : '—') },
+      { label: 'K / M', num: true, render: (r) => `<span class="pos">${r.k}</span> / <span class="neg">${r.d}</span>` },
+      ...(hasFeed ? [
+        { label: 'Kill per danno', num: true, render: (r) => estK[r.p] || '<span class="muted">0</span>' },
+        { label: 'Ultimi colpi', num: true, render: (r) => lastH[r.p] || '<span class="muted">0</span>' },
+      ] : []),
+      { label: 'Kill fame', render: (r) => `${SC.bar(r.kf, maxKf, C.ally)} <span class="num">${SC.k(r.kf)}</span>` },
+      ...(hasFeed ? [
+        { label: 'Danno*', num: true, render: (r) => (r.dmg ? SC.k(r.dmg) : '—') },
+        { label: 'Cure*', num: true, render: (r) => (r.heal ? SC.k(r.heal) : '—') },
+        { label: 'Morto a', render: (r) => ((deathT[r.p] || []).map((x) => `<span class="num neg">+${clock(x.t)}</span>`).join(' ') || '<span class="muted">—</span>') },
+      ] : []),
+      { label: 'Round', num: true, render: (r) => `${r.boards}/${fx.rounds}` },
+    ], { max: 300 }),
+  });
+
+  if (hasFeed && enRows.length) {
+    const onUs = SC.countBy(Dd, (x) => x.rk.p);
+    const score = (r) => (onUs[r.p] || 0) * 1000 + (estK[r.p] || 0) * 100 + r.k * 10 + r.heal / 1e5;
+    const enT = enRows.slice().sort((a, b) => score(b) - score(a)).slice(0, 20);
+    const enHeal = enRows.filter((r) => r.heal > 0).sort((a, b) => b.heal - a.heal)[0];
+    const danger = enT[0];
+    SC.section(main, {
+      title: 'Nemici da tenere d\'occhio',
+      wide: true,
+      insight: `${danger && onUs[danger.p] ? `Il più letale per noi: <b>${esc(danger.name)}</b> (${esc(danger.guild)}, ${esc(FX.weaponName(SC.base(danger.w)))}) con ${onUs[danger.p]} dei nostri uccisi.` : 'Nessun nemico ci ha ucciso più volte.'}${enHeal ? ` Healer nemico più presente nelle kill: <b>${esc(enHeal.name)}</b> (${SC.k(enHeal.heal)} cure registrate) — primo bersaglio da focussare.` : ''} Ordinati per nostri uccisi, poi kill per danno.`,
+      html: SC.table(enT, [
+        { label: 'Giocatore', render: (r) => `<span class="cell">${SC.avatar(r.name, false)}<span><b>${esc(r.name)}</b><br><span class="hint">${guildTag(r.guild, r.alliance)}</span></span></span>` },
+        { label: 'Arma', render: (r) => (r.w ? `<span class="cell">${SC.iconImg(r.w, 28)}${esc(FX.weaponName(SC.base(r.w)))}</span>` : '<span class="muted">non visto</span>') },
+        { label: 'Ruolo', render: (r) => (r.observed ? roleDot(r.role) : '<span class="muted">non visto</span>') },
+        { label: 'IP', num: true, render: (r) => (r.ip ? SC.int(r.ip) : '—') },
+        { label: 'Nostri uccisi', num: true, render: (r) => (onUs[r.p] ? `<b class="neg">${onUs[r.p]}</b>` : '<span class="muted">0</span>') },
+        { label: 'Kill per danno', num: true, render: (r) => estK[r.p] || '<span class="muted">0</span>' },
+        { label: 'K / M', num: true, render: (r) => `<span class="pos">${r.k}</span> / <span class="neg">${r.d}</span>` },
+        { label: 'Kill fame', num: true, render: (r) => SC.k(r.kf) },
+        { label: 'Danno*', num: true, render: (r) => (r.dmg ? SC.k(r.dmg) : '—') },
+        { label: 'Cure*', num: true, render: (r) => (r.heal ? SC.k(r.heal) : '—') },
+      ], { max: 20 }),
+    });
+  }
+
+  if (hasFeed) {
+    const richest = KS.slice().sort((a, b) => b.fame - a.fame)[0];
+    SC.section(main, {
+      title: 'Registro delle kill',
+      wide: true,
+      insight: `Tutte le ${KS.length} kill del feed in ordine di tempo. La più ricca: <b>${esc(richest.rk.name)}</b> su <b>${esc(richest.victimName)}</b> a +${clock(richest.t)} (${SC.k(richest.fame)} fame). "Ultimo colpo" compare solo quando è diverso dal killer per danno.`,
+      html: `<div class="scroll-y">${SC.table(KS, [
+        { label: 'Tempo', render: (x) => `<span class="num">+${clock(x.t)}</span> <span class="tag">R${x.round + 1}</span>` },
+        { label: 'Tipo', render: (x) => SC.chip(KIND_LABEL[x.kind], x.kind === 'kill' ? 'info' : x.kind === 'death' ? 'error' : 'neutral') },
+        { label: 'Killer', render: (x) => `<span class="cell">${SC.iconImg(x.rk.w, 28)}<span><b>${esc(x.rk.name)}</b> ${sideChip(x.rk.side)}<br><span class="hint">${esc(x.rk.guild)} · ${x.rk.byDmg ? `per danno${x.rk.share !== null ? ` (${SC.pct(x.rk.share * 100)})` : ''}` : 'ultimo colpo'}</span></span></span>` },
+        { label: 'Ultimo colpo', render: (x) => (x.killer !== x.rk.p ? `<span class="cell">${SC.iconImg(x.kw, 22)}<span class="hint">${esc(x.killerName)}</span></span>` : '<span class="muted">—</span>') },
+        { label: 'Vittima', render: (x) => `<span class="cell">${SC.iconImg(x.vw, 28)}<span><b>${esc(x.victimName)}</b> ${sideChip(x.victimSide)}<br><span class="hint">${esc(x.vGuild)} · ${ROLE_NAME[x.vRole]}</span></span></span>` },
+        { label: 'IP k → v', num: true, render: (x) => `${SC.int(x.rk.ip)} → ${SC.int(x.vip)}` },
+        { label: 'Fame', num: true, render: (x) => SC.k(x.fame) },
+      ], { max: 1000 })}</div>`,
+    });
+  }
+}
+</script>
+</body>
+</html>
