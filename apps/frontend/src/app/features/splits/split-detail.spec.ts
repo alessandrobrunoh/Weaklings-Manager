@@ -94,6 +94,9 @@ async function render(
             if (url.includes('alliance/shares/split')) {
               return of({ shared: false });
             }
+            if (url.endsWith('/photos')) {
+              return of([]);
+            }
             if (url.includes('api/splits/7') || url.endsWith('/splits/7')) {
               return options.loadError ? throwError(() => options.loadError) : of(split);
             }

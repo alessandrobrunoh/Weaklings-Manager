@@ -789,6 +789,15 @@
           }
         </section>
 
+        <section class="sd-card" aria-labelledby="sd-photos-h">
+          <header class="sd-card__head">
+            <h2 id="sd-photos-h" class="sd-card__title">{{ t('splits.photos.title') }}</h2>
+          </header>
+          <div class="sd-card__body">
+            <app-split-photos [splitId]="detail.id" />
+          </div>
+        </section>
+
         @if (canViewSplitTransactions()) {
           <section class="sd-card" aria-labelledby="sd-tx-h">
             <header class="sd-card__head">

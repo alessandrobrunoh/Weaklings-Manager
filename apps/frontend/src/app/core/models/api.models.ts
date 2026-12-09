@@ -606,6 +606,21 @@ export interface SplitDetail extends SplitSummary {
   bags?: Array<number | string>;
 }
 
+/** An image posted in the split's Discord Forum post. */
+export interface SplitPhoto {
+  id: number;
+  /** Signed Discord CDN URL; the backend refreshes it before it expires. */
+  url: string;
+  filename: string;
+  width: number | null;
+  height: number | null;
+  author_discord_id: string | null;
+  author_username: string | null;
+  posted_at: string;
+  message_id: string;
+  thread_id: string;
+}
+
 export interface SplitFilters {
   status?: SplitStatus;
   event_id?: number;

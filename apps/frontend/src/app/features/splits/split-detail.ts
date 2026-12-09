@@ -71,6 +71,7 @@ import {
   splitBuffChips,
 } from '../../shared/components/buff-chips/buff-format';
 import { buffFactors, estimateBuffDelta, redistributedTotal, splitHasBuffs } from './split-buffs';
+import { SplitPhotos } from './split-photos';
 
 type DetailMode = 'view' | 'edit';
 type StatusTone = 'warning' | 'success' | 'neutral' | 'error';
@@ -233,6 +234,7 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     BuffChips,
+    SplitPhotos,
     Dialog,
     EmptyState,
     ErrorState,
