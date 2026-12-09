@@ -2,6 +2,7 @@ import {
   Client,
   GatewayIntentBits,
   Events,
+  Partials,
   type Interaction,
 } from "discord.js";
 import { config } from "./config.js";
@@ -35,6 +36,7 @@ import {
   tenantGate,
 } from "./framework/index.js";
 import { frameworkCommands, frameworkModules } from "./modules/index.js";
+import { forgetSplitPhotos, recordSplitPhotos, type SplitPhotoDeps } from "./services/split-photos.js";
 
 const THREAD_AUTOCREATE_BUILD_MARKER = "event-thread-signup-message-2026-08-16";
 
@@ -92,6 +94,9 @@ async function main(): Promise<void> {
       GatewayIntentBits.MessageContent,
       GatewayIntentBits.GuildVoiceStates,
     ],
+    // Delivers MessageDelete for messages that are not cached (sent before a restart), so a
+    // photo removed from a split's Forum post also leaves the website's gallery.
+    partials: [Partials.Message],
   });
 
   // ── Interaction handler ──────────────────────────────────────────────────
@@ -238,6 +243,46 @@ async function main(): Promise<void> {
     });
   });
 
+
+  // ── Split photos (images posted in a split's Forum post) ─────────────────
+  const photoDeps: SplitPhotoDeps = {
+    isRegistered: (guildId) => isRegisteredTenant(api, guildId),
+    splitsForumChannelId: (guildId) => getSettingsService(guildId).splitsForumChannelId(),
+    api: (guildId) => api.withGuild(guildId),
+  };
+  client.on(Events.MessageCreate, (message) => {
+    if (message.attachments.size === 0) return;
+    void recordSplitPhotos(photoDeps, {
+      id: message.id,
+      guildId: message.guildId,
+      createdAt: message.createdAt,
+      author: { id: message.author.id, bot: message.author.bot },
+      parentId: message.channel.isThread() ? message.channel.parentId : null,
+      channelId: message.channelId,
+      attachments: [...message.attachments.values()].map((attachment) => ({
+        id: attachment.id,
+        url: attachment.url,
+        name: attachment.name,
+        contentType: attachment.contentType,
+        width: attachment.width,
+        height: attachment.height,
+        size: attachment.size,
+      })),
+    }).catch((err: unknown) => {
+      console.error("[Bot] Recording split photos failed:", err);
+    });
+  });
+  // Partial messages (sent before this process started) still carry their ids and channel.
+  client.on(Events.MessageDelete, (message) => {
+    const channel = message.channel;
+    void forgetSplitPhotos(photoDeps, {
+      id: message.id,
+      guildId: message.guildId,
+      parentId: channel?.isThread() ? channel.parentId : null,
+    }).catch((err: unknown) => {
+      console.error("[Bot] Forgetting split photos failed:", err);
+    });
+  });
 
   // ── Ready handler ────────────────────────────────────────────────────────
   client.once(Events.ClientReady, (readyClient) => {

@@ -5510,6 +5510,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/splits/discord-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the photos of a split forum message (bot only)
+         * @description The bot reports the image attachments of a message posted in a split's Forum post. Only Discord references are stored. A thread that is not a split post answers `split_id: null`. Requires `X-Bot-Secret`.
+         */
+        post: operations["record_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splits/discord-photos/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget the photos of a deleted Discord message (bot only)
+         * @description Called when a message in a split's Forum post is deleted. Requires `X-Bot-Secret`.
+         */
+        delete: operations["delete_message_photos"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/splits/islands": {
         parameters: {
             query?: never;
@@ -5821,6 +5861,26 @@ export interface paths {
          * @description Only works while the split is `pending`. No request body. Idempotent in effect (removing a user who isn't a participant just leaves the roster unchanged and still returns `200`) — it does not 404 if `user_id` wasn't present. Requires the Admin or Officer role.
          */
         delete: operations["remove_split_participant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splits/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photos posted in the split's Discord post
+         * @description Images members posted in the split's Discord Forum post, oldest first. URLs about to expire are refreshed through Discord first; when Discord cannot be reached the stored URLs are returned.
+         */
+        get: operations["list_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7495,6 +7555,19 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper for the delete result. */
+        ApiResponseDeletedSplitPhotos: {
+            /**
+             * Format: int64
+             * @description How many photos were removed.
+             */
+            data: number;
+            /**
+             * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for `DiscordUserProfile` response. */
         ApiResponseDiscordUserProfile: {
             /** @description The Discord user profile data payload. */
@@ -8017,6 +8090,16 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper for the record result. */
+        ApiResponseRecordSplitPhotosResult: {
+            /** @description What was recorded. */
+            data: components["schemas"]["RecordSplitPhotosResult"];
+            /**
+             * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for a roster-suggestions response. */
         ApiResponseRosterSuggestions: {
             /** @description The proposed assignment. */
@@ -8103,6 +8186,16 @@ export interface components {
             data: components["schemas"]["SplitKpiSummary"];
             /**
              * @description Indicates the outcome of the request, always "success".
+             * @example success
+             */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper for the gallery. */
+        ApiResponseSplitPhotoList: {
+            /** @description The photos, oldest first. */
+            data: components["schemas"]["SplitPhoto"][];
+            /**
+             * @description Always "success".
              * @example success
              */
             status: string;
@@ -19132,6 +19225,29 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description The attachments of one message posted in a split's forum post. */
+        RecordSplitPhotosRequest: {
+            /** @description The message's attachments; non-images are ignored. */
+            attachments: components["schemas"]["SplitPhotoAttachment"][];
+            /** @description Discord id of the author. */
+            author_discord_id?: string | null;
+            /** @description The message id. */
+            message_id: string;
+            /** @description When the message was posted (RFC 3339). */
+            posted_at: string;
+            /** @description The forum post (thread) the message was posted in. */
+            thread_id: string;
+        };
+        /** @description What the backend recorded for a message. */
+        RecordSplitPhotosResult: {
+            /** @description How many images are now stored for the message. */
+            recorded: number;
+            /**
+             * Format: int64
+             * @description The split whose forum post holds the thread, or `None` when the thread is not a split post.
+             */
+            split_id?: number | null;
+        };
         RecordVodForumPostRequest: {
             /** @description Discord thread snowflake created for the VOD post. */
             thread_id: string;
@@ -20377,6 +20493,64 @@ export interface components {
              * @example 12.33
              */
             weight: string;
+        };
+        /** @description A photo of a split, for the gallery. */
+        SplitPhoto: {
+            /** @description Discord id of the member who posted it. */
+            author_discord_id?: string | null;
+            /** @description Username of the member who posted it, when their Discord account is linked. */
+            author_username?: string | null;
+            /** @description Original file name. */
+            filename: string;
+            /**
+             * Format: int32
+             * @description Pixel height.
+             */
+            height?: number | null;
+            /**
+             * Format: int64
+             * @description Photo id.
+             */
+            id: number;
+            /** @description Discord message the photo belongs to. */
+            message_id: string;
+            /** @description When it was posted (RFC 3339). */
+            posted_at: string;
+            /** @description Discord forum post (thread) of the split. */
+            thread_id: string;
+            /** @description Signed CDN URL, refreshed when it was about to expire. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixel width.
+             */
+            width?: number | null;
+        };
+        /** @description One image attachment of a Discord message, as the bot reports it. */
+        SplitPhotoAttachment: {
+            /** @description MIME type reported by Discord. */
+            content_type?: string | null;
+            /** @description Original file name. */
+            filename: string;
+            /**
+             * Format: int32
+             * @description Pixel height.
+             */
+            height?: number | null;
+            /** @description Discord attachment id. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Size in bytes.
+             */
+            size?: number | null;
+            /** @description Signed CDN URL of the attachment. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixel width.
+             */
+            width?: number | null;
         };
         /**
          * @description The lifecycle status of a loot split.
@@ -37119,6 +37293,81 @@ export interface operations {
             };
         };
     };
+    record_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The message and its attachments. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSplitPhotosRequest"];
+            };
+        };
+        responses: {
+            /** @description Photos recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordSplitPhotosResult"];
+                };
+            };
+            /** @description Invalid timestamp or attachment URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_message_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord message id */
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number of photos removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeletedSplitPhotos"];
+                };
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_islands: {
         parameters: {
             query?: never;
@@ -38051,6 +38300,56 @@ export interface operations {
                 };
             };
             /** @description No split exists with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The split id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The split's photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSplitPhotoList"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing splits.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Split not found */
             404: {
                 headers: {
                     [name: string]: unknown;
