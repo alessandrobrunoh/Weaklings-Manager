@@ -1,7 +1,7 @@
 import type { EChartsOption } from 'echarts';
 
 import type { ChartTableRow } from '../../shared/components/chart/chart';
-import type { ChartChrome, ChartPalette } from '../../shared/components/chart/chart-theme';
+import type { ChartChrome, ChartPalette, RoleColorKey } from '../../shared/components/chart/chart-theme';
 
 /** One built chart plus its accessible table twin. */
 export interface IntelChartBuild {
@@ -179,5 +179,90 @@ export function buildRhythmChart(spec: RhythmChartSpec): IntelChartBuild {
     tableRows: [...cells]
       .sort((a, b) => a.weekday - b.weekday || a.hour - b.hour)
       .map((cell) => [spec.weekdays[cell.weekday], `${hours[cell.hour]}:00`, String(cell.fights), spec.formatRate(cell.winRate)]),
+  };
+}
+
+/** One bar of a role-mix chart: a group of players and how many of each role it had. */
+export interface RoleMixRow {
+  readonly label: string;
+  /** Extra context for the tooltip and table (fights, win rate). */
+  readonly note?: string;
+  readonly counts: readonly { role: string; count: number }[];
+}
+
+export interface RoleMixChartSpec {
+  readonly rows: readonly RoleMixRow[];
+  /** Roles in stacking order; roles missing from every row are dropped. */
+  readonly roles: readonly RoleColorKey[];
+  readonly roleName: (role: RoleColorKey) => string;
+  readonly groupHeader: string;
+  readonly colors: Readonly<Record<RoleColorKey, string>>;
+  readonly chrome: ChartChrome;
+}
+
+/**
+ * Role mix as 100% stacked horizontal bars, one bar per group (a fight size, a side). Shares, not
+ * counts, so a 40-player group and a 10-player one compare on shape; tooltip and table carry
+ * the counts.
+ */
+export function buildRoleMixChart(spec: RoleMixChartSpec): IntelChartBuild {
+  const countOf = (row: RoleMixRow, role: string) => row.counts.find((c) => c.role === role)?.count ?? 0;
+  const totalOf = (row: RoleMixRow) => row.counts.reduce((sum, c) => sum + c.count, 0);
+  const roles = spec.roles.filter((role) => spec.rows.some((row) => countOf(row, role) > 0));
+  const share = (row: RoleMixRow, role: string) => {
+    const total = totalOf(row);
+    return total > 0 ? (countOf(row, role) / total) * 100 : 0;
+  };
+  const option: EChartsOption = {
+    grid: { left: 8, right: 16, top: 36, bottom: 8, containLabel: true },
+    legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: spec.chrome.textSecondary } },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: unknown) => {
+        const items = (Array.isArray(params) ? params : [params]) as { dataIndex: number; marker: string }[];
+        const row = spec.rows[items[0]?.dataIndex ?? 0];
+        if (!row) return '';
+        const lines = roles
+          .filter((role) => countOf(row, role) > 0)
+          // One series per role, in `roles` order, so the item at a role's index carries its marker.
+          .map((role) => {
+            const marker = items[roles.indexOf(role)]?.marker ?? '';
+            return `${marker}${spec.roleName(role)}: ${countOf(row, role)} (${share(row, role).toFixed(0)}%)`;
+          });
+        const head = row.note ? `<strong>${row.label}</strong> · ${row.note}` : `<strong>${row.label}</strong>`;
+        return [head, ...lines].join('<br/>');
+      },
+    },
+    xAxis: {
+      type: 'value',
+      max: 100,
+      axisLabel: { formatter: '{value}%', color: spec.chrome.textMuted },
+      splitLine: { lineStyle: { color: spec.chrome.gridline } },
+    },
+    yAxis: {
+      type: 'category',
+      inverse: true,
+      data: spec.rows.map((row) => row.label),
+      axisTick: { show: false },
+      axisLine: { show: false },
+      axisLabel: { color: spec.chrome.textSecondary, fontWeight: 600 },
+    },
+    series: roles.map((role) => ({
+      name: spec.roleName(role),
+      type: 'bar' as const,
+      stack: 'mix',
+      barWidth: 18,
+      itemStyle: { color: spec.colors[role] },
+      data: spec.rows.map((row) => share(row, role)),
+    })),
+  };
+  return {
+    option,
+    tableHead: [spec.groupHeader, ...roles.map((role) => spec.roleName(role))],
+    tableRows: spec.rows.map((row) => [
+      row.note ? `${row.label} (${row.note})` : row.label,
+      ...roles.map((role) => `${countOf(row, role)} (${share(row, role).toFixed(0)}%)`),
+    ]),
   };
 }

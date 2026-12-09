@@ -136,6 +136,7 @@ pub fn router() -> Router {
         .route("/overview", get(overview))
         .route("/fights", get(our_fights))
         .route("/comps", get(our_comps))
+        .route("/weapon-roles", get(weapon_roles))
         .route("/roster", get(roster))
         .route("/roster/{user_id}", get(roster_member))
 }
@@ -869,6 +870,56 @@ pub async fn our_comps(
     Ok(Json(ApiResponse::new(
         build_comps(&db, &window, financials).await?,
     )))
+}
+
+/// One row of the weapon → role table the battle analytics classify players with.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct WeaponRoleRow {
+    /// Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`).
+    pub weapon: String,
+    /// `tank`, `healer`, `support` or `dps`.
+    pub role: String,
+    /// What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise.
+    pub kind: String,
+    /// `false` for new or ambiguous weapons whose role should be double-checked.
+    pub sure: bool,
+}
+
+/// The weapon → role table.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.view`.
+#[utoipa::path(
+    get,
+    path = "/api/intel/weapon-roles",
+    tag = "intel",
+    summary = "Weapon role table",
+    description = "The static table that assigns a ZvZ role to every main-hand weapon in battle \
+        analytics, sorted by role then weapon. Weapons missing from it fall back to their weapon \
+        family, or to `unknown`; the guild's own curated builds take precedence over it.",
+    security(("session_cookie" = ["intel.view"])),
+    responses(
+        (status = 200, description = "Table", body = ApiResponse<Vec<WeaponRoleRow>>),
+        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+    )
+)]
+pub async fn weapon_roles(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+) -> Result<Json<ApiResponse<Vec<WeaponRoleRow>>>, AppError> {
+    user.require(&perms, Permission::IntelView).await?;
+    let mut rows: Vec<WeaponRoleRow> = backend_battles::battles::roles::WEAPON_ROLES
+        .iter()
+        .map(|row| WeaponRoleRow {
+            weapon: row.item.to_owned(),
+            role: row.role.as_str().to_owned(),
+            kind: row.kind.to_owned(),
+            sure: row.sure,
+        })
+        .collect();
+    rows.sort_by(|a, b| a.role.cmp(&b.role).then_with(|| a.weapon.cmp(&b.weapon)));
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 /// Our players over a period.

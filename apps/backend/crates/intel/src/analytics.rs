@@ -40,10 +40,11 @@ use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOr
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::comp_analysis::{self, CompAnalysis, CompFight, CompPlayer};
 use crate::member_life::{self, LifetimeMedians, MemberDeaths, MemberLifetime};
 use crate::report::WeaponShare;
 use backend_battles::battles::outcome::BattleOutcome;
-use backend_battles::battles::roles::normalize_item_id;
+use backend_battles::battles::roles::{ROLE_UNKNOWN, ROLE_UNOBSERVED, normalize_item_id};
 use backend_core::errors::AppError;
 use backend_core::pagination::{PaginationParams, SortOrder, paginate_vec, resolve_sort_key};
 use backend_core::ratios::{kill_death_ratio, ratio_percent};
@@ -479,6 +480,8 @@ pub struct IntelComps {
     pub total_fights: i64,
     /// Fights not linked to an event, so counted in no comp row.
     pub unattributed_fights: i64,
+    /// How the comps were built across every fight of the period, event or not.
+    pub analysis: CompAnalysis,
 }
 
 /// One member's combat record over the period.
@@ -1545,12 +1548,79 @@ pub async fn build_comps(
     });
 
     let total_fights = i64::try_from(facts.len()).unwrap_or(i64::MAX);
+    let analysis = comp_analysis::analyze(&comp_fights(db, &facts).await?);
     Ok(IntelComps {
         period: window.view(earliest_of(&facts)),
         comps,
         total_fights,
         unattributed_fights: data_quality(&facts).fights_without_comp,
+        analysis,
     })
+}
+
+/// Every fight's players, merged across segments by player key: the first known role and
+/// weapon, deaths summed. A player counts as ours if any segment says so.
+async fn comp_fights(
+    db: &DatabaseConnection,
+    facts: &[FightFact],
+) -> Result<Vec<CompFight>, AppError> {
+    let mut fight_of_battle: HashMap<i64, i64> = HashMap::new();
+    for fact in facts {
+        for battle_id in &fact.battle_ids {
+            fight_of_battle.insert(*battle_id, fact.id);
+        }
+    }
+    let battle_ids: Vec<i64> = fight_of_battle.keys().copied().collect();
+    let mut players: HashMap<i64, HashMap<String, CompPlayer>> = HashMap::new();
+    for chunk in chunks(&battle_ids) {
+        for row in battle_player_stat::Entity::find()
+            .filter(battle_player_stat::Column::BattleId.is_in(chunk))
+            .all(db)
+            .await?
+        {
+            let Some(fight_id) = fight_of_battle.get(&row.battle_id).copied() else {
+                continue;
+            };
+            let role = row
+                .role
+                .filter(|role| !role.is_empty() && role != ROLE_UNKNOWN && role != ROLE_UNOBSERVED);
+            let weapon = row
+                .main_hand_item_id
+                .as_deref()
+                .map(normalize_item_id)
+                .filter(|weapon| !weapon.is_empty());
+            let player = players
+                .entry(fight_id)
+                .or_default()
+                .entry(row.player_key)
+                .or_insert_with(|| CompPlayer {
+                    friendly: row.is_friendly,
+                    role: ROLE_UNKNOWN.to_owned(),
+                    weapon: None,
+                    deaths: 0,
+                });
+            player.friendly |= row.is_friendly;
+            if player.role == ROLE_UNKNOWN {
+                if let Some(role) = role {
+                    player.role = role;
+                }
+            }
+            if player.weapon.is_none() {
+                player.weapon = weapon;
+            }
+            player.deaths += i64::from(row.deaths);
+        }
+    }
+    Ok(facts
+        .iter()
+        .map(|fact| CompFight {
+            outcome: fact.outcome,
+            players: players
+                .remove(&fact.id)
+                .map(|by_key| by_key.into_values().collect())
+                .unwrap_or_default(),
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------------------------

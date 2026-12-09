@@ -5202,6 +5202,10 @@
           "data": {
             "description": "`GET /api/intel/comps`.",
             "properties": {
+              "analysis": {
+                "$ref": "#/components/schemas/CompAnalysis",
+                "description": "How the comps were built across every fight of the period, event or not."
+              },
               "comps": {
                 "items": {
                   "$ref": "#/components/schemas/CompUsage"
@@ -5226,7 +5230,8 @@
               "period",
               "comps",
               "total_fights",
-              "unattributed_fights"
+              "unattributed_fights",
+              "analysis"
             ],
             "type": "object"
           },
@@ -8527,6 +8532,51 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_WeaponRoleRow": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One row of the weapon → role table the battle analytics classify players with.",
+              "properties": {
+                "kind": {
+                  "description": "What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise.",
+                  "type": "string"
+                },
+                "role": {
+                  "description": "`tank`, `healer`, `support` or `dps`.",
+                  "type": "string"
+                },
+                "sure": {
+                  "description": "`false` for new or ambiguous weapons whose role should be double-checked.",
+                  "type": "boolean"
+                },
+                "weapon": {
+                  "description": "Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "weapon",
+                "role",
+                "kind",
+                "sure"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_bool": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -11796,6 +11846,61 @@
           "required_permissions",
           "owner_permissions",
           "subcommands"
+        ],
+        "type": "object"
+      },
+      "CompAnalysis": {
+        "description": "Everything the comps page reads about how comps are built.",
+        "properties": {
+          "by_size": {
+            "items": {
+              "$ref": "#/components/schemas/SizeMix"
+            },
+            "type": "array"
+          },
+          "enemy_weapons": {
+            "description": "The opponents' weapons, most appearances first; the record is ours in those fights.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponRecord"
+            },
+            "type": "array"
+          },
+          "fights": {
+            "description": "Fights with at least one of our players recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "healer_share": {
+            "items": {
+              "$ref": "#/components/schemas/HealerShareBucket"
+            },
+            "type": "array"
+          },
+          "our_weapons": {
+            "description": "Our weapons, most appearances first.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponRecord"
+            },
+            "type": "array"
+          },
+          "role_deaths": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDeaths"
+            },
+            "type": "array"
+          },
+          "role_mix": {
+            "$ref": "#/components/schemas/SidesRoleMix"
+          }
+        },
+        "required": [
+          "fights",
+          "by_size",
+          "healer_share",
+          "role_mix",
+          "our_weapons",
+          "enemy_weapons",
+          "role_deaths"
         ],
         "type": "object"
       },
@@ -18255,6 +18360,37 @@
         ],
         "type": "object"
       },
+      "GroupRecord": {
+        "description": "Fights and results of a group of fights.",
+        "properties": {
+          "decided": {
+            "description": "Victories, defeats and draws: the win rate's denominator.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "win_rate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fights",
+          "wins",
+          "decided"
+        ],
+        "type": "object"
+      },
       "GuildBalanceBreakdown": {
         "description": "One member guild's contribution to an alliance [`BalanceSummary`].",
         "properties": {
@@ -18898,6 +19034,26 @@
         ],
         "type": "object"
       },
+      "HealerShareBucket": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord"
+          },
+          {
+            "properties": {
+              "bucket": {
+                "description": "`<10`, `10-15`, `15-20` or `20+` (percent of our players with a known role).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bucket"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Our results in fights with a given share of healers."
+      },
       "HourBucket": {
         "description": "Activity in one UTC hour.",
         "properties": {
@@ -18974,6 +19130,10 @@
       "IntelComps": {
         "description": "`GET /api/intel/comps`.",
         "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/CompAnalysis",
+            "description": "How the comps were built across every fight of the period, event or not."
+          },
           "comps": {
             "items": {
               "$ref": "#/components/schemas/CompUsage"
@@ -18998,7 +19158,8 @@
           "period",
           "comps",
           "total_fights",
-          "unattributed_fights"
+          "unattributed_fights",
+          "analysis"
         ],
         "type": "object"
       },
@@ -24877,6 +25038,53 @@
         ],
         "type": "object"
       },
+      "RoleCount": {
+        "description": "How many players of one role.",
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "count"
+        ],
+        "type": "object"
+      },
+      "RoleDeaths": {
+        "description": "How often one of our roles dies.",
+        "properties": {
+          "appearances": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths_per_appearance": {
+            "description": "`deaths / appearances`. `None` without appearances.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "appearances",
+          "deaths"
+        ],
+        "type": "object"
+      },
       "RolePermissionsView": {
         "description": "One role and the permissions currently granted to it.",
         "properties": {
@@ -26045,6 +26253,28 @@
         },
         "type": "object"
       },
+      "SidesRoleMix": {
+        "description": "Our side's and the opponents' roles, all fights pooled.",
+        "properties": {
+          "ours": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array"
+          },
+          "theirs": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ours",
+          "theirs"
+        ],
+        "type": "object"
+      },
       "SignupAvailability": {
         "description": "Whether a member's weapons allow them to pick a build for themselves.\n\nOnly self-service signup is gated; an officer can still put anyone on any build.",
         "enum": [
@@ -26148,6 +26378,34 @@
           "manual"
         ],
         "type": "string"
+      },
+      "SizeMix": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord"
+          },
+          {
+            "properties": {
+              "bucket": {
+                "description": "`1-10`, `11-20`, `21-30` or `31+` of our players.",
+                "type": "string"
+              },
+              "roles": {
+                "description": "Our players per role, summed over those fights.",
+                "items": {
+                  "$ref": "#/components/schemas/RoleCount"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "bucket",
+              "roles"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Our role mix in fights of one size."
       },
       "SpecContribution": {
         "description": "One Destiny Board node's contribution to a single item's Item Power.",
@@ -29871,6 +30129,69 @@
           "basic"
         ],
         "type": "string"
+      },
+      "WeaponRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights it appeared in, and our record in them."
+          },
+          {
+            "properties": {
+              "appearances": {
+                "description": "Player appearances (one per player per fight).",
+                "format": "int64",
+                "type": "integer"
+              },
+              "deaths": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "role": {
+                "type": "string"
+              },
+              "weapon": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "weapon",
+              "role",
+              "appearances",
+              "deaths"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A weapon on one side and the result of the fights it was in."
+      },
+      "WeaponRoleRow": {
+        "description": "One row of the weapon → role table the battle analytics classify players with.",
+        "properties": {
+          "kind": {
+            "description": "What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise.",
+            "type": "string"
+          },
+          "role": {
+            "description": "`tank`, `healer`, `support` or `dps`.",
+            "type": "string"
+          },
+          "sure": {
+            "description": "`false` for new or ambiguous weapons whose role should be double-checked.",
+            "type": "boolean"
+          },
+          "weapon": {
+            "description": "Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weapon",
+          "role",
+          "kind",
+          "sure"
+        ],
+        "type": "object"
       },
       "WeaponShare": {
         "description": "One weapon's share of a force.",
@@ -46579,6 +46900,45 @@
           }
         ],
         "summary": "Find similar enemy compositions",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/intel/weapon-roles": {
+      "get": {
+        "description": "The static table that assigns a ZvZ role to every main-hand weapon in battle analytics, sorted by role then weapon. Weapons missing from it fall back to their weapon family, or to `unknown`; the guild's own curated builds take precedence over it.",
+        "operationId": "weapon_roles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_WeaponRoleRow"
+                }
+              }
+            },
+            "description": "Table"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Weapon role table",
         "tags": [
           "intel"
         ]

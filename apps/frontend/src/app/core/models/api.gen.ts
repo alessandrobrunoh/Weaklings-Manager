@@ -3916,6 +3916,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intel/weapon-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weapon role table
+         * @description The static table that assigns a ZvZ role to every main-hand weapon in battle analytics, sorted by role then weapon. Weapons missing from it fall back to their weapon family, or to `unknown`; the guild's own curated builds take precedence over it.
+         */
+        get: operations["weapon_roles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/capabilities": {
         parameters: {
             query?: never;
@@ -8499,6 +8519,8 @@ export interface components {
         ApiResponse_IntelComps: {
             /** @description `GET /api/intel/comps`. */
             data: {
+                /** @description How the comps were built across every fight of the period, event or not. */
+                analysis: components["schemas"]["CompAnalysis"];
                 comps: components["schemas"]["CompUsage"][];
                 period: components["schemas"]["PeriodView"];
                 /**
@@ -10025,6 +10047,25 @@ export interface components {
                 status: string;
                 /** @description RFC3339 suspended timestamp, if present. */
                 suspended_at?: string | null;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_WeaponRoleRow: {
+            data: {
+                /** @description What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise. */
+                kind: string;
+                /** @description `tank`, `healer`, `support` or `dps`. */
+                role: string;
+                /** @description `false` for new or ambiguous weapons whose role should be double-checked. */
+                sure: boolean;
+                /** @description Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`). */
+                weapon: string;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -11747,6 +11788,22 @@ export interface components {
             rule: string;
             /** @description Subcommands, empty for a plain command. */
             subcommands: components["schemas"]["SubcommandEntry"][];
+        };
+        /** @description Everything the comps page reads about how comps are built. */
+        CompAnalysis: {
+            by_size: components["schemas"]["SizeMix"][];
+            /** @description The opponents' weapons, most appearances first; the record is ours in those fights. */
+            enemy_weapons: components["schemas"]["WeaponRecord"][];
+            /**
+             * Format: int64
+             * @description Fights with at least one of our players recorded.
+             */
+            fights: number;
+            healer_share: components["schemas"]["HealerShareBucket"][];
+            /** @description Our weapons, most appearances first. */
+            our_weapons: components["schemas"]["WeaponRecord"][];
+            role_deaths: components["schemas"]["RoleDeaths"][];
+            role_mix: components["schemas"]["SidesRoleMix"];
         };
         /** @description One build's contribution to a comp's total market price. */
         CompBuildPriceRow: {
@@ -15208,6 +15265,20 @@ export interface components {
             /** @description Winner display name, once drawn. */
             winner_username?: string | null;
         };
+        /** @description Fights and results of a group of fights. */
+        GroupRecord: {
+            /**
+             * Format: int64
+             * @description Victories, defeats and draws: the win rate's denominator.
+             */
+            decided: number;
+            /** Format: int64 */
+            fights: number;
+            /** Format: double */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
+        };
         /** @description One member guild's contribution to an alliance [`BalanceSummary`]. */
         GuildBalanceBreakdown: {
             /** @description Display name of the member guild. */
@@ -15448,6 +15519,11 @@ export interface components {
             /** @description Discord role added on top when an application is accepted as a Trial. */
             trial_role_id?: string | null;
         };
+        /** @description Our results in fights with a given share of healers. */
+        HealerShareBucket: components["schemas"]["GroupRecord"] & {
+            /** @description `<10`, `10-15`, `15-20` or `20+` (percent of our players with a known role). */
+            bucket: string;
+        };
         /** @description Activity in one UTC hour. */
         HourBucket: {
             /** Format: int64 */
@@ -15485,6 +15561,8 @@ export interface components {
         };
         /** @description `GET /api/intel/comps`. */
         IntelComps: {
+            /** @description How the comps were built across every fight of the period, event or not. */
+            analysis: components["schemas"]["CompAnalysis"];
             comps: components["schemas"]["CompUsage"][];
             period: components["schemas"]["PeriodView"];
             /**
@@ -18512,6 +18590,25 @@ export interface components {
             /** Format: int64 */
             wins: number;
         };
+        /** @description How many players of one role. */
+        RoleCount: {
+            /** Format: int64 */
+            count: number;
+            role: string;
+        };
+        /** @description How often one of our roles dies. */
+        RoleDeaths: {
+            /** Format: int64 */
+            appearances: number;
+            /** Format: int64 */
+            deaths: number;
+            /**
+             * Format: double
+             * @description `deaths / appearances`. `None` without appearances.
+             */
+            deaths_per_appearance?: number | null;
+            role: string;
+        };
         /** @description One role and the permissions currently granted to it. */
         RolePermissionsView: {
             /** @description Linked Discord guild role snowflake, if any. */
@@ -19011,6 +19108,11 @@ export interface components {
              */
             enemy_count?: number;
         };
+        /** @description Our side's and the opponents' roles, all fights pooled. */
+        SidesRoleMix: {
+            ours: components["schemas"]["RoleCount"][];
+            theirs: components["schemas"]["RoleCount"][];
+        };
         /**
          * @description Whether a member's weapons allow them to pick a build for themselves.
          *
@@ -19079,6 +19181,13 @@ export interface components {
          * @enum {string}
          */
         SiphonedEntrySource: "albion_export" | "manual";
+        /** @description Our role mix in fights of one size. */
+        SizeMix: components["schemas"]["GroupRecord"] & {
+            /** @description `1-10`, `11-20`, `21-30` or `31+` of our players. */
+            bucket: string;
+            /** @description Our players per role, summed over those fights. */
+            roles: components["schemas"]["RoleCount"][];
+        };
         /** @description One Destiny Board node's contribution to a single item's Item Power. */
         SpecContribution: {
             /**
@@ -20920,6 +21029,29 @@ export interface components {
          * @enum {string}
          */
         WeaponProficiency: "main" | "basic";
+        /** @description A weapon on one side and the result of the fights it was in. */
+        WeaponRecord: components["schemas"]["GroupRecord"] & {
+            /**
+             * Format: int64
+             * @description Player appearances (one per player per fight).
+             */
+            appearances: number;
+            /** Format: int64 */
+            deaths: number;
+            role: string;
+            weapon: string;
+        };
+        /** @description One row of the weapon → role table the battle analytics classify players with. */
+        WeaponRoleRow: {
+            /** @description What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise. */
+            kind: string;
+            /** @description `tank`, `healer`, `support` or `dps`. */
+            role: string;
+            /** @description `false` for new or ambiguous weapons whose role should be double-checked. */
+            sure: boolean;
+            /** @description Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`). */
+            weapon: string;
+        };
         /** @description One weapon's share of a force. */
         WeaponShare: {
             /** Format: int64 */
@@ -32029,6 +32161,35 @@ export interface operations {
             };
             /** @description Scout not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    weapon_roles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Table */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_WeaponRoleRow"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

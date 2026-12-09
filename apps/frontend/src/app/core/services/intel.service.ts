@@ -10,6 +10,7 @@ import type {
   IntelOverview,
   IntelPlayer,
   IntelRoster,
+  IntelWeaponRoleRow,
   PlayerReport,
   ReportLeaderboards,
   MatchupReport,
@@ -142,6 +143,11 @@ export class IntelService {
   /** The comps we fielded, with record and matchups. */
   comps(period: IntelPeriodQuery = {}): Observable<IntelComps> {
     return this.api.get<IntelComps>('/api/intel/comps', { ...period });
+  }
+
+  /** The static weapon → role table battle analytics classify players with. */
+  weaponRoles(): Observable<IntelWeaponRoleRow[]> {
+    return this.api.get<IntelWeaponRoleRow[]>('/api/intel/weapon-roles');
   }
 
   /** Guild members with their combat record; members without `intel.report.view` get only themselves. */

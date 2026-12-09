@@ -3136,6 +3136,65 @@ export interface IntelComps {
   comps: IntelCompUsage[];
   total_fights: number;
   unattributed_fights: number;
+  /** How comps were built across every fight of the period, event or not. */
+  analysis?: IntelCompAnalysis;
+}
+
+export interface IntelRoleCount {
+  role: string;
+  count: number;
+}
+
+/** Fights of a group and our record in them (`decided` = wins + losses + draws). */
+export interface IntelGroupRecord {
+  fights: number;
+  wins: number;
+  decided: number;
+  win_rate: number | null;
+}
+
+export interface IntelSizeMix extends IntelGroupRecord {
+  /** `1-10`, `11-20`, `21-30` or `31+` of our players. */
+  bucket: string;
+  roles: IntelRoleCount[];
+}
+
+export interface IntelHealerShareBucket extends IntelGroupRecord {
+  /** `<10`, `10-15`, `15-20` or `20+` percent healers among our players with a known role. */
+  bucket: string;
+}
+
+export interface IntelWeaponRecord extends IntelGroupRecord {
+  weapon: string;
+  role: string;
+  appearances: number;
+  deaths: number;
+}
+
+export interface IntelRoleDeaths {
+  role: string;
+  appearances: number;
+  deaths: number;
+  deaths_per_appearance: number | null;
+}
+
+export interface IntelCompAnalysis {
+  fights: number;
+  by_size: IntelSizeMix[];
+  healer_share: IntelHealerShareBucket[];
+  role_mix: { ours: IntelRoleCount[]; theirs: IntelRoleCount[] };
+  our_weapons: IntelWeaponRecord[];
+  /** Opponents' weapons; the record is ours in the fights they appeared in. */
+  enemy_weapons: IntelWeaponRecord[];
+  role_deaths: IntelRoleDeaths[];
+}
+
+/** One row of the weapon → role table (`GET /api/intel/weapon-roles`). */
+export interface IntelWeaponRoleRow {
+  weapon: string;
+  role: string;
+  kind: string;
+  sure: boolean;
 }
 
 export interface IntelRosterMember {

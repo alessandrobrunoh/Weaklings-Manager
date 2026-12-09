@@ -23,6 +23,7 @@
 pub mod analytics;
 pub mod auto_scout;
 pub mod cache;
+pub mod comp_analysis;
 pub mod matchups;
 pub mod member_life;
 pub mod models;
