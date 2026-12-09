@@ -8201,6 +8201,11 @@ export interface components {
                 guilds: components["schemas"]["BattleGuildSummary"][];
                 /** Format: int64 */
                 id: number;
+                /**
+                 * @description Every kill of the Fight in time order, with the killer credited by
+                 *     damage rather than by last hit.
+                 */
+                kills: components["schemas"]["FightKillView"][];
                 needs_review: boolean;
                 /**
                  * @description Friendly players observed in persisted battle snapshots. Empty when no snapshot records a
@@ -8217,7 +8222,10 @@ export interface components {
                  *     is not linked to an event.
                  */
                 planned_participants: components["schemas"]["PlannedFightParticipantView"][];
-                /** @description Player performance aggregated across persisted segments. */
+                /**
+                 * @description Player performance aggregated across persisted segments, each stamped
+                 *     with its weapon role.
+                 */
                 players: components["schemas"]["BattlePlayer"][];
                 /**
                  * Format: int64
@@ -8226,6 +8234,11 @@ export interface components {
                 segment_count: number;
                 /** @description Persisted segment summaries in the fight's configured sequence. */
                 segments: components["schemas"]["FightSegmentSummary"][];
+                /**
+                 * @description Friendly, enemy and third-party sides with totals and composition.
+                 *     A side with no guilds is omitted.
+                 */
+                sides: components["schemas"]["FightSideView"][];
                 started_at: string;
                 /** Format: int64 */
                 total_fame: number;
@@ -10974,6 +10987,14 @@ export interface components {
             main_weapon?: string | null;
             /** @description Player name. */
             name: string;
+            /**
+             * @description ZvZ role of `main_weapon` (`tank`, `healer`, `support`, `dps`,
+             *     `battle_mount`, `brawler` or `unknown`).
+             *
+             *     Stamped by the backend role table on read and never persisted, so
+             *     clients render it instead of guessing from the weapon name.
+             */
+            role?: string | null;
         };
         /** @description A battle summary for list views. */
         BattleSummary: {
@@ -14321,6 +14342,11 @@ export interface components {
             guilds: components["schemas"]["BattleGuildSummary"][];
             /** Format: int64 */
             id: number;
+            /**
+             * @description Every kill of the Fight in time order, with the killer credited by
+             *     damage rather than by last hit.
+             */
+            kills: components["schemas"]["FightKillView"][];
             needs_review: boolean;
             /**
              * @description Friendly players observed in persisted battle snapshots. Empty when no snapshot records a
@@ -14337,7 +14363,10 @@ export interface components {
              *     is not linked to an event.
              */
             planned_participants: components["schemas"]["PlannedFightParticipantView"][];
-            /** @description Player performance aggregated across persisted segments. */
+            /**
+             * @description Player performance aggregated across persisted segments, each stamped
+             *     with its weapon role.
+             */
             players: components["schemas"]["BattlePlayer"][];
             /**
              * Format: int64
@@ -14346,6 +14375,11 @@ export interface components {
             segment_count: number;
             /** @description Persisted segment summaries in the fight's configured sequence. */
             segments: components["schemas"]["FightSegmentSummary"][];
+            /**
+             * @description Friendly, enemy and third-party sides with totals and composition.
+             *     A side with no guilds is omitted.
+             */
+            sides: components["schemas"]["FightSideView"][];
             started_at: string;
             /** Format: int64 */
             total_fame: number;
@@ -14442,6 +14476,58 @@ export interface components {
              *     comparison, not a profit figure.**
              */
             trade_net: number;
+        };
+        /** @description One side of a resolved kill. */
+        FightKillParticipantView: {
+            /** @description Alliance name, when known. */
+            alliance_name?: string | null;
+            /** @description Guild name, when known. */
+            guild_name?: string | null;
+            /** @description Player name. */
+            name: string;
+            /** @description Role of that weapon; see [`FightRoleCount::role`]. */
+            role: string;
+            /** @description The side this participant fought on. */
+            side: components["schemas"]["FightSide"];
+            /** @description Main-hand item id at the time of the kill, when the payload had it. */
+            weapon?: string | null;
+        };
+        /** @description One kill of the Fight with the killer credited by damage. */
+        FightKillView: {
+            /**
+             * Format: int64
+             * @description Battle segment the kill belongs to.
+             */
+            battle_id: number;
+            /**
+             * Format: int64
+             * @description Upstream kill event id.
+             */
+            event_id: number;
+            /**
+             * @description The credited killer: the top damage dealer of the killing side, or the
+             *     last hit when nobody on that side dealt damage.
+             */
+            killer: components["schemas"]["FightKillParticipantView"];
+            /**
+             * @description Name of the player who landed the last hit, when that is not the
+             *     credited killer.
+             */
+            last_hit?: string | null;
+            /** @description ISO 8601 kill time. */
+            time: string;
+            /**
+             * Format: int64
+             * @description Fame awarded for the kill.
+             */
+            total_kill_fame: number;
+            /** @description The victim. */
+            victim: components["schemas"]["FightKillParticipantView"];
+            /**
+             * Format: double
+             * @description Victim average item power.
+             */
+            victim_item_power: number;
         };
         FightListItem: {
             /** @description When the latest known segment ended (RFC3339). */
@@ -14579,6 +14665,20 @@ export interface components {
             /** @description Composition display name, when the persisted comp is still available. */
             name?: string | null;
         };
+        /** @description How many players of one side played one role. */
+        FightRoleCount: {
+            /**
+             * Format: int64
+             * @description Players on that role.
+             */
+            players: number;
+            /**
+             * @description Role key: a build role (`tank`, `healer`, `support`, `dps`,
+             *     `battle_mount`, `brawler`) or `unknown` when the weapon was never seen
+             *     or is not in the role table.
+             */
+            role: string;
+        };
         /** @description Persisted summary metadata for one ordered battle segment of a fight. */
         FightSegmentSummary: {
             /**
@@ -14610,6 +14710,42 @@ export interface components {
              * @description Players reported by the upstream battle summary for this segment.
              */
             total_players: number;
+        };
+        /**
+         * @description Which side of a Fight a guild fought on.
+         * @enum {string}
+         */
+        FightSide: "friendly" | "enemy" | "third";
+        /** @description One side of a Fight with its totals and composition. */
+        FightSideView: {
+            /**
+             * Format: int64
+             * @description Deaths of this side.
+             */
+            deaths: number;
+            /** @description Groups (alliance, or guild without alliance) on this side, largest first. */
+            groups: string[];
+            /** @description Guild names on this side, for mapping guild and player rows to a side. */
+            guild_names: string[];
+            /**
+             * Format: int64
+             * @description Kill fame earned by this side.
+             */
+            kill_fame: number;
+            /**
+             * Format: int64
+             * @description Kills by this side.
+             */
+            kills: number;
+            /**
+             * Format: int64
+             * @description Distinct players seen on this side.
+             */
+            players: number;
+            /** @description Composition by role, largest first. */
+            roles: components["schemas"]["FightRoleCount"][];
+            /** @description The side. */
+            side: components["schemas"]["FightSide"];
         };
         /** @description One fight's `fight_stats` rollup, verbatim. */
         FightStatsView: {

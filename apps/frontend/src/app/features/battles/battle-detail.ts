@@ -42,6 +42,12 @@ import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import {
+  OBSERVED_ROLES,
+  roleLabelKey,
+  toObservedRole,
+  type ObservedRole,
+} from '../../shared/components/role-tag/role-tag';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import {
@@ -80,8 +86,6 @@ export interface HonorRow {
   readonly player: PlayerEnrichedRow | null;
   readonly value: string;
 }
-
-type CombatRole = 'tank' | 'healer' | 'support' | 'melee_dps' | 'ranged_dps' | 'other';
 
 const EQUIPMENT_SLOTS: Readonly<Record<string, BuildSlot>> = {
   MainHand: 'weapon',
@@ -129,7 +133,7 @@ export interface TimelineMinuteBucket {
 export interface WeaponUsageStat {
   readonly type: string;
   readonly name: string;
-  readonly role: CombatRole;
+  readonly role: ObservedRole;
   readonly totalCount: number;
   readonly ourCount: number;
   readonly kills: number;
@@ -138,7 +142,7 @@ export interface WeaponUsageStat {
 export interface PlayerEnrichedRow extends BattlePlayer {
   readonly isOurGuild: boolean;
   readonly isOurAlliance: boolean;
-  readonly role: CombatRole;
+  readonly role: ObservedRole;
   readonly weaponType: string | null;
   readonly weaponName: string;
   readonly netFame: number;
@@ -1274,7 +1278,8 @@ export class BattleDetailPage {
       // The backend reads the main hand off the whole kill feed; the local scan is a fallback
       // for battles stored before it did.
       const weaponType = p.main_weapon || this.findPlayerWeaponType(p.name, detail.kills);
-      const role = this.inferRoleFromWeapon(weaponType);
+      // The role is a backend verdict from its weapon table; never guessed here.
+      const role = toObservedRole(p.role);
       const netFame = p.kill_fame - p.death_fame;
       const kdRatio = p.deaths === 0 ? (p.kills > 0 ? p.kills : 0) : p.kills / p.deaths;
       const estimatedLoss = (detail.estimated_losses?.players ?? []).find(
@@ -1713,10 +1718,10 @@ export class BattleDetailPage {
 
   // Composition by side — allies vs enemies, stacked by role
   protected readonly roleDistributionBySide = computed<
-    Array<{ role: CombatRole; allies: number; enemies: number }>
+    Array<{ role: ObservedRole; allies: number; enemies: number }>
   >(() => {
-    const roles: CombatRole[] = ['tank', 'healer', 'support', 'melee_dps', 'ranged_dps', 'other'];
-    const counts = new Map<CombatRole, { allies: number; enemies: number }>(
+    const roles = OBSERVED_ROLES;
+    const counts = new Map<ObservedRole, { allies: number; enemies: number }>(
       roles.map((role) => [role, { allies: 0, enemies: 0 }]),
     );
     for (const p of this.enrichedPlayerRows()) {
@@ -2232,21 +2237,8 @@ export class BattleDetailPage {
     return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
   }
 
-  protected formatRoleName(role: CombatRole): string {
-    switch (role) {
-      case 'tank':
-        return this.t('battles.tank');
-      case 'healer':
-        return this.t('battles.healer');
-      case 'support':
-        return this.t('battles.support');
-      case 'melee_dps':
-        return this.t('battles.melee_dps');
-      case 'ranged_dps':
-        return this.t('battles.ranged_dps');
-      default:
-        return this.t('battleDetail.role.other');
-    }
+  protected formatRoleName(role: ObservedRole): string {
+    return this.t(roleLabelKey(role));
   }
 
   protected percentage(value: number, total: number): number {
@@ -2368,107 +2360,6 @@ export class BattleDetailPage {
       }
     }
     return null;
-  }
-
-  private inferPlayerRole(playerName: string, kills: readonly BattleKillEvent[]): CombatRole {
-    const weapon = this.findPlayerWeaponType(playerName, kills);
-    return this.inferRoleFromWeapon(weapon);
-  }
-
-  private inferRoleFromWeapon(weapon: string | null): CombatRole {
-    if (!weapon) return 'other';
-    const w = weapon.toUpperCase();
-    if (
-      w.includes('MACE') ||
-      w.includes('HAMMER') ||
-      w.includes('STAFF_ROCK') ||
-      w.includes('FLAIL') ||
-      w.includes('QUARTERSTAFF') ||
-      w.includes('IRONCLAD') ||
-      w.includes('GRAILSEEKER') ||
-      w.includes('BLACKMONK')
-    ) {
-      return 'tank';
-    }
-    if (
-      w.includes('HOLY') ||
-      w.includes('DIVINE') ||
-      w.includes('NATURE') ||
-      w.includes('WILDSTAFF') ||
-      w.includes('REDEMPTION') ||
-      w.includes('HALLOWFALL') ||
-      w.includes('FALLEN') ||
-      w.includes('BLIGHT') ||
-      w.includes('DRUIDIC') ||
-      w.includes('BARKSTAFF')
-    ) {
-      return 'healer';
-    }
-    if (
-      w.includes('ARCANE') ||
-      w.includes('ENIGMATIC') ||
-      w.includes('WITCHWORK') ||
-      w.includes('LOCUS') ||
-      w.includes('SHAPESHIFTER') ||
-      w.includes('ROOTBOUND')
-    ) {
-      return 'support';
-    }
-    if (
-      w.includes('SWORD') ||
-      w.includes('CLAYMORE') ||
-      w.includes('CARVING') ||
-      w.includes('GALATINE') ||
-      w.includes('KINGMAKER') ||
-      w.includes('AXE') ||
-      w.includes('HALBERD') ||
-      w.includes('GREATAXE') ||
-      w.includes('SCYTHE') ||
-      w.includes('BEARPAWS') ||
-      w.includes('REALM') ||
-      w.includes('DAGGER') ||
-      w.includes('CLAWS') ||
-      w.includes('BLOODLETTER') ||
-      w.includes('DEATHGIVERS') ||
-      w.includes('SPEAR') ||
-      w.includes('PIKE') ||
-      w.includes('GLAIVE') ||
-      w.includes('HERON') ||
-      w.includes('SPIRITHUNTER') ||
-      w.includes('GLOVES') ||
-      w.includes('WARGLOVES') ||
-      w.includes('URSINE') ||
-      w.includes('HELLFIRE') ||
-      w.includes('RAVEN')
-    ) {
-      return 'melee_dps';
-    }
-    if (
-      w.includes('BOW') ||
-      w.includes('LONGBOW') ||
-      w.includes('WARBOW') ||
-      w.includes('BADON') ||
-      w.includes('CROSSBOW') ||
-      w.includes('BOLTCASTER') ||
-      w.includes('SIEGEBOW') ||
-      w.includes('FIRE') ||
-      w.includes('PYRO') ||
-      w.includes('INFERNAL') ||
-      w.includes('BLAZING') ||
-      w.includes('DAWNSONG') ||
-      w.includes('FROST') ||
-      w.includes('GLACIAL') ||
-      w.includes('ICICLE') ||
-      w.includes('PERMAFROST') ||
-      w.includes('CHILLHOWL') ||
-      w.includes('CURSED') ||
-      w.includes('DEMONIC') ||
-      w.includes('SHADOWCALLER') ||
-      w.includes('DAMNATION')
-    ) {
-      return 'ranged_dps';
-    }
-    return 'other';
   }
 
   private readObject(source: unknown, key: string): RawObject | null {

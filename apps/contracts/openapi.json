@@ -4433,6 +4433,13 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "kills": {
+                "description": "Every kill of the Fight in time order, with the killer credited by\ndamage rather than by last hit.",
+                "items": {
+                  "$ref": "#/components/schemas/FightKillView"
+                },
+                "type": "array"
+              },
               "needs_review": {
                 "type": "boolean"
               },
@@ -4470,7 +4477,7 @@
                 "type": "array"
               },
               "players": {
-                "description": "Player performance aggregated across persisted segments.",
+                "description": "Player performance aggregated across persisted segments, each stamped\nwith its weapon role.",
                 "items": {
                   "$ref": "#/components/schemas/BattlePlayer"
                 },
@@ -4485,6 +4492,13 @@
                 "description": "Persisted segment summaries in the fight's configured sequence.",
                 "items": {
                   "$ref": "#/components/schemas/FightSegmentSummary"
+                },
+                "type": "array"
+              },
+              "sides": {
+                "description": "Friendly, enemy and third-party sides with totals and composition.\nA side with no guilds is omitted.",
+                "items": {
+                  "$ref": "#/components/schemas/FightSideView"
                 },
                 "type": "array"
               },
@@ -4525,6 +4539,8 @@
               "unique_players",
               "guilds",
               "players",
+              "sides",
+              "kills",
               "estimated_losses",
               "segments",
               "observed_friendly_players",
@@ -10399,6 +10415,13 @@
           "name": {
             "description": "Player name.",
             "type": "string"
+          },
+          "role": {
+            "description": "ZvZ role of `main_weapon` (`tank`, `healer`, `support`, `dps`,\n`battle_mount`, `brawler` or `unknown`).\n\nStamped by the backend role table on read and never persisted, so\nclients render it instead of guessing from the weapon name.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -16553,6 +16576,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "kills": {
+            "description": "Every kill of the Fight in time order, with the killer credited by\ndamage rather than by last hit.",
+            "items": {
+              "$ref": "#/components/schemas/FightKillView"
+            },
+            "type": "array"
+          },
           "needs_review": {
             "type": "boolean"
           },
@@ -16590,7 +16620,7 @@
             "type": "array"
           },
           "players": {
-            "description": "Player performance aggregated across persisted segments.",
+            "description": "Player performance aggregated across persisted segments, each stamped\nwith its weapon role.",
             "items": {
               "$ref": "#/components/schemas/BattlePlayer"
             },
@@ -16605,6 +16635,13 @@
             "description": "Persisted segment summaries in the fight's configured sequence.",
             "items": {
               "$ref": "#/components/schemas/FightSegmentSummary"
+            },
+            "type": "array"
+          },
+          "sides": {
+            "description": "Friendly, enemy and third-party sides with totals and composition.\nA side with no guilds is omitted.",
+            "items": {
+              "$ref": "#/components/schemas/FightSideView"
             },
             "type": "array"
           },
@@ -16645,6 +16682,8 @@
           "unique_players",
           "guilds",
           "players",
+          "sides",
+          "kills",
           "estimated_losses",
           "segments",
           "observed_friendly_players",
@@ -16732,6 +16771,104 @@
           "segments_total",
           "segments_priced",
           "trade_net"
+        ],
+        "type": "object"
+      },
+      "FightKillParticipantView": {
+        "description": "One side of a resolved kill.",
+        "properties": {
+          "alliance_name": {
+            "description": "Alliance name, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guild_name": {
+            "description": "Guild name, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Player name.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role of that weapon; see [`FightRoleCount::role`].",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/FightSide",
+            "description": "The side this participant fought on."
+          },
+          "weapon": {
+            "description": "Main-hand item id at the time of the kill, when the payload had it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "side"
+        ],
+        "type": "object"
+      },
+      "FightKillView": {
+        "description": "One kill of the Fight with the killer credited by damage.",
+        "properties": {
+          "battle_id": {
+            "description": "Battle segment the kill belongs to.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "event_id": {
+            "description": "Upstream kill event id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "killer": {
+            "$ref": "#/components/schemas/FightKillParticipantView",
+            "description": "The credited killer: the top damage dealer of the killing side, or the\nlast hit when nobody on that side dealt damage."
+          },
+          "last_hit": {
+            "description": "Name of the player who landed the last hit, when that is not the\ncredited killer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "description": "ISO 8601 kill time.",
+            "type": "string"
+          },
+          "total_kill_fame": {
+            "description": "Fame awarded for the kill.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "victim": {
+            "$ref": "#/components/schemas/FightKillParticipantView",
+            "description": "The victim."
+          },
+          "victim_item_power": {
+            "description": "Victim average item power.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "event_id",
+          "battle_id",
+          "time",
+          "killer",
+          "victim",
+          "victim_item_power",
+          "total_kill_fame"
         ],
         "type": "object"
       },
@@ -16949,6 +17086,25 @@
         ],
         "type": "object"
       },
+      "FightRoleCount": {
+        "description": "How many players of one side played one role.",
+        "properties": {
+          "players": {
+            "description": "Players on that role.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "description": "Role key: a build role (`tank`, `healer`, `support`, `dps`,\n`battle_mount`, `brawler`) or `unknown` when the weapon was never seen\nor is not in the role table.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "players"
+        ],
+        "type": "object"
+      },
       "FightSegmentSummary": {
         "description": "Persisted summary metadata for one ordered battle segment of a fight.",
         "properties": {
@@ -16996,6 +17152,76 @@
           "total_players",
           "total_kills",
           "total_fame"
+        ],
+        "type": "object"
+      },
+      "FightSide": {
+        "description": "Which side of a Fight a guild fought on.",
+        "enum": [
+          "friendly",
+          "enemy",
+          "third"
+        ],
+        "type": "string"
+      },
+      "FightSideView": {
+        "description": "One side of a Fight with its totals and composition.",
+        "properties": {
+          "deaths": {
+            "description": "Deaths of this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "groups": {
+            "description": "Groups (alliance, or guild without alliance) on this side, largest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "guild_names": {
+            "description": "Guild names on this side, for mapping guild and player rows to a side.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kill_fame": {
+            "description": "Kill fame earned by this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "description": "Kills by this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "players": {
+            "description": "Distinct players seen on this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "roles": {
+            "description": "Composition by role, largest first.",
+            "items": {
+              "$ref": "#/components/schemas/FightRoleCount"
+            },
+            "type": "array"
+          },
+          "side": {
+            "$ref": "#/components/schemas/FightSide",
+            "description": "The side."
+          }
+        },
+        "required": [
+          "side",
+          "groups",
+          "guild_names",
+          "players",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "roles"
         ],
         "type": "object"
       },

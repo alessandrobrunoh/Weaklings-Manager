@@ -74,6 +74,13 @@ pub struct BattlePlayer {
     /// Main-hand item type last seen on the player (for example `T8_2H_BOW@2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_weapon: Option<String>,
+    /// ZvZ role of `main_weapon` (`tank`, `healer`, `support`, `dps`,
+    /// `battle_mount`, `brawler` or `unknown`).
+    ///
+    /// Stamped by the backend role table on read and never persisted, so
+    /// clients render it instead of guessing from the weapon name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 /// Estimated silver lost in a battle, derived from victim equipment and Albion Data prices.

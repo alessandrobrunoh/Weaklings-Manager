@@ -105,6 +105,42 @@ export function chartChrome(isDark: boolean): ChartChrome {
   return isDark ? DARK_CHROME : LIGHT_CHROME;
 }
 
+/** Combat role keys as the backend stamps them (`BattlePlayer.role`). */
+export type RoleColorKey = 'tank' | 'healer' | 'support' | 'dps' | 'brawler' | 'battle_mount' | 'unknown';
+
+/**
+ * Fixed role → hue mapping, so a role keeps its colour on every chart.
+ *
+ * Reuses the validated steps of the palette above (tank = loot blue, healer =
+ * regear green, support = silver amber, brawler = outflow orange, battle
+ * mount = fights violet); DPS takes the showcase magenta and `unknown` a
+ * recessive gray, since it is the absence of a role. Charts always pair the
+ * colour with the role name (legend, table view), never colour alone.
+ */
+const LIGHT_ROLE_COLORS: Readonly<Record<RoleColorKey, string>> = {
+  tank: '#2a78d6',
+  healer: '#1baf7a',
+  support: '#eda100',
+  dps: '#d55181',
+  brawler: '#eb6834',
+  battle_mount: '#4a3aa7',
+  unknown: '#8a8fa3',
+};
+
+const DARK_ROLE_COLORS: Readonly<Record<RoleColorKey, string>> = {
+  tank: '#3987e5',
+  healer: '#199e70',
+  support: '#c98500',
+  dps: '#d55181',
+  brawler: '#d95926',
+  battle_mount: '#9085e9',
+  unknown: '#7c8195',
+};
+
+export function roleColors(isDark: boolean): Readonly<Record<RoleColorKey, string>> {
+  return isDark ? DARK_ROLE_COLORS : LIGHT_ROLE_COLORS;
+}
+
 const FONT_FAMILY =
   'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 

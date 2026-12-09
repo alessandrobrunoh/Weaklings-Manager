@@ -955,12 +955,66 @@ export interface FightDetail extends EventFight {
   win_rate?: number;
   guilds?: BattleGuildSummary[];
   players?: BattlePlayer[];
+  /** Friendly, enemy and third-party sides with totals and composition (backend verdict). */
+  sides?: FightSideView[];
+  /** Every kill in time order, killer credited by damage rather than last hit. */
+  kills?: FightKillView[];
   estimated_losses?: BattleLossEstimate;
   segments?: FightSegmentSummary[];
   observed_friendly_players?: ObservedFriendlyPlayer[];
   planned_comp?: FightPlannedComp | null;
   planned_participants?: PlannedFightParticipant[];
   participant_coverage?: FightParticipantCoverage;
+}
+
+/**
+ * Which side of a fight a guild fought on: ours, the largest hostile alliance, or anyone else.
+ * Decided by the backend; never re-derive it from names.
+ */
+export type FightSide = 'friendly' | 'enemy' | 'third';
+
+export interface FightRoleCount {
+  /** Build role key or `unknown`. */
+  role: string;
+  players: number;
+}
+
+export interface FightSideView {
+  side: FightSide;
+  /** Alliances (or guilds without one) on this side, largest first. */
+  groups: string[];
+  /** Guild names on this side, for mapping guild and player rows to a side. */
+  guild_names: string[];
+  players: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  /** Composition by role, largest first. */
+  roles: FightRoleCount[];
+}
+
+export interface FightKillParticipant {
+  name: string;
+  guild_name?: string | null;
+  alliance_name?: string | null;
+  /** Main-hand item id at the time of the kill. */
+  weapon?: string | null;
+  /** Role of that weapon, or `unknown`. */
+  role: string;
+  side: FightSide;
+}
+
+export interface FightKillView {
+  event_id: number;
+  battle_id: number;
+  time: string;
+  /** Credited killer: top damage dealer of the killing side, else the last hit. */
+  killer: FightKillParticipant;
+  /** Who landed the last hit, when that is not the credited killer. */
+  last_hit?: string | null;
+  victim: FightKillParticipant;
+  victim_item_power: number;
+  total_kill_fame: number;
 }
 
 export interface EventDetailView extends EventView {
@@ -1357,6 +1411,11 @@ export interface BattlePlayer {
   assists?: number;
   /** Main-hand item type last seen on the player. */
   main_weapon?: string | null;
+  /**
+   * Backend verdict: ZvZ role of `main_weapon` from the role table (`tank`, `healer`, `support`,
+   * `dps`, `battle_mount`, `brawler`, or `unknown`). Render it; never guess from the weapon name.
+   */
+  role?: string | null;
 }
 
 export interface BattleKillParticipant {

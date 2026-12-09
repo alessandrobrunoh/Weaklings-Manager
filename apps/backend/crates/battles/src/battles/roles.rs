@@ -31,6 +31,7 @@ use serde_json::Value;
 
 use crate::battles::models::BattleKillEvent;
 use backend_core::errors::AppError;
+use backend_entities::battles::BattlePlayer;
 use backend_entities::comps::{build, build_item};
 use backend_entities::status::comps::{BuildRole, BuildSlot};
 
@@ -449,7 +450,9 @@ pub fn main_hand_of(raw: &Value, side: &str) -> Option<String> {
 /// ones, which is harmless: a player who swapped weapons mid-fight is recorded
 /// as whatever they were last seen holding.
 #[must_use]
-pub fn weapons_by_player(kills: &[BattleKillEvent]) -> BTreeMap<String, String> {
+pub fn weapons_by_player<'a>(
+    kills: impl IntoIterator<Item = &'a BattleKillEvent>,
+) -> BTreeMap<String, String> {
     let mut weapons = BTreeMap::new();
     for kill in kills {
         if let Some(item) = main_hand_of(&kill.raw, "Killer") {
@@ -460,6 +463,27 @@ pub fn weapons_by_player(kills: &[BattleKillEvent]) -> BTreeMap<String, String> 
         }
     }
     weapons
+}
+
+/// Stamps every player's `role` from their main weapon, falling back to the
+/// last main hand the kill feed showed them with.
+///
+/// This is the one place a battle or Fight player gets a role, so the
+/// frontend renders it instead of guessing from weapon names.
+pub fn stamp_player_roles<'a>(
+    players: &mut [BattlePlayer],
+    kills: impl IntoIterator<Item = &'a BattleKillEvent>,
+    classifier: &RoleClassifier,
+) {
+    let feed_weapons = weapons_by_player(kills);
+    for player in players {
+        let weapon = player
+            .main_weapon
+            .as_deref()
+            .or_else(|| feed_weapons.get(&player.name).map(String::as_str));
+        let role = weapon.map_or(ROLE_UNKNOWN, |item| classifier.role_key(item));
+        player.role = Some(role.to_string());
+    }
 }
 
 #[cfg(test)]

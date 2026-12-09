@@ -1,5 +1,6 @@
 //! Read-only canonical Fight API.
 
+pub mod combat;
 pub mod schemas;
 
 use std::{
@@ -21,8 +22,10 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::fights::combat::{FightKillView, FightSideView, build_combat};
 use crate::fights::schemas::ApiResponseFightBackfillIssueList;
-use backend_battles::battles::models::BattleGuildSummary;
+use backend_battles::battles::models::{BattleGuildSummary, BattleKillEvent};
+use backend_battles::battles::roles::RoleClassifier;
 use backend_battles::battles::outcome::{
     BattleOutcome, GuildLine, OutcomeVerdict, battle_outcome, combine_segments,
 };
@@ -151,8 +154,15 @@ pub struct FightDetailView {
     pub unique_players: i64,
     /// Guild performance aggregated across persisted segments.
     pub guilds: Vec<BattleGuildSummary>,
-    /// Player performance aggregated across persisted segments.
+    /// Player performance aggregated across persisted segments, each stamped
+    /// with its weapon role.
     pub players: Vec<BattlePlayer>,
+    /// Friendly, enemy and third-party sides with totals and composition.
+    /// A side with no guilds is omitted.
+    pub sides: Vec<FightSideView>,
+    /// Every kill of the Fight in time order, with the killer credited by
+    /// damage rather than by last hit.
+    pub kills: Vec<FightKillView>,
     /// Equipment-loss estimates aggregated across persisted segments.
     pub estimated_losses: BattleLossEstimate,
     /// Persisted segment summaries in the fight's configured sequence.
@@ -1959,7 +1969,14 @@ pub async fn get_fight(
         .map(|snapshot| (snapshot.battle_id, snapshot))
         .collect::<HashMap<_, _>>();
     let outcome = resolve_fight_outcome(&fight_battles, &snapshots_by_battle, &side)?;
-    let analytics = build_fight_analytics(&fight_battles, &snapshots_by_battle, &side)?;
+    let mut analytics = build_fight_analytics(&fight_battles, &snapshots_by_battle, &side)?;
+    let classifier = RoleClassifier::load(&db).await?;
+    let combat = build_combat(
+        &analytics.guilds,
+        &mut analytics.players,
+        &fight_kills(&fight_battles, &snapshots_by_battle)?,
+        &classifier,
+    );
     let mut observed_friendly_players = observed_friendly_players(&snapshots_by_battle, &side)?;
     let planned_comp = fight_planned_comp(&db, model.event_id).await?;
     let (planned_participants, participant_coverage) = fight_participant_analytics(
@@ -1988,6 +2005,8 @@ pub async fn get_fight(
         unique_players: i64::try_from(analytics.player_ids.len()).unwrap_or(i64::MAX),
         guilds: analytics.guilds,
         players: analytics.players,
+        sides: combat.sides,
+        kills: combat.kills,
         estimated_losses: analytics.estimated_losses,
         segments: analytics.segments,
         observed_friendly_players,
@@ -1995,6 +2014,23 @@ pub async fn get_fight(
         planned_participants,
         participant_coverage,
     })))
+}
+
+/// Every stored kill of the Fight's segments, paired with its battle id.
+fn fight_kills(
+    fight_battles: &[fight_battle::Model],
+    snapshots_by_battle: &HashMap<i64, backend_entities::battles::Model>,
+) -> Result<Vec<(i64, BattleKillEvent)>, AppError> {
+    let mut kills = Vec::new();
+    for segment in fight_battles {
+        let Some(snapshot) = snapshots_by_battle.get(&segment.battle_id) else {
+            continue;
+        };
+        let segment_kills: Vec<BattleKillEvent> =
+            parse_snapshot(&snapshot.kills_json, "kill", snapshot.battle_id)?;
+        kills.extend(segment_kills.into_iter().map(|kill| (snapshot.battle_id, kill)));
+    }
+    Ok(kills)
 }
 
 async fn fight_planned_comp(

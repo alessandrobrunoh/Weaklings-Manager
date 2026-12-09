@@ -34,7 +34,7 @@ use super::models::{
 };
 use super::outcome::{self, BattleOutcome, GuildLine};
 use super::{evidence, evidence_writer};
-use crate::battles::roles::RoleClassifier;
+use crate::battles::roles::{RoleClassifier, stamp_player_roles};
 use backend_entities::battles::{
     ActiveModel as GuildBattleSnapshotActiveModel, BattleLossEstimate,
     Column as GuildBattleSnapshotColumn, Entity as GuildBattleSnapshotEntity, GuildLossEstimate,
@@ -557,6 +557,7 @@ impl BattlesService {
         // After persistence on purpose: the side flags describe the requesting
         // tenant and are re-stamped on every read, never stored in the snapshot.
         stamp_detail_sides(&mut battle, &self.side);
+        stamp_player_roles(&mut battle.players, &battle.kills, &classifier);
         Ok(battle)
     }
 
