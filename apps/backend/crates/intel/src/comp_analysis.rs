@@ -269,7 +269,11 @@ pub fn analyze(fights: &[CompFight]) -> CompAnalysis {
         }
 
         for player in &fight.players {
-            let tally = if player.friendly { &mut ours } else { &mut theirs };
+            let tally = if player.friendly {
+                &mut ours
+            } else {
+                &mut theirs
+            };
             *tally.entry(player.role.clone()).or_default() += 1;
         }
         for player in &friendly {
@@ -296,7 +300,11 @@ pub fn analyze(fights: &[CompFight]) -> CompAnalysis {
                 .then(|| (deaths as f64 / appearances as f64 * 100.0).round() / 100.0),
         })
         .collect();
-    role_deaths.sort_by(|a, b| b.appearances.cmp(&a.appearances).then_with(|| a.role.cmp(&b.role)));
+    role_deaths.sort_by(|a, b| {
+        b.appearances
+            .cmp(&a.appearances)
+            .then_with(|| a.role.cmp(&b.role))
+    });
 
     CompAnalysis {
         fights: counted,
@@ -365,7 +373,11 @@ mod tests {
         let buckets: Vec<&str> = a.by_size.iter().map(|b| b.bucket.as_str()).collect();
         assert_eq!(buckets, ["1-10", "21-30", "31+"]);
         assert_eq!(a.by_size[1].record.win_rate, Some(0.0));
-        let healers = a.by_size[2].roles.iter().find(|r| r.role == "healer").unwrap();
+        let healers = a.by_size[2]
+            .roles
+            .iter()
+            .find(|r| r.role == "healer")
+            .unwrap();
         assert_eq!(healers.count, 8);
     }
 
@@ -385,10 +397,20 @@ mod tests {
     fn weapons_count_each_fight_once_and_need_two_fights() {
         let enemy = |w| p(false, "dps", Some(w), 0);
         let a = analyze(&[
-            fight(BattleOutcome::Defeat, [ours(5), vec![enemy("2H_LONGBOW"), enemy("2H_LONGBOW")]].concat()),
-            fight(BattleOutcome::Victory, [ours(5), vec![enemy("2H_LONGBOW"), enemy("MAIN_RAPIER")]].concat()),
+            fight(
+                BattleOutcome::Defeat,
+                [ours(5), vec![enemy("2H_LONGBOW"), enemy("2H_LONGBOW")]].concat(),
+            ),
+            fight(
+                BattleOutcome::Victory,
+                [ours(5), vec![enemy("2H_LONGBOW"), enemy("MAIN_RAPIER")]].concat(),
+            ),
         ]);
-        let longbow = a.enemy_weapons.iter().find(|w| w.weapon == "2H_LONGBOW").unwrap();
+        let longbow = a
+            .enemy_weapons
+            .iter()
+            .find(|w| w.weapon == "2H_LONGBOW")
+            .unwrap();
         assert_eq!(longbow.appearances, 3);
         assert_eq!(longbow.record.fights, 2);
         assert_eq!(longbow.record.win_rate, Some(50.0));
@@ -403,8 +425,20 @@ mod tests {
         let players = [ours(5), vec![p(false, "tank", Some("2H_HAMMER"), 2)]].concat();
         let a = analyze(&[fight(BattleOutcome::Draw, players)]);
         assert_eq!(a.fights, 1);
-        assert_eq!(a.role_mix.theirs, vec![RoleCount { role: "tank".into(), count: 1 }]);
-        assert_eq!(a.role_mix.ours[0], RoleCount { role: "dps".into(), count: 4 });
+        assert_eq!(
+            a.role_mix.theirs,
+            vec![RoleCount {
+                role: "tank".into(),
+                count: 1
+            }]
+        );
+        assert_eq!(
+            a.role_mix.ours[0],
+            RoleCount {
+                role: "dps".into(),
+                count: 4
+            }
+        );
         let dps = a.role_deaths.iter().find(|r| r.role == "dps").unwrap();
         assert_eq!(dps.deaths_per_appearance, Some(1.0));
         assert!(a.role_deaths.iter().all(|r| r.role != "tank"));
@@ -412,7 +446,10 @@ mod tests {
 
     #[test]
     fn fights_without_our_players_are_skipped() {
-        let a = analyze(&[fight(BattleOutcome::Victory, vec![p(false, "dps", None, 0)])]);
+        let a = analyze(&[fight(
+            BattleOutcome::Victory,
+            vec![p(false, "dps", None, 0)],
+        )]);
         assert_eq!(a, CompAnalysis::default());
     }
 }

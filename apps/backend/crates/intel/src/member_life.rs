@@ -144,12 +144,16 @@ fn median(mut values: Vec<i64>) -> i64 {
 }
 
 /// The guild's median for each figure. `None` with no stored member.
-pub fn medians<'a>(rows: impl IntoIterator<Item = &'a albion_member_stats::Model>) -> Option<LifetimeMedians> {
+pub fn medians<'a>(
+    rows: impl IntoIterator<Item = &'a albion_member_stats::Model>,
+) -> Option<LifetimeMedians> {
     let rows: Vec<&albion_member_stats::Model> = rows.into_iter().collect();
     if rows.is_empty() {
         return None;
     }
-    let of = |pick: fn(&albion_member_stats::Model) -> i64| median(rows.iter().map(|r| pick(r)).collect());
+    let of = |pick: fn(&albion_member_stats::Model) -> i64| {
+        median(rows.iter().map(|r| pick(r)).collect())
+    };
     Some(LifetimeMedians {
         members: i64::try_from(rows.len()).unwrap_or(i64::MAX),
         pve: of(|r| r.pve_total),
@@ -205,12 +209,14 @@ pub fn summarize_deaths(deaths: &[battle_kill::Model]) -> MemberDeaths {
             .as_deref()
             .map(normalize_item_id)
             .filter(|w| !w.is_empty());
-        let acc = killers.entry(name.to_ascii_lowercase()).or_insert_with(|| Acc {
-            name: name.to_owned(),
-            guild_name: guild.filter(|g| !g.trim().is_empty()),
-            kills: 0,
-            weapons: HashMap::new(),
-        });
+        let acc = killers
+            .entry(name.to_ascii_lowercase())
+            .or_insert_with(|| Acc {
+                name: name.to_owned(),
+                guild_name: guild.filter(|g| !g.trim().is_empty()),
+                kills: 0,
+                weapons: HashMap::new(),
+            });
         acc.kills += 1;
         if let Some(weapon) = weapon {
             *acc.weapons.entry(weapon.clone()).or_default() += 1;
@@ -221,7 +227,10 @@ pub fn summarize_deaths(deaths: &[battle_kill::Model]) -> MemberDeaths {
     let mut killers: Vec<KillerShare> = killers
         .into_values()
         .map(|acc| KillerShare {
-            weapon: top(acc.weapons).into_iter().next().map(|(weapon, _)| weapon),
+            weapon: top(acc.weapons)
+                .into_iter()
+                .next()
+                .map(|(weapon, _)| weapon),
             name: acc.name,
             guild_name: acc.guild_name,
             kills: acc.kills,
@@ -340,7 +349,10 @@ mod tests {
     fn kills_without_a_credited_killer_fall_back_to_the_last_hit() {
         let summary = summarize_deaths(&[kill(None, "Ganker")]);
         assert_eq!(summary.killers[0].name, "Ganker");
-        assert_eq!(summary.killers[0].guild_name.as_deref(), Some("Healers Inc"));
+        assert_eq!(
+            summary.killers[0].guild_name.as_deref(),
+            Some("Healers Inc")
+        );
         assert_eq!(summary.killers[0].weapon, None);
         assert!(summary.weapons.is_empty());
     }

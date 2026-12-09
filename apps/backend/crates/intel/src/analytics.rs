@@ -939,7 +939,10 @@ async fn load_facts(
                 comp_id: event.and_then(|(_, comp_id)| *comp_id),
                 outcome: BattleOutcome::from_query(&row.outcome).unwrap_or(BattleOutcome::Unknown),
                 segments: i64::try_from(battles.len()).unwrap_or(i64::MAX),
-                battle_ids: battles.into_iter().map(|(_, battle_id)| battle_id).collect(),
+                battle_ids: battles
+                    .into_iter()
+                    .map(|(_, battle_id)| battle_id)
+                    .collect(),
                 stats: stats_by_fight.get(&row.id).copied(),
                 opponent: opponents.get(&row.id).cloned(),
             }
@@ -991,12 +994,14 @@ async fn load_opponents(
         .filter_map(|(fight_id, guilds)| {
             guilds
                 .into_iter()
-                .max_by(|(name_a, (players_a, fame_a)), (name_b, (players_b, fame_b))| {
-                    players_a
-                        .cmp(players_b)
-                        .then(fame_a.cmp(fame_b))
-                        .then(name_b.cmp(name_a))
-                })
+                .max_by(
+                    |(name_a, (players_a, fame_a)), (name_b, (players_b, fame_b))| {
+                        players_a
+                            .cmp(players_b)
+                            .then(fame_a.cmp(fame_b))
+                            .then(name_b.cmp(name_a))
+                    },
+                )
                 .map(|(name, _)| (fight_id, name))
         })
         .collect())
@@ -1029,11 +1034,7 @@ fn comp_label(comp_id: i64, names: &HashMap<i64, String>) -> String {
         .unwrap_or_else(|| format!("Comp #{comp_id}"))
 }
 
-fn fight_row(
-    fact: &FightFact,
-    names: &HashMap<i64, String>,
-    financials: bool,
-) -> IntelFightRow {
+fn fight_row(fact: &FightFact, names: &HashMap<i64, String>, financials: bool) -> IntelFightRow {
     let stats = fact.stats;
     IntelFightRow {
         fight_id: fact.id,
@@ -1087,10 +1088,7 @@ fn week_start(dt: DateTimeWithTimeZone) -> DateTimeWithTimeZone {
 }
 
 /// Every week start from the window's start (or the first fight, for `all`) to its end.
-fn week_axis(
-    window: &Window,
-    earliest: Option<DateTimeWithTimeZone>,
-) -> Vec<DateTimeWithTimeZone> {
+fn week_axis(window: &Window, earliest: Option<DateTimeWithTimeZone>) -> Vec<DateTimeWithTimeZone> {
     let Some(start) = window.from.or(earliest) else {
         return Vec::new();
     };
@@ -1242,7 +1240,11 @@ fn sessions_of(facts: &[FightFact]) -> Vec<SessionView> {
     let mut groups: Vec<Vec<&FightFact>> = Vec::new();
     for fact in ordered {
         match groups.last_mut() {
-            Some(group) if group.last().is_some_and(|last| fact.started_at - last.started_at <= gap) => {
+            Some(group)
+                if group
+                    .last()
+                    .is_some_and(|last| fact.started_at - last.started_at <= gap) =>
+            {
                 group.push(fact);
             }
             _ => groups.push(vec![fact]),
@@ -1266,7 +1268,10 @@ fn sessions_of(facts: &[FightFact]) -> Vec<SessionView> {
                 kills: tally.kills,
                 deaths: tally.deaths,
                 kill_fame: tally.kill_fame,
-                peak_players: group.iter().filter_map(|fact| fact.stats.map(|s| s.players)).max(),
+                peak_players: group
+                    .iter()
+                    .filter_map(|fact| fact.stats.map(|s| s.players))
+                    .max(),
             }
         })
         .collect()
@@ -1280,10 +1285,15 @@ fn win_factors_of(facts: &[FightFact]) -> Vec<WinFactor> {
     type Measure = fn(&StatsFact) -> Option<f64>;
     #[allow(clippy::cast_precision_loss)]
     let measures: [(&str, Measure); 3] = [
-        ("our_players", |s| (s.players > 0).then_some(s.players as f64)),
-        ("enemy_players", |s| (s.enemy_players > 0).then_some(s.enemy_players as f64)),
+        ("our_players", |s| {
+            (s.players > 0).then_some(s.players as f64)
+        }),
+        ("enemy_players", |s| {
+            (s.enemy_players > 0).then_some(s.enemy_players as f64)
+        }),
         ("item_power_gap", |s| {
-            (s.item_power > 0.0 && s.enemy_item_power > 0.0).then_some(s.item_power - s.enemy_item_power)
+            (s.item_power > 0.0 && s.enemy_item_power > 0.0)
+                .then_some(s.item_power - s.enemy_item_power)
         }),
     ];
     measures
@@ -1297,7 +1307,9 @@ fn win_factors_of(facts: &[FightFact]) -> Vec<WinFactor> {
                     .collect()
             };
             #[allow(clippy::cast_precision_loss)]
-            let mean = |values: &[f64]| (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64);
+            let mean = |values: &[f64]| {
+                (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+            };
             let wins = values(BattleOutcome::Victory);
             let losses = values(BattleOutcome::Defeat);
             WinFactor {
@@ -1397,8 +1409,12 @@ pub async fn build_fights(
         })
         .filter(|fact| {
             let players = fact.stats.map(|s| s.players);
-            query.min_players.is_none_or(|min| players.is_some_and(|p| p >= min))
-                && query.max_players.is_none_or(|max| players.is_some_and(|p| p <= max))
+            query
+                .min_players
+                .is_none_or(|min| players.is_some_and(|p| p >= min))
+                && query
+                    .max_players
+                    .is_none_or(|max| players.is_some_and(|p| p <= max))
         })
         .collect();
 
@@ -1407,10 +1423,7 @@ pub async fn build_fights(
     matching.sort_by(|a, b| {
         let ordering = match sort {
             FightSort::StartedAt => a.started_at.cmp(&b.started_at),
-            FightSort::Players => a
-                .stats
-                .map(|s| s.players)
-                .cmp(&b.stats.map(|s| s.players)),
+            FightSort::Players => a.stats.map(|s| s.players).cmp(&b.stats.map(|s| s.players)),
             FightSort::Kills => a.stats.map(|s| s.kills).cmp(&b.stats.map(|s| s.kills)),
             FightSort::Deaths => a.stats.map(|s| s.deaths).cmp(&b.stats.map(|s| s.deaths)),
             FightSort::KillFame => a
@@ -1418,10 +1431,10 @@ pub async fn build_fights(
                 .map(|s| s.kill_fame)
                 .cmp(&b.stats.map(|s| s.kill_fame)),
             FightSort::Kd => {
-                let kd = |fact: &FightFact| {
-                    fact.stats.map(|s| kill_death_ratio(s.kills, s.deaths))
-                };
-                kd(a).partial_cmp(&kd(b)).unwrap_or(std::cmp::Ordering::Equal)
+                let kd = |fact: &FightFact| fact.stats.map(|s| kill_death_ratio(s.kills, s.deaths));
+                kd(a)
+                    .partial_cmp(&kd(b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
             }
         };
         let ordering = match order {
@@ -1600,10 +1613,10 @@ async fn comp_fights(
                     deaths: 0,
                 });
             player.friendly |= row.is_friendly;
-            if player.role == ROLE_UNKNOWN {
-                if let Some(role) = role {
-                    player.role = role;
-                }
+            if player.role == ROLE_UNKNOWN
+                && let Some(role) = role
+            {
+                player.role = role;
             }
             if player.weapon.is_none() {
                 player.weapon = weapon;
@@ -2003,7 +2016,10 @@ fn member_row(
         death_fame,
         avg_item_power,
         weapons: weapon_shares(weapons, ROSTER_WEAPONS_LIMIT),
-        main_role: top_counts(roles, 1).into_iter().next().map(|(role, _)| role),
+        main_role: top_counts(roles, 1)
+            .into_iter()
+            .next()
+            .map(|(role, _)| role),
         last_fight_at: last.map(|fact| fact.started_at.to_rfc3339()),
         last_fight_id: last.map(|fact| fact.id),
         damage_done: damage,
@@ -2522,7 +2538,10 @@ mod tests {
         assert_eq!(cells.len(), 2);
         assert_eq!((cells[0].weekday, cells[0].hour), (0, 8));
         assert_eq!(cells[0].win_rate, None);
-        assert_eq!((cells[1].weekday, cells[1].hour, cells[1].fights), (1, 20, 2));
+        assert_eq!(
+            (cells[1].weekday, cells[1].hour, cells[1].fights),
+            (1, 20, 2)
+        );
         assert_eq!(cells[1].win_rate, Some(50.0));
     }
 
@@ -2541,7 +2560,10 @@ mod tests {
         assert_eq!(sessions[1].fights, 3);
         assert_eq!((sessions[1].wins, sessions[1].losses), (2, 1));
         assert_eq!(sessions[1].peak_players, Some(25));
-        assert_eq!(sessions[1].last_fight_at, ts("2026-11-10T21:15:00Z").to_rfc3339());
+        assert_eq!(
+            sessions[1].last_fight_at,
+            ts("2026-11-10T21:15:00Z").to_rfc3339()
+        );
     }
 
     #[test]
@@ -2856,7 +2878,10 @@ mod tests {
         assert_eq!(previous.fights, 1);
         assert_eq!(previous.win_rate, Some(0.0));
         assert_eq!(overview.recent_fights.len(), 3);
-        assert_eq!(overview.recent_fights[0].started_at, ts("2026-11-11T20:00:00Z").to_rfc3339());
+        assert_eq!(
+            overview.recent_fights[0].started_at,
+            ts("2026-11-11T20:00:00Z").to_rfc3339()
+        );
         assert_eq!(overview.top_opponents[0].opponent, "Rivals");
         assert_eq!(overview.top_opponents[0].fights, 3);
     }
@@ -3468,7 +3493,11 @@ mod tests {
         .unwrap();
         assert_eq!(as_member.0.data.current.fights, 1);
         assert!(as_member.0.data.current.estimated_silver_lost.is_none());
-        assert!(as_member.0.data.recent_fights[0].estimated_silver_lost.is_none());
+        assert!(
+            as_member.0.data.recent_fights[0]
+                .estimated_silver_lost
+                .is_none()
+        );
 
         let as_officer = crate::router::overview(
             account(1, &officer),
@@ -3478,7 +3507,10 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(as_officer.0.data.current.estimated_silver_lost, Some(200_000));
+        assert_eq!(
+            as_officer.0.data.current.estimated_silver_lost,
+            Some(200_000)
+        );
     }
 
     #[tokio::test]
