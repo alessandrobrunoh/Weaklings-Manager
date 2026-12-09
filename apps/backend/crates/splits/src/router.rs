@@ -141,6 +141,7 @@ pub fn router() -> Router {
         .route("/{id}/lost", post(lost_split))
         .route("/match-participants", post(match_participants))
         .merge(super::discord_sync::router())
+        .merge(super::photos::router())
 }
 
 /// Guild-wide split KPI totals (not scoped to the current list page).

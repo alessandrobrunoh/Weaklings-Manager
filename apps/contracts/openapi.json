@@ -2346,6 +2346,27 @@
         ],
         "type": "object"
       },
+      "ApiResponseDeletedSplitPhotos": {
+        "description": "`OpenAPI` wrapper for the delete result.",
+        "properties": {
+          "data": {
+            "description": "How many photos were removed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseDiscordUserProfile": {
         "description": "`OpenAPI` schema wrapper for `DiscordUserProfile` response.",
         "properties": {
@@ -3377,6 +3398,25 @@
         ],
         "type": "object"
       },
+      "ApiResponseRecordSplitPhotosResult": {
+        "description": "`OpenAPI` wrapper for the record result.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RecordSplitPhotosResult",
+            "description": "What was recorded."
+          },
+          "status": {
+            "description": "Always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseRosterSuggestions": {
         "description": "`OpenAPI` schema wrapper for a roster-suggestions response.",
         "properties": {
@@ -3544,6 +3584,28 @@
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponseSplitPhotoList": {
+        "description": "`OpenAPI` wrapper for the gallery.",
+        "properties": {
+          "data": {
+            "description": "The photos, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SplitPhoto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Always \"success\".",
             "example": "success",
             "type": "string"
           }
@@ -25936,6 +25998,66 @@
         ],
         "type": "object"
       },
+      "RecordSplitPhotosRequest": {
+        "description": "The attachments of one message posted in a split's forum post.",
+        "properties": {
+          "attachments": {
+            "description": "The message's attachments; non-images are ignored.",
+            "items": {
+              "$ref": "#/components/schemas/SplitPhotoAttachment"
+            },
+            "type": "array"
+          },
+          "author_discord_id": {
+            "description": "Discord id of the author.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_id": {
+            "description": "The message id.",
+            "type": "string"
+          },
+          "posted_at": {
+            "description": "When the message was posted (RFC 3339).",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "The forum post (thread) the message was posted in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "message_id",
+          "posted_at",
+          "attachments"
+        ],
+        "type": "object"
+      },
+      "RecordSplitPhotosResult": {
+        "description": "What the backend recorded for a message.",
+        "properties": {
+          "recorded": {
+            "description": "How many images are now stored for the message.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "split_id": {
+            "description": "The split whose forum post holds the thread, or `None` when the thread is not a split post.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "type": "object"
+      },
       "RecordVodForumPostRequest": {
         "properties": {
           "thread_id": {
@@ -28584,6 +28706,129 @@
           "weight",
           "effective_weight",
           "buffs"
+        ],
+        "type": "object"
+      },
+      "SplitPhoto": {
+        "description": "A photo of a split, for the gallery.",
+        "properties": {
+          "author_discord_id": {
+            "description": "Discord id of the member who posted it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author_username": {
+            "description": "Username of the member who posted it, when their Discord account is linked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "Original file name.",
+            "type": "string"
+          },
+          "height": {
+            "description": "Pixel height.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Photo id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "message_id": {
+            "description": "Discord message the photo belongs to.",
+            "type": "string"
+          },
+          "posted_at": {
+            "description": "When it was posted (RFC 3339).",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "Discord forum post (thread) of the split.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Signed CDN URL, refreshed when it was about to expire.",
+            "type": "string"
+          },
+          "width": {
+            "description": "Pixel width.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "filename",
+          "posted_at",
+          "message_id",
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "SplitPhotoAttachment": {
+        "description": "One image attachment of a Discord message, as the bot reports it.",
+        "properties": {
+          "content_type": {
+            "description": "MIME type reported by Discord.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "Original file name.",
+            "type": "string"
+          },
+          "height": {
+            "description": "Pixel height.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Discord attachment id.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Size in bytes.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "Signed CDN URL of the attachment.",
+            "type": "string"
+          },
+          "width": {
+            "description": "Pixel width.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "filename"
         ],
         "type": "object"
       },
@@ -54755,6 +55000,112 @@
         ]
       }
     },
+    "/api/splits/discord-photos": {
+      "post": {
+        "description": "The bot reports the image attachments of a message posted in a split's Forum post. Only Discord references are stored. A thread that is not a split post answers `split_id: null`. Requires `X-Bot-Secret`.",
+        "operationId": "record_photos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSplitPhotosRequest"
+              }
+            }
+          },
+          "description": "The message and its attachments.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRecordSplitPhotosResult"
+                }
+              }
+            },
+            "description": "Photos recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid timestamp or attachment URL"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing or invalid bot secret"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": []
+          }
+        ],
+        "summary": "Record the photos of a split forum message (bot only)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/api/splits/discord-photos/messages/{message_id}": {
+      "delete": {
+        "description": "Called when a message in a split's Forum post is deleted. Requires `X-Bot-Secret`.",
+        "operationId": "delete_message_photos",
+        "parameters": [
+          {
+            "description": "Discord message id",
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDeletedSplitPhotos"
+                }
+              }
+            },
+            "description": "Number of photos removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing or invalid bot secret"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": []
+          }
+        ],
+        "summary": "Forget the photos of a deleted Discord message (bot only)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
     "/api/splits/islands": {
       "get": {
         "operationId": "list_islands",
@@ -56124,6 +56475,77 @@
           }
         ],
         "summary": "Remove one participant from a pending split (Officer/Admin only)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/api/splits/{id}/photos": {
+      "get": {
+        "description": "Images members posted in the split's Discord Forum post, oldest first. URLs about to expire are refreshed through Discord first; when Discord cannot be reached the stored URLs are returned.",
+        "operationId": "list_photos",
+        "parameters": [
+          {
+            "description": "The split id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSplitPhotoList"
+                }
+              }
+            },
+            "description": "The split's photos"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing splits.view"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Split not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "splits.view"
+            ]
+          }
+        ],
+        "summary": "Photos posted in the split's Discord post",
         "tags": [
           "splits"
         ]

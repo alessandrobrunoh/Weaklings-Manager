@@ -220,6 +220,52 @@ pub mod split_discord_sync {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
+pub mod split_photo {
+    use sea_orm::entity::prelude::*;
+
+    /// An image posted in a split's Discord forum post. Only Discord references are stored.
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "split_photos")]
+    pub struct Model {
+        /// Primary key.
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// The split whose forum post holds the photo.
+        pub split_id: i64,
+        /// The forum post (thread) id.
+        pub thread_id: String,
+        /// The message that carries the attachment.
+        pub message_id: String,
+        /// Discord attachment id; unique.
+        pub attachment_id: String,
+        /// Discord id of the member who posted it.
+        pub author_discord_id: Option<String>,
+        /// Original file name.
+        pub filename: String,
+        /// MIME type reported by Discord.
+        pub content_type: Option<String>,
+        /// Pixel width, when Discord reports it.
+        pub width: Option<i32>,
+        /// Pixel height, when Discord reports it.
+        pub height: Option<i32>,
+        /// Size in bytes.
+        pub size: Option<i64>,
+        /// Last signed CDN URL.
+        pub url: String,
+        /// When `url` stops working (the `ex` parameter of the signed URL).
+        pub url_expires_at: Option<DateTimeWithTimeZone>,
+        /// When the message was posted.
+        pub posted_at: DateTimeWithTimeZone,
+        /// When the row was recorded.
+        pub created_at: DateTimeWithTimeZone,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
 pub mod split_island {
     use sea_orm::entity::prelude::*;
     use serde::{Deserialize, Serialize};
