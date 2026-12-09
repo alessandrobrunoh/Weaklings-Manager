@@ -52,7 +52,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
  *
  * Order is what needs the reader first: things waiting on them, then the events they can act on,
  * then the figures for their season and bank, then what recently finished. Every number comes from
- * the member's own endpoints; guild-wide finance and officer queues live on `/guild` and `/admin`.
+ * the member's own endpoints; guild-wide figures live on `/intel`, finance and officer queues on `/admin`.
  */
 @Component({
   selector: 'app-dashboard',

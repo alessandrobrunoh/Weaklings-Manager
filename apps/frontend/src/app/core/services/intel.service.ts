@@ -6,8 +6,6 @@ import type {
   GuildReport,
   IntelAlliance,
   IntelComps,
-  IntelFightList,
-  IntelFightsQuery,
   IntelOverview,
   IntelPlayer,
   IntelKillers,
@@ -135,11 +133,6 @@ export class IntelService {
   /** Headline numbers, previous period, weekly trend and recent fights. */
   overview(period: IntelPeriodQuery = {}): Observable<IntelOverview> {
     return this.api.get<IntelOverview>('/api/intel/overview', { ...period });
-  }
-
-  /** Our fights, filtered and paged server-side. */
-  fights(query: IntelFightsQuery = {}): Observable<IntelFightList> {
-    return this.api.get<IntelFightList>('/api/intel/fights', { ...query });
   }
 
   /** The comps we fielded, with record and matchups. */

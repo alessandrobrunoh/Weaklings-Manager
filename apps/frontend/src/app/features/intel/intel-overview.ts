@@ -136,7 +136,7 @@ const MIN_DECIDED_FOR_RATE = 3;
             <section class="card mt-4 p-4" aria-labelledby="intel-ov-recent">
               <div class="mb-2 flex items-center justify-between gap-3">
                 <h2 class="eyebrow" id="intel-ov-recent">{{ t('intel.ov.recent') }}</h2>
-                <a class="text-xs no-underline hover:underline" style="color: var(--color-primary)" routerLink="/intel/fights" [queryParams]="period.queryParams()">
+                <a class="text-xs no-underline hover:underline" style="color: var(--color-primary)" routerLink="/battles">
                   {{ t('intel.ov.allFights') }}
                 </a>
               </div>

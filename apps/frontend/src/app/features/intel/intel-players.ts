@@ -11,6 +11,7 @@ import { DataTable, type DataTableColumn } from '../../shared/components/data-ta
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { GuildOperations } from './guild-operations';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 
@@ -68,7 +69,7 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
 @Component({
   selector: 'app-intel-players',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, IntelPeriod, PageStack, RouterLink, Tabs],
+  imports: [DataTable, DataTableCell, GuildOperations, IntelPeriod, PageStack, RouterLink, Tabs],
   template: `
     <app-page-stack>
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -216,6 +217,10 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
           </ul>
         </section>
       }
+
+      @if (showOperations() && data(); as d) {
+        <app-guild-operations [period]="d.period" />
+      }
     </app-page-stack>
   `,
 })
@@ -242,6 +247,11 @@ export class IntelPlayersPage {
   );
 
   protected readonly view = signal<RosterView>('combat');
+
+  /** Event operations follow the combat period, and only officers see the guild report. */
+  protected readonly showOperations = computed(
+    () => this.view() === 'combat' && this.auth.hasPermission('intel.report.view'),
+  );
 
   protected readonly viewOptions = computed<readonly TabOption[]>(() => [
     { id: 'combat', label: this.t('intel.pl.viewCombat') },

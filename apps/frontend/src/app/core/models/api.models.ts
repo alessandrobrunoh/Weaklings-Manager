@@ -2799,61 +2799,6 @@ export interface HourBucket {
   losses: number;
 }
 
-/** Rolling 30-day canonical fight performance and its evidence coverage. */
-export interface FightTrendView {
-  generated_at: string;
-  last_30_days: FightTrendPeriod;
-  previous_30_days: FightTrendPeriod;
-  rolling_daily_fight_counts: FightTrendDay[];
-}
-
-export interface FightTrendPeriod {
-  window_started_at: string;
-  window_ended_at: string;
-  fight_sample_size: number;
-  combat_sample_size: number;
-  win_sample_size: number;
-  wins: number;
-  losses: number;
-  /** Percentage in 0..100, over decided fights only; `null` when none was decided. */
-  win_rate: number | null;
-  kills: number;
-  deaths: number;
-  kd_ratio: number | null;
-  kill_fame: number;
-  coverage: FightTrendCoverage;
-  planned_participation: FightTrendPlannedParticipation;
-}
-
-export interface FightTrendCoverage {
-  fights_with_snapshots: number;
-  persisted_segments: number;
-  total_segments: number;
-  fights_with_winner_data: number;
-  linked_event_fights: number;
-  linked_events: number;
-}
-
-export interface FightTrendPlannedParticipation {
-  linked_fights: number;
-  linked_events: number;
-  planned_participant_assignments: number;
-  primary_build_assignments: FightTrendSelectionCount[];
-  secondary_build_assignments: FightTrendSelectionCount[];
-  comp_assignments: FightTrendSelectionCount[];
-}
-
-export interface FightTrendSelectionCount {
-  id: number;
-  name: string | null;
-  count: number;
-}
-
-export interface FightTrendDay {
-  date: string;
-  fights: number;
-}
-
 export interface TimelineEntry {
   at: string;
   kind: 'battle' | 'event' | 'scout';
@@ -3083,40 +3028,6 @@ export interface IntelWinFactor {
   losses_avg: number | null;
   wins_sample: number;
   losses_sample: number;
-}
-
-export interface IntelCompOption {
-  comp_id: number;
-  name: string;
-}
-
-/** `GET /api/intel/fights`. */
-export interface IntelFightList {
-  period: IntelPeriodView;
-  items: IntelFightRow[];
-  total_items: number;
-  total_pages: number;
-  current_page: number;
-  limit: number;
-  /** Totals over every fight matching the filters, not just this page. */
-  summary: IntelTotals;
-  opponents: string[];
-  comps: IntelCompOption[];
-}
-
-export interface IntelFightsQuery {
-  period?: string;
-  from?: string;
-  to?: string;
-  outcome?: string;
-  opponent?: string;
-  comp_id?: number;
-  min_players?: number;
-  max_players?: number;
-  sort?: 'started_at' | 'players' | 'kills' | 'deaths' | 'kill_fame' | 'kd';
-  order?: 'asc' | 'desc';
-  page?: number;
-  limit?: number;
 }
 
 export interface IntelCompUsage {

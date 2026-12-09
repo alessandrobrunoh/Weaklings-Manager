@@ -39,11 +39,10 @@ export const routes: Routes = [
         path: 'leaderboards',
         redirectTo: 'season',
       },
+      // The guild report's sections live in Intel now (overview, members, comps, opponents).
       {
         path: 'guild',
-        canActivate: [permissionGuard('intel.report.view')],
-        loadComponent: () =>
-          import('./features/guild/guild-overview').then((m) => m.GuildOverviewPage),
+        redirectTo: '/intel',
       },
       {
         path: 'bank',
@@ -80,9 +79,10 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/events/event-detail').then((m) => m.EventDetailPage),
       },
+      // The period-over-period trends are the Intel overview's comparison band.
       {
         path: 'fights/trends',
-        loadComponent: () => import('./features/fights/fight-trends').then((m) => m.FightTrendsPage),
+        redirectTo: '/intel',
       },
       {
         path: 'fights/:fightId',
@@ -145,10 +145,10 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/intel/intel-players').then((m) => m.IntelPlayersPage),
           },
+          // The fight list is the Battles page.
           {
             path: 'fights',
-            loadComponent: () =>
-              import('./features/intel/intel-fights').then((m) => m.IntelFightsPage),
+            redirectTo: '/battles',
           },
           {
             path: 'comps',
