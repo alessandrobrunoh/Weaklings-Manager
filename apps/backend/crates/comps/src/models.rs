@@ -96,7 +96,7 @@ pub struct BuildVersionRef {
     /// The build row for this version. Comps reference a specific version, not the group.
     #[schema(example = 12)]
     pub id: i64,
-    /// Version number within the `(name, category)` group. Starts at 1.
+    /// Version number within the `(creator, name, category, role)` group. Starts at 1.
     #[schema(example = 2)]
     pub version: i32,
 }
@@ -119,7 +119,7 @@ pub struct BuildSummary {
     /// The category ID this build belongs to.
     #[schema(example = 3)]
     pub category_id: i64,
-    /// The version of this build within its `(name, category)` group. Starts at 1.
+    /// The version of this build within its `(creator, name, category, role)` group. Starts at 1.
     #[schema(example = 1)]
     pub version: i32,
     /// The category name (if available).
@@ -156,7 +156,8 @@ pub struct BuildDetail {
     pub summary: BuildSummary,
     /// The list of items in the build.
     pub items: Vec<BuildItemView>,
-    /// Every version sharing this build's `(name, category)` identity, in version order —
+    /// Every version sharing this build's `(creator, name, category, role)` identity, in version
+    /// order —
     /// including this one, so the switcher can render the whole group from one response.
     #[serde(default)]
     pub versions: Vec<BuildVersionRef>,
@@ -192,7 +193,7 @@ pub struct CompSummary {
     /// The category ID this comp belongs to.
     #[schema(example = 2)]
     pub category_id: i64,
-    /// The version of this comp within its `(name, category)` group. Starts at 1.
+    /// The version of this comp within its `(creator, name, category)` group. Starts at 1.
     #[schema(example = 1)]
     pub version: i32,
     /// The category name (if available).
@@ -225,7 +226,7 @@ pub struct CompDetail {
     pub summary: CompSummary,
     /// The list of builds in the comp.
     pub builds: Vec<CompBuildView>,
-    /// Every version sharing this comp's `(name, category)` identity, in version order —
+    /// Every version sharing this comp's `(creator, name, category)` identity, in version order —
     /// including this one, so the switcher can render the whole group from one response.
     #[serde(default)]
     pub versions: Vec<BuildVersionRef>,

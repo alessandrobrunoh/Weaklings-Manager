@@ -1660,7 +1660,7 @@ export interface BuildSummary {
   description: string | null;
   role: BuildRole;
   category_id: number;
-  /** Version within the `(name, category)` group. Starts at 1. */
+  /** Version within the `(creator, name, category, role)` group. Starts at 1. */
   version: number;
   category_name: string | null;
   /** Internal id of the author; compare with `DiscordUserProfile.user_id`. */
@@ -1686,7 +1686,7 @@ export interface VersionRef {
 
 export interface BuildDetail extends BuildSummary {
   items: BuildItemSlot[];
-  /** Every version sharing this build's `(name, category)` identity, in version order. */
+  /** Every version sharing this build's `(creator, name, category, role)` identity, in version order. */
   versions?: VersionRef[];
 }
 
@@ -2016,7 +2016,7 @@ export interface CompSummary {
   name: string;
   description: string | null;
   category_id: number;
-  /** Version within the `(name, category)` group. Starts at 1. */
+  /** Version within the `(creator, name, category)` group. Starts at 1. */
   version: number;
   category_name: string | null;
   /** Internal id of the author; compare with `DiscordUserProfile.user_id`. */
@@ -2032,7 +2032,7 @@ export interface CompSummary {
 
 export interface CompDetail extends CompSummary {
   builds: CompBuildEntry[];
-  /** Every version sharing this comp's `(name, category)` identity, in version order. */
+  /** Every version sharing this comp's `(creator, name, category)` identity, in version order. */
   versions?: VersionRef[];
 }
 

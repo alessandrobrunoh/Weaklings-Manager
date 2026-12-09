@@ -5,26 +5,38 @@ import { planCopyRole, stepOfField, validateBuildCreate } from './build-create-m
 describe('validateBuildCreate', () => {
   const valid = { name: 'Bear Paws', categoryId: 1, role: 'dps', hasWeapon: true } as const;
 
+  const mine = { name: 'Bear Paws', category_id: 1, role: 'dps', created_by_id: 7 } as const;
+
   it('accepts a complete draft', () => {
-    expect(validateBuildCreate(valid, [])).toEqual([]);
+    expect(validateBuildCreate(valid, [], 7)).toEqual([]);
   });
 
   it('requires a name, a category and a weapon, in step order', () => {
-    const errors = validateBuildCreate({ ...valid, name: '', categoryId: null, hasWeapon: false }, []);
+    const errors = validateBuildCreate({ ...valid, name: '', categoryId: null, hasWeapon: false }, [], 7);
 
     expect(errors.map((error) => error.field)).toEqual(['name', 'category', 'weapon']);
     expect(errors.map((error) => stepOfField(error.field))).toEqual(['basics', 'basics', 'loadout']);
   });
 
   it('does not ask a battle mount for a weapon', () => {
-    expect(validateBuildCreate({ ...valid, role: 'battle_mount', hasWeapon: false }, [])).toEqual([]);
+    expect(validateBuildCreate({ ...valid, role: 'battle_mount', hasWeapon: false }, [], 7)).toEqual([]);
   });
 
-  it('rejects an existing name regardless of case', () => {
-    expect(validateBuildCreate({ ...valid, name: 'bear paws' }, ['Bear Paws'])[0]).toEqual({
+  it('rejects the same creator, name (any case), category and role', () => {
+    expect(validateBuildCreate({ ...valid, name: ' bear paws ' }, [mine], 7)[0]).toEqual({
       field: 'name',
       code: 'taken',
     });
+  });
+
+  it('accepts the same name under another role, category or creator', () => {
+    expect(validateBuildCreate({ ...valid, role: 'tank' }, [mine], 7)).toEqual([]);
+    expect(validateBuildCreate({ ...valid, categoryId: 2 }, [mine], 7)).toEqual([]);
+    expect(validateBuildCreate(valid, [mine], 8)).toEqual([]);
+  });
+
+  it('leaves the identity check to the server when the creator is unknown', () => {
+    expect(validateBuildCreate(valid, [mine], null)).toEqual([]);
   });
 });
 

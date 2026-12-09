@@ -12765,7 +12765,7 @@
                 "type": "array"
               },
               "versions": {
-                "description": "Every version sharing this build's `(name, category)` identity, in version order —\nincluding this one, so the switcher can render the whole group from one response.",
+                "description": "Every version sharing this build's `(creator, name, category, role)` identity, in version\norder —\nincluding this one, so the switcher can render the whole group from one response.",
                 "items": {
                   "$ref": "#/components/schemas/BuildVersionRef"
                 },
@@ -13204,7 +13204,7 @@
             "type": "string"
           },
           "version": {
-            "description": "The version of this build within its `(name, category)` group. Starts at 1.",
+            "description": "The version of this build within its `(creator, name, category, role)` group. Starts at 1.",
             "example": 1,
             "format": "int32",
             "type": "integer"
@@ -13279,7 +13279,7 @@
             "type": "integer"
           },
           "version": {
-            "description": "Version number within the `(name, category)` group. Starts at 1.",
+            "description": "Version number within the `(creator, name, category, role)` group. Starts at 1.",
             "example": 2,
             "format": "int32",
             "type": "integer"
@@ -13825,7 +13825,7 @@
                 "type": "array"
               },
               "versions": {
-                "description": "Every version sharing this comp's `(name, category)` identity, in version order —\nincluding this one, so the switcher can render the whole group from one response.",
+                "description": "Every version sharing this comp's `(creator, name, category)` identity, in version order —\nincluding this one, so the switcher can render the whole group from one response.",
                 "items": {
                   "$ref": "#/components/schemas/BuildVersionRef"
                 },
@@ -14136,7 +14136,7 @@
             "type": "integer"
           },
           "version": {
-            "description": "The version of this comp within its `(name, category)` group. Starts at 1.",
+            "description": "The version of this comp within its `(creator, name, category)` group. Starts at 1.",
             "example": 1,
             "format": "int32",
             "type": "integer"

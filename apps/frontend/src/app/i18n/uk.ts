@@ -3513,7 +3513,7 @@ export const uk: TranslationDict = {
   'buildDetail.error.compare': 'Не вдалося завантажити цю версію.',
   'buildDetail.toast.loadoutSaved': 'Спорядження збережено',
   'buildDetail.toast.detailsSaved': 'Відомості збережено',
-  'buildDetail.validation.nameTaken': 'Збірка з такою назвою вже існує.',
+  'buildDetail.validation.nameTaken': 'У цього автора вже є збірка з такою назвою, категорією та роллю.',
   'buildDetail.discard.title': 'Скасувати зміни?',
   'buildDetail.discard.message': 'Буде втрачено незбережені зміни: {count}.',
   'buildDetail.discard.confirm': 'Скасувати зміни',
@@ -3737,7 +3737,7 @@ export const uk: TranslationDict = {
   'buildCreate.loadout.weaponOptional': 'Для бойового монстра зброя необов’язкова.',
   'buildCreate.err.name': 'Введіть назву.',
   'buildCreate.err.nameLong': 'Назва має містити не більше {max} символів.',
-  'buildCreate.err.nameTaken': 'Збірка з такою назвою вже існує.',
+  'buildCreate.err.nameTaken': 'У вас уже є збірка з такою назвою, категорією та роллю.',
   'buildCreate.err.category': 'Оберіть категорію.',
   'buildCreate.summary.title': 'Перш ніж продовжити:',
 

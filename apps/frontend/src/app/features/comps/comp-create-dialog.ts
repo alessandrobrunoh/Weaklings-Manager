@@ -838,7 +838,8 @@ export class CompCreateDialog implements OnInit {
     const sorted = [...this.catalogRows()].sort(
       (left, right) =>
         left.name.localeCompare(right.name, locale) ||
-        left.category_id - right.category_id ||
+        // Versions of one build must sit next to each other for the "latest" flag below.
+        versionKey(left).localeCompare(versionKey(right)) ||
         right.version - left.version,
     );
     const sizes = new Map<string, number>();

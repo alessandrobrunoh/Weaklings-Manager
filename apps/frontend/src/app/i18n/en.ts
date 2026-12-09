@@ -3696,7 +3696,7 @@ export const en = {
   'buildDetail.error.compare': 'Could not load that version.',
   'buildDetail.toast.loadoutSaved': 'Loadout saved',
   'buildDetail.toast.detailsSaved': 'Details saved',
-  'buildDetail.validation.nameTaken': 'A build with that name already exists.',
+  'buildDetail.validation.nameTaken': 'This author already has a build with that name, category and role.',
   'buildDetail.discard.title': 'Discard changes?',
   'buildDetail.discard.message': 'Unsaved changes will be lost: {count}.',
   'buildDetail.discard.confirm': 'Discard changes',
@@ -3920,7 +3920,7 @@ export const en = {
   'buildCreate.loadout.weaponOptional': 'A weapon is optional for a battle mount.',
   'buildCreate.err.name': 'Enter a name.',
   'buildCreate.err.nameLong': 'The name must be {max} characters or fewer.',
-  'buildCreate.err.nameTaken': 'A build with that name already exists.',
+  'buildCreate.err.nameTaken': 'You already have a build with that name, category and role.',
   'buildCreate.err.category': 'Choose a category.',
   'buildCreate.summary.title': 'Before you can continue:',
 

@@ -16,9 +16,12 @@ export const LIST_FETCH_LIMIT = 500;
 /** Which kind of composition a list shows: every one, only roots, or only variants of another comp. */
 export type CompTypeFilter = 'all' | 'base' | 'variants';
 
-/** The versions of one build or composition: its `(name, category)` group. */
+/**
+ * The versions of one build or composition: its `(creator, name, category, role)` group for a
+ * build, `(creator, name, category)` for a composition.
+ */
 export interface VersionGroup<T> {
-  /** `name|category` identity shared by every version. */
+  /** Identity shared by every version, see {@link versionKey}. */
   readonly key: string;
   /** The highest version present in the rows that were grouped. */
   readonly latest: T;
@@ -31,11 +34,18 @@ interface Versioned {
   readonly name: string;
   readonly category_id: number;
   readonly version: number;
+  /** Author; another creator's homonym is a different group. */
+  readonly created_by_id?: number;
+  /** Builds only: the same name under another role is a different group. */
+  readonly role?: string;
 }
 
-/** Identity of a version group, matching the server rule that versions share name and category. */
-export function versionKey(row: Pick<Versioned, 'name' | 'category_id'>): string {
-  return `${row.name.trim().toLowerCase()}|${row.category_id}`;
+/**
+ * Identity of a version group, matching the server rule: versions share creator, name (trimmed,
+ * case-insensitive) and category, and for a build also the role. Compositions have no role.
+ */
+export function versionKey(row: Pick<Versioned, 'name' | 'category_id' | 'created_by_id' | 'role'>): string {
+  return `${row.name.trim().toLowerCase()}|${row.category_id}|${row.created_by_id ?? ''}|${row.role ?? ''}`;
 }
 
 /**

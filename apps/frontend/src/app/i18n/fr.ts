@@ -3517,7 +3517,7 @@ export const fr: TranslationDict = {
   'buildDetail.error.compare': 'Impossible de charger cette version.',
   'buildDetail.toast.loadoutSaved': 'Équipement enregistré',
   'buildDetail.toast.detailsSaved': 'Détails enregistrés',
-  'buildDetail.validation.nameTaken': 'Un build portant ce nom existe déjà.',
+  'buildDetail.validation.nameTaken': 'Cet auteur a déjà un build avec ce nom, cette catégorie et ce rôle.',
   'buildDetail.discard.title': 'Abandonner les modifications ?',
   'buildDetail.discard.message': 'Les modifications non enregistrées seront perdues : {count}.',
   'buildDetail.discard.confirm': 'Abandonner les modifications',
@@ -3741,7 +3741,7 @@ export const fr: TranslationDict = {
   'buildCreate.loadout.weaponOptional': 'L’arme est facultative pour une monture de combat.',
   'buildCreate.err.name': 'Saisissez un nom.',
   'buildCreate.err.nameLong': 'Le nom doit comporter {max} caractères maximum.',
-  'buildCreate.err.nameTaken': 'Un build portant ce nom existe déjà.',
+  'buildCreate.err.nameTaken': 'Vous avez déjà un build avec ce nom, cette catégorie et ce rôle.',
   'buildCreate.err.category': 'Choisissez une catégorie.',
   'buildCreate.summary.title': 'Avant de continuer :',
 

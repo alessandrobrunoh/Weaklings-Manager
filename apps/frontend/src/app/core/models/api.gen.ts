@@ -12346,7 +12346,8 @@ export interface components {
             /** @description The list of items in the build. */
             items: components["schemas"]["BuildItemView"][];
             /**
-             * @description Every version sharing this build's `(name, category)` identity, in version order —
+             * @description Every version sharing this build's `(creator, name, category, role)` identity, in version
+             *     order —
              *     including this one, so the switcher can render the whole group from one response.
              */
             versions?: components["schemas"]["BuildVersionRef"][];
@@ -12613,7 +12614,7 @@ export interface components {
             updated_at: string;
             /**
              * Format: int32
-             * @description The version of this build within its `(name, category)` group. Starts at 1.
+             * @description The version of this build within its `(creator, name, category, role)` group. Starts at 1.
              * @example 1
              */
             version: number;
@@ -12654,7 +12655,7 @@ export interface components {
             id: number;
             /**
              * Format: int32
-             * @description Version number within the `(name, category)` group. Starts at 1.
+             * @description Version number within the `(creator, name, category, role)` group. Starts at 1.
              * @example 2
              */
             version: number;
@@ -12915,7 +12916,7 @@ export interface components {
             /** @description The list of builds in the comp. */
             builds: components["schemas"]["CompBuildView"][];
             /**
-             * @description Every version sharing this comp's `(name, category)` identity, in version order —
+             * @description Every version sharing this comp's `(creator, name, category)` identity, in version order —
              *     including this one, so the switcher can render the whole group from one response.
              */
             versions?: components["schemas"]["BuildVersionRef"][];
@@ -13081,7 +13082,7 @@ export interface components {
             total_quantity: number;
             /**
              * Format: int32
-             * @description The version of this comp within its `(name, category)` group. Starts at 1.
+             * @description The version of this comp within its `(creator, name, category)` group. Starts at 1.
              * @example 1
              */
             version: number;
