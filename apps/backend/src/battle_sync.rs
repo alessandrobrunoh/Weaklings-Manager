@@ -119,7 +119,7 @@ pub fn spawn(
     });
 }
 
-async fn prepare_cycle(
+pub(crate) async fn prepare_cycle(
     control: &DatabaseConnection,
     tenant_id: &str,
 ) -> Result<Option<AlbionScope>, backend_core::errors::AppError> {

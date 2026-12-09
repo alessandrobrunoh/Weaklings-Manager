@@ -5436,12 +5436,27 @@
                 },
                 "type": "array"
               },
+              "deaths": {
+                "$ref": "#/components/schemas/MemberDeaths",
+                "description": "Who killed the member in the fights they attended, and with what."
+              },
               "fights": {
                 "description": "Newest first, capped.",
                 "items": {
                   "$ref": "#/components/schemas/PlayerFightRow"
                 },
                 "type": "array"
+              },
+              "guild_lifetime": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LifetimeMedians",
+                    "description": "The guild's median member, to read `member.lifetime` against. `None` before the first\nfetch."
+                  }
+                ]
               },
               "member": {
                 "$ref": "#/components/schemas/RosterMember"
@@ -5490,7 +5505,8 @@
               "weapon_stats",
               "roles",
               "builds",
-              "comps"
+              "comps",
+              "deaths"
             ],
             "type": "object"
           },
@@ -17938,6 +17954,44 @@
         ],
         "type": "string"
       },
+      "GatheringFame": {
+        "description": "Gathering fame by resource.",
+        "properties": {
+          "fiber": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hide": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ore": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rock": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wood": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "fiber",
+          "hide",
+          "ore",
+          "rock",
+          "wood"
+        ],
+        "type": "object"
+      },
       "GiveawayDetailView": {
         "allOf": [
           {
@@ -19245,12 +19299,27 @@
             },
             "type": "array"
           },
+          "deaths": {
+            "$ref": "#/components/schemas/MemberDeaths",
+            "description": "Who killed the member in the fights they attended, and with what."
+          },
           "fights": {
             "description": "Newest first, capped.",
             "items": {
               "$ref": "#/components/schemas/PlayerFightRow"
             },
             "type": "array"
+          },
+          "guild_lifetime": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LifetimeMedians",
+                "description": "The guild's median member, to read `member.lifetime` against. `None` before the first\nfetch."
+              }
+            ]
           },
           "member": {
             "$ref": "#/components/schemas/RosterMember"
@@ -19299,7 +19368,8 @@
           "weapon_stats",
           "roles",
           "builds",
-          "comps"
+          "comps",
+          "deaths"
         ],
         "type": "object"
       },
@@ -19581,6 +19651,36 @@
         ],
         "type": "object"
       },
+      "KillerShare": {
+        "description": "A player who killed the member.",
+        "properties": {
+          "guild_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "weapon": {
+            "description": "The weapon they killed the member with most often (tier stripped).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kills"
+        ],
+        "type": "object"
+      },
       "Lead": {
         "description": "Who held the running lead over a stretch of minutes.",
         "enum": [
@@ -19666,6 +19766,45 @@
         "required": [
           "level",
           "xp"
+        ],
+        "type": "object"
+      },
+      "LifetimeMedians": {
+        "description": "The guild's median member for each lifetime figure, to read one member against.",
+        "properties": {
+          "crafting": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "farming": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fishing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gathering": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "description": "Members with stored statistics.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pve": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "members",
+          "pve",
+          "gathering",
+          "crafting",
+          "fishing",
+          "farming"
         ],
         "type": "object"
       },
@@ -19954,6 +20093,84 @@
           "wins",
           "losses",
           "win_rate"
+        ],
+        "type": "object"
+      },
+      "MemberDeaths": {
+        "description": "Who killed a member in the period, and with what.",
+        "properties": {
+          "killers": {
+            "description": "Most frequent killers first, capped.",
+            "items": {
+              "$ref": "#/components/schemas/KillerShare"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Stored kills of the member in the fights they attended.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "weapons": {
+            "description": "Weapons that killed the member, most frequent first, capped.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "killers",
+          "weapons"
+        ],
+        "type": "object"
+      },
+      "MemberLifetime": {
+        "description": "A member's lifetime statistics as Albion reports them.",
+        "properties": {
+          "crafting": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "crystal_league": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "farming": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fetched_at": {
+            "description": "When this app fetched them.",
+            "type": "string"
+          },
+          "fishing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gathering": {
+            "$ref": "#/components/schemas/GatheringFame"
+          },
+          "pve": {
+            "$ref": "#/components/schemas/PveFame"
+          },
+          "stats_at": {
+            "description": "When Albion last updated the figures.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pve",
+          "gathering",
+          "crafting",
+          "fishing",
+          "farming",
+          "crystal_league",
+          "fetched_at"
         ],
         "type": "object"
       },
@@ -23608,6 +23825,49 @@
         ],
         "type": "object"
       },
+      "PveFame": {
+        "description": "`PvE` fame by kind of content.",
+        "properties": {
+          "avalon": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "corrupted_dungeon": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hellgate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "outlands": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "royal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "royal",
+          "outlands",
+          "avalon",
+          "hellgate",
+          "corrupted_dungeon",
+          "mists"
+        ],
+        "type": "object"
+      },
       "ReadAllResult": {
         "description": "Result of mark-all-read.",
         "properties": {
@@ -24782,6 +25042,17 @@
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "lifetime": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberLifetime",
+                "description": "Lifetime statistics from Albion (`PvE`, gathering, crafting...), independent of the\nperiod. `None` when the member has no linked character or it was not fetched yet."
+              }
             ]
           },
           "linked": {

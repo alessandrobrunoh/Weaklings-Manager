@@ -40,13 +40,14 @@ use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOr
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::member_life::{self, LifetimeMedians, MemberDeaths, MemberLifetime};
 use crate::report::WeaponShare;
 use backend_battles::battles::outcome::BattleOutcome;
 use backend_battles::battles::roles::normalize_item_id;
 use backend_core::errors::AppError;
 use backend_core::pagination::{PaginationParams, SortOrder, paginate_vec, resolve_sort_key};
 use backend_core::ratios::{kill_death_ratio, ratio_percent};
-use backend_entities::albion::albion_link;
+use backend_entities::albion::{albion_link, albion_member_stats};
 use backend_entities::battles_evidence::{battle_guild_stat, battle_player_stat};
 use backend_entities::comps::{build, comp};
 use backend_entities::events::{event, event_participation, fight, fight_battle};
@@ -523,6 +524,9 @@ pub struct RosterMember {
     pub survival_rate: Option<f64>,
     /// Whether the member brought the weapon of the build they signed up with.
     pub build_compliance: BuildCompliance,
+    /// Lifetime statistics from Albion (`PvE`, gathering, crafting...), independent of the
+    /// period. `None` when the member has no linked character or it was not fetched yet.
+    pub lifetime: Option<MemberLifetime>,
 }
 
 /// How often a member fought with the weapon of the build they signed up with.
@@ -687,6 +691,11 @@ pub struct IntelPlayer {
     pub roles: Vec<RoleShare>,
     pub builds: Vec<BuildUse>,
     pub comps: Vec<PlayerCompUse>,
+    /// The guild's median member, to read `member.lifetime` against. `None` before the first
+    /// fetch.
+    pub guild_lifetime: Option<LifetimeMedians>,
+    /// Who killed the member in the fights they attended, and with what.
+    pub deaths: MemberDeaths,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1932,6 +1941,7 @@ fn member_row(
         assists,
         survival_rate: (attended.fights > 0).then(|| ratio_percent(deathless, attended.fights)),
         build_compliance: compliance,
+        lifetime: None,
     }
 }
 
@@ -1992,6 +2002,8 @@ fn weapon_performance(attended: &[(&FightFact, &Appearance)]) -> Vec<WeaponPerfo
 struct People {
     users: Vec<user::Model>,
     links: Vec<albion_link::Model>,
+    /// Stored lifetime statistics by Albion player id.
+    lifetimes: HashMap<String, albion_member_stats::Model>,
 }
 
 impl People {
@@ -1999,12 +2011,19 @@ impl People {
         Ok(Self {
             users: user::Entity::find().all(db).await?,
             links: albion_link::Entity::find().all(db).await?,
+            lifetimes: member_life::load_lifetimes(db).await?,
         })
     }
 
     fn link_of(&self, account: &user::Model) -> Option<&albion_link::Model> {
         let discord = account.discord_id.as_deref()?;
         self.links.iter().find(|link| link.discord_id == discord)
+    }
+
+    fn lifetime_of(&self, link: Option<&albion_link::Model>) -> Option<MemberLifetime> {
+        self.lifetimes
+            .get(&link?.albion_player_id)
+            .map(MemberLifetime::from)
     }
 }
 
@@ -2027,14 +2046,17 @@ pub async fn build_roster(
         .iter()
         .filter(|account| only_user.is_none_or(|id| account.id == id))
         .map(|account| {
-            member_row(
+            let link = people.link_of(account);
+            let mut row = member_row(
                 account,
-                people.link_of(account),
+                link,
                 appearances.by_user.get(&account.id),
                 &facts_by_id,
                 base,
                 &plans,
-            )
+            );
+            row.lifetime = people.lifetime_of(link);
+            row
         })
         .filter(|member| only_user.is_some() || member.active || member.fights > 0)
         .collect();
@@ -2089,14 +2111,9 @@ pub async fn build_player(
     let lines = appearances.by_user.get(&user_id);
 
     let plans = BuildPlans::load(db, &facts).await?;
-    let member = member_row(
-        account,
-        people.link_of(account),
-        lines,
-        &facts_by_id,
-        base,
-        &plans,
-    );
+    let link = people.link_of(account);
+    let mut member = member_row(account, link, lines, &facts_by_id, base, &plans);
+    member.lifetime = people.lifetime_of(link);
     let names = comp_names(db, &facts).await?;
 
     // The fights this member attended, newest first.
@@ -2108,6 +2125,15 @@ pub async fn build_player(
                 .map(|line| (fact, line))
         })
         .collect();
+
+    let attended_battles: Vec<i64> = attended
+        .iter()
+        .flat_map(|(fact, _)| fact.battle_ids.iter().copied())
+        .collect();
+    let deaths = member_life::load_deaths(db, &attended_battles, |id, name| {
+        identity.resolve(id, name) == Some(user_id)
+    })
+    .await?;
 
     let attended_facts: Vec<FightFact> = attended.iter().map(|(fact, _)| (*fact).clone()).collect();
     let tallies = weekly_tallies(&attended_facts);
@@ -2228,6 +2254,8 @@ pub async fn build_player(
             .collect(),
         builds,
         comps,
+        guild_lifetime: member_life::medians(people.lifetimes.values()),
+        deaths: member_life::summarize_deaths(&deaths),
     }))
 }
 

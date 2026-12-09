@@ -5,6 +5,7 @@
 pub(crate) mod bank_log_reminder;
 pub(crate) mod battle_sync;
 pub(crate) mod event_sessions;
+pub(crate) mod member_stats_sync;
 pub(crate) mod modules;
 pub(crate) mod openapi;
 

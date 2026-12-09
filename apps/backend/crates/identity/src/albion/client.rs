@@ -203,6 +203,88 @@ pub struct AlbionAlliance {
     pub tag: Option<String>,
 }
 
+/// A guild member with the lifetime statistics Albion attaches to `/guilds/<id>/members`. Read
+/// only by the member-stats worker, so it is not part of this app's API.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AlbionMemberLifetime {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub kill_fame: Option<f64>,
+    #[serde(default)]
+    pub death_fame: Option<f64>,
+    #[serde(default)]
+    pub lifetime_statistics: Option<AlbionLifetimeStatistics>,
+}
+
+/// `LifetimeStatistics` of a guild member. Every figure is fame; missing or `null` reads as 0.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AlbionLifetimeStatistics {
+    #[serde(default, rename = "PvE")]
+    pub pve: Option<AlbionPveFame>,
+    #[serde(default)]
+    pub gathering: Option<AlbionGatheringFame>,
+    #[serde(default)]
+    pub crafting: Option<AlbionRegionFame>,
+    #[serde(default)]
+    pub fishing_fame: Option<f64>,
+    #[serde(default)]
+    pub farming_fame: Option<f64>,
+    #[serde(default)]
+    pub crystal_league: Option<f64>,
+    /// When Albion last updated these figures (ISO 8601).
+    #[serde(default)]
+    pub timestamp: Option<String>,
+}
+
+/// `PvE` fame, in total and per kind of content.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AlbionPveFame {
+    #[serde(default)]
+    pub total: Option<f64>,
+    #[serde(default)]
+    pub royal: Option<f64>,
+    #[serde(default)]
+    pub outlands: Option<f64>,
+    #[serde(default)]
+    pub avalon: Option<f64>,
+    #[serde(default)]
+    pub hellgate: Option<f64>,
+    #[serde(default)]
+    pub corrupted_dungeon: Option<f64>,
+    #[serde(default)]
+    pub mists: Option<f64>,
+}
+
+/// Gathering fame per resource, and `All` for the total.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AlbionGatheringFame {
+    #[serde(default)]
+    pub fiber: Option<AlbionRegionFame>,
+    #[serde(default)]
+    pub hide: Option<AlbionRegionFame>,
+    #[serde(default)]
+    pub ore: Option<AlbionRegionFame>,
+    #[serde(default)]
+    pub rock: Option<AlbionRegionFame>,
+    #[serde(default)]
+    pub wood: Option<AlbionRegionFame>,
+    #[serde(default)]
+    pub all: Option<AlbionRegionFame>,
+}
+
+/// A fame figure split by zone; only the total is kept.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AlbionRegionFame {
+    #[serde(default)]
+    pub total: Option<f64>,
+}
+
 /// Thin typed HTTP client for the Albion Online gameinfo API.
 #[derive(Clone)]
 pub struct AlbionApiClient {
@@ -280,6 +362,14 @@ impl AlbionApiClient {
     }
 
     pub async fn get_guild_members(&self, id: &str) -> Result<Vec<AlbionGuildMember>, AppError> {
+        self.get_json(&format!("/guilds/{id}/members")).await
+    }
+
+    /// The same `/guilds/<id>/members` call, keeping each member's lifetime statistics.
+    pub async fn get_guild_member_lifetimes(
+        &self,
+        id: &str,
+    ) -> Result<Vec<AlbionMemberLifetime>, AppError> {
         self.get_json(&format!("/guilds/{id}/members")).await
     }
 

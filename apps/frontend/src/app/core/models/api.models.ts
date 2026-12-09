@@ -3172,6 +3172,53 @@ export interface IntelRosterMember {
   /** Percentage 0..100 of attended fights survived without a death. */
   survival_rate: number | null;
   build_compliance: IntelBuildCompliance;
+  /** Lifetime statistics from Albion, independent of the period; null until fetched or unlinked. */
+  lifetime?: IntelMemberLifetime | null;
+}
+
+/** A member's lifetime fame outside our fights, as Albion reports it (refreshed daily). */
+export interface IntelMemberLifetime {
+  pve: {
+    total: number;
+    royal: number;
+    outlands: number;
+    avalon: number;
+    hellgate: number;
+    corrupted_dungeon: number;
+    mists: number;
+  };
+  gathering: { total: number; fiber: number; hide: number; ore: number; rock: number; wood: number };
+  crafting: number;
+  fishing: number;
+  farming: number;
+  crystal_league: number;
+  stats_at: string | null;
+  fetched_at: string;
+}
+
+/** The guild's median member for each lifetime figure. */
+export interface IntelLifetimeMedians {
+  members: number;
+  pve: number;
+  gathering: number;
+  crafting: number;
+  fishing: number;
+  farming: number;
+}
+
+/** A player who killed the member; `weapon` is the tier-less id they used most. */
+export interface IntelKillerShare {
+  name: string;
+  guild_name: string | null;
+  weapon: string | null;
+  kills: number;
+}
+
+/** Who killed the member in the fights they attended (credited killer, not the last hit). */
+export interface IntelMemberDeaths {
+  total: number;
+  killers: IntelKillerShare[];
+  weapons: WeaponShare[];
 }
 
 /** Whether the member fought with the weapon of the build they signed up with. */
@@ -3291,6 +3338,8 @@ export interface IntelPlayer {
   roles: IntelRoleShare[];
   builds: IntelBuildUse[];
   comps: IntelPlayerComp[];
+  guild_lifetime?: IntelLifetimeMedians | null;
+  deaths?: IntelMemberDeaths;
 }
 
 /** One minute of a fight's momentum, from our side. */

@@ -8586,8 +8586,11 @@ export interface components {
             data: {
                 builds: components["schemas"]["BuildUse"][];
                 comps: components["schemas"]["PlayerCompUse"][];
+                /** @description Who killed the member in the fights they attended, and with what. */
+                deaths: components["schemas"]["MemberDeaths"];
                 /** @description Newest first, capped. */
                 fights: components["schemas"]["PlayerFightRow"][];
+                guild_lifetime?: null | components["schemas"]["LifetimeMedians"];
                 member: components["schemas"]["RosterMember"];
                 period: components["schemas"]["PeriodView"];
                 roles: components["schemas"]["RoleShare"][];
@@ -15068,6 +15071,21 @@ export interface components {
          * @enum {string}
          */
         FitStrategy: "greedy" | "best_fit";
+        /** @description Gathering fame by resource. */
+        GatheringFame: {
+            /** Format: int64 */
+            fiber: number;
+            /** Format: int64 */
+            hide: number;
+            /** Format: int64 */
+            ore: number;
+            /** Format: int64 */
+            rock: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            wood: number;
+        };
         /** @description Detail view including every participant. */
         GiveawayDetailView: components["schemas"]["GiveawayView"] & {
             /** @description Current entries, oldest first. */
@@ -15574,8 +15592,11 @@ export interface components {
         IntelPlayer: {
             builds: components["schemas"]["BuildUse"][];
             comps: components["schemas"]["PlayerCompUse"][];
+            /** @description Who killed the member in the fights they attended, and with what. */
+            deaths: components["schemas"]["MemberDeaths"];
             /** @description Newest first, capped. */
             fights: components["schemas"]["PlayerFightRow"][];
+            guild_lifetime?: null | components["schemas"]["LifetimeMedians"];
             member: components["schemas"]["RosterMember"];
             period: components["schemas"]["PeriodView"];
             roles: components["schemas"]["RoleShare"][];
@@ -15751,6 +15772,15 @@ export interface components {
              */
             unit_price: string;
         };
+        /** @description A player who killed the member. */
+        KillerShare: {
+            guild_name?: string | null;
+            /** Format: int64 */
+            kills: number;
+            name: string;
+            /** @description The weapon they killed the member with most often (tier stripped). */
+            weapon?: string | null;
+        };
         /**
          * @description Who held the running lead over a stretch of minutes.
          * @enum {string}
@@ -15801,6 +15831,24 @@ export interface components {
              * @description Cumulative XP required to reach this level.
              */
             xp: number;
+        };
+        /** @description The guild's median member for each lifetime figure, to read one member against. */
+        LifetimeMedians: {
+            /** Format: int64 */
+            crafting: number;
+            /** Format: int64 */
+            farming: number;
+            /** Format: int64 */
+            fishing: number;
+            /** Format: int64 */
+            gathering: number;
+            /**
+             * Format: int64
+             * @description Members with stored statistics.
+             */
+            members: number;
+            /** Format: int64 */
+            pve: number;
         };
         /**
          * @description Request body for linking the current Discord account to an Albion player.
@@ -15980,6 +16028,35 @@ export interface components {
              * @description Fights won.
              */
             wins: number;
+        };
+        /** @description Who killed a member in the period, and with what. */
+        MemberDeaths: {
+            /** @description Most frequent killers first, capped. */
+            killers: components["schemas"]["KillerShare"][];
+            /**
+             * Format: int64
+             * @description Stored kills of the member in the fights they attended.
+             */
+            total: number;
+            /** @description Weapons that killed the member, most frequent first, capped. */
+            weapons: components["schemas"]["WeaponShare"][];
+        };
+        /** @description A member's lifetime statistics as Albion reports them. */
+        MemberLifetime: {
+            /** Format: int64 */
+            crafting: number;
+            /** Format: int64 */
+            crystal_league: number;
+            /** Format: int64 */
+            farming: number;
+            /** @description When this app fetched them. */
+            fetched_at: string;
+            /** Format: int64 */
+            fishing: number;
+            gathering: components["schemas"]["GatheringFame"];
+            pve: components["schemas"]["PveFame"];
+            /** @description When Albion last updated the figures. */
+            stats_at?: string | null;
         };
         /** @description One member's contribution over the window. */
         MemberRow: {
@@ -17910,6 +17987,23 @@ export interface components {
             /** @description Desired flag states. Missing keys are left unchanged. */
             flags: components["schemas"]["TenantFeatureFlag"][];
         };
+        /** @description `PvE` fame by kind of content. */
+        PveFame: {
+            /** Format: int64 */
+            avalon: number;
+            /** Format: int64 */
+            corrupted_dungeon: number;
+            /** Format: int64 */
+            hellgate: number;
+            /** Format: int64 */
+            mists: number;
+            /** Format: int64 */
+            outlands: number;
+            /** Format: int64 */
+            royal: number;
+            /** Format: int64 */
+            total: number;
+        };
         /** @description Result of mark-all-read. */
         ReadAllResult: {
             /**
@@ -18497,6 +18591,7 @@ export interface components {
             last_fight_at?: string | null;
             /** Format: int64 */
             last_fight_id?: number | null;
+            lifetime?: null | components["schemas"]["MemberLifetime"];
             linked: boolean;
             /** Format: int64 */
             losses: number;

@@ -10,11 +10,56 @@ import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 
+export type RosterView = 'combat' | 'production';
+export type ProductionKey = 'pve' | 'gathering' | 'crafting' | 'fishing' | 'farming';
+export const PRODUCTION_KEYS: readonly ProductionKey[] = ['pve', 'gathering', 'crafting', 'fishing', 'farming'];
+
+export const PRODUCTION_LABELS: Readonly<Record<ProductionKey, TranslationKey>> = {
+  pve: 'intel.life.pve',
+  gathering: 'intel.life.gathering',
+  crafting: 'intel.life.crafting',
+  fishing: 'intel.life.fishing',
+  farming: 'intel.life.farming',
+};
+
+/** One lifetime figure of a member; null when Albion's statistics were never fetched for them. */
+export function lifetimeValue(member: IntelRosterMember, key: ProductionKey): number | null {
+  const life = member.lifetime;
+  if (!life) return null;
+  switch (key) {
+    case 'pve':
+      return life.pve.total;
+    case 'gathering':
+      return life.gathering.total;
+    default:
+      return life[key];
+  }
+}
+
+/** What the member earns most fame with outside PvP; null when every figure is 0 or unknown. */
+export function mainFocus(member: IntelRosterMember): ProductionKey | null {
+  let best: ProductionKey | null = null;
+  let top = 0;
+  for (const key of PRODUCTION_KEYS) {
+    const value = lifetimeValue(member, key) ?? 0;
+    if (value > top) {
+      top = value;
+      best = key;
+    }
+  }
+  return best;
+}
+
 /**
- * Intel players: every member's combat record over the selected period.
+ * Intel players: every member's record, in two views over the same rows.
+ *
+ * - **Combat**: the selected period's fights (attendance, K/D, build compliance...).
+ * - **Production**: lifetime fame Albion reports outside PvP (PvE, gathering, crafting, fishing,
+ *   farming), copied once a day; it ignores the period.
  *
  * Officers (`intel.report.view`) get the whole roster; everyone else gets only their own row,
  * decided by the backend, and a note says so. A row opens the member's page only when the
@@ -23,11 +68,22 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
 @Component({
   selector: 'app-intel-players',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, IntelPeriod, PageStack, RouterLink],
+  imports: [DataTable, DataTableCell, IntelPeriod, PageStack, RouterLink, Tabs],
   template: `
     <app-page-stack>
-      <app-intel-period />
-      <p class="text-xs" style="color: var(--color-text-secondary)">{{ t('intel.pl.hint') }}</p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <app-intel-period />
+        <app-tabs
+          variant="segmented"
+          [options]="viewOptions()"
+          [active]="view()"
+          [ariaLabel]="t('intel.pl.viewAria')"
+          (activeChange)="setView($event)"
+        />
+      </div>
+      <p class="text-xs" style="color: var(--color-text-secondary)">
+        {{ view() === 'production' ? productionHint() : t('intel.pl.hint') }}
+      </p>
       @if (data()?.scope === 'self') {
         <p class="text-xs" role="note" style="color: var(--color-text-secondary)">{{ t('intel.pl.selfNote') }}</p>
       }
@@ -127,6 +183,23 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
         <ng-template dataTableCell="last_fight" let-row>
           <span class="text-sm" style="color: var(--color-text-secondary)">{{ fmt.date(row.last_fight_at) }}</span>
         </ng-template>
+        <ng-template dataTableCell="pve" let-row>
+          <span class="mono">{{ lifetimeCell(row, 'pve') }}</span>
+        </ng-template>
+        <ng-template dataTableCell="gathering" let-row>
+          <span class="mono">{{ lifetimeCell(row, 'gathering') }}</span>
+        </ng-template>
+        <ng-template dataTableCell="crafting" let-row>
+          <span class="mono">{{ lifetimeCell(row, 'crafting') }}</span>
+        </ng-template>
+        <ng-template dataTableCell="fishing" let-row>
+          <span class="mono">{{ lifetimeCell(row, 'fishing') }}</span>
+        </ng-template>
+        <ng-template dataTableCell="farming" let-row>
+          <span class="mono">{{ lifetimeCell(row, 'farming') }}</span>
+        </ng-template>        <ng-template dataTableCell="focus" let-row>
+          <span class="text-sm" style="color: var(--color-text-secondary)">{{ focusLabel(row) }}</span>
+        </ng-template>
       </app-data-table>
 
       @if ((data()?.unlinked_players?.length ?? 0) > 0) {
@@ -168,8 +241,67 @@ export class IntelPlayersPage {
     ),
   );
 
-  protected readonly columns = computed<readonly DataTableColumn<IntelRosterMember>[]>(() => [
-    { key: 'member', label: 'intel.pl.member', searchable: true, sortable: true, accessor: (r) => r.username },
+  protected readonly view = signal<RosterView>('combat');
+
+  protected readonly viewOptions = computed<readonly TabOption[]>(() => [
+    { id: 'combat', label: this.t('intel.pl.viewCombat') },
+    { id: 'production', label: this.t('intel.pl.viewProduction') },
+  ]);
+
+  protected setView(id: string): void {
+    this.view.set(id === 'production' ? 'production' : 'combat');
+  }
+
+  /** When the freshest copy was fetched, or that none was. */
+  protected readonly productionHint = computed(() => {
+    const latest = (this.data()?.members ?? [])
+      .map((m) => m.lifetime?.fetched_at)
+      .filter((at): at is string => !!at)
+      .sort()
+      .at(-1);
+    return latest
+      ? this.t('intel.pl.productionHint', { date: this.fmt.date(latest) })
+      : this.t('intel.pl.productionNone');
+  });
+
+  protected lifetimeCell(row: IntelRosterMember, key: ProductionKey): string {
+    const value = lifetimeValue(row, key);
+    return value === null || value === 0 ? '—' : this.fmt.compact(value);
+  }
+
+  protected focusLabel(row: IntelRosterMember): string {
+    const focus = mainFocus(row);
+    return focus ? this.t(PRODUCTION_LABELS[focus]) : '—';
+  }
+
+  protected readonly columns = computed<readonly DataTableColumn<IntelRosterMember>[]>(() =>
+    this.view() === 'production' ? this.productionColumns : this.combatColumns,
+  );
+
+  private readonly memberColumn: DataTableColumn<IntelRosterMember> = {
+    key: 'member',
+    label: 'intel.pl.member',
+    searchable: true,
+    sortable: true,
+    accessor: (r) => r.username,
+  };
+
+  private readonly productionColumns: readonly DataTableColumn<IntelRosterMember>[] = [
+    this.memberColumn,
+    ...PRODUCTION_KEYS.map(
+      (key): DataTableColumn<IntelRosterMember> => ({
+        key,
+        label: PRODUCTION_LABELS[key],
+        sortable: true,
+        accessor: (r) => lifetimeValue(r, key) ?? -1,
+        align: 'right',
+      }),
+    ),
+    { key: 'focus', label: 'intel.life.focus', accessor: (r) => mainFocus(r) ?? '' },
+  ];
+
+  private readonly combatColumns: readonly DataTableColumn<IntelRosterMember>[] = [
+    this.memberColumn,
     { key: 'fights', label: 'intel.fights', sortable: true, accessor: (r) => r.fights, align: 'right' },
     { key: 'attendance', label: 'intel.pl.attendance', sortable: true, accessor: (r) => r.attendance_rate ?? -1, align: 'right' },
     { key: 'win_rate', label: 'intel.winRate', sortable: true, accessor: (r) => r.win_rate ?? -1, align: 'right' },
@@ -186,7 +318,7 @@ export class IntelPlayersPage {
     { key: 'weapons', label: 'intel.pl.weapons', accessor: (r) => this.weaponsLabel(r) },
     { key: 'role', label: 'intel.pl.mainRole', accessor: (r) => r.main_role },
     { key: 'last_fight', label: 'intel.pl.lastFight', sortable: true, accessor: (r) => r.last_fight_at ?? '' },
-  ]);
+  ];
 
   protected readonly trackMember = (row: IntelRosterMember): unknown => row.user_id;
 
