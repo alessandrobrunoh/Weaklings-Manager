@@ -6,8 +6,9 @@ This directory contains the battle list, battle detail analytics, multi-battle g
 
 ## Interface
 
-- The list uses `guild` and `me` tabs, supports `BattleSummary | FightListItem` rows, and sets page size 10 with a 300-second refresh interval.
-- The list state lives in the URL: `tab`, `search`, `outcome`, plus the table's `page`, `size` and `sort`. The filter bar and tabs write `tab`, `search` and `outcome`; the data table writes its own keys. Every change to that state reloads the list.
+- The list switches `guild` and `me` with a segmented `app-tabs` under the page header (refresh is a soft secondary action), supports `BattleSummary | FightListItem` rows, and sets page size 10 with a 300-second refresh interval shown as a countdown pill next to the scope title.
+- The list state lives in the URL: `tab`, `search`, `outcome`, plus the table's `page`, `size` and `sort`. The filter bar holds the search and a segmented outcome switch (All / Victory / Defeat / Draw / Unknown) in its primary slot; the data table writes its own keys. Every change to that state reloads the list. Selected personal battles open a floating pill bar with the "group selected" primary action.
+- Detail pages share the [combat UI](combat-ui/README.md) primitives: chart and summary blocks are `app-combat-panel` cards, main tables sit on the page background under a 22/700 section title, and `app-combat-back-link` leads back to the list.
 - The summary band shows figures for the rows on the page. The guild tab shows K/D or win rate and the largest fight; the personal tab shows deaths and players. Guild fights do not expose deaths yet, so the deaths column is personal only.
 - The table is in server mode with no cell accessors or comparators, so the client never filters the server's page again. Outcome uses `app-status-chip` with a tone override: victory is success, defeat is error, draw and unknown are neutral.
 - Detail types include tab/filter/role unions and enriched player/guild rows. The group page derives totals and K/D from loaded battles.

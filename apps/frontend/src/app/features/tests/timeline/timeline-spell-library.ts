@@ -37,8 +37,8 @@ interface LibrarySection {
   selector: 'app-timeline-spell-library',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="card p-3">
-      <h3 class="mb-2 text-sm font-semibold text-[var(--color-text)]">
+    <div class="tl-side">
+      <h3 class="tl-side__title mb-2">
         {{ t('tests.timeline.library') }}
       </h3>
 
@@ -95,15 +95,27 @@ interface LibrarySection {
       display: block;
       color: var(--color-text);
     }
+    /* Side panel next to the timeline track: a raised block inside the surface card. */
+    .tl-side {
+      padding: 1rem;
+      border-radius: var(--radius-cards);
+      background: var(--color-surface-2);
+    }
+    .tl-side__title {
+      margin-top: 0;
+      font-size: var(--ui-text-md);
+      font-weight: 700;
+      color: var(--color-text-heading, var(--color-text));
+    }
     .library-entry {
       display: flex;
       width: 100%;
       align-items: center;
       gap: 0.5rem;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-badges);
-      background-color: var(--color-surface-2, var(--color-surface));
-      padding: 0.25rem 0.5rem;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      background-color: var(--color-surface);
+      padding: 0.375rem 0.5rem;
       font-size: 0.75rem;
       color: var(--color-text);
       cursor: grab;

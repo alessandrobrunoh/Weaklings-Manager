@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 
@@ -27,9 +27,12 @@ import type {
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { CombatBackLink } from '../battles/combat-ui/combat-back-link';
+import { CombatPanel } from '../battles/combat-ui/combat-panel';
 import {
   type AbilitySlotView,
   abilityCatalogKey,
@@ -43,6 +46,7 @@ import {
 import { AlbionAbilitiesService } from '../../shared/services/albion-abilities.service';
 import { AlbionCatalogService } from '../../shared/services/albion-catalog.service';
 import { Chart, type ChartTableRow } from '../../shared/components/chart/chart';
+import { chartChrome, chartPalette } from '../../shared/components/chart/chart-theme';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import {
@@ -81,13 +85,6 @@ type EditorTab = 'setup' | 'timeline' | 'results';
 /** Which face of the Timeline tab is showing: the visual editor, or the same casts as a table. */
 type TimelineView = 'timeline' | 'table';
 
-/**
- * Ally and enemy HP lines. Side is identity, not state, so neither is a status colour: the enemy
- * line is neutral and dashed, which keeps the two apart without relying on hue alone.
- */
-const ALLY_LINE_COLOR = '#38bdf8';
-const ENEMY_LINE_COLOR = '#94a3b8';
-
 let groupSeq = 0;
 
 function emptyDefinition(): ScenarioDefinition {
@@ -125,8 +122,9 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
   selector: 'app-test-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    RouterLink,
     Chart,
+    CombatBackLink,
+    CombatPanel,
     Dialog,
     EmptyState,
     ErrorState,
@@ -155,7 +153,7 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
         (retry)="load(testId())"
       />
     } @else if (scenario(); as current) {
-      <a class="btn btn--ghost btn--sm -ml-2 mb-2" routerLink="/tests">← {{ t('tests.title') }}</a>
+      <app-combat-back-link link="/tests" [label]="t('tests.title')" />
       <app-entity-header
         [title]="current.name"
         [menuItems]="menuItems()"
@@ -189,7 +187,7 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
         <button
           entityPrimary
           type="button"
-          class="btn btn--primary inline-flex items-center gap-1.5"
+          class="btn btn--primary"
           [disabled]="running()"
           (click)="runNow()"
         >
@@ -207,10 +205,11 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
         />
 
         @if (dirty()) {
-          <div class="card flex flex-wrap items-center justify-between gap-2 p-3">
-            <app-status-chip value="unsaved" toneOverride="warning" [label]="t('tests.unsavedChanges')" />
+          <div class="td-banner" role="status">
+            <app-icon name="alert" size="1rem" />
+            <span class="td-banner__text">{{ t('tests.unsavedChanges') }}</span>
             @if (canManage()) {
-              <button type="button" class="btn btn--outline btn--sm" [disabled]="saving()" (click)="saveDefinition()">
+              <button type="button" class="btn btn--soft btn--sm" [disabled]="saving()" (click)="saveDefinition()">
                 {{ t('tests.saveChanges') }}
               </button>
             }
@@ -219,30 +218,27 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
 
         @switch (activeTab()) {
           @case ('setup') {
-            <section class="card p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h2 class="section-title">{{ t('tests.groups') }}</h2>
-                @if (canManage()) {
-                  <div class="flex items-center gap-2">
-                    <button type="button" class="btn btn--outline btn--sm" (click)="openBuildImport()">
-                      <app-icon name="search" size="0.75rem" />
-                      {{ t('tests.importBuild') }}
-                    </button>
-                    <button type="button" class="btn btn--outline btn--sm" (click)="openCompImport()">
-                      <app-icon name="search" size="0.75rem" />
-                      {{ t('tests.importComp') }}
-                    </button>
-                    <button type="button" class="btn btn--outline btn--sm" (click)="openScoutImport()">
-                      <app-icon name="search" size="0.75rem" />
-                      {{ t('tests.importScout') }}
-                    </button>
-                    <button type="button" class="btn btn--tonal btn--sm" (click)="addGroup()">
-                      <app-icon name="plus" size="0.75rem" />
-                      {{ t('tests.addGroup') }}
-                    </button>
-                  </div>
-                }
-              </div>
+            <app-combat-panel [heading]="t('tests.groups')">
+              @if (canManage()) {
+                <ng-container ngProjectAs="[panelActions]">
+                  <button type="button" class="btn btn--soft btn--sm" (click)="openBuildImport()">
+                    <app-icon name="search" size="0.75rem" />
+                    {{ t('tests.importBuild') }}
+                  </button>
+                  <button type="button" class="btn btn--soft btn--sm" (click)="openCompImport()">
+                    <app-icon name="search" size="0.75rem" />
+                    {{ t('tests.importComp') }}
+                  </button>
+                  <button type="button" class="btn btn--soft btn--sm" (click)="openScoutImport()">
+                    <app-icon name="search" size="0.75rem" />
+                    {{ t('tests.importScout') }}
+                  </button>
+                  <button type="button" class="btn btn--soft btn--sm" (click)="addGroup()">
+                    <app-icon name="plus" size="0.75rem" />
+                    {{ t('tests.addGroup') }}
+                  </button>
+                </ng-container>
+              }
               @if (draft().groups.length === 0) {
                 <app-empty-state [message]="t('tests.noGroups')" icon="activity" />
               } @else {
@@ -268,12 +264,12 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                                 <img
                                   [src]="combatIconFor(group.item_id)"
                                   alt=""
-                                  class="h-6 w-6 rounded shrink-0"
+                                  class="td-item-icon"
                                 />
                               }
                               <button
                                 type="button"
-                                class="btn btn--outline btn--sm whitespace-nowrap"
+                                class="btn btn--soft btn--sm whitespace-nowrap"
                                 [disabled]="!canManage()"
                                 (click)="openWeaponPicker(i)"
                               >
@@ -282,7 +278,7 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                               @if (group.item_id) {
                                 <button
                                   type="button"
-                                  class="btn btn--tonal btn--sm whitespace-nowrap"
+                                  class="btn btn--ghost btn--sm whitespace-nowrap"
                                   [disabled]="!canManage()"
                                   (click)="autoFillQwe(i)"
                                 >
@@ -363,42 +359,37 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                   </table>
                 </div>
               }
-            </section>
+            </app-combat-panel>
           }
 
           @case ('timeline') {
-            <section class="card p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h2 class="section-title">{{ t('tests.casts') }}</h2>
-                <div class="flex flex-wrap items-center gap-2">
-                  <app-tabs
-                    variant="segmented"
-                    [ariaLabel]="t('tests.timeline')"
-                    [options]="timelineViewOptions()"
-                    [active]="timelineView()"
-                    (activeChange)="switchTimelineView($event)"
-                  />
-                  @if (canManage()) {
-                    <button
-                      type="button"
-                      class="btn btn--tonal btn--sm"
-                      [disabled]="draft().groups.length === 0"
-                      (click)="addCast()"
-                    >
-                      <app-icon name="plus" size="0.75rem" />
-                      {{ t('tests.addCast') }}
-                    </button>
-                  }
-                </div>
-              </div>
+            <app-combat-panel [heading]="t('tests.casts')">
+              <ng-container ngProjectAs="[panelActions]">
+                <app-tabs
+                  variant="segmented"
+                  [ariaLabel]="t('tests.timeline')"
+                  [options]="timelineViewOptions()"
+                  [active]="timelineView()"
+                  (activeChange)="switchTimelineView($event)"
+                />
+                @if (canManage()) {
+                  <button
+                    type="button"
+                    class="btn btn--soft btn--sm"
+                    [disabled]="draft().groups.length === 0"
+                    (click)="addCast()"
+                  >
+                    <app-icon name="plus" size="0.75rem" />
+                    {{ t('tests.addCast') }}
+                  </button>
+                }
+              </ng-container>
 
               @if (timelineView() === 'table') {
                 @if (draft().casts.length === 0) {
                   <app-empty-state [message]="t('tests.noCasts')" icon="activity" />
                 } @else {
-                  <p class="text-xs text-[var(--color-text-secondary)] mb-3">
-                    {{ t('tests.targetsHint') }}
-                  </p>
+                  <p class="hint">{{ t('tests.targetsHint') }}</p>
                   <app-cast-table
                     [definition]="draft()"
                     [spellOptionsByGroup]="spellOptionsByGroup()"
@@ -455,10 +446,11 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                 </div>
               }
 
-              <p class="text-xs text-[var(--color-text-tertiary)] mt-3">
+              <p class="td-footnote">
+                <app-icon name="info" size="0.875rem" />
                 {{ t('tests.noGeometryWarning') }}
               </p>
-            </section>
+            </app-combat-panel>
           }
 
           @case ('results') {
@@ -480,24 +472,26 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
               </app-summary-band>
 
               @if (run.result.unknown_spells.length > 0 || run.result.casts_with_no_targets.length > 0) {
-                <div class="card flex flex-col gap-1 p-3" role="status">
-                  @if (run.result.unknown_spells.length > 0) {
-                    <p class="text-xs text-[var(--color-warning)]">
-                      <strong>{{ t('tests.unknownSpells') }}:</strong>
-                      {{ run.result.unknown_spells.join(', ') }}
-                    </p>
-                  }
-                  @if (run.result.casts_with_no_targets.length > 0) {
-                    <p class="text-xs text-[var(--color-warning)]">
-                      <strong>{{ t('tests.castsWithNoTargets') }}:</strong>
-                      {{ run.result.casts_with_no_targets.join(', ') }}
-                    </p>
-                  }
+                <div class="td-banner td-banner--block" role="status">
+                  <app-icon name="alert" size="1rem" />
+                  <div class="td-banner__text">
+                    @if (run.result.unknown_spells.length > 0) {
+                      <p>
+                        <strong>{{ t('tests.unknownSpells') }}:</strong>
+                        <span class="mono">{{ run.result.unknown_spells.join(', ') }}</span>
+                      </p>
+                    }
+                    @if (run.result.casts_with_no_targets.length > 0) {
+                      <p>
+                        <strong>{{ t('tests.castsWithNoTargets') }}:</strong>
+                        <span class="mono">{{ run.result.casts_with_no_targets.join(', ') }}</span>
+                      </p>
+                    }
+                  </div>
                 </div>
               }
 
-              <section class="card p-4">
-                <h2 class="section-title mb-3">{{ t('tests.hpOverTime') }}</h2>
+              <app-combat-panel [heading]="t('tests.hpOverTime')">
                 <app-chart
                   [option]="hpOverTimeOption()"
                   height="16rem"
@@ -505,11 +499,10 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                   [tableHead]="hpOverTimeTableHead()"
                   [tableRows]="hpOverTimeTableRows()"
                 />
-              </section>
+              </app-combat-panel>
 
-              <section class="card p-4">
-                <h2 class="section-title mb-3">{{ t('tests.unitOutcomes') }}</h2>
-                <div class="overflow-x-auto">
+              <app-combat-panel [heading]="t('tests.unitOutcomes')">
+                <div class="table-scroll">
                   <table class="table">
                     <thead>
                       <tr>
@@ -527,7 +520,7 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                         <tr>
                           <td class="font-mono text-xs">{{ unit.id }}</td>
                           <td>
-                            <span class="chip chip--neutral text-xs">
+                            <span class="chip chip--sm" [class.chip--info]="unit.side === 'ally'">
                               {{ unit.side === 'ally' ? t('tests.ally') : t('tests.enemy') }}
                             </span>
                           </td>
@@ -551,11 +544,10 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                     </tbody>
                   </table>
                 </div>
-              </section>
+              </app-combat-panel>
 
-              <section class="card p-4">
-                <h2 class="section-title mb-3">{{ t('tests.castLog') }}</h2>
-                <div class="overflow-x-auto">
+              <app-combat-panel [heading]="t('tests.castLog')">
+                <div class="table-scroll">
                   <table class="table">
                     <thead>
                       <tr>
@@ -585,14 +577,13 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                     </tbody>
                   </table>
                 </div>
-              </section>
+              </app-combat-panel>
 
-              <section class="card p-4">
-                <h2 class="section-title mb-3">{{ t('tests.pastRuns') }}</h2>
+              <app-combat-panel [heading]="t('tests.pastRuns')">
                 @if (runs().length === 0) {
-                  <p class="text-xs text-[var(--color-text-secondary)]">{{ t('tests.noPastRuns') }}</p>
+                  <p class="hint">{{ t('tests.noPastRuns') }}</p>
                 } @else {
-                  <div class="overflow-x-auto">
+                  <div class="table-scroll">
                     <table class="table">
                       <thead>
                         <tr>
@@ -617,11 +608,11 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                     </table>
                   </div>
                 }
-              </section>
+              </app-combat-panel>
             } @else {
               <app-empty-state [message]="t('tests.noRunsYet')" icon="activity">
                 @if (!running()) {
-                  <button type="button" class="btn btn--primary btn--sm" (click)="runNow()">
+                  <button type="button" class="btn btn--soft btn--sm" (click)="runNow()">
                     {{ t('tests.run') }}
                   </button>
                 }
@@ -714,19 +705,57 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
       display: block;
       color: var(--color-text);
     }
-    :host ::ng-deep .rounded-xl,
-    :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg,
-    :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg,
-    :host ::ng-deep .shadow-xl {
+    /* Inline banner (Kit · Feedback), warning tone. */
+    .td-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem 1rem;
+      padding: 0.875rem 1.25rem;
+      border: 1px solid color-mix(in oklab, var(--color-warning) 40%, transparent);
       border-radius: var(--radius-cards);
-      box-shadow: none;
+      background: color-mix(in oklab, var(--color-warning) 10%, var(--color-surface));
+      color: var(--color-text);
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
     }
-    :host ::ng-deep input,
-    :host ::ng-deep select,
-    :host ::ng-deep button {
-      border-radius: var(--radius-sm);
+    .td-banner--block {
+      flex-wrap: nowrap;
+      align-items: flex-start;
+    }
+    .td-banner > app-icon {
+      flex: none;
+      color: var(--color-warning);
+    }
+    .td-banner__text {
+      display: flex;
+      flex: 1 1 12rem;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .td-banner__text p {
+      margin: 0;
+    }
+    .td-item-icon {
+      width: 2rem;
+      height: 2rem;
+      flex-shrink: 0;
+      object-fit: contain;
+      border-radius: var(--radius-md);
+    }
+    .td-footnote {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      margin: 0;
+      color: var(--color-text-tertiary);
+      font-size: var(--ui-text-xs);
+    }
+    .td-footnote app-icon {
+      flex: none;
+      margin-top: 0.0625rem;
     }
     .timeline-layout {
       display: grid;
@@ -747,6 +776,7 @@ export class TestDetailPage {
   private readonly albionAbilities = inject(AlbionAbilitiesService);
   private readonly albionCatalog = inject(AlbionCatalogService);
   private readonly api = inject(ApiService);
+  private readonly theme = inject(ThemeService);
   private readonly auth = inject(AuthService);
   private readonly intel = inject(IntelService);
   private readonly route = inject(ActivatedRoute);
@@ -996,6 +1026,11 @@ export class TestDetailPage {
 
   protected readonly hpOverTimeOption = computed<EChartsOption>(() => {
     const points = this.hpOverTimePoints();
+    // Side is identity, not state: the ally line takes the chart theme's "us" colour and the enemy
+    // line is neutral and dashed, which keeps the two apart without relying on hue alone.
+    const isDark = this.theme.isDark();
+    const allyColor = chartPalette(isDark).ally;
+    const enemyColor = chartChrome(isDark).textMuted;
     return {
       aria: { enabled: true },
       grid: { left: 56, right: 16, top: 40, bottom: 40 },
@@ -1016,8 +1051,8 @@ export class TestDetailPage {
           data: points.map((point) => [point.time, point.allyHp]),
           symbol: 'none',
           step: 'end',
-          lineStyle: { width: 2, color: ALLY_LINE_COLOR },
-          itemStyle: { color: ALLY_LINE_COLOR },
+          lineStyle: { width: 2, color: allyColor },
+          itemStyle: { color: allyColor },
         },
         {
           name: this.t('tests.enemy'),
@@ -1025,8 +1060,8 @@ export class TestDetailPage {
           data: points.map((point) => [point.time, point.enemyHp]),
           symbol: 'none',
           step: 'end',
-          lineStyle: { width: 2, color: ENEMY_LINE_COLOR, type: 'dashed' },
-          itemStyle: { color: ENEMY_LINE_COLOR },
+          lineStyle: { width: 2, color: enemyColor, type: 'dashed' },
+          itemStyle: { color: enemyColor },
         },
       ],
     };

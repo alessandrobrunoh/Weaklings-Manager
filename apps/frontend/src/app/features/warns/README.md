@@ -8,7 +8,8 @@
 
 - `WarnsTab` is `register | escalations`, switched with `app-tabs` and stored in the `tab` query param.
 - The URL is the single source of truth: `tab`, `search`, `severity`, `status`, and the table's `page`, `size` and `sort`. Every query change reloads the page, so a filtered view can be shared.
-- `WarnStatusFilter` is `all | active | revoked` (segmented control in the filter bar's primary slot).
+- `WarnStatusFilter` is `all | active | revoked` (segmented control in the filter bar's primary slot); severity is a second segmented control among the facets.
+- The tabs are a segmented switch under the page header. Member cells show an avatar and the name like Officer · Members; severity is a chip (warning for warn, error for strike, with an alert icon) under the reason; escalation counts carry an alert icon. A missing permission shows as an info banner.
 - `IssueDraft` carries user, reason, severity, multiplier and expiry fields; the issue dialog is the primary action.
 - Row menus (`app-menu`) hold revoke (register, danger, confirmed in a dialog) and acknowledge (escalations).
 

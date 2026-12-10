@@ -34,9 +34,9 @@ interface TargetSection {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
-    <div class="card p-3">
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <h3 class="text-sm font-semibold text-[var(--color-text)]">
+    <div class="tl-side">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <h3 class="tl-side__title">
           {{ t('tests.timeline.inspector') }}
         </h3>
         <button
@@ -72,11 +72,11 @@ interface TargetSection {
             </div>
             @if (canManage()) {
               <div class="flex flex-wrap gap-1.5">
-                <button type="button" class="btn btn--outline btn--sm" (click)="buildRequested.emit()">
+                <button type="button" class="btn btn--soft btn--sm" (click)="buildRequested.emit()">
                   <app-icon name="search" size="0.75rem" />
                   {{ t('tests.timeline.pickBuild') }}
                 </button>
-                <button type="button" class="btn btn--outline btn--sm" (click)="weaponRequested.emit()">
+                <button type="button" class="btn btn--soft btn--sm" (click)="weaponRequested.emit()">
                   {{ casterGroup()?.item_id ? t('tests.changeWeapon') : t('tests.pickWeapon') }}
                 </button>
               </div>
@@ -201,7 +201,7 @@ interface TargetSection {
             <div class="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                class="btn btn--outline btn--sm"
+                class="btn btn--soft btn--sm"
                 [disabled]="!canManage()"
                 (click)="selectSide('enemy')"
               >
@@ -209,7 +209,7 @@ interface TargetSection {
               </button>
               <button
                 type="button"
-                class="btn btn--outline btn--sm"
+                class="btn btn--soft btn--sm"
                 [disabled]="!canManage()"
                 (click)="selectSide('ally')"
               >
@@ -253,6 +253,7 @@ interface TargetSection {
                       <label class="flex items-center gap-1.5 text-xs">
                         <input
                           type="checkbox"
+                          class="checkbox"
                           [checked]="current.target_ids.includes(unitId)"
                           [disabled]="!canManage()"
                           (change)="toggleUnit(unitId)"
@@ -269,7 +270,7 @@ interface TargetSection {
           @if (canManage()) {
             <button
               type="button"
-              class="btn btn--outline btn--sm w-full"
+              class="btn btn--danger btn--sm w-full"
               (click)="removed.emit(castIndex())"
             >
               <app-icon name="close" size="0.75rem" />
@@ -288,6 +289,18 @@ interface TargetSection {
     :host {
       display: block;
       color: var(--color-text);
+    }
+    /* Side panel next to the timeline track: a raised block inside the surface card. */
+    .tl-side {
+      padding: 1rem;
+      border-radius: var(--radius-cards);
+      background: var(--color-surface-2);
+    }
+    .tl-side__title {
+      margin: 0;
+      font-size: var(--ui-text-md);
+      font-weight: 700;
+      color: var(--color-text-heading, var(--color-text));
     }
     .group-toggle {
       display: flex;

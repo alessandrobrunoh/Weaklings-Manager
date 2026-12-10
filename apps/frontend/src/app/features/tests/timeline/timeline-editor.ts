@@ -413,7 +413,7 @@ const MAGNET_PX = 6;
       overscroll-behavior-x: contain;
       max-height: 32rem;
       border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-cards);
       background-color: var(--color-surface);
       touch-action: pan-x pan-y;
     }

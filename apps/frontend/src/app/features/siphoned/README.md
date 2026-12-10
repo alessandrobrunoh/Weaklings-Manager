@@ -6,7 +6,7 @@
 
 ## Interface
 
-- Header: refresh sits in the overflow menu; "Add manual entry" (outline) and "Import export" (primary) appear only with `siphoned.ingest`.
+- Header: refresh sits in the overflow menu; "Add manual entry" (soft) and "Import export" (primary) appear only with `siphoned.ingest`. Without that permission an info banner says so; the last refresh time is a pill beside the page hint.
 - Section tabs (`app-tabs`, underline): `balances` (default), `entries`, `batches`.
 - Summary band (`app-summary-band`): total deposited, total withdrawn, net, and members in debt. Always guild-wide.
 - Balances: `app-filter-bar` with a search box and a segmented Balance switch (All / In debt / In credit). The `app-data-table` is client-side, sortable on every numeric column, with a totals row that adds up the members in the current view.

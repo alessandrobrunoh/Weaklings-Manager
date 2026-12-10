@@ -98,7 +98,13 @@ function isOutcome(value: string): value is BattleOutcomeType {
     .battles-scope {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: 0.75rem;
+    }
+    .battles-scope__text {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-width: 0;
     }
     .battles-scope__meta {
       display: flex;
@@ -106,29 +112,58 @@ function isOutcome(value: string): value is BattleOutcomeType {
       align-items: center;
       gap: 0.5rem 0.75rem;
     }
+    .battles-countdown {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-height: 1.75rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: var(--radius-pills);
+      background: var(--color-surface);
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+      white-space: nowrap;
+    }
     .battle-date {
+      display: block;
+      font-weight: 600;
       white-space: nowrap;
     }
     .battle-duration {
       display: block;
       font-size: var(--ui-text-xs);
-      color: var(--color-text-secondary);
+      color: var(--color-text-tertiary);
     }
     .battles-selection {
       position: fixed;
-      inset-inline: var(--page-gap);
+      inset-inline: 1rem;
       bottom: max(1rem, env(safe-area-inset-bottom));
       z-index: 50;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 0.75rem 1rem;
+      padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+      border: 1px solid var(--color-border-popover, var(--color-border));
+      border-radius: var(--radius-pills);
+      background: var(--color-popover, var(--color-surface-2));
+      box-shadow: var(--shadow-menu, var(--shadow-2));
+    }
+    .battles-selection__count {
+      font-size: var(--ui-text-sm);
+      font-weight: 700;
+    }
+    .battles-selection__actions {
+      display: flex;
+      align-items: center;
       gap: 0.5rem;
     }
     @media (min-width: 40rem) {
       .battles-scope {
         flex-direction: row;
-        align-items: flex-start;
+        align-items: flex-end;
         justify-content: space-between;
       }
       .battles-selection {
@@ -141,12 +176,14 @@ function isOutcome(value: string): value is BattleOutcomeType {
   `,
   template: `
     <app-page-header [title]="t('battles.title')" [subtitle]="t('battles.subtitle')">
-      <button type="button" class="btn btn--outline btn--sm" [disabled]="loading()" (click)="refreshNow()">
-        <app-icon name="sparkles" size="0.875rem" />
+      <button type="button" class="btn btn--soft btn--sm" [disabled]="loading()" (click)="refreshNow()">
+        <app-icon name="refresh" size="0.875rem" />
         {{ t('battles.refresh_now') }}
       </button>
       <app-tabs
         pageTabs
+        variant="segmented"
+        [ariaLabel]="t('battles.title')"
         [options]="tabOptions()"
         [active]="tab()"
         (activeChange)="switchTab($event)"
@@ -159,7 +196,7 @@ function isOutcome(value: string): value is BattleOutcomeType {
       }
 
       <div class="battles-scope">
-        <div class="min-w-0">
+        <div class="battles-scope__text">
           <h2 class="section-title">
             {{ t(tab() === 'guild' ? 'battles.scope.guildTitle' : 'battles.scope.personalTitle') }}
           </h2>
@@ -177,7 +214,10 @@ function isOutcome(value: string): value is BattleOutcomeType {
               {{ t('battles.scope.reviewTrends') }}
             </a>
           }
-          <span class="hint num">{{ t('battles.next_refresh') }} {{ refreshCountdown() }}</span>
+          <span class="battles-countdown">
+            <app-icon name="refresh" size="0.875rem" />
+            {{ t('battles.next_refresh') }} <span class="num">{{ refreshCountdown() }}</span>
+          </span>
         </div>
       </div>
 
@@ -189,15 +229,14 @@ function isOutcome(value: string): value is BattleOutcomeType {
         (queryChange)="onSearch($event)"
         (clear)="clearFilters()"
       >
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('battles.outcome') }}</span>
-          <select class="select select--sm" [value]="outcome()" (change)="onOutcome($event)">
-            <option value="">{{ t('common.all') }}</option>
-            @for (option of outcomeOptions(); track option.value) {
-              <option [value]="option.value">{{ option.label }}</option>
-            }
-          </select>
-        </label>
+        <app-tabs
+          filterPrimary
+          variant="segmented"
+          [ariaLabel]="t('battles.outcome')"
+          [options]="outcomeTabs()"
+          [active]="outcome() || 'all'"
+          (activeChange)="onOutcome($event)"
+        />
       </app-filter-bar>
 
       @for (_ of [tab()]; track _) {
@@ -274,12 +313,12 @@ function isOutcome(value: string): value is BattleOutcomeType {
       }
 
       @if (tab() === 'me' && selectedBattleIds().length > 0) {
-        <div class="card battles-selection">
-          <span class="num text-sm font-medium">
-            {{ selectedBattleIds().length }} {{ t('battles.selected') }}
+        <div class="battles-selection" role="region" [attr.aria-label]="t('battles.group_selected')">
+          <span class="battles-selection__count" aria-live="polite">
+            <span class="num">{{ selectedBattleIds().length }}</span> {{ t('battles.selected') }}
           </span>
-          <div class="flex items-center gap-2">
-            <button type="button" class="btn btn--primary btn--sm inline-flex items-center gap-1.5" (click)="openSelectedGroup()">
+          <div class="battles-selection__actions">
+            <button type="button" class="btn btn--primary btn--sm" (click)="openSelectedGroup()">
               <app-icon name="swords" size="0.75rem" />
               {{ t('battles.group_selected') }}
             </button>
@@ -346,9 +385,11 @@ export class Battles {
     { id: 'guild', label: this.t('battles.guild') },
     { id: 'me', label: this.t('battles.my') },
   ]);
-  protected readonly outcomeOptions = computed(() =>
-    OUTCOMES.map((value) => ({ value, label: this.t(battleOutcomeLabel(value)) })),
-  );
+  /** Outcome filter as a segmented switch: "All" plus every displayed outcome. */
+  protected readonly outcomeTabs = computed<TabOption[]>(() => [
+    { id: 'all', label: this.t('common.all') },
+    ...OUTCOMES.map((value) => ({ id: value, label: this.t(battleOutcomeLabel(value)) })),
+  ]);
 
   /** Any change to what the server is asked for reloads the list. */
   private readonly requestKey = computed(() => {
@@ -532,8 +573,7 @@ export class Battles {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  protected onOutcome(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onOutcome(value: string): void {
     this.updateQuery({ [OUTCOME_PARAM]: isOutcome(value) ? value : null, page: '1' });
   }
 

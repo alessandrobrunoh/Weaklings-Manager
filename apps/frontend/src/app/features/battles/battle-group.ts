@@ -13,6 +13,7 @@ import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
+import { CombatPanel } from './combat-ui/combat-panel';
 
 interface AggregatedGuildStats {
   readonly name: string;
@@ -35,7 +36,7 @@ interface AggregatedGuildStats {
 @Component({
   selector: 'app-battle-group-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, ErrorState, Loading, PageHeader, PageStack, RouterLink, SummaryBand],
+  imports: [CombatPanel, DataTable, ErrorState, Loading, PageHeader, PageStack, RouterLink, SummaryBand],
   template: `
     @if (loading()) {
       <app-loading variant="detail" [label]="t('common.loading')" />
@@ -52,51 +53,51 @@ interface AggregatedGuildStats {
       <app-page-stack>
         <p class="hint max-w-3xl">{{ t('battles.group.personalDescription') }}</p>
 
-        <div class="flex flex-wrap gap-1.5">
+        <div class="flex flex-wrap gap-2">
           @for (id of battleIds(); track id) {
-            <a class="chip font-mono text-xs no-underline" [routerLink]="['/battles', id]">#{{ id }}</a>
+            <a class="chip chip--neutral font-mono no-underline" [routerLink]="['/battles', id]">#{{ id }}</a>
           }
         </div>
 
         <app-summary-band [ariaLabel]="t('battleDetail.group.summaryLabel')" [items]="summaryItems()" />
 
-        <section class="grid gap-4 xl:grid-cols-2">
-          <article class="card">
-            <h2 class="section-title">{{ t('battles.fame_chart') }}</h2>
-            @for (guild of aggregatedGuilds().slice(0, 8); track guild.name) {
-              <div class="bg__bar-row">
-                <span class="truncate" [class.font-bold]="guild.isOurGuild">
-                  {{ guild.name }}
-                  @if (guild.alliance_name) {
-                    <small class="text-secondary mono">[{{ guild.alliance_name }}]</small>
-                  }
-                </span>
-                <div class="bg__bar" [class.bg__bar--our]="guild.isOurGuild">
-                  <span [style.width.%]="percentage(guild.kill_fame, maxGuildFame())"></span>
+        <div class="bg__grid">
+          <app-combat-panel [heading]="t('battles.fame_chart')">
+            <div class="bg__bars">
+              @for (guild of aggregatedGuilds().slice(0, 8); track guild.name) {
+                <div class="bg__bar-row">
+                  <span class="bg__bar-name" [class.bg__bar-name--ours]="guild.isOurGuild">
+                    {{ guild.name }}
+                    @if (guild.alliance_name) {
+                      <small class="bg__bar-ally mono">[{{ guild.alliance_name }}]</small>
+                    }
+                  </span>
+                  <div class="bg__bar" [class.bg__bar--our]="guild.isOurGuild">
+                    <span [style.width.%]="percentage(guild.kill_fame, maxGuildFame())"></span>
+                  </div>
+                  <strong class="bg__bar-value">{{ formatCompact(guild.kill_fame) }}</strong>
                 </div>
-                <strong class="mono">{{ formatCompact(guild.kill_fame) }}</strong>
-              </div>
-            }
-          </article>
+              }
+            </div>
+          </app-combat-panel>
 
-          <article class="card">
-            <h2 class="section-title">{{ t('battles.kill_chart') }}</h2>
-            @for (guild of aggregatedGuilds().slice(0, 8); track guild.name) {
-              <div class="bg__bar-row">
-                <span class="truncate" [class.font-bold]="guild.isOurGuild">{{ guild.name }}</span>
-                <div class="bg__bar bg__bar--kills">
-                  <span [style.width.%]="percentage(guild.kills, maxGuildKills())"></span>
+          <app-combat-panel [heading]="t('battles.kill_chart')">
+            <div class="bg__bars">
+              @for (guild of aggregatedGuilds().slice(0, 8); track guild.name) {
+                <div class="bg__bar-row">
+                  <span class="bg__bar-name" [class.bg__bar-name--ours]="guild.isOurGuild">{{ guild.name }}</span>
+                  <div class="bg__bar bg__bar--kills">
+                    <span [style.width.%]="percentage(guild.kills, maxGuildKills())"></span>
+                  </div>
+                  <strong class="bg__bar-value">{{ guild.kills }} / {{ guild.deaths }} ({{ t('battles.kill_death') }} {{ formatDecimal(guild.kdRatio) }})</strong>
                 </div>
-                <strong class="mono">{{ guild.kills }} / {{ guild.deaths }} ({{ t('battles.kill_death') }} {{ formatDecimal(guild.kdRatio) }})</strong>
-              </div>
-            }
-          </article>
-        </section>
+              }
+            </div>
+          </app-combat-panel>
+        </div>
 
-        <section class="card p-0">
-          <div class="bg__head">
-            <h2 class="section-title">{{ t('battles.guild_breakdown') }}</h2>
-          </div>
+        <section class="bg__section" aria-labelledby="bg-breakdown">
+          <h2 id="bg-breakdown" class="section-title">{{ t('battles.guild_breakdown') }}</h2>
           <app-data-table
             [syncUrl]="false"
             [columns]="guildColumns"
@@ -108,12 +109,12 @@ interface AggregatedGuildStats {
           >
             <ng-template dataTableCell="name" let-row>
               <span class="bg__cell">
-                <span class="font-medium" [class.text-primary]="row.isOurGuild">{{ row.name }}</span>
+                <span class="font-semibold" [class.text-primary]="row.isOurGuild">{{ row.name }}</span>
                 @if (row.alliance_name) {
-                  <span class="chip text-xs py-0 px-1 font-mono">[{{ row.alliance_name }}]</span>
+                  <span class="chip chip--sm chip--muted font-mono">[{{ row.alliance_name }}]</span>
                 }
                 @if (row.isOurGuild) {
-                  <span class="chip chip--success text-xs py-0">{{ t('battleDetail.ourGuild') }}</span>
+                  <span class="chip chip--sm chip--success">{{ t('battleDetail.ourGuild') }}</span>
                 }
               </span>
             </ng-template>
@@ -136,11 +137,16 @@ interface AggregatedGuildStats {
       color: var(--color-text);
     }
     @layer components {
-      .bg__head {
-        padding: var(--card-padding) var(--card-padding) 0;
+      .bg__grid {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
       }
-      .bg__head .section-title {
-        margin-bottom: 0;
+      .bg__section {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
       }
       .bg__cell {
         display: inline-flex;
@@ -148,12 +154,36 @@ interface AggregatedGuildStats {
         align-items: center;
         gap: 0.5rem;
       }
+      .bg__bars {
+        display: flex;
+        flex-direction: column;
+        gap: 0.875rem;
+      }
       .bg__bar-row {
         align-items: center;
         display: grid;
         gap: 0.75rem;
         grid-template-columns: minmax(8rem, 1.3fr) minmax(6rem, 2fr) auto;
-        margin-top: 0.75rem;
+      }
+      .bg__bar-name {
+        min-width: 0;
+        overflow: hidden;
+        font-size: var(--ui-text-sm);
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bg__bar-name--ours {
+        font-weight: 800;
+      }
+      .bg__bar-ally {
+        color: var(--color-text-tertiary);
+        font-weight: 500;
+      }
+      .bg__bar-value {
+        font-size: var(--ui-text-sm);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
       @media (max-width: 640px) {
         .bg__bar-row {
@@ -176,7 +206,7 @@ interface AggregatedGuildStats {
       .bg__bar {
         background: var(--color-surface-2);
         border-radius: var(--radius-full);
-        height: 0.65rem;
+        height: 0.5rem;
         overflow: hidden;
       }
       .bg__bar span {

@@ -7,7 +7,7 @@ This is an application feature for saved combat scenarios, not a unit-test harne
 ## Interface
 
 - `Tests` switches between active and archived scenario lists and navigates to scenario details.
-- `TestDetailPage` heads the scenario with `app-entity-header` (one primary Run action, overflow menu for rename, new version and archive), switches Setup / Timeline / Results with `app-tabs`, and shows the latest run as an `app-summary-band`. Unsaved edits sit in a bar above the tabs.
+- `TestDetailPage` heads the scenario with `app-entity-header` (one primary Run action, overflow menu for rename, new version and archive), switches Setup / Timeline / Results with `app-tabs`, and shows the latest run as an `app-summary-band`. Unsaved edits sit in a warning banner above the tabs. Groups, casts and every results block are `app-combat-panel` cards (see [combat UI](../battles/combat-ui/README.md)); secondary actions are soft buttons, so Run stays the only primary action. The HP chart takes the chart theme's ally colour and a neutral dashed enemy line.
 - `hpOverTimeSeries` derives ally/enemy HP points from a scenario result.
 - The timeline editing boundary is documented in [timeline](timeline/README.md).
 

@@ -20,6 +20,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { CombatPanel } from '../battles/combat-ui/combat-panel';
 import { Chart, type ChartTableRow } from '../../shared/components/chart/chart';
 import { chartChrome, chartPalette } from '../../shared/components/chart/chart-theme';
 import { ErrorState } from '../../shared/components/error-state/error-state';
@@ -51,33 +52,19 @@ const VERDICT_TONE: Record<FightMomentumVerdict, ChipTone> = {
 @Component({
   selector: 'app-fight-momentum',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Chart, ErrorState, Loading, StatusChip, SummaryBand],
+  imports: [Chart, CombatPanel, ErrorState, Loading, StatusChip, SummaryBand],
   styles: `
     :host {
       display: block;
-    }
-    .momentum-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      margin-bottom: 0.75rem;
-    }
-    .verdict {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      min-width: 0;
     }
     .phases {
       display: flex;
       width: 100%;
       height: 0.5rem;
-      margin: 0.75rem 0 0.25rem;
+      margin-bottom: 0.5rem;
       overflow: hidden;
       border-radius: var(--radius-full);
-      background: var(--color-border);
+      background: var(--color-surface-2);
     }
     .phase {
       height: 100%;
@@ -89,22 +76,19 @@ const VERDICT_TONE: Record<FightMomentumVerdict, ChipTone> = {
     }
   `,
   template: `
-    <section class="card p-4" aria-labelledby="fight-momentum-title">
-      <div class="momentum-head">
-        <div class="verdict">
-          <h2 id="fight-momentum-title" class="section-title">{{ t('fights.momentum.title') }}</h2>
-          @if (timeline(); as data) {
-            <p class="hint">{{ verdictText() }}</p>
-          }
-        </div>
-        @if (timeline(); as data) {
-          <app-status-chip
-            [value]="data.summary.verdict"
-            [label]="t(verdictKey(data.summary.verdict))"
-            [toneOverride]="verdictTone()"
-          />
-        }
-      </div>
+    <app-combat-panel
+      headingId="fight-momentum-title"
+      [heading]="t('fights.momentum.title')"
+      [hint]="timeline() ? verdictText() : ''"
+    >
+      @if (timeline(); as data) {
+        <app-status-chip
+          panelActions
+          [value]="data.summary.verdict"
+          [label]="t(verdictKey(data.summary.verdict))"
+          [toneOverride]="verdictTone()"
+        />
+      }
 
       @if (loading()) {
         <app-loading variant="lines" [rows]="4" [label]="t('common.loading')" />
@@ -116,23 +100,25 @@ const VERDICT_TONE: Record<FightMomentumVerdict, ChipTone> = {
         } @else {
           <app-summary-band [ariaLabel]="t('fights.momentum.kpisAria')" [items]="summaryItems()" />
 
-          <div class="phases" role="img" [attr.aria-label]="t('fights.momentum.phasesAria')">
-            @for (phase of phaseBars(); track phase.start) {
-              <span
-                class="phase"
-                [style.width.%]="phase.width"
-                [style.background]="phase.color"
-                [attr.title]="phase.title"
-              ></span>
-            }
-          </div>
-          <div class="phase-legend hint">
-            <span>{{ t('fights.momentum.legendOurs') }}</span>
-            <span>{{ t('fights.momentum.legendTheirs') }}</span>
+          <div>
+            <div class="phases" role="img" [attr.aria-label]="t('fights.momentum.phasesAria')">
+              @for (phase of phaseBars(); track phase.start) {
+                <span
+                  class="phase"
+                  [style.width.%]="phase.width"
+                  [style.background]="phase.color"
+                  [attr.title]="phase.title"
+                ></span>
+              }
+            </div>
+            <div class="phase-legend hint">
+              <span>{{ t('fights.momentum.legendOurs') }}</span>
+              <span>{{ t('fights.momentum.legendTheirs') }}</span>
+            </div>
           </div>
 
           <app-chart
-            class="mt-3 block"
+            class="block"
             [option]="chartOption()"
             height="17rem"
             [label]="t('fights.momentum.chartAria')"
@@ -141,7 +127,7 @@ const VERDICT_TONE: Record<FightMomentumVerdict, ChipTone> = {
           />
         }
       }
-    </section>
+    </app-combat-panel>
   `,
 })
 export class FightMomentum {

@@ -30,6 +30,8 @@ import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { albionBattlesUrl } from './battle-metrics';
 import { battleOutcomeLabel, type BattleOutcomeType } from './battle-outcome';
+import { CombatBackLink } from './combat-ui/combat-back-link';
+import { CombatPanel } from './combat-ui/combat-panel';
 import { Chart, type ChartClickEvent, type ChartTableRow } from '../../shared/components/chart/chart';
 import { chartChrome, chartPalette } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
@@ -169,6 +171,8 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Chart,
+    CombatBackLink,
+    CombatPanel,
     DataTable,
     DataTableCell,
     Dialog,
@@ -188,9 +192,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
     @if (loading()) {
       <app-loading variant="detail" [label]="t('common.loading')" />
     } @else if (battle(); as detail) {
-      <a class="btn btn--ghost btn--sm mb-3 inline-flex no-underline" [routerLink]="['/battles']">
-        ← {{ t('nav.battles') }}
-      </a>
+      <app-combat-back-link [link]="['/battles']" [label]="t('nav.battles')" />
 
       <app-entity-header
         [title]="'#' + detail.battle_id"
@@ -210,6 +212,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
               [routerLink]="['/events', event.id]"
               [title]="t('battles.linkedEventHint')"
             >
+              <app-icon name="calendar" size="0.75rem" />
               {{ event.title }}
               @if (event.call_to_arms) {
                 · {{ t('events.call_to_arms') }}
@@ -236,7 +239,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
           <button
             entityPrimary
             type="button"
-            class="btn btn--primary btn--sm inline-flex items-center gap-1.5"
+            class="btn btn--primary btn--sm"
             [disabled]="scouting()"
             [title]="t('battleDetail.scoutHint')"
             (click)="scoutBattle(detail.battle_id)"
@@ -251,7 +254,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
         </div>
       </app-entity-header>
 
-      <div class="mb-4">
+      <div class="bd__tabs">
         <app-tabs
           [options]="tabOptions()"
           [active]="tab()"
@@ -263,8 +266,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
       <app-page-stack>
         <!-- OVERVIEW: matchup, timeline, momentum, breakdown charts -->
         @if (tab() === 'overview') {
-          <section class="card">
-            <h2 class="section-title">{{ t('battleDetail.matchup') }}</h2>
+          <app-combat-panel [heading]="t('battleDetail.matchup')">
             <div class="table-scroll">
               <table class="table" [attr.aria-label]="t('battleDetail.matchup')">
                 <thead>
@@ -281,8 +283,12 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
                 <tbody>
                   @for (row of matchupRows(); track row.key) {
                     <tr>
-                      <td>{{ row.side }}</td>
-                      <td class="font-medium">{{ row.force }}</td>
+                      <td>
+                        <span class="chip chip--sm" [class.chip--success]="row.key === 'ours'" [class.chip--error]="row.key === 'enemies'">
+                          {{ row.side }}
+                        </span>
+                      </td>
+                      <td class="font-semibold">{{ row.force }}</td>
                       <td class="text-right num">{{ formatAmount(row.players) }}</td>
                       <td class="text-right num">{{ formatAmount(row.kills) }}</td>
                       <td class="text-right num">{{ formatAmount(row.deaths) }}</td>
@@ -293,11 +299,9 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
                 </tbody>
               </table>
             </div>
-          </section>
+          </app-combat-panel>
 
-          <section class="card">
-            <h2 class="section-title">{{ t('battles.timeline_density') }}</h2>
-            <p class="hint mb-3">{{ t('battleDetail.timelineHint') }}</p>
+          <app-combat-panel [heading]="t('battles.timeline_density')" [hint]="t('battleDetail.timelineHint')">
             <app-chart
               [option]="timelineDensityOption()"
               height="16rem"
@@ -306,11 +310,9 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
               [tableRows]="timelineDensityTableRows()"
               (chartClick)="onTimelineChartClick($event)"
             />
-          </section>
+          </app-combat-panel>
 
-          <section class="card">
-            <h2 class="section-title">{{ t('battles.momentum') }}</h2>
-            <p class="hint mb-3">{{ t('battles.momentum_hint') }}</p>
+          <app-combat-panel [heading]="t('battles.momentum')" [hint]="t('battles.momentum_hint')">
             <app-chart
               [option]="momentumOption()"
               height="15rem"
@@ -318,11 +320,10 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
               [tableHead]="momentumTableHead()"
               [tableRows]="momentumTableRows()"
             />
-          </section>
+          </app-combat-panel>
 
-          <div class="grid gap-4 lg:grid-cols-3">
-            <section class="card">
-              <h2 class="section-title">{{ t('battles.fame_by_alliance') }}</h2>
+          <div class="bd__grid">
+            <app-combat-panel [heading]="t('battles.fame_by_alliance')">
               <app-chart
                 [option]="allianceFameOption()"
                 height="16rem"
@@ -330,10 +331,9 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
                 [tableHead]="allianceFameTableHead()"
                 [tableRows]="allianceFameTableRows()"
               />
-            </section>
+            </app-combat-panel>
 
-            <section class="card">
-              <h2 class="section-title">{{ t('battles.top_guilds_kd') }}</h2>
+            <app-combat-panel [heading]="t('battles.top_guilds_kd')">
               <app-chart
                 [option]="topGuildsKdOption()"
                 height="16rem"
@@ -341,11 +341,9 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
                 [tableHead]="topGuildsKdTableHead()"
                 [tableRows]="topGuildsKdTableRows()"
               />
-            </section>
+            </app-combat-panel>
 
-            <section class="card">
-              <h2 class="section-title">{{ t('battles.composition_by_side') }}</h2>
-              <p class="hint mb-3">{{ t('battles.composition_by_side_hint') }}</p>
+            <app-combat-panel [heading]="t('battles.composition_by_side')" [hint]="t('battles.composition_by_side_hint')">
               <app-chart
                 [option]="roleCompositionOption()"
                 height="14rem"
@@ -353,14 +351,13 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
                 [tableHead]="roleCompositionTableHead()"
                 [tableRows]="roleCompositionTableRows()"
               />
-            </section>
+            </app-combat-panel>
           </div>
         }
 
         <!-- PLAYERS: our honours, every player, IP against fame -->
         @else if (tab() === 'players') {
-          <section class="card">
-            <h2 class="section-title">{{ t('battleDetail.honors') }}</h2>
+          <app-combat-panel [heading]="t('battleDetail.honors')">
             <div class="table-scroll">
               <table class="table" [attr.aria-label]="t('battleDetail.honors')">
                 <thead>
@@ -395,7 +392,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
                 </tbody>
               </table>
             </div>
-          </section>
+          </app-combat-panel>
 
           <app-filter-bar
             [searchLabel]="t('battles.search_players')"
@@ -415,7 +412,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
             />
           </app-filter-bar>
 
-          <section class="card p-0">
+          <section class="bd__section" [attr.aria-label]="t('battles.players')">
             <app-data-table
               [syncUrl]="false"
               [columns]="playerColumns"
@@ -482,9 +479,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
             </app-data-table>
           </section>
 
-          <section class="card">
-            <h2 class="section-title">{{ t('battles.ip_performance') }}</h2>
-            <p class="hint mb-3">{{ t('battles.ip_performance_hint') }}</p>
+          <app-combat-panel [heading]="t('battles.ip_performance')" [hint]="t('battles.ip_performance_hint')">
             <app-chart
               [option]="ipPerformanceOption()"
               height="18rem"
@@ -492,15 +487,13 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
               [tableHead]="ipPerformanceTableHead()"
               [tableRows]="ipPerformanceTableRows()"
             />
-          </section>
+          </app-combat-panel>
         }
 
         <!-- GUILDS: alliances and guilds, as tables -->
         @else if (tab() === 'guilds') {
-          <section class="card p-0">
-            <div class="bd__head">
-              <h2 class="section-title">{{ t('battleDetail.sections.alliances') }}</h2>
-            </div>
+          <section class="bd__section" aria-labelledby="bd-alliances">
+            <h2 id="bd-alliances" class="section-title">{{ t('battleDetail.sections.alliances') }}</h2>
             <app-data-table
               [syncUrl]="false"
               [columns]="allianceColumns"
@@ -513,9 +506,9 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
             >
               <ng-template dataTableCell="name" let-row>
                 <span class="bd__cell">
-                  <span class="font-medium">{{ row.isSolo ? row.name : '[' + row.name + ']' }}</span>
+                  <span class="font-semibold">{{ row.isSolo ? row.name : '[' + row.name + ']' }}</span>
                   @if (row.isOurAlliance) {
-                    <span class="chip chip--success text-xs">{{ t('battles.allies') }}</span>
+                    <span class="chip chip--sm chip--success">{{ t('battles.allies') }}</span>
                   }
                 </span>
               </ng-template>
@@ -540,10 +533,8 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
             </app-data-table>
           </section>
 
-          <section class="card p-0">
-            <div class="bd__head">
-              <h2 class="section-title">{{ t('battles.guilds') }}</h2>
-            </div>
+          <section class="bd__section" aria-labelledby="bd-guilds">
+            <h2 id="bd-guilds" class="section-title">{{ t('battles.guilds') }}</h2>
             <app-data-table
               [syncUrl]="false"
               [columns]="guildColumns"
@@ -555,15 +546,18 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
             >
               <ng-template dataTableCell="name" let-row>
                 <span class="bd__cell flex-wrap">
-                  <span class="font-medium" [class.text-primary]="row.isOurGuild">{{ row.name }}</span>
+                  <span class="font-semibold" [class.text-primary]="row.isOurGuild">{{ row.name }}</span>
                   @if (row.alliance_name) {
-                    <span class="chip text-xs py-0 px-1 font-mono">[{{ row.alliance_name }}]</span>
+                    <span class="chip chip--sm chip--muted font-mono">[{{ row.alliance_name }}]</span>
                   }
                   @if (row.isOurGuild) {
-                    <span class="chip chip--success text-xs py-0">{{ t('battleDetail.ourGuild') }}</span>
+                    <span class="chip chip--sm chip--success">{{ t('battleDetail.ourGuild') }}</span>
                   }
                   @if (row.winner) {
-                    <span class="chip chip--success text-xs py-0">{{ t('battles.winner') }}</span>
+                    <span class="chip chip--sm chip--success">
+                      <app-icon name="trophy" size="0.75rem" />
+                      {{ t('battles.winner') }}
+                    </span>
                   }
                 </span>
               </ng-template>
@@ -605,14 +599,15 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
 
           @if (selectedTimelineMinute() !== null) {
             <div class="bd__note" role="status">
-              <span>{{ t('battleDetail.minute.showing', { minute: selectedTimelineMinute() ?? 0 }) }}</span>
-              <button type="button" class="btn btn--ghost btn--sm" (click)="clearTimelineMinuteFilter()">
+              <app-icon name="info" size="1rem" />
+              <span class="bd__note-text">{{ t('battleDetail.minute.showing', { minute: selectedTimelineMinute() ?? 0 }) }}</span>
+              <button type="button" class="btn btn--soft btn--sm" (click)="clearTimelineMinuteFilter()">
                 {{ t('battleDetail.minute.showAll') }}
               </button>
             </div>
           }
 
-          <section class="card p-0">
+          <section class="bd__section" [attr.aria-label]="t('battles.kill_feed')">
             <app-data-table
               [syncUrl]="false"
               [columns]="killColumns"
@@ -672,7 +667,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
               <ng-template dataTableCell="gear" let-row>
                 <button
                   type="button"
-                  class="btn btn--outline btn--sm"
+                  class="btn btn--soft btn--sm"
                   [attr.aria-label]="t('battleDetail.gear.aria', { victim: row.victim.name })"
                   (click)="openGear(row)"
                 >
@@ -684,17 +679,13 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
 
           @if (gearKill(); as kill) {
             <app-dialog [title]="t('battleDetail.gear.title')" size="lg" (closed)="closeGear()">
-              <div class="grid gap-4 md:grid-cols-2">
-                <section class="card">
-                  <h3 class="section-title">{{ t('battles.lostGear') }}</h3>
-                  <p class="hint mb-3">{{ kill.victim.name }}</p>
+              <div class="bd__gear">
+                <app-combat-panel [level]="3" [heading]="t('battles.lostGear')" [hint]="kill.victim.name">
                   <app-equipment-grid [items]="participantLoadout(kill, 'victim')" />
-                </section>
-                <section class="card">
-                  <h3 class="section-title">{{ t('battles.killer_loadout') }}</h3>
-                  <p class="hint mb-3">{{ kill.killer.name }}</p>
+                </app-combat-panel>
+                <app-combat-panel [level]="3" [heading]="t('battles.killer_loadout')" [hint]="kill.killer.name">
                   <app-equipment-grid [items]="participantLoadout(kill, 'killer')" />
-                </section>
+                </app-combat-panel>
               </div>
             </app-dialog>
           }
@@ -702,7 +693,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
       </app-page-stack>
     } @else if (notFound()) {
       <app-error-state variant="not-found" [message]="t('ui.errorState.notFound')" [hint]="t('ui.errorState.notFoundHint')">
-        <a class="btn btn--outline btn--sm no-underline" [routerLink]="['/battles']">{{ t('nav.battles') }}</a>
+        <a class="btn btn--soft btn--sm no-underline" [routerLink]="['/battles']">{{ t('nav.battles') }}</a>
       </app-error-state>
     } @else {
       <app-error-state [message]="t('common.error')" [retryLabel]="t('common.retry')" (retry)="load()" />
@@ -713,48 +704,61 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
       display: block;
       color: var(--color-text);
     }
-    :host ::ng-deep .rounded-xl,
-    :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg,
-    :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg,
-    :host ::ng-deep .shadow-xl {
-      border-radius: var(--radius-cards);
-      box-shadow: none;
-    }
     @layer components {
-      .bd__head {
-        padding: var(--card-padding) var(--card-padding) 0;
+      .bd__tabs {
+        margin-bottom: 1.5rem;
       }
-      .bd__head .section-title {
-        margin-bottom: 0;
+      .bd__grid {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+      }
+      /* A titled block that sits on the page background (tables, like Officer · Members). */
+      .bd__section {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
+      }
+      .bd__gear {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
       }
       .bd__cell {
         display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: 0.75rem;
         min-width: 0;
       }
+      /* Item icon, 32px "in lists" from the kit's item icons. */
       .bd__icon {
         width: 2rem;
         height: 2rem;
         flex-shrink: 0;
         object-fit: contain;
-        padding: 0.125rem;
-        border-radius: var(--radius-sm);
-        background: var(--color-surface-2);
+        border-radius: var(--radius-md);
       }
+      /* Inline info banner (Kit · Feedback). */
       .bd__note {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem 1rem;
-        padding: 0.5rem var(--card-padding);
-        border: 1px solid var(--color-border);
+        gap: 0.75rem 1rem;
+        padding: 0.875rem 1.25rem;
+        border: 1px solid color-mix(in oklab, var(--color-info) 35%, transparent);
         border-radius: var(--radius-cards);
-        background: var(--color-surface-2);
+        background: color-mix(in oklab, var(--color-info) 10%, var(--color-surface));
+        color: var(--color-text);
         font-size: var(--ui-text-sm);
+        font-weight: 600;
+      }
+      .bd__note app-icon {
+        color: var(--color-info);
+      }
+      .bd__note-text {
+        flex: 1 1 12rem;
+        min-width: 0;
       }
     }
   `,
