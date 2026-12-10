@@ -1141,6 +1141,7 @@ async fn update_island_tab(
         (status = 404, description = "Not found", body = ProblemDetails)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn set_tab_occupancy(
     user: UserContext,
     Extension(perms): Extension<Permissions>,

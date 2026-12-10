@@ -1254,7 +1254,7 @@ pub fn ip_buckets(gaps: impl IntoIterator<Item = f64>) -> Vec<IpBucket> {
 /// The killer minus the victim item power, when both are known.
 fn ip_gap(kill: &battle_kill::Model) -> Option<f64> {
     (kill.killer_item_power > 0.0 && kill.victim_item_power > 0.0)
-        .then(|| kill.killer_item_power - kill.victim_item_power)
+        .then_some(kill.killer_item_power - kill.victim_item_power)
 }
 
 /// The credited killer's name and key, else the last hit's.

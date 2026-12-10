@@ -80,12 +80,15 @@ struct CatalogKey {
     max_pages: u64,
 }
 
+/// Cache key of one battle: the Albion server and the battle id.
+type BattleKey = (String, i64);
+
 /// Service exposing `AlbionBB` operations, with shared, cached lookups.
 #[derive(Clone)]
 pub struct AlbionBbService {
     client: AlbionBbApiClient,
-    battle_cache: Arc<TtlCache<(String, i64), Arc<AlbionBbBattleDetail>>>,
-    kills_cache: Arc<TtlCache<(String, i64), Arc<Vec<AlbionBbKillEvent>>>>,
+    battle_cache: Arc<TtlCache<BattleKey, Arc<AlbionBbBattleDetail>>>,
+    kills_cache: Arc<TtlCache<BattleKey, Arc<Vec<AlbionBbKillEvent>>>>,
     guild_cache: Arc<TtlCache<(String, String), AlbionBbGuildInfo>>,
     player_cache: Arc<TtlCache<(String, String), serde_json::Value>>,
     catalog_cache: Arc<TtlCache<CatalogKey, Arc<Vec<AlbionBbBattleSummary>>>>,
