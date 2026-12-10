@@ -27,6 +27,12 @@ import { NavAccess } from '../nav-access.service';
       border-top: 1px solid var(--color-border);
       background: var(--color-surface);
     }
+    /* Component styles sit outside Tailwind's utilities layer, so lg:hidden alone cannot win. */
+    @media (min-width: 64rem) {
+      .bottom-nav {
+        display: none;
+      }
+    }
     .bottom-nav__item {
       display: flex;
       flex: 1;

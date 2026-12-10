@@ -104,11 +104,17 @@ import { ProfileMenu } from './profile-menu';
       font-weight: 700;
       letter-spacing: -0.01em;
     }
+    /* Desktop only; component styles sit outside Tailwind's utilities layer, so set display here. */
     .links {
-      display: flex;
+      display: none;
       align-items: center;
       gap: 0.25rem;
       min-width: 0;
+    }
+    @media (min-width: 64rem) {
+      .links {
+        display: flex;
+      }
     }
     .guild-panel {
       position: absolute;
