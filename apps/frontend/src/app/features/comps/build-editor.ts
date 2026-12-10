@@ -728,7 +728,7 @@ interface Target {
           @if (target(); as open) {
             <aside id="be-inspector" class="be-inspector" aria-labelledby="be-insp-title" (keydown.escape)="closeSlot()">
               <div class="be-insp-head">
-                <h2 class="be-insp-title" id="be-insp-title" tabindex="-1" #inspectorTitle>{{ inspectorTitle() }}</h2>
+                <h2 class="be-insp-title" id="be-insp-title" tabindex="-1" #inspectorTitleEl>{{ inspectorTitle() }}</h2>
                 <button type="button" class="btn btn--ghost btn--icon" [attr.aria-label]="t('common.close')" (click)="closeSlot()">
                   <app-icon name="close" size="1.125rem" />
                 </button>
@@ -893,7 +893,7 @@ export class BuildEditorPage {
   private readonly catalogService = inject(AlbionCatalogService);
   private readonly abilitiesService = inject(AlbionAbilitiesService);
 
-  private readonly inspectorTitleRef = viewChild<ElementRef<HTMLElement>>('inspectorTitle');
+  private readonly inspectorTitleRef = viewChild<ElementRef<HTMLElement>>('inspectorTitleEl');
 
   protected readonly glyph = roleGlyph;
   protected readonly roleKey = roleLabelKey;

@@ -41,7 +41,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
   `,
   template: `
     @if (showImage()) {
-      <img [src]="src()" [attr.alt]="alt()" loading="lazy" decoding="async" (error)="failedSrc.set(src())" />
+      <img [src]="src()" [attr.alt]="alt()" loading="lazy" decoding="async" (error)="failedSrc.set(src() ?? null)" />
     } @else {
       <span [attr.aria-hidden]="alt() ? null : 'true'" [attr.aria-label]="alt() || null">{{ fallback() }}</span>
     }

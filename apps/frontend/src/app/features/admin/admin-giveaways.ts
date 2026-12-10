@@ -723,7 +723,12 @@ export class AdminGiveaways {
   protected async confirmPending(action: PendingAction): Promise<void> {
     this.acting.set(true);
     try {
-      await firstValueFrom(this.api.post(`api/giveaways/${action.giveaway.id}/${action.kind}`));
+      const id = action.giveaway.id;
+      await firstValueFrom(
+        action.kind === 'draw'
+          ? this.api.post(`api/giveaways/${id}/draw`)
+          : this.api.post(`api/giveaways/${id}/cancel`),
+      );
       this.pending.set(null);
       this.toasts.success(this.t(action.kind === 'draw' ? 'giveaways.drawn' : 'giveaways.cancelled'));
       await Promise.all([this.loadLive(), this.loadLogs()]);

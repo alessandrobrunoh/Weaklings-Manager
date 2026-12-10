@@ -148,7 +148,10 @@ describe('Splits Component', () => {
   let fixture: ComponentFixture<Splits>;
 
   const mockApiService = {
-    get: vi.fn().mockImplementation((url: string) => {
+    get: vi.fn().mockImplementation((url: string, params?: { status?: string }) => {
+      if (params?.status === 'awaiting_event') {
+        return of({ items: [], total_items: 0, total_pages: 1, current_page: 1, limit: 10 });
+      }
       if (url.includes('summary')) {
         return of({
           total_net_distributed: 24_500_000,

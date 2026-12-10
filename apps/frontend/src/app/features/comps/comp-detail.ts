@@ -2136,7 +2136,7 @@ export class CompDetailPage {
     try {
       const price = await firstValueFrom(this.api.get<CompPriceView>(`api/comps/${compId}/price`));
       if (compId !== this.compId()) return;
-      this.compPrice.set(price);
+      this.compPrice.set(price?.total != null && Array.isArray(price.builds) ? price : null);
     } catch {
       if (compId !== this.compId()) return;
       this.compPrice.set(null);

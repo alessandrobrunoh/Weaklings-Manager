@@ -682,7 +682,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
                         <app-split-glyph name="circle" size="0.875rem" />
                       }
                       <span>{{ step.label }}</span>
-                      <span class="sr-only">{{ step.done ? t('splits.step.done') : t('splits.step.todo') }}</span>
+                      <span class="sr-only">{{ ' ' + (step.done ? t('splits.step.done') : t('splits.step.todo')) }}</span>
                     </li>
                   }
                 </ul>

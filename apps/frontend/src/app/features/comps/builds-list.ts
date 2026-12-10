@@ -858,7 +858,11 @@ export class BuildsList {
   private async post(id: number, action: 'archive' | 'unarchive', success: string): Promise<boolean> {
     this.saving.set(true);
     try {
-      await firstValueFrom(this.api.post(`api/comps/builds/${id}/${action}`, {}));
+      await firstValueFrom(
+        action === 'archive'
+          ? this.api.post(`api/comps/builds/${id}/archive`, {})
+          : this.api.post(`api/comps/builds/${id}/unarchive`, {}),
+      );
       await this.load();
       this.toasts.success(success);
       return true;

@@ -51,7 +51,6 @@ import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
-import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import {
   SearchDialog,
@@ -251,7 +250,6 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
     ErrorState,
     Icon,
     NgTemplateOutlet,
-    PageHeader,
     PageStack,
     RouterLink,
     SearchDialog,

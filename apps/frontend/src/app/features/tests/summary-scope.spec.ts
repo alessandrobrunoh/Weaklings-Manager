@@ -20,7 +20,7 @@ describe('paginated summaries', () => {
         { provide: ApiService, useValue: { get: vi.fn(() => of({ items, total_items: 100 })) } },
         { provide: AuthService, useValue: { hasPermission: () => true } },
         { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
-        { provide: TranslateService, useValue: { t: (key: string) => key } },
+        { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en-US' } },
       ],
     });
   }
