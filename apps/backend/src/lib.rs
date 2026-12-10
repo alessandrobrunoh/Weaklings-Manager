@@ -109,11 +109,15 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
         String::new(),
     );
 
+    // Shared by `POST /api/battles/refresh` and the battle-sync workers it wakes.
+    let battle_refresh_hub = backend_battles::battles::refresh::BattleRefreshHub::new();
+
     // Workers reload guild/region from the tenant row. Set the dependencies
     // before the boot loop so `ensure_sync_workers` can see them.
     registry.set_workers(std::sync::Arc::new(crate::tenant_workers::TenantWorkers {
         albionbb_service: albionbb_service.clone(),
         albiondata_service: albiondata_service.clone(),
+        battle_refresh_hub: battle_refresh_hub.clone(),
     }));
     // The one spawn point for periodic loops (fanout and mirror retry today).
     let runtime = backend_runtime::spawn_all(
@@ -200,6 +204,7 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::Extension(albiondata_service))
         .layer(axum::Extension(albionbb_service))
         .layer(axum::Extension(battles_service))
+        .layer(axum::Extension(battle_refresh_hub))
         .layer(axum::Extension(regear_guild_context))
         .layer(axum::Extension(backend_intel::cache::ReportCache::new()))
         .layer(axum::Extension(

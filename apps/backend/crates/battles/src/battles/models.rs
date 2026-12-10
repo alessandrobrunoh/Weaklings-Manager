@@ -91,6 +91,21 @@ pub struct BattleSummary {
     /// Clients must render the value rather than deriving their own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<BattleOutcome>,
+    /// The calling player's own line in this battle. Set only by `GET /api/battles/me`, so the
+    /// personal list needs no per-battle detail request to show the player's kills and deaths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personal: Option<PersonalBattleStats>,
+}
+
+/// One player's stat line in a battle, as stored in the battle evidence.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct PersonalBattleStats {
+    /// Kills the player landed.
+    pub kills: i64,
+    /// Deaths the player suffered.
+    pub deaths: i64,
+    /// Fame earned by the player's kills.
+    pub kill_fame: i64,
 }
 
 /// A kill participant (killer or victim).
@@ -226,6 +241,7 @@ impl From<&AlbionBbBattleSummary> for BattleSummary {
             guilds,
             fight: None,
             outcome: None,
+            personal: None,
         }
     }
 }

@@ -27,6 +27,16 @@ pub struct ApiResponseBattleDetail {
     pub data: crate::battles::models::BattleDetail,
 }
 
+/// `OpenAPI` schema wrapper for the battle refresh state.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ApiResponseBattleRefreshStatus {
+    /// Indicates the outcome of the request, always "success".
+    #[schema(example = "success")]
+    pub status: String,
+    /// The refresh state.
+    pub data: crate::battles::refresh::BattleRefreshStatus,
+}
+
 /// Concrete paginated `BattleSummary` response schema for `OpenAPI`.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PaginatedBattleSummary {

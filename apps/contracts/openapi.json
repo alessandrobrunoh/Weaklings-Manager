@@ -2174,6 +2174,230 @@
         ],
         "type": "object"
       },
+      "ApiResponseBattleRefreshStatus": {
+        "description": "`OpenAPI` schema wrapper for the battle refresh state.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BattleRefreshStatus",
+            "description": "The refresh state."
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "BattleRefreshRun": {
+        "description": "One refresh run, running or finished.",
+        "properties": {
+          "error": {
+            "description": "Why the run stopped early or failed, when it did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failed": {
+            "description": "Battles whose fetch failed; they are tried again on a later cycle.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fights_seeded": {
+            "description": "Fights created for stored battles that had none.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "finished_at": {
+            "description": "When it finished (RFC 3339); absent while it runs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RefreshMode",
+            "description": "What the run does."
+          },
+          "pages_scanned": {
+            "description": "Upstream catalog pages read.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "phase": {
+            "description": "The step it is on (`recent`, `settle`, `backfill`, `fights`, `repair`, `intel`, `done`).",
+            "type": "string"
+          },
+          "refreshed": {
+            "description": "Stored battles fetched again (recent, partial or forced).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repaired": {
+            "description": "Stored battles re-derived from their evidence.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "When it started (RFC 3339).",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Battles stored for the first time.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RefreshTrigger",
+            "description": "Why it started."
+          }
+        },
+        "required": [
+          "mode",
+          "trigger",
+          "started_at",
+          "phase",
+          "stored",
+          "refreshed",
+          "failed",
+          "pages_scanned",
+          "fights_seeded",
+          "repaired"
+        ],
+        "type": "object"
+      },
+      "BattleRefreshStatus": {
+        "description": "Refresh state of the caller's tenant, as `GET` and `POST /api/battles/refresh` return it.",
+        "properties": {
+          "available": {
+            "description": "Whether this tenant has a battle-sync worker that can run a refresh.",
+            "type": "boolean"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BattleRefreshRun",
+                "description": "The run in progress, if any."
+              }
+            ]
+          },
+          "force_retry_after_seconds": {
+            "description": "Seconds until a forced refresh is accepted again; absent when it is accepted now.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BattleRefreshRun",
+                "description": "The last finished run, if any since the server started."
+              }
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RefreshOutcome",
+                "description": "The answer to this request. Absent on `GET`."
+              }
+            ]
+          },
+          "retry_after_seconds": {
+            "description": "Seconds until a normal refresh is accepted again; absent when it is accepted now.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "running": {
+            "description": "Whether a run is in progress or queued.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "running"
+        ],
+        "type": "object"
+      },
+      "PersonalBattleStats": {
+        "description": "One player's stat line in a battle, as stored in the battle evidence.",
+        "properties": {
+          "deaths": {
+            "description": "Deaths the player suffered.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "description": "Fame earned by the player's kills.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "description": "Kills the player landed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kills",
+          "deaths",
+          "kill_fame"
+        ],
+        "type": "object"
+      },
+      "RefreshMode": {
+        "description": "What a refresh run does.",
+        "enum": [
+          "normal",
+          "force"
+        ],
+        "type": "string"
+      },
+      "RefreshOutcome": {
+        "description": "The answer to a refresh request.",
+        "enum": [
+          "started",
+          "already_running",
+          "cooldown",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "RefreshTrigger": {
+        "description": "Why a run started.",
+        "enum": [
+          "schedule",
+          "manual"
+        ],
+        "type": "string"
+      },
       "ApiResponseBattleEconomy": {
         "description": "`OpenAPI` schema wrapper for one battle's economy view.",
         "properties": {
@@ -12527,6 +12751,17 @@
               {
                 "$ref": "#/components/schemas/BattleOutcome",
                 "description": "Our side's outcome, decided by [`crate::battles::outcome`].\n\nAbsent only on summaries that never passed through a guild-scoped\nservice call, because the rule needs to know which guilds are ours.\nClients must render the value rather than deriving their own."
+              }
+            ]
+          },
+          "personal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalBattleStats",
+                "description": "The calling player's own line in this battle. Set only by `GET /api/battles/me`, so the\npersonal list needs no per-battle detail request to show the player's kills and deaths."
               }
             ]
           },
@@ -39660,7 +39895,7 @@
     },
     "/api/battles/me": {
       "get": {
-        "description": "Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's battles, fetches each battle's detail (cached 24h), and keeps only those whose players list contains the linked Albion player id. Results are sorted newest-first and paginated locally.",
+        "description": "Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Reads the stored battles only (no upstream request): the battles whose stored player lines match the linked Albion player id (or name, for rows stored without an id). Each summary carries the caller's own kills, deaths and kill fame in `personal`. Results are sorted newest-first and paginated locally.",
         "operationId": "list_my_battles",
         "parameters": [
           {
@@ -39800,6 +40035,127 @@
           }
         ],
         "summary": "List battles the calling user participated in (linked Albion character)",
+        "tags": [
+          "battles"
+        ]
+      }
+    },
+    "/api/battles/refresh": {
+      "get": {
+        "description": "Whether a sync run is in progress (with its phase and counters), the last finished run, and how long until a normal or forced refresh is accepted again. Poll it after `POST /api/battles/refresh` and reload the battle list once `running` is false.",
+        "operationId": "get_refresh_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseBattleRefreshStatus"
+                }
+              }
+            },
+            "description": "Refresh state"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing the fights.view permission"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "fights.view"
+            ]
+          }
+        ],
+        "summary": "Get the battle sync refresh state",
+        "tags": [
+          "battles"
+        ]
+      },
+      "post": {
+        "description": "Wakes the tenant's battle-sync worker. A normal refresh (`fights.edit`) stores new battles, refetches recent and partial ones and continues the backfill. `force=true` (`admin.settings.manage`) walks the whole upstream catalog bypassing the caches, stores or refetches every missing, recent or partial battle, seeds missing fights and re-derives every stored battle. One run at a time per tenant; a normal refresh is accepted every 5 minutes and a forced one every 15. The body says whether the run `started`, one is `already_running`, the request hit the `cooldown` (see `retry_after_seconds` / `force_retry_after_seconds`) or the tenant has no worker (`unavailable`).",
+        "operationId": "request_refresh",
+        "parameters": [
+          {
+            "description": "`true` for the admin-only forced refresh. Defaults to a normal refresh.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseBattleRefreshStatus"
+                }
+              }
+            },
+            "description": "Not started: already running, cooling down or unavailable"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseBattleRefreshStatus"
+                }
+              }
+            },
+            "description": "The refresh started"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing fights.edit, or admin.settings.manage for force"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "fights.edit",
+              "admin.settings.manage"
+            ]
+          }
+        ],
+        "summary": "Refresh battles now",
         "tags": [
           "battles"
         ]

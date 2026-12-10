@@ -50,9 +50,13 @@ const DEFAULT_TIMEOUT_SECS: u64 = 60;
 /// tenant workers and HTTP callers cannot overrun the shared upstream.
 const MAX_CONCURRENT_REQUESTS: usize = 4;
 
-/// Retries after the first attempt for HTTP 429, 5xx and connection failures.
+/// Retries after the first attempt for HTTP 5xx and connection failures.
 /// Timeouts are not retried: a slow upstream would multiply the caller's wait.
 const MAX_RETRIES: u32 = 2;
+
+/// Retries after the first attempt for HTTP 429. One more than for other failures, because a
+/// rate limit clears by itself once the `Retry-After` delay has passed.
+const MAX_RATE_LIMIT_RETRIES: u32 = 3;
 
 /// Delay between attempts when the upstream sends no usable `Retry-After`.
 const RETRY_POLICY: BackoffPolicy = BackoffPolicy {
@@ -588,6 +592,10 @@ pub struct AlbionBbApiClient {
     base_url: Option<String>,
     gate: Arc<Semaphore>,
     retry: BackoffPolicy,
+    /// Until when every request waits after the upstream answered 429. Shared by every clone,
+    /// so one rate-limited call holds back the sync workers and the HTTP callers alike instead
+    /// of each of them hitting the limit again.
+    pause: Arc<std::sync::Mutex<Option<tokio::time::Instant>>>,
 }
 
 impl AlbionBbApiClient {
@@ -609,6 +617,45 @@ impl AlbionBbApiClient {
             base_url,
             gate: Arc::new(Semaphore::new(MAX_CONCURRENT_REQUESTS)),
             retry: RETRY_POLICY,
+            pause: Arc::new(std::sync::Mutex::new(None)),
+        }
+    }
+
+    /// Whether the upstream asked us to slow down and the pause has not run out yet.
+    ///
+    /// The battle-sync worker checks this between battles, so a rate-limited cycle stops early
+    /// instead of queueing more requests behind the pause.
+    #[must_use]
+    pub fn is_rate_limited(&self) -> bool {
+        self.pause_until()
+            .is_some_and(|until| until > tokio::time::Instant::now())
+    }
+
+    fn pause_until(&self) -> Option<tokio::time::Instant> {
+        *self
+            .pause
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Holds every request of this client (and its clones) back for `delay`.
+    fn pause_for(&self, delay: Duration) {
+        let until = tokio::time::Instant::now() + delay;
+        let mut pause = self
+            .pause
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if pause.is_none_or(|current| current < until) {
+            *pause = Some(until);
+        }
+    }
+
+    /// Waits out a pause set by an earlier 429, if one is still running.
+    async fn wait_out_pause(&self) {
+        if let Some(until) = self.pause_until()
+            && until > tokio::time::Instant::now()
+        {
+            tokio::time::sleep_until(until).await;
         }
     }
 
@@ -659,6 +706,7 @@ impl AlbionBbApiClient {
         let url = self.url(server, path);
         let mut attempt: u32 = 0;
         loop {
+            self.wait_out_pause().await;
             let response = {
                 let _permit = self.gate.acquire().await.map_err(|_| {
                     AppError::UpstreamService("Albion gameinfo gate closed".to_string())
@@ -666,6 +714,7 @@ impl AlbionBbApiClient {
                 self.http.get(&url).send().await
             };
 
+            let mut rate_limited = false;
             let retry_after = match response {
                 Err(error) if error.is_connect() && attempt < MAX_RETRIES => None,
                 Err(error) => {
@@ -687,9 +736,26 @@ impl AlbionBbApiClient {
                             ))
                         });
                     }
-                    let retryable = status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                        || status.is_server_error();
-                    if !retryable || attempt >= MAX_RETRIES {
+                    rate_limited = status == reqwest::StatusCode::TOO_MANY_REQUESTS;
+                    let budget = if rate_limited {
+                        MAX_RATE_LIMIT_RETRIES
+                    } else {
+                        MAX_RETRIES
+                    };
+                    let retryable = rate_limited || status.is_server_error();
+                    if !retryable || attempt >= budget {
+                        if rate_limited {
+                            // Keep the others off the upstream for a while even though this
+                            // caller gives up.
+                            let pause = retry_after_header(&response).unwrap_or_else(|| {
+                                self.retry.delay(attempt, &mut rand::thread_rng())
+                            });
+                            self.pause_for(pause);
+                            return Err(AppError::UpstreamService(format!(
+                                "The Albion gameinfo API is rate limiting requests (429) for \
+                                 {url}; try again in a minute"
+                            )));
+                        }
                         return Err(AppError::UpstreamService(format!(
                             "Albion gameinfo API returned {status} for {url}"
                         )));
@@ -700,6 +766,9 @@ impl AlbionBbApiClient {
 
             let delay =
                 retry_after.unwrap_or_else(|| self.retry.delay(attempt, &mut rand::thread_rng()));
+            if rate_limited {
+                self.pause_for(delay);
+            }
             tracing::warn!(
                 attempt = attempt + 1,
                 delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
@@ -1117,6 +1186,31 @@ mod retry_tests {
 
         assert!(matches!(error, AppError::UpstreamService(_)));
         assert_eq!(upstream.request_count(), (MAX_RETRIES + 1) as usize);
+    }
+
+    #[tokio::test]
+    async fn a_lasting_rate_limit_gives_up_and_pauses_every_clone() {
+        let upstream = serve(vec![status("429 Too Many Requests", "")]).await;
+        let client = AlbionBbApiClient::new(Some(upstream.base_url.clone()), None)
+            .with_retry_policy(BackoffPolicy {
+                base: Duration::from_millis(200),
+                cap: Duration::from_millis(200),
+                max_exponent: 0,
+                jitter: 0.0,
+            });
+        let clone = client.clone();
+
+        let error = client.get_battle(Some("eu"), 7).await.unwrap_err();
+
+        assert!(matches!(error, AppError::UpstreamService(ref message) if message.contains("429")));
+        assert_eq!(
+            upstream.request_count(),
+            (MAX_RATE_LIMIT_RETRIES + 1) as usize
+        );
+        assert!(
+            clone.is_rate_limited(),
+            "the pause is shared, so the sync worker sees it and stops early"
+        );
     }
 
     #[tokio::test]
