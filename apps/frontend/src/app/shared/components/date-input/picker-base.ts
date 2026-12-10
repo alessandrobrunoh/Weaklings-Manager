@@ -3,6 +3,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  booleanAttribute,
   computed,
   inject,
   input,
@@ -39,11 +40,11 @@ export abstract class PickerBase implements ControlValueAccessor {
   /** Inclusive upper bound, in the same format as `value`, or `''`. */
   readonly max = input('');
   /** For standalone use; with Angular forms use `control.disable()` / `enable()`. */
-  readonly disabled = input(false);
+  readonly disabled = input(false, { transform: booleanAttribute });
   /** Marks the field required (native form validity and `aria-required`); also hides "Clear". */
-  readonly required = input(false);
+  readonly required = input(false, { transform: booleanAttribute });
   /** Shows the error border and sets `aria-invalid`. */
-  readonly invalid = input(false);
+  readonly invalid = input(false, { transform: booleanAttribute });
   /** Text shown while empty. */
   readonly placeholder = input('');
   /** Id of the focusable trigger, so a `<label for>` can point at it. */

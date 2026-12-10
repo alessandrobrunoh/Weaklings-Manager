@@ -74,7 +74,7 @@ import { TimeColumns, type TimePick } from './time-columns';
         [attr.aria-describedby]="ariaDescribedBy() || null"
         [attr.aria-invalid]="invalid() ? 'true' : null"
         (input)="onTextInput($event)"
-        (blur)="commitTyped()"
+        (blur)="commitTyped($event)"
         (keydown)="onTextKeydown($event)"
       />
       @if (clearable()) {
@@ -131,7 +131,7 @@ export class TimeInput extends PickerBase {
   }
 
   /** Normalises the typed text into the value, or reverts it when it is not an allowed time. */
-  protected commitTyped(): void {
+  protected commitTyped(event?: Event): void {
     const text = this.draft().trim();
     if (!text) {
       this.commit('');
@@ -145,16 +145,22 @@ export class TimeInput extends PickerBase {
         this.draft.set(this.selectedTime());
       }
     }
+    // The draft can return to the value last rendered within one tick (typed, then reverted),
+    // so the [value] binding sees no change; write the box directly.
+    const input = event?.target;
+    if (input instanceof HTMLInputElement && input.value !== this.draft()) {
+      input.value = this.draft();
+    }
     this.markTouched();
   }
 
   protected onTextKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown' && !this.open()) {
       event.preventDefault();
-      this.commitTyped();
+      this.commitTyped(event);
       this.openPanel();
     } else if (event.key === 'Enter') {
-      this.commitTyped();
+      this.commitTyped(event);
     }
   }
 
