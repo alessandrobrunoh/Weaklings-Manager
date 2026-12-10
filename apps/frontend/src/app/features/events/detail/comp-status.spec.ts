@@ -132,6 +132,16 @@ describe('benchMatches', () => {
     expect(benchMatches(seats, bench).map((match) => match.username)).toEqual(['AskedForIt']);
   });
 
+  it('ranks a third choice for the seat build above no choice at all', () => {
+    const seats = [seat('arcane', { buildId: 7 })];
+    const bench = [
+      member(1, 'Anyone', [level(ARCANE, 'main')], 3),
+      { ...member(2, 'ThirdChoice', [level(ARCANE, 'main')], 3), tertiary_build_id: 7 },
+    ];
+
+    expect(benchMatches(seats, bench).map((match) => match.username)).toEqual(['ThirdChoice']);
+  });
+
   it('never suggests a locked weapon', () => {
     const seats = [seat('arcane')];
     const bench = [member(1, 'Locked', [level(ARCANE, 'main', true)])];

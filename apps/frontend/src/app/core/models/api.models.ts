@@ -1113,6 +1113,9 @@ export interface EventParticipant {
   primary_build_name: string;
   secondary_build_id: number | null;
   secondary_build_name: string | null;
+  /** Third build choice; older API responses omit it. */
+  tertiary_build_id?: number | null;
+  tertiary_build_name?: string | null;
   assigned_build_id?: number | null;
   assigned_build_name?: string | null;
   /** Weapons the member declared (or an officer locked). Empty when none. */
@@ -1136,6 +1139,9 @@ export interface EventRosterParticipant {
   primary_build_name: string;
   secondary_build_id: number | null;
   secondary_build_name: string | null;
+  /** Third build choice; older API responses omit it. */
+  tertiary_build_id?: number | null;
+  tertiary_build_name?: string | null;
   assigned_build_id?: number | null;
   assigned_build_name?: string | null;
   weapons: ParticipantWeapon[];
@@ -1413,9 +1419,15 @@ export interface UpdateEventBattlesRequest {
   battle_ids: string[];
 }
 
+/**
+ * Body of `POST /api/events/{id}/participate`. Send `build_ids` (up to three distinct builds,
+ * first choice first; `[]` is the virtual Fill role) or the legacy primary/secondary pair, never
+ * both.
+ */
 export interface ParticipateEventRequest {
-  /** `null` selects the virtual, unlimited Fill role. */
-  primary_build_id: number | null;
+  build_ids?: number[];
+  /** Legacy: `null` selects the virtual, unlimited Fill role. */
+  primary_build_id?: number | null;
   secondary_build_id?: number;
 }
 

@@ -9,19 +9,27 @@ import { Icon } from '../../../shared/components/icon/icon';
 import { Tabs, type TabOption } from '../../../shared/components/tabs/tabs';
 import { EventGuildBadge } from './event-guild-badge';
 import { roleColorVar, seatPartyLabel } from './roster-lobby';
+import { participantChoices, type ParticipantChoice } from './signup-choices';
 
 type SignupFilter = 'all' | 'waiting' | 'seated';
 
-/** One sign-up row: the member, their choices and where they sit. */
+const RANK_LABEL_KEYS: readonly TranslationKey[] = [
+  'events.lobby.firstChoice',
+  'events.lobby.secondChoice',
+  'events.lobby.thirdChoice',
+];
+
+/** One sign-up row: the member, their ordered choices and where they sit. */
 interface SignupRow {
   readonly participant: EventParticipant;
   readonly seat: EventRosterSeat | null;
+  readonly choices: readonly ParticipantChoice[];
 }
 
 /**
- * Manager's "Sign-ups" tab: every signed-up member with their first and second choice and
- * where they sit (or that they wait for a seat), searchable and filterable, with Add member and
- * Remove from event.
+ * Manager's "Sign-ups" tab: every signed-up member with their up to three build choices in
+ * order and where they sit (or that they wait for a seat), searchable (by name or any choice)
+ * and filterable, with Add member and Remove from event.
  */
 @Component({
   selector: 'app-event-signups-tab',
@@ -75,16 +83,19 @@ interface SignupRow {
                   }
                   <app-event-guild-badge [guild]="row.participant.guild" />
                 </p>
-                <p class="signup-row__choices">
-                  @if (row.participant.primary_build_id === null) {
-                    {{ t('events.page.fillTitle') }}
-                  } @else {
-                    <span>{{ t('events.lobby.firstChoice') }}: {{ row.participant.primary_build_name }}</span>
-                    @if (row.participant.secondary_build_name) {
-                      <span> · {{ t('events.lobby.secondChoice') }}: {{ row.participant.secondary_build_name }}</span>
+                @if (row.participant.primary_build_id === null) {
+                  <p class="signup-row__choices">{{ t('events.page.fillTitle') }}</p>
+                } @else {
+                  <ol class="signup-row__choices signup-row__choices--ranked">
+                    @for (choice of row.choices; track choice.buildId) {
+                      <li class="signup-choice">
+                        <span class="signup-choice__rank" aria-hidden="true">{{ choice.rank }}</span>
+                        <span class="sr-only">{{ rankLabel(choice.rank) }}:</span>
+                        {{ choice.name }}
+                      </li>
                     }
-                  }
-                </p>
+                  </ol>
+                }
               </div>
               @if (row.seat; as seat) {
                 <span class="signup-row__status" [style.--accent]="roleColor(seat.role)">
@@ -203,6 +214,34 @@ interface SignupRow {
       color: var(--color-text-secondary);
       font-size: 0.8125rem;
     }
+    .signup-row__choices--ranked {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.75rem;
+      padding: 0;
+      list-style: none;
+    }
+    .signup-choice {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3125rem;
+    }
+    .signup-choice:first-child {
+      color: var(--color-text);
+      font-weight: 600;
+    }
+    .signup-choice__rank {
+      display: inline-grid;
+      place-items: center;
+      min-width: 1.125rem;
+      height: 1.125rem;
+      padding: 0 0.25rem;
+      border-radius: var(--radius-full);
+      background: var(--color-surface-2);
+      color: var(--color-text-secondary);
+      font-size: 0.6875rem;
+      font-weight: 800;
+    }
     .signup-row__status {
       display: inline-flex;
       align-items: center;
@@ -289,16 +328,24 @@ export class EventSignupsTab {
     const query = this.query().trim().toLowerCase();
     const filter = this.filter();
     return this.participants()
-      .map((participant) => ({ participant, seat: this.seatByUser().get(participant.user_id) ?? null }))
+      .map((participant) => ({
+        participant,
+        seat: this.seatByUser().get(participant.user_id) ?? null,
+        choices: participantChoices(participant),
+      }))
       .filter((row) => (filter === 'all' ? true : filter === 'seated' ? row.seat !== null : row.seat === null))
       .filter(
         (row) =>
           !query ||
           row.participant.username.toLowerCase().includes(query) ||
-          (row.participant.primary_build_name?.toLowerCase().includes(query) ?? false) ||
-          (row.participant.secondary_build_name?.toLowerCase().includes(query) ?? false),
+          row.choices.some((choice) => choice.name.toLowerCase().includes(query)),
       );
   });
+
+  /** "1st choice", "2nd choice", "3rd choice" for screen readers. */
+  protected rankLabel(rank: number): string {
+    return this.t(RANK_LABEL_KEYS[rank - 1] ?? 'events.lobby.thirdChoice');
+  }
 
   protected roleColor(role: string): string {
     return roleColorVar(role);

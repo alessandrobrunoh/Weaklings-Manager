@@ -64,9 +64,23 @@ export function signupChoiceRank(choices: readonly number[], buildId: number): n
   return index === -1 ? null : index + 1;
 }
 
-/** A participant's chosen build ids, first choice first. Fill (no primary) has none. */
-export function participantChoiceIds(participant: ParticipantChoices): number[] {
-  return participantChoices(participant).map((choice) => choice.buildId);
+/**
+ * A participant's chosen build ids, first choice first, without repeats. Fill (no primary) has
+ * none. Names are not needed, so a choice whose build name is missing is still kept.
+ */
+export function participantChoiceIds(
+  participant: Pick<ParticipantChoices, 'primary_build_id' | 'secondary_build_id' | 'tertiary_build_id'>,
+): number[] {
+  if (participant.primary_build_id === null || participant.primary_build_id === undefined) return [];
+  const ids: number[] = [];
+  for (const id of [
+    participant.primary_build_id,
+    participant.secondary_build_id,
+    participant.tertiary_build_id,
+  ]) {
+    if (id !== null && id !== undefined && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 /**

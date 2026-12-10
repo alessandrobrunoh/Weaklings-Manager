@@ -80,12 +80,10 @@
               [roles]="signupRoles()"
               [selectedRole]="effectiveSignupRole()"
               [builds]="signupBuilds()"
-              [selectedBuild]="draftPrimaryBuildId()"
-              [fillValue]="fillValue"
+              [choices]="draftChoices()"
+              [fill]="isFillSelected()"
               [bringItems]="signupBringItems()"
               [tierLabel]="signupTier()"
-              [secondaryOptions]="signupSecondaryOptions()"
-              [secondary]="draftSecondaryBuildId()"
               [loading]="compLoading() && availableBuilds().length === 0"
               [changing]="currentParticipant() !== null"
               [canSubmit]="canSubmitSignup()"
@@ -93,8 +91,10 @@
               [showWeaponsHint]="showWeaponsHint()"
               [weaponsLimited]="!!signupOptions()?.has_declared_weapons"
               (roleChange)="selectSignupRole($event)"
-              (buildChange)="selectJoinPrimary($event)"
-              (secondaryChange)="selectJoinSecondary($event)"
+              (buildToggle)="toggleJoinChoice($event)"
+              (fillToggle)="toggleJoinFill()"
+              (choiceMove)="moveJoinChoice($event)"
+              (choiceRemove)="removeJoinChoice($event)"
               (submitted)="onJoinSubmit($event)"
               (cancelled)="showJoinForm.set(false)"
             >
@@ -157,6 +157,7 @@
                 [partyName]="mySpotPartyName()"
                 [schedule]="mySpotSchedule()"
                 [countdown]="mySpotCountdown()"
+                [choicesLabel]="choicesLine(me)"
                 [bring]="mySpotBring()"
                 [partyLabel]="mySpotPartyLabel()"
                 [partySeats]="mySpotPartySeats()"
@@ -207,7 +208,7 @@
                       [class.waiting__chip--dragging]="draggedBenchMember()?.user_id === member.user_id"
                       [class.waiting__chip--draggable]="manageView()"
                       [attr.draggable]="manageView() && !rosterCommandSaving()"
-                      [title]="member.primary_build_id === null ? t('events.page.fillTitle') : member.primary_build_name"
+                      [title]="choicesLine(member)"
                       (dragstart)="onBenchMemberDragStart($event, member)"
                       (dragend)="onDragEnd()"
                     >
@@ -642,61 +643,49 @@
           </div>
         </div>
 
-        <label>
-          <span class="label">{{ t('common.date') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-          <input
-            class="input"
-            type="date"
-            required
+        <div>
+          <label class="label" for="edit-event-date">{{ t('common.date') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></label>
+          <app-date-input
+            inputId="edit-event-date"
+            [required]="true"
             [value]="draftEventDate()"
-            (input)="onEventDateChange($event)"
+            (valueChange)="draftEventDate.set($event)"
           />
-        </label>
+        </div>
 
-        <label>
-          <span class="label">Mass <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-          <input
-            class="input"
-            type="time"
-            required
+        <div>
+          <label class="label" for="edit-event-mass-time">{{ t('events.create.mass') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></label>
+          <app-time-input
+            inputId="edit-event-mass-time"
+            [required]="true"
             [value]="draftMassTime()"
-            (input)="onMassTimeChange($event)"
+            (valueChange)="draftMassTime.set($event)"
           />
-        </label>
+        </div>
 
-        <label>
-          <span class="label">Start <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-          <input
-            class="input"
-            type="time"
-            required
+        <div>
+          <label class="label" for="edit-event-start-time">{{ t('events.create.start') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></label>
+          <app-time-input
+            inputId="edit-event-start-time"
+            [required]="true"
             [value]="draftStartTime()"
-            (input)="onStartTimeChange($event)"
+            (valueChange)="draftStartTime.set($event)"
           />
-        </label>
+        </div>
       </div>
 
-      <label class="grid gap-1">
-        <span class="label">{{ t('events.caller.label') }}</span>
-        <select
-          class="select"
+      <div class="grid gap-1">
+        <span id="edit-event-caller-label" class="label">{{ t('events.caller.label') }}</span>
+        <app-select
           data-field="event-caller"
-          aria-describedby="edit-event-caller-hint"
-          (change)="draftCallerId.set($any($event.target).value)"
-        >
-          @for (choice of callerChoices(); track choice.userId) {
-            <option [value]="choice.userId" [selected]="draftCallerId() === '' + choice.userId">
-              {{ choice.isCreator ? t('events.caller.creator', { name: choice.username }) : choice.username }}
-            </option>
-          }
-          @if (callerReset(); as creator) {
-            <option [value]="resetCaller" [selected]="draftCallerId() === resetCaller">
-              {{ t('events.caller.reset', { name: creator }) }}
-            </option>
-          }
-        </select>
+          ariaLabelledBy="edit-event-caller-label"
+          ariaDescribedBy="edit-event-caller-hint"
+          [options]="callerSelectOptions()"
+          [value]="draftCallerId()"
+          (valueChange)="draftCallerId.set($event)"
+        />
         <span id="edit-event-caller-hint" class="hint">{{ t('events.caller.hint') }}</span>
-      </label>
+      </div>
 
       <div class="flex flex-wrap items-center gap-6 pt-2">
         <app-checkbox inputId="edit-event-call-to-arms" [label]="t('events.call_to_arms')"
@@ -821,40 +810,31 @@
 
       <form class="grid gap-2" (submit)="addRosterRole($event)">
         @if ((rosterSnapshot()?.parties?.length ?? 0) > 1) {
-          <label for="extra-roster-party" class="label">{{ t('events.parties.rolePartyLabel') }}</label>
-          <select
+          <span id="extra-roster-party-label" class="label">{{ t('events.parties.rolePartyLabel') }}</span>
+          <app-select
             id="extra-roster-party"
-            name="party_id"
-            class="select"
+            ariaLabelledBy="extra-roster-party-label"
+            [options]="rosterRolePartyOptions()"
             [value]="draftRosterRolePartyId()"
-            (change)="onDraftRosterRolePartyChange($event)"
-          >
-            @for (party of rosterSnapshot()?.parties ?? []; track party.id) {
-              <option [value]="party.id">{{ eventPartyName(party) }}</option>
-            }
-          </select>
+            (valueChange)="draftRosterRolePartyId.set($event)"
+          />
         }
-        <label for="extra-roster-build" class="label">{{ t('events.detail.add_roster_build') }}</label>
+        <span id="extra-roster-build-label" class="label">{{ t('events.detail.add_roster_build') }}</span>
         <app-ownership-scope-toggle
           [scope]="rosterBuildScope()"
           (scopeChange)="setRosterBuildScope($event)"
         />
         <div class="flex gap-2">
-          <select
+          <app-select
             id="extra-roster-build"
-            name="build_id"
-            class="select flex-1"
-            required
+            class="flex-1"
+            ariaLabelledBy="extra-roster-build-label"
+            [required]="true"
+            [placeholder]="t('events.detail.select_build')"
+            [options]="extraRoleBuildOptions()"
             [value]="draftRosterRoleBuildId()"
-            (change)="onDraftRosterRoleBuildChange($event)"
-          >
-            <option value="">{{ t('events.detail.select_build') }}</option>
-            @for (build of availableExtraRoleBuilds(); track build.id) {
-              <option [value]="build.id">
-                {{ extraBuildLabel(build) }}
-              </option>
-            }
-          </select>
+            (valueChange)="draftRosterRoleBuildId.set($event)"
+          />
           <button
             type="submit"
             class="btn btn--primary btn--sm"
@@ -994,43 +974,28 @@
       @if (compLoading()) {
         <app-loading [label]="t('common.loading')" />
       } @else {
-        <label>
-          <span class="label">Build / slot primaria *</span>
-          <select
-            class="select"
-            required
+        <div class="grid gap-1">
+          <span id="member-primary-build-label" class="label">{{ t('events.detail.primary_build') }} *</span>
+          <app-select
+            ariaLabelledBy="member-primary-build-label"
+            [required]="true"
+            [placeholder]="t('events.detail.select_build_slot')"
+            [options]="memberPrimaryBuildOptions()"
             [value]="draftMemberPrimaryBuildId()"
-            (change)="onMemberPrimaryBuildChange($event)"
-          >
-            <option value="">{{ t('events.detail.select_build_slot') }}</option>
-            <option [value]="fillValue">{{ t('events.detail.fill_option') }}</option>
-            @for (entry of availableBuilds(); track entry.build_id) {
-              <option [value]="entry.build_id">
-                {{ entry.build.name }} &middot; {{ roleLabelName(entry.build.role) }}
-                @if (entry.build.category_name) {
-                  ({{ entry.build.category_name }})
-                }
-              </option>
-            }
-          </select>
-        </label>
+            (valueChange)="selectMemberPrimaryBuild($event)"
+          />
+        </div>
 
         @if (draftMemberPrimaryBuildId() && draftMemberPrimaryBuildId() !== fillValue) {
-          <label>
-            <span class="label">Build / slot secondaria</span>
-            <select
-              class="select"
+          <div class="grid gap-1">
+            <span id="member-secondary-build-label" class="label">{{ t('events.detail.secondary_build') }}</span>
+            <app-select
+              ariaLabelledBy="member-secondary-build-label"
+              [options]="memberSecondaryBuildOptions()"
               [value]="draftMemberSecondaryBuildId()"
-              (change)="onMemberSecondaryBuildChange($event)"
-            >
-              <option value="">{{ t('common.none') }} ({{ t('common.optional') }})</option>
-              @for (entry of availableBuilds(); track entry.build_id) {
-                <option [value]="entry.build_id">
-                  {{ entry.build.name }} &middot; {{ roleLabelName(entry.build.role) }}
-                </option>
-              }
-            </select>
-          </label>
+              (valueChange)="draftMemberSecondaryBuildId.set($event)"
+            />
+          </div>
         }
 
         @if (memberError()) {
