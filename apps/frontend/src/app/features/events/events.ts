@@ -22,7 +22,6 @@ import type {
   EventView,
   PaginatedData,
   SplitIsland,
-  SplitIslandCity,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -53,6 +52,7 @@ import {
   ownershipOptionLabel,
   type OwnershipScope,
 } from '../../shared/data/ownership-scope';
+import { locationLabel } from '../splits/split-location';
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -873,7 +873,7 @@ interface CreateFieldError {
                   >
                     <option value="">{{ t('splits.pick_island') }}</option>
                     @for (island of islands(); track islandKey(island)) {
-                      <option [value]="islandKey(island)">{{ cityLabel(island.city) }} · {{ island.name }}@if (island.source_guild_name) { ({{ island.source_guild_name }}) }</option>
+                      <option [value]="islandKey(island)">{{ islandLabel(island) }}@if (island.source_guild_name) { ({{ island.source_guild_name }}) }</option>
                     }
                   </select>
                   <ng-container [ngTemplateOutlet]="fieldError" [ngTemplateOutletContext]="{ field: 'island' }" />
@@ -1316,8 +1316,8 @@ export class Events {
     }
   }
 
-  protected cityLabel(city: SplitIslandCity): string {
-    return this.t(`splits.city.${city}` as TranslationKey);
+  protected islandLabel(island: SplitIsland): string {
+    return locationLabel(this.t, island);
   }
 
   protected openCreate(): void {
