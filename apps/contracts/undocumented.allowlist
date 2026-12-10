@@ -10,6 +10,7 @@ GET /api/events/vod-forum-posts/archived
 GET /api/events/{}/roster
 GET /api/events/{}/roster/live
 GET /api/health
+GET /api/platform/christmas
 GET /api/splits/discord-sync
 GET /api/splits/{}/discord-sync
 GET /api/tenants/albion-alliances
@@ -32,4 +33,5 @@ POST /api/tenants/{}/members/{}/leave
 POST /api/tickets
 POST /api/tickets/{}/close
 PUT /api/events/{}/roster/seats/{}
+PUT /api/platform/christmas
 PUT /api/splits/{}/discord-sync

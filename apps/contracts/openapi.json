@@ -1,6 +1,33 @@
 {
   "components": {
     "schemas": {
+      "AbsentMember": {
+        "description": "An active member with no fight in the period.",
+        "properties": {
+          "albion_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linked": {
+            "type": "boolean"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "linked"
+        ],
+        "type": "object"
+      },
       "AcceptRegearRequest": {
         "description": "Request body for officer accept. If the body is omitted, the auto-estimate is used as-is.",
         "properties": {
@@ -2174,12 +2201,12 @@
         ],
         "type": "object"
       },
-      "ApiResponseBattleRefreshStatus": {
-        "description": "`OpenAPI` schema wrapper for the battle refresh state.",
+      "ApiResponseBattleEconomy": {
+        "description": "`OpenAPI` schema wrapper for one battle's economy view.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/BattleRefreshStatus",
-            "description": "The refresh state."
+            "$ref": "#/components/schemas/BattleEconomyView",
+            "description": "Battle economy view."
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\".",
@@ -2193,217 +2220,12 @@
         ],
         "type": "object"
       },
-      "BattleRefreshRun": {
-        "description": "One refresh run, running or finished.",
-        "properties": {
-          "error": {
-            "description": "Why the run stopped early or failed, when it did.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "failed": {
-            "description": "Battles whose fetch failed; they are tried again on a later cycle.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "fights_seeded": {
-            "description": "Fights created for stored battles that had none.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "finished_at": {
-            "description": "When it finished (RFC 3339); absent while it runs.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "mode": {
-            "$ref": "#/components/schemas/RefreshMode",
-            "description": "What the run does."
-          },
-          "pages_scanned": {
-            "description": "Upstream catalog pages read.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "phase": {
-            "description": "The step it is on (`recent`, `settle`, `backfill`, `fights`, `repair`, `intel`, `done`).",
-            "type": "string"
-          },
-          "refreshed": {
-            "description": "Stored battles fetched again (recent, partial or forced).",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "repaired": {
-            "description": "Stored battles re-derived from their evidence.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "started_at": {
-            "description": "When it started (RFC 3339).",
-            "type": "string"
-          },
-          "stored": {
-            "description": "Battles stored for the first time.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/RefreshTrigger",
-            "description": "Why it started."
-          }
-        },
-        "required": [
-          "mode",
-          "trigger",
-          "started_at",
-          "phase",
-          "stored",
-          "refreshed",
-          "failed",
-          "pages_scanned",
-          "fights_seeded",
-          "repaired"
-        ],
-        "type": "object"
-      },
-      "BattleRefreshStatus": {
-        "description": "Refresh state of the caller's tenant, as `GET` and `POST /api/battles/refresh` return it.",
-        "properties": {
-          "available": {
-            "description": "Whether this tenant has a battle-sync worker that can run a refresh.",
-            "type": "boolean"
-          },
-          "current": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BattleRefreshRun",
-                "description": "The run in progress, if any."
-              }
-            ]
-          },
-          "force_retry_after_seconds": {
-            "description": "Seconds until a forced refresh is accepted again; absent when it is accepted now.",
-            "format": "int64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "last": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BattleRefreshRun",
-                "description": "The last finished run, if any since the server started."
-              }
-            ]
-          },
-          "outcome": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/RefreshOutcome",
-                "description": "The answer to this request. Absent on `GET`."
-              }
-            ]
-          },
-          "retry_after_seconds": {
-            "description": "Seconds until a normal refresh is accepted again; absent when it is accepted now.",
-            "format": "int64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "running": {
-            "description": "Whether a run is in progress or queued.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "available",
-          "running"
-        ],
-        "type": "object"
-      },
-      "PersonalBattleStats": {
-        "description": "One player's stat line in a battle, as stored in the battle evidence.",
-        "properties": {
-          "deaths": {
-            "description": "Deaths the player suffered.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kill_fame": {
-            "description": "Fame earned by the player's kills.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kills": {
-            "description": "Kills the player landed.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "kills",
-          "deaths",
-          "kill_fame"
-        ],
-        "type": "object"
-      },
-      "RefreshMode": {
-        "description": "What a refresh run does.",
-        "enum": [
-          "normal",
-          "force"
-        ],
-        "type": "string"
-      },
-      "RefreshOutcome": {
-        "description": "The answer to a refresh request.",
-        "enum": [
-          "started",
-          "already_running",
-          "cooldown",
-          "unavailable"
-        ],
-        "type": "string"
-      },
-      "RefreshTrigger": {
-        "description": "Why a run started.",
-        "enum": [
-          "schedule",
-          "manual"
-        ],
-        "type": "string"
-      },
-      "ApiResponseBattleEconomy": {
-        "description": "`OpenAPI` schema wrapper for one battle's economy view.",
+      "ApiResponseBattleRefreshStatus": {
+        "description": "`OpenAPI` schema wrapper for the battle refresh state.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/BattleEconomyView",
-            "description": "Battle economy view."
+            "$ref": "#/components/schemas/BattleRefreshStatus",
+            "description": "The refresh state."
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\".",
@@ -6366,6 +6188,46 @@
         "properties": {
           "data": {
             "description": "`GET /api/intel/fights`.",
+            "properties": {
+              "data_quality": {
+                "$ref": "#/components/schemas/DataQuality"
+              },
+              "fights": {
+                "description": "Newest first.",
+                "items": {
+                  "$ref": "#/components/schemas/FightInsight"
+                },
+                "type": "array"
+              },
+              "kill_minutes": {
+                "items": {
+                  "$ref": "#/components/schemas/KillMinute"
+                },
+                "type": "array"
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              },
+              "total": {
+                "description": "Fights in the period (the list is capped at [`FIGHTS_LIMIT`]).",
+                "format": "int64",
+                "type": "integer"
+              },
+              "win_factors": {
+                "items": {
+                  "$ref": "#/components/schemas/WinFactor"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "period",
+              "total",
+              "fights",
+              "win_factors",
+              "kill_minutes",
+              "data_quality"
+            ],
             "type": "object"
           },
           "status": {
@@ -6384,42 +6246,162 @@
         "properties": {
           "data": {
             "description": "`GET /api/intel/killboard`.",
-            "type": "object"
-          },
-          "status": {
-            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "data"
-        ],
-        "type": "object"
-      },
-      "ApiResponse_IntelMass": {
-        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
-        "properties": {
-          "data": {
-            "description": "`GET /api/intel/mass`.",
-            "type": "object"
-          },
-          "status": {
-            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "data"
-        ],
-        "type": "object"
-      },
-      "ApiResponse_IntelRivals": {
-        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
-        "properties": {
-          "data": {
-            "description": "`GET /api/intel/rivals`.",
+            "properties": {
+              "avg_ip_at_death": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "avg_victim_ip": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "costliest_deaths": {
+                "items": {
+                  "$ref": "#/components/schemas/RichKill"
+                },
+                "type": "array"
+              },
+              "daily": {
+                "description": "Days with activity, oldest first.",
+                "items": {
+                  "$ref": "#/components/schemas/KillDay"
+                },
+                "type": "array"
+              },
+              "death_fame": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "death_roles": {
+                "items": {
+                  "$ref": "#/components/schemas/RoleCount"
+                },
+                "type": "array"
+              },
+              "deaths": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "deaths_by_member": {
+                "items": {
+                  "$ref": "#/components/schemas/KillCount"
+                },
+                "type": "array"
+              },
+              "healer_kill_weapons": {
+                "items": {
+                  "$ref": "#/components/schemas/WeaponShare"
+                },
+                "type": "array"
+              },
+              "healer_kills": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "held_at_death": {
+                "description": "What our players held when they died.",
+                "items": {
+                  "$ref": "#/components/schemas/WeaponShare"
+                },
+                "type": "array"
+              },
+              "hourly": {
+                "description": "24 entries.",
+                "items": {
+                  "$ref": "#/components/schemas/KillHour"
+                },
+                "type": "array"
+              },
+              "ip_gap_at_death": {
+                "items": {
+                  "$ref": "#/components/schemas/IpBucket"
+                },
+                "type": "array"
+              },
+              "ip_gap_at_kill": {
+                "items": {
+                  "$ref": "#/components/schemas/IpBucket"
+                },
+                "type": "array"
+              },
+              "items_lost": {
+                "items": {
+                  "$ref": "#/components/schemas/ItemLoss"
+                },
+                "type": "array"
+              },
+              "kill_fame": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kills": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kills_with": {
+                "description": "Our credited killers' weapons.",
+                "items": {
+                  "$ref": "#/components/schemas/WeaponShare"
+                },
+                "type": "array"
+              },
+              "last_hits": {
+                "items": {
+                  "$ref": "#/components/schemas/KillCount"
+                },
+                "type": "array"
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              },
+              "richest_kills": {
+                "items": {
+                  "$ref": "#/components/schemas/RichKill"
+                },
+                "type": "array"
+              },
+              "top_killers": {
+                "items": {
+                  "$ref": "#/components/schemas/KillCount"
+                },
+                "type": "array"
+              },
+              "victim_roles": {
+                "items": {
+                  "$ref": "#/components/schemas/RoleCount"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "period",
+              "kills",
+              "deaths",
+              "kill_fame",
+              "death_fame",
+              "daily",
+              "hourly",
+              "top_killers",
+              "last_hits",
+              "deaths_by_member",
+              "kills_with",
+              "held_at_death",
+              "ip_gap_at_kill",
+              "ip_gap_at_death",
+              "victim_roles",
+              "death_roles",
+              "healer_kills",
+              "healer_kill_weapons",
+              "items_lost",
+              "richest_kills",
+              "costliest_deaths"
+            ],
             "type": "object"
           },
           "status": {
@@ -6455,6 +6437,88 @@
               "period",
               "against_us",
               "by_us"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IntelMass": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/mass`.",
+            "properties": {
+              "absent": {
+                "description": "Empty for `self`.",
+                "items": {
+                  "$ref": "#/components/schemas/AbsentMember"
+                },
+                "type": "array"
+              },
+              "members": {
+                "items": {
+                  "$ref": "#/components/schemas/MassMember"
+                },
+                "type": "array"
+              },
+              "pairs": {
+                "description": "Most shared fights first; empty for `self`.",
+                "items": {
+                  "$ref": "#/components/schemas/MassPair"
+                },
+                "type": "array"
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              },
+              "rhythm": {
+                "items": {
+                  "$ref": "#/components/schemas/RhythmCell"
+                },
+                "type": "array"
+              },
+              "scope": {
+                "description": "`all` with `intel.report.view`; `self` when the member lists hold only the caller.",
+                "type": "string"
+              },
+              "session_count": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "sessions": {
+                "description": "Newest first, capped at [`MASS_SESSIONS_LIMIT`].",
+                "items": {
+                  "$ref": "#/components/schemas/MassSession"
+                },
+                "type": "array"
+              },
+              "turnout": {
+                "description": "Oldest first, the latest [`TURNOUT_LIMIT`] fights.",
+                "items": {
+                  "$ref": "#/components/schemas/TurnoutPoint"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "period",
+              "scope",
+              "rhythm",
+              "sessions",
+              "session_count",
+              "turnout",
+              "members",
+              "pairs",
+              "absent"
             ],
             "type": "object"
           },
@@ -6620,9 +6684,20 @@
                 },
                 "type": "array"
               },
+              "teammates": {
+                "description": "Members who fought beside this one most often, and our record together.",
+                "items": {
+                  "$ref": "#/components/schemas/Teammate"
+                },
+                "type": "array"
+              },
               "total_fights": {
                 "format": "int64",
                 "type": "integer"
+              },
+              "victims": {
+                "$ref": "#/components/schemas/MemberDeaths",
+                "description": "Whom the member killed (credited kills), grouped by victim; `weapon` is always `None`\nand `weapons` are the member's killing weapons."
               },
               "weapon_stats": {
                 "description": "Record per weapon, most-played first.",
@@ -6656,7 +6731,54 @@
               "roles",
               "builds",
               "comps",
-              "deaths"
+              "deaths",
+              "teammates",
+              "victims"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IntelRivals": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/rivals`.",
+            "properties": {
+              "alliances": {
+                "items": {
+                  "$ref": "#/components/schemas/RivalAlliance"
+                },
+                "type": "array"
+              },
+              "calendar": {
+                "$ref": "#/components/schemas/RivalCalendar"
+              },
+              "guilds": {
+                "description": "Most fights met first.",
+                "items": {
+                  "$ref": "#/components/schemas/RivalGuild"
+                },
+                "type": "array"
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              }
+            },
+            "required": [
+              "period",
+              "guilds",
+              "alliances",
+              "calendar"
             ],
             "type": "object"
           },
@@ -12804,6 +12926,159 @@
         ],
         "type": "object"
       },
+      "BattleRefreshRun": {
+        "description": "One refresh run, running or finished.",
+        "properties": {
+          "error": {
+            "description": "Why the run stopped early or failed, when it did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failed": {
+            "description": "Battles whose fetch failed; they are tried again on a later cycle.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fights_seeded": {
+            "description": "Fights created for stored battles that had none.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "finished_at": {
+            "description": "When it finished (RFC 3339); absent while it runs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RefreshMode",
+            "description": "What the run does."
+          },
+          "pages_scanned": {
+            "description": "Upstream catalog pages read.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "phase": {
+            "description": "The step it is on (`recent`, `settle`, `backfill`, `fights`, `repair`, `intel`, `done`).",
+            "type": "string"
+          },
+          "refreshed": {
+            "description": "Stored battles fetched again (recent, partial or forced).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repaired": {
+            "description": "Stored battles re-derived from their evidence.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "When it started (RFC 3339).",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Battles stored for the first time.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RefreshTrigger",
+            "description": "Why it started."
+          }
+        },
+        "required": [
+          "mode",
+          "trigger",
+          "started_at",
+          "phase",
+          "stored",
+          "refreshed",
+          "failed",
+          "pages_scanned",
+          "fights_seeded",
+          "repaired"
+        ],
+        "type": "object"
+      },
+      "BattleRefreshStatus": {
+        "description": "Refresh state of the caller's tenant, as `GET` and `POST /api/battles/refresh` return it.",
+        "properties": {
+          "available": {
+            "description": "Whether this tenant has a battle-sync worker that can run a refresh.",
+            "type": "boolean"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BattleRefreshRun",
+                "description": "The run in progress, if any."
+              }
+            ]
+          },
+          "force_retry_after_seconds": {
+            "description": "Seconds until a forced refresh is accepted again; absent when it is accepted now.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BattleRefreshRun",
+                "description": "The last finished run, if any since the server started."
+              }
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RefreshOutcome",
+                "description": "The answer to this request. Absent on `GET`."
+              }
+            ]
+          },
+          "retry_after_seconds": {
+            "description": "Seconds until a normal refresh is accepted again; absent when it is accepted now.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "running": {
+            "description": "Whether a run is in progress or queued.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "running"
+        ],
+        "type": "object"
+      },
       "BattleSummary": {
         "description": "A battle summary for list views.",
         "properties": {
@@ -14358,6 +14633,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "healer_edge": {
+            "description": "Our record when our healer share was above (`more`), level with (`even`, within one\npercentage point) or below (`fewer`) the opponents'.",
+            "items": {
+              "$ref": "#/components/schemas/CountBucket"
+            },
+            "type": "array"
+          },
           "healer_share": {
             "items": {
               "$ref": "#/components/schemas/HealerShareBucket"
@@ -14379,6 +14661,17 @@
           },
           "role_mix": {
             "$ref": "#/components/schemas/SidesRoleMix"
+          },
+          "role_mix_by_outcome": {
+            "$ref": "#/components/schemas/RoleMixByOutcome",
+            "description": "Our mean players per role in victories and in defeats."
+          },
+          "tank_count": {
+            "description": "Our record by how many tanks we fielded (`0`, `1`, `2`, `3`, `4+`).",
+            "items": {
+              "$ref": "#/components/schemas/CountBucket"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -14388,7 +14681,10 @@
           "role_mix",
           "our_weapons",
           "enemy_weapons",
-          "role_deaths"
+          "role_deaths",
+          "tank_count",
+          "healer_edge",
+          "role_mix_by_outcome"
         ],
         "type": "object"
       },
@@ -14975,6 +15271,25 @@
           "from_season_id"
         ],
         "type": "object"
+      },
+      "CountBucket": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord"
+          },
+          {
+            "properties": {
+              "bucket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "bucket"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A labelled group of fights and our record in them."
       },
       "CounterSuggestion": {
         "description": "A recommended counter to a scouted composition.",
@@ -19602,6 +19917,61 @@
         ],
         "type": "object"
       },
+      "FightInsight": {
+        "description": "One fight with the details the Fights tab analyses.",
+        "properties": {
+          "duration_minutes": {
+            "description": "From the start to the stored end (or the last kill), in minutes; `None` when unknown.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "enemy_guilds": {
+            "description": "Distinct enemy guilds in the fight.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fight": {
+            "$ref": "#/components/schemas/IntelFightRow"
+          },
+          "first_blood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FightSide",
+                "description": "The side of the first stored kill; `None` when no kill was stored."
+              }
+            ]
+          },
+          "healers_killed": {
+            "description": "Enemy players with the healer role we killed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "healers_lost": {
+            "description": "Our players with the healer role who died.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tanks_lost": {
+            "description": "Our players with the tank role who died.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fight",
+          "healers_lost",
+          "tanks_lost",
+          "healers_killed",
+          "enemy_guilds"
+        ],
+        "type": "object"
+      },
       "FightKillParticipantView": {
         "description": "One side of a resolved kill.",
         "properties": {
@@ -21926,6 +22296,210 @@
         ],
         "type": "object"
       },
+      "IntelFights": {
+        "description": "`GET /api/intel/fights`.",
+        "properties": {
+          "data_quality": {
+            "$ref": "#/components/schemas/DataQuality"
+          },
+          "fights": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FightInsight"
+            },
+            "type": "array"
+          },
+          "kill_minutes": {
+            "items": {
+              "$ref": "#/components/schemas/KillMinute"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          },
+          "total": {
+            "description": "Fights in the period (the list is capped at [`FIGHTS_LIMIT`]).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "win_factors": {
+            "items": {
+              "$ref": "#/components/schemas/WinFactor"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "total",
+          "fights",
+          "win_factors",
+          "kill_minutes",
+          "data_quality"
+        ],
+        "type": "object"
+      },
+      "IntelKillboard": {
+        "description": "`GET /api/intel/killboard`.",
+        "properties": {
+          "avg_ip_at_death": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "avg_victim_ip": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "costliest_deaths": {
+            "items": {
+              "$ref": "#/components/schemas/RichKill"
+            },
+            "type": "array"
+          },
+          "daily": {
+            "description": "Days with activity, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/KillDay"
+            },
+            "type": "array"
+          },
+          "death_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "death_roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths_by_member": {
+            "items": {
+              "$ref": "#/components/schemas/KillCount"
+            },
+            "type": "array"
+          },
+          "healer_kill_weapons": {
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          },
+          "healer_kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "held_at_death": {
+            "description": "What our players held when they died.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          },
+          "hourly": {
+            "description": "24 entries.",
+            "items": {
+              "$ref": "#/components/schemas/KillHour"
+            },
+            "type": "array"
+          },
+          "ip_gap_at_death": {
+            "items": {
+              "$ref": "#/components/schemas/IpBucket"
+            },
+            "type": "array"
+          },
+          "ip_gap_at_kill": {
+            "items": {
+              "$ref": "#/components/schemas/IpBucket"
+            },
+            "type": "array"
+          },
+          "items_lost": {
+            "items": {
+              "$ref": "#/components/schemas/ItemLoss"
+            },
+            "type": "array"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills_with": {
+            "description": "Our credited killers' weapons.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          },
+          "last_hits": {
+            "items": {
+              "$ref": "#/components/schemas/KillCount"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          },
+          "richest_kills": {
+            "items": {
+              "$ref": "#/components/schemas/RichKill"
+            },
+            "type": "array"
+          },
+          "top_killers": {
+            "items": {
+              "$ref": "#/components/schemas/KillCount"
+            },
+            "type": "array"
+          },
+          "victim_roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "death_fame",
+          "daily",
+          "hourly",
+          "top_killers",
+          "last_hits",
+          "deaths_by_member",
+          "kills_with",
+          "held_at_death",
+          "ip_gap_at_kill",
+          "ip_gap_at_death",
+          "victim_roles",
+          "death_roles",
+          "healer_kills",
+          "healer_kill_weapons",
+          "items_lost",
+          "richest_kills",
+          "costliest_deaths"
+        ],
+        "type": "object"
+      },
       "IntelKillers": {
         "description": "`GET /api/intel/killers`.",
         "properties": {
@@ -21945,6 +22519,74 @@
           "period",
           "against_us",
           "by_us"
+        ],
+        "type": "object"
+      },
+      "IntelMass": {
+        "description": "`GET /api/intel/mass`.",
+        "properties": {
+          "absent": {
+            "description": "Empty for `self`.",
+            "items": {
+              "$ref": "#/components/schemas/AbsentMember"
+            },
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MassMember"
+            },
+            "type": "array"
+          },
+          "pairs": {
+            "description": "Most shared fights first; empty for `self`.",
+            "items": {
+              "$ref": "#/components/schemas/MassPair"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          },
+          "rhythm": {
+            "items": {
+              "$ref": "#/components/schemas/RhythmCell"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "description": "`all` with `intel.report.view`; `self` when the member lists hold only the caller.",
+            "type": "string"
+          },
+          "session_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions": {
+            "description": "Newest first, capped at [`MASS_SESSIONS_LIMIT`].",
+            "items": {
+              "$ref": "#/components/schemas/MassSession"
+            },
+            "type": "array"
+          },
+          "turnout": {
+            "description": "Oldest first, the latest [`TURNOUT_LIMIT`] fights.",
+            "items": {
+              "$ref": "#/components/schemas/TurnoutPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "scope",
+          "rhythm",
+          "sessions",
+          "session_count",
+          "turnout",
+          "members",
+          "pairs",
+          "absent"
         ],
         "type": "object"
       },
@@ -22082,9 +22724,20 @@
             },
             "type": "array"
           },
+          "teammates": {
+            "description": "Members who fought beside this one most often, and our record together.",
+            "items": {
+              "$ref": "#/components/schemas/Teammate"
+            },
+            "type": "array"
+          },
           "total_fights": {
             "format": "int64",
             "type": "integer"
+          },
+          "victims": {
+            "$ref": "#/components/schemas/MemberDeaths",
+            "description": "Whom the member killed (credited kills), grouped by victim; `weapon` is always `None`\nand `weapons` are the member's killing weapons."
           },
           "weapon_stats": {
             "description": "Record per weapon, most-played first.",
@@ -22118,7 +22771,40 @@
           "roles",
           "builds",
           "comps",
-          "deaths"
+          "deaths",
+          "teammates",
+          "victims"
+        ],
+        "type": "object"
+      },
+      "IntelRivals": {
+        "description": "`GET /api/intel/rivals`.",
+        "properties": {
+          "alliances": {
+            "items": {
+              "$ref": "#/components/schemas/RivalAlliance"
+            },
+            "type": "array"
+          },
+          "calendar": {
+            "$ref": "#/components/schemas/RivalCalendar"
+          },
+          "guilds": {
+            "description": "Most fights met first.",
+            "items": {
+              "$ref": "#/components/schemas/RivalGuild"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          }
+        },
+        "required": [
+          "period",
+          "guilds",
+          "alliances",
+          "calendar"
         ],
         "type": "object"
       },
@@ -22168,6 +22854,23 @@
           "zvz"
         ],
         "type": "string"
+      },
+      "IpBucket": {
+        "description": "Kills in one item power gap bucket (killer minus victim).",
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bucket",
+          "count"
+        ],
+        "type": "object"
       },
       "IssueWarnRequest": {
         "description": "Body of `POST /api/warns`.",
@@ -22296,6 +22999,30 @@
         ],
         "type": "object"
       },
+      "ItemLoss": {
+        "description": "An item lost on our deaths.",
+        "properties": {
+          "count": {
+            "description": "Deaths it was lost on.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "item": {
+            "description": "Item id without tier and enchantment.",
+            "type": "string"
+          },
+          "slot": {
+            "description": "Upstream equipment slot (`MainHand`, `Armor`, ...).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "slot",
+          "count"
+        ],
+        "type": "object"
+      },
       "ItemPowerRequest": {
         "description": "Ad-hoc Item Power request: a loadout plus the hypothetical specialization to score it with.",
         "example": {
@@ -22400,6 +23127,92 @@
         ],
         "type": "object"
       },
+      "KillCount": {
+        "description": "One of our players and a count (kills, last hits or deaths) with the fame involved.",
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The member, when the character is linked.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "fame"
+        ],
+        "type": "object"
+      },
+      "KillDay": {
+        "description": "Kills, deaths and fame of one UTC day.",
+        "properties": {
+          "day": {
+            "description": "`YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "death_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "death_fame"
+        ],
+        "type": "object"
+      },
+      "KillHour": {
+        "description": "Kills and deaths in one UTC hour.",
+        "properties": {
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hour": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hour",
+          "kills",
+          "deaths"
+        ],
+        "type": "object"
+      },
       "KillLedger": {
         "description": "One direction of the ledger: who killed, with what, from which guilds.",
         "properties": {
@@ -22433,6 +23246,30 @@
           "killers",
           "weapons",
           "guilds"
+        ],
+        "type": "object"
+      },
+      "KillMinute": {
+        "description": "Kills in one minute after the fights' start, all fights pooled.",
+        "properties": {
+          "minute": {
+            "description": "Minutes since the fight started; [`KILL_MINUTE_CAP`] means that minute or later.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_kills": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minute",
+          "our_kills",
+          "our_deaths"
         ],
         "type": "object"
       },
@@ -22738,6 +23575,201 @@
         "required": [
           "weapon_key",
           "locked"
+        ],
+        "type": "object"
+      },
+      "MassMember": {
+        "description": "One member's presence in the period's fights.",
+        "properties": {
+          "albion_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hours": {
+            "description": "Fights per UTC hour, 24 entries.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "last_seen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_rate": {
+            "description": "`sessions / session_count` as `0..=100`; `None` without sessions.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sessions": {
+            "description": "Sessions the member showed up to.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "weekdays": {
+            "description": "Fights per weekday, Monday first, 7 entries.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "win_rate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "fights",
+          "sessions",
+          "wins",
+          "decided",
+          "hours",
+          "weekdays"
+        ],
+        "type": "object"
+      },
+      "MassPair": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "The shared fights and our record in them."
+          },
+          {
+            "properties": {
+              "a_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "a_name": {
+                "type": "string"
+              },
+              "b_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "b_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a_id",
+              "a_name",
+              "b_id",
+              "b_name"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Two members and the fights they shared."
+      },
+      "MassSession": {
+        "description": "One mass session: fights less than [`SESSION_GAP_MINUTES`] apart.",
+        "properties": {
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "draws": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "duration_minutes": {
+            "description": "Start of the first fight to the end of the last one (its start when no end is stored).",
+            "format": "double",
+            "type": "number"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_fight_at": {
+            "description": "Start of the last fight, RFC 3339.",
+            "type": "string"
+          },
+          "losses": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "description": "Distinct members seen in the session.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_players": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "started_at": {
+            "description": "Start of the first fight, RFC 3339.",
+            "type": "string"
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started_at",
+          "last_fight_at",
+          "fights",
+          "wins",
+          "losses",
+          "draws",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "duration_minutes",
+          "members"
         ],
         "type": "object"
       },
@@ -25469,7 +26501,6 @@
               "format": "int64",
               "type": "integer"
             },
-            "maxItems": 3,
             "type": [
               "array",
               "null"
@@ -26185,6 +27216,32 @@
           "roles",
           "available_permissions",
           "permission_catalog"
+        ],
+        "type": "object"
+      },
+      "PersonalBattleStats": {
+        "description": "One player's stat line in a battle, as stored in the battle evidence.",
+        "properties": {
+          "deaths": {
+            "description": "Deaths the player suffered.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "description": "Fame earned by the player's kills.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "description": "Kills the player landed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kills",
+          "deaths",
+          "kill_fame"
         ],
         "type": "object"
       },
@@ -27310,6 +28367,32 @@
         ],
         "type": "object"
       },
+      "RefreshMode": {
+        "description": "What a refresh run does.",
+        "enum": [
+          "normal",
+          "force"
+        ],
+        "type": "string"
+      },
+      "RefreshOutcome": {
+        "description": "The answer to a refresh request.",
+        "enum": [
+          "started",
+          "already_running",
+          "cooldown",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "RefreshTrigger": {
+        "description": "Why a run started.",
+        "enum": [
+          "schedule",
+          "manual"
+        ],
+        "type": "string"
+      },
       "RegearBudgetSummary": {
         "description": "Per-user request-credit balance returned by `GET /me/summary`.",
         "properties": {
@@ -28350,6 +29433,261 @@
         ],
         "type": "object"
       },
+      "RichKill": {
+        "description": "One kill worth showing. Enemy player names are `None` without `intel.opponents.view`.",
+        "properties": {
+          "fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fight_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "killer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "killer_guild": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "killer_item_power": {
+            "format": "double",
+            "type": "number"
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "victim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "victim_guild": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "victim_item_power": {
+            "format": "double",
+            "type": "number"
+          },
+          "weapon": {
+            "description": "The credited killer's weapon, tier stripped.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "occurred_at",
+          "fame",
+          "killer_item_power",
+          "victim_item_power"
+        ],
+        "type": "object"
+      },
+      "RivalAlliance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord"
+          },
+          {
+            "properties": {
+              "avg_players": {
+                "description": "Mean players of the alliance per fight met.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "guilds": {
+                "description": "Distinct guilds of the alliance met.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "our_kills": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "their_kills": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "guilds",
+              "our_kills",
+              "their_kills"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Our record against one enemy alliance."
+      },
+      "RivalCalendar": {
+        "description": "How often we met the most frequent rivals, week by week.",
+        "properties": {
+          "top": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/RivalWeek"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "top",
+          "weeks"
+        ],
+        "type": "object"
+      },
+      "RivalGuild": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights met and our record in them."
+          },
+          {
+            "properties": {
+              "alliance": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "avg_item_power": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "avg_players": {
+                "description": "Their mean players per fight met.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "death_fame": {
+                "description": "Fame they took from us.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "draws": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kill_fame": {
+                "description": "Fame we took from them.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "last_met": {
+                "type": "string"
+              },
+              "losses": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "main_fights": {
+                "description": "Fights where it was the main opponent.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "our_kills": {
+                "description": "Their players we killed.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "their_kills": {
+                "description": "Our players they killed.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "main_fights",
+              "losses",
+              "draws",
+              "our_kills",
+              "their_kills",
+              "kill_fame",
+              "death_fame",
+              "last_met"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Our record against one enemy guild over the period."
+      },
+      "RivalWeek": {
+        "description": "Fights against the most met guilds in one week.",
+        "properties": {
+          "counts": {
+            "description": "One count per guild of [`RivalCalendar::top`], same order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "week_start": {
+            "description": "Monday 00:00 UTC, RFC 3339.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "RoleAverage": {
+        "description": "Mean players of one role per fight.",
+        "properties": {
+          "avg": {
+            "description": "Rounded to one decimal.",
+            "format": "double",
+            "type": "number"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "avg"
+        ],
+        "type": "object"
+      },
       "RoleCount": {
         "description": "How many players of one role.",
         "properties": {
@@ -28394,6 +29732,28 @@
           "role",
           "appearances",
           "deaths"
+        ],
+        "type": "object"
+      },
+      "RoleMixByOutcome": {
+        "description": "Our mean role mix in victories versus defeats.",
+        "properties": {
+          "losses": {
+            "items": {
+              "$ref": "#/components/schemas/RoleAverage"
+            },
+            "type": "array"
+          },
+          "wins": {
+            "items": {
+              "$ref": "#/components/schemas/RoleAverage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "wins",
+          "losses"
         ],
         "type": "object"
       },
@@ -30842,6 +32202,37 @@
         ],
         "type": "object"
       },
+      "Teammate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "The shared fights and our record in them."
+          },
+          {
+            "properties": {
+              "albion_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "user_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "user_id",
+              "username"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A member who shared fights with another."
+      },
       "TenantBlock": {
         "description": "The tenant block of the document.",
         "properties": {
@@ -31553,6 +32944,41 @@
           "net_distributed",
           "outflow",
           "regear_paid"
+        ],
+        "type": "object"
+      },
+      "TurnoutPoint": {
+        "description": "Turnout of one fight.",
+        "properties": {
+          "enemy_players": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fight_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_players": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BattleOutcome"
+          },
+          "started_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fight_id",
+          "started_at",
+          "outcome"
         ],
         "type": "object"
       },
@@ -34564,7 +35990,7 @@
     }
   },
   "info": {
-    "description": "# Weaklings Gateway API\n\nBackend REST API for the Weaklings guild management app: Discord OAuth2 login, a database-backed Guild Bank ledger, loot splits, and Albion Online integrations. This description is the map — read it once before touching any endpoint below.\n\n## Base URL and routing\n\nEvery path documented here is already prefixed with `/api` (e.g. the `auth` tag's login endpoint is served at `/api/auth/discord/login`). The frontend should never need any other prefix.\n\n## Authentication: it's a cookie, not a bearer token\n\nThere is no `Authorization` header and no JWT. Login is a server-side Discord OAuth2 redirect flow:\n\n1. Send the browser to `GET /api/auth/discord/login`. It redirects to Discord, which redirects back to `GET /api/auth/discord/callback` on this server.\n2. The callback exchanges the code, resolves the user's Discord guild roles against the local `roles` table, upserts a local `users` row, and sets an **httponly** `session_user` cookie (7-day expiry) containing the serialized profile — the frontend never reads or parses this cookie directly.\n3. The server then redirects the browser to the frontend's `/dashboard`.\n4. From then on, the browser sends the cookie automatically on every same-site request. Call `GET /api/auth/me` on app load to check whether a session exists and to get the logged-in user's profile (id, username, avatar, roles). A `401` means \"not logged in\" — show the login button.\n5. `POST /api/auth/logout` revokes the session server-side and clears the cookie; `POST /api/auth/logout-all` revokes every session of the caller's account.\n\nEvery endpoint below other than the four `auth` ones requires this cookie to already be set; they are all annotated with the `session_cookie` security requirement. Because it's a cookie, `fetch()` calls from the frontend need `credentials: \"include\"` (or same-origin, if proxied).\n\n## Roles and authorization\n\nAuthorization is **permission-based**: each protected endpoint declares a fine-grained\n`Permission` (e.g. `bank.withdraw.accept`, `splits.manage`) via a `Require(...)` extractor,\nand the request is rejected with `403` if the caller's roles don't grant it.\n\nThe mapping **role → permission** lives in the `role_permissions` database table and is\nloaded into an in-memory cache at startup. To change who can do what:\n\n1. Create a gestionale role with `POST /api/admin/roles` and link it to a Discord snowflake.\n2. Grant or revoke keys on that role with `PUT /api/admin/roles/{id}/permissions` (applies immediately).\n3. `POST /api/admin/permissions/reload` still exists for out-of-band SQL edits.\n\nThe configured `super_admin_discord_id` (env) bypasses every permission check.\n\nCurrent permissions:\n\n| Permission               | Granted to        | Used by                                    |\n|--------------------------|-------------------|--------------------------------------------|\n| `bank.withdraw.accept`   | Admin, Officer    | `POST /bank/transactions/withdraw/accept`  |\n| `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |\n| `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |\n| `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |\n| `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |\n| `splits.fees.edit`       | Admin             | guild fee / market tax on `POST /splits`, `PATCH /splits/{id}`, `POST /splits/preview` |\n| `users.create`          | Admin             | `POST /users`, `GET /admin/discord/members` |\n| `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |\n| `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |\n| `comps.build_categories.manage` | Admin, Officer | build category CRUD endpoints |\n| `comps.comp_categories.manage` | Admin, Officer | comp category CRUD endpoints |\n| `comps.builds.manage`    | Admin, Officer    | edit/delete/archive/version any build (create/edit/delete alone: own builds only) |\n| `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |\n\nA `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't\ngrant the required permission. When a permission check refused it, the problem carries\n`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).\n\n## Bot authentication\n\nThe Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`\nfor the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member\nof the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the\nrequest runs as the superadmin `bot_system` context**, so the bot must send the actor on every\ncall a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.\n\n## Response envelope\n\nEvery successful (2xx) JSON response — except the two endpoints that stream a raw array or object directly (`openalbion` weapon stats/categories) — is wrapped JSend-style:\n\n```json\n{ \"status\": \"success\", \"data\": { /* the documented body schema */ } }\n```\n\nAlways read the payload from `.data`, not the top level.\n\n## Error format (RFC 7807)\n\nEvery non-2xx response is `application/problem+json`:\n\n```json\n{\n  \"type\": \"/errors/validation-error\",\n  \"title\": \"Validation Error\",\n  \"status\": 400,\n  \"detail\": \"human-readable explanation, safe to show the user\"\n}\n```\n\nCommon `status`/`type` pairs you'll see across this API: `400` validation-error, `401` unauthorized (no/invalid session), `403` forbidden (valid session, wrong role, or acting on someone else's resource), `404` not-found, `409` conflict (e.g. an Albion player already linked to another account), `502` upstream-service-error (a third-party API — Albion Online or OpenAlbion — failed or timed out).\n\n## The two-step Guild Bank withdrawal flow\n\nMoney owed to a member never gets marked paid in one step. `bank.TransactionStatus` moves strictly forward: `pending` (owed, untouched) -> `requested` (the member asked to withdraw it, via `POST /bank/transactions/withdraw`) -> `withdrawn` (an officer accepted and paid it, via `POST /bank/transactions/withdraw/accept`, which stamps that officer's user id onto the transaction's `from_user_id` as the recorded payer). `GET /bank/balance` reports `pending_total`/`pending_count` and `requested_total`/`requested_count` separately so the UI can distinguish \"owed\" from \"already asked for, awaiting payout\".\n\n## The loot split lifecycle\n\nA split is requested by any member together with its participants and their relative weights up front (`POST /splits` — there is no separate \"add participants later\" step required to make a split valid, though `POST /splits/{id}/participants` still exists for an officer to adjust the roster while it's pending). `splits.SplitStatus` starts at `pending` and an officer closes it out exactly once, into one of three terminal-ish states: `completed` (`POST /splits/{id}/complete` — computes `net_value = (estimated_market_value × (1 − market_tax%) − repair_value + bags_value) × (1 − fee%)` and generates one `pending` Guild Bank transaction per participant, split proportionally by weight with remainder correction so the sum is exact), `not_completed` (the split didn't happen; no transactions), or `lost` (`POST /splits/{id}/lost` — the loot itself was never recovered; no transactions). Only `pending` splits can be edited or closed; every closing action is a one-way door.\n\n## Albion Online vs. OpenAlbion — two unrelated third-party integrations\n\nDon't confuse these tags: `albion` calls Sandbox Interactive's own (unofficial, undocumented) `gameinfo` API — live player/guild data for the configured in-game guild, plus the Discord-account-to- Albion-character self-link feature. `openalbion` calls the separate, community-run OpenAlbion item database — static reference data (weapon catalog, categories, per-quality stats) used by the composition/loadout builder, with the full weapon list cached server-side for an hour. Neither requires or shares any credentials; both simply require a valid session cookie like everything else.\n",
+    "description": "# Weaklings Gateway API\n\nBackend REST API for the Weaklings guild management app: Discord OAuth2 login, a database-backed Guild Bank ledger, loot splits, and Albion Online integrations. This description is the map — read it once before touching any endpoint below.\n\n## Base URL and routing\n\nEvery path documented here is already prefixed with `/api` (e.g. the `auth` tag's login endpoint is served at `/api/auth/discord/login`). The frontend should never need any other prefix.\n\n## Authentication: it's a cookie, not a bearer token\n\nThere is no `Authorization` header and no JWT. Login is a server-side Discord OAuth2 redirect flow:\n\n1. Send the browser to `GET /api/auth/discord/login`. It redirects to Discord, which redirects back to `GET /api/auth/discord/callback` on this server.\n2. The callback exchanges the code, resolves the user's Discord guild roles against the local `roles` table, upserts a local `users` row, and sets an **httponly** `session_user` cookie (7-day expiry) containing the serialized profile — the frontend never reads or parses this cookie directly.\n3. The server then redirects the browser to the frontend's `/dashboard`.\n4. From then on, the browser sends the cookie automatically on every same-site request. Call `GET /api/auth/me` on app load to check whether a session exists and to get the logged-in user's profile (id, username, avatar, roles). A `401` means \"not logged in\" — show the login button.\n5. `POST /api/auth/logout` revokes the session server-side and clears the cookie; `POST /api/auth/logout-all` revokes every session of the caller's account.\n\nEvery endpoint below other than the four `auth` ones requires this cookie to already be set; they are all annotated with the `session_cookie` security requirement. Because it's a cookie, `fetch()` calls from the frontend need `credentials: \"include\"` (or same-origin, if proxied).\n\n## Roles and authorization\n\nAuthorization is **permission-based**: each protected endpoint declares a fine-grained\n`Permission` (e.g. `bank.withdraw.accept`, `splits.manage`) via a `Require(...)` extractor,\nand the request is rejected with `403` if the caller's roles don't grant it.\n\nThe mapping **role → permission** lives in the `role_permissions` database table and is\nloaded into an in-memory cache at startup. To change who can do what:\n\n1. Create a gestionale role with `POST /api/admin/roles` and link it to a Discord snowflake.\n2. Grant or revoke keys on that role with `PUT /api/admin/roles/{id}/permissions` (applies immediately).\n3. `POST /api/admin/permissions/reload` still exists for out-of-band SQL edits.\n\nThe configured `super_admin_discord_id` (env) bypasses every permission check.\n\nCurrent permissions:\n\n| Permission               | Granted to        | Used by                                    |\n|--------------------------|-------------------|--------------------------------------------|\n| `bank.withdraw.accept`   | Admin, Officer    | `POST /bank/transactions/withdraw/accept`  |\n| `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |\n| `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |\n| `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |\n| `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |\n| `splits.fees.edit`       | Admin             | guild fee / market tax on `POST /splits`, `PATCH /splits/{id}`, `POST /splits/preview` |\n| `users.create`           | Admin             | `POST /users`, `GET /admin/discord/members` |\n| `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |\n| `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |\n| `comps.build_categories.manage` | Admin, Officer | build category CRUD endpoints |\n| `comps.comp_categories.manage` | Admin, Officer | comp category CRUD endpoints |\n| `comps.builds.manage`    | Admin, Officer    | edit/delete/archive/version any build (create/edit/delete alone: own builds only) |\n| `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |\n\nA `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't\ngrant the required permission. When a permission check refused it, the problem carries\n`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).\n\n## Bot authentication\n\nThe Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`\nfor the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member\nof the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the\nrequest runs as the superadmin `bot_system` context**, so the bot must send the actor on every\ncall a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.\n\n## Response envelope\n\nEvery successful (2xx) JSON response — except the two endpoints that stream a raw array or object directly (`openalbion` weapon stats/categories) — is wrapped JSend-style:\n\n```json\n{ \"status\": \"success\", \"data\": { /* the documented body schema */ } }\n```\n\nAlways read the payload from `.data`, not the top level.\n\n## Error format (RFC 7807)\n\nEvery non-2xx response is `application/problem+json`:\n\n```json\n{\n  \"type\": \"/errors/validation-error\",\n  \"title\": \"Validation Error\",\n  \"status\": 400,\n  \"detail\": \"human-readable explanation, safe to show the user\"\n}\n```\n\nCommon `status`/`type` pairs you'll see across this API: `400` validation-error, `401` unauthorized (no/invalid session), `403` forbidden (valid session, wrong role, or acting on someone else's resource), `404` not-found, `409` conflict (e.g. an Albion player already linked to another account), `502` upstream-service-error (a third-party API — Albion Online or OpenAlbion — failed or timed out).\n\n## The two-step Guild Bank withdrawal flow\n\nMoney owed to a member never gets marked paid in one step. `bank.TransactionStatus` moves strictly forward: `pending` (owed, untouched) -> `requested` (the member asked to withdraw it, via `POST /bank/transactions/withdraw`) -> `withdrawn` (an officer accepted and paid it, via `POST /bank/transactions/withdraw/accept`, which stamps that officer's user id onto the transaction's `from_user_id` as the recorded payer). `GET /bank/balance` reports `pending_total`/`pending_count` and `requested_total`/`requested_count` separately so the UI can distinguish \"owed\" from \"already asked for, awaiting payout\".\n\n## The loot split lifecycle\n\nA split is requested by any member together with its participants and their relative weights up front (`POST /splits` — there is no separate \"add participants later\" step required to make a split valid, though `POST /splits/{id}/participants` still exists for an officer to adjust the roster while it's pending). `splits.SplitStatus` starts at `pending` and an officer closes it out exactly once, into one of three terminal-ish states: `completed` (`POST /splits/{id}/complete` — computes `net_value = (estimated_market_value × (1 − market_tax%) − repair_value + bags_value) × (1 − fee%)` and generates one `pending` Guild Bank transaction per participant, split proportionally by weight with remainder correction so the sum is exact), `not_completed` (the split didn't happen; no transactions), or `lost` (`POST /splits/{id}/lost` — the loot itself was never recovered; no transactions). Only `pending` splits can be edited or closed; every closing action is a one-way door.\n\n## Albion Online vs. OpenAlbion — two unrelated third-party integrations\n\nDon't confuse these tags: `albion` calls Sandbox Interactive's own (unofficial, undocumented) `gameinfo` API — live player/guild data for the configured in-game guild, plus the Discord-account-to- Albion-character self-link feature. `openalbion` calls the separate, community-run OpenAlbion item database — static reference data (weapon catalog, categories, per-quality stats) used by the composition/loadout builder, with the full weapon list cached server-side for an hour. Neither requires or shares any credentials; both simply require a valid session cookie like everything else.\n",
     "license": {
       "name": ""
     },
@@ -40131,7 +41557,7 @@
     },
     "/api/battles/me": {
       "get": {
-        "description": "Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Reads the stored battles only (no upstream request): the battles whose stored player lines match the linked Albion player id (or name, for rows stored without an id). Each summary carries the caller's own kills, deaths and kill fame in `personal`. Results are sorted newest-first and paginated locally.",
+        "description": "Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's battles, fetches each battle's detail (cached 24h), and keeps only those whose players list contains the linked Albion player id. Results are sorted newest-first and paginated locally.",
         "operationId": "list_my_battles",
         "parameters": [
           {
@@ -40330,9 +41756,9 @@
         "parameters": [
           {
             "description": "`true` for the admin-only forced refresh. Defaults to a normal refresh.",
-            "in": "query",
+            "in": "path",
             "name": "force",
-            "required": false,
+            "required": true,
             "schema": {
               "type": [
                 "boolean",
@@ -46551,7 +47977,7 @@
                 }
               }
             },
-            "description": "Validation error (e.g. comp full, build already taken)"
+            "description": "Validation error (e.g. comp full, build already taken, more than three or repeated builds)"
           },
           "401": {
             "content": {
