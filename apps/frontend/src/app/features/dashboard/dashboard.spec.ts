@@ -4,94 +4,144 @@ import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiService } from '../../core/services/api.service';
-import { AuthService } from '../../core/services/auth.service';
-import { TranslateService } from '../../core/services/translate.service';
-import { Dashboard, selectNextMass } from './dashboard';
 import type {
   AlbionLinkStatus,
   BalanceSummary,
+  EventRosterSeat,
+  EventRosterView,
   EventView,
-  ProgressionMeView,
+  ProgressionPassView,
   UserMetrics,
 } from '../../core/models/api.models';
+import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
+import { TranslateService } from '../../core/services/translate.service';
+import { Dashboard } from './dashboard';
+import {
+  countEventsWithin,
+  etaDays,
+  formatCompactSilver,
+  levelProgressPercent,
+  selectNextMass,
+  summarizeRoster,
+} from './dashboard.data';
+
+type Get = (path: string, params?: { status?: string }) => unknown;
+
+const HOUR = 60 * 60 * 1000;
+
+const mockBalance: BalanceSummary = {
+  user_id: 7,
+  pending_total: 1_700_000,
+  pending_count: 3,
+  requested_total: 400_000,
+  requested_count: 1,
+};
+
+const mockMetrics: UserMetrics = {
+  events_total: 20,
+  attendance_rate: 80,
+  attendance_streak: 3,
+  next_event_title: 'Outposts',
+  next_event_at: '2026-09-04T19:30:00Z',
+  battles_fought: 10,
+  kills: 40,
+  deaths: 12,
+  kill_fame: 100_000,
+  regears_claimed: 2,
+  regears_pending: 1,
+  regears_approved: 1,
+  regear_silver: 50_000,
+  splits_joined: 5,
+  split_earnings: 2_500_000,
+  most_played_build: 'Kite',
+  events_attended: 16,
+  total_estimated_loss: 100_000,
+  top_estimated_loss: 20_000,
+};
+
+const mockPass = {
+  season: {
+    id: 1,
+    name: 'Season 8',
+    starts_at: '2026-01-01T00:00:00Z',
+    ends_at: '2026-12-31T00:00:00Z',
+    is_active: true,
+  },
+  days_left: 23,
+  season_progress: 0.6,
+  max_level: 50,
+  levels: [],
+  ranks: [],
+  rewards: [],
+  rates: {
+    message: 1,
+    message_cooldown_secs: 60,
+    message_min_chars: 5,
+    event_create: 10,
+    fight_attendance: 5,
+    event_complete: 5,
+    vod: 5,
+  },
+  me: {
+    level: 12,
+    xp: 840,
+    level_floor_xp: 600,
+    next_level_at: 1200,
+    xp_to_next: 360,
+    rank: 8,
+    multiplier: 1,
+    pace_xp_per_day: 100,
+    pace_window_days: 14,
+    albion_linked: true,
+    lifetime_xp: 9000,
+  },
+} as ProgressionPassView;
+
+const mockAlbion: AlbionLinkStatus = { linked: true, albion_player_name: 'GalvdonAO' };
+
+const emptyPage = { items: [], total_items: 0, total_pages: 0, current_page: 1, limit: 10 };
+
+function baseGet(path: string): unknown {
+  switch (path) {
+    case 'api/bank/balance':
+      return of(mockBalance);
+    case 'api/users/me/metrics':
+      return of(mockMetrics);
+    case 'api/progression/pass':
+      return of(mockPass);
+    case 'api/albion/link/me':
+      return of(mockAlbion);
+    default:
+      return of(emptyPage);
+  }
+}
 
 describe('Dashboard', () => {
   let fixture: ComponentFixture<Dashboard>;
   let component: Dashboard;
+  let profile: Record<string, unknown>;
 
-  const mockBalance: BalanceSummary = {
-    user_id: 7,
-    pending_total: 1_700_000,
-    pending_count: 3,
-    requested_total: 400_000,
-    requested_count: 1,
+  const api = {
+    get: vi.fn<Get>(),
+    delete: vi.fn(),
   };
+  const toasts = { success: vi.fn(), error: vi.fn() };
 
-  const mockMetrics: UserMetrics = {
-    events_total: 20,
-    attendance_rate: 80,
-    attendance_streak: 3,
-    next_event_title: 'Outposts',
-    next_event_at: '2026-09-04T19:30:00Z',
-    battles_fought: 10,
-    kills: 40,
-    deaths: 12,
-    kill_fame: 100_000,
-    regears_claimed: 2,
-    regears_pending: 1,
-    regears_approved: 1,
-    regear_silver: 50_000,
-    splits_joined: 5,
-    split_earnings: 2_500_000,
-    most_played_build: 'Kite',
-    events_attended: 16,
-    total_estimated_loss: 100_000,
-    top_estimated_loss: 20_000,
-  };
+  const refresh = () => (component as unknown as { refreshNow(): Promise<void> }).refreshNow();
 
-  const mockProgression: ProgressionMeView = {
-    season: {
-      id: 1,
-      name: 'Season 8',
-      starts_at: '2026-01-01T00:00:00Z',
-      ends_at: '2026-12-31T00:00:00Z',
-      is_active: true,
-    },
-    level: 12,
-    xp: 840,
-    xp_to_next: 360,
-    next_level_at: 1200,
-    rank: 8,
-    multiplier: 1,
-    lifetime_xp: 9000,
-    guild_rank: null,
-  };
+  async function render(): Promise<HTMLElement> {
+    fixture = TestBed.createComponent(Dashboard);
+    component = fixture.componentInstance;
+    await refresh();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
 
-  const mockAlbion: AlbionLinkStatus = {
-    linked: true,
-    albion_player_name: 'GalvdonAO',
-  };
-
-  const mockApiService = {
-    get: vi.fn().mockImplementation((path: string) => {
-      switch (path) {
-        case 'api/bank/balance':
-          return of(mockBalance);
-        case 'api/users/me/metrics':
-          return of(mockMetrics);
-        case 'api/progression/me':
-          return of(mockProgression);
-        case 'api/albion/link/me':
-          return of(mockAlbion);
-        default:
-          return of({ items: [], total_items: 0, total_pages: 0, current_page: 1, limit: 10 });
-      }
-    }),
-  };
-
-  const mockAuthService = {
-    profile: vi.fn().mockReturnValue({
+  beforeEach(async () => {
+    profile = {
       id: '123456',
       username: 'Galvdon',
       avatar: null,
@@ -101,298 +151,406 @@ describe('Dashboard', () => {
       highest_role: 'Guild Master',
       is_superadmin: false,
       is_platform_admin: false,
-      permissions: ['bank.withdraw.accept'],
-    }),
-    hasPermission: vi.fn().mockImplementation((perm: string) => perm === 'bank.withdraw.accept'),
-  };
+      permissions: [],
+      tenant_kind: 'guild',
+    };
+    api.get.mockReset().mockImplementation(baseGet);
+    api.delete.mockReset().mockReturnValue(of(null));
+    toasts.success.mockReset();
+    toasts.error.mockReset();
 
-  beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Dashboard],
       providers: [
         provideZonelessChangeDetection(),
         provideRouter([]),
-        { provide: ApiService, useValue: mockApiService },
-        { provide: AuthService, useValue: mockAuthService },
+        { provide: ApiService, useValue: api },
+        { provide: AuthService, useValue: { profile: () => profile } },
+        { provide: ToastService, useValue: toasts },
         TranslateService,
       ],
     }).compileComponents();
 
     TestBed.inject(TranslateService).use('en');
-
-    fixture = TestBed.createComponent(Dashboard);
-    component = fixture.componentInstance;
-    await (component as Dashboard & { refreshNow: () => Promise<void> }).refreshNow();
-    fixture.detectChanges();
-    await fixture.whenStable();
   });
 
   afterEach(() => {
-    fixture.destroy();
+    fixture?.destroy();
   });
 
-  it('renders the personalized greeting with the username', () => {
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Galvdon');
-    expect(text).toContain('Albion character: GalvdonAO');
+  it('greets the member and sums up their silver in one sentence', async () => {
+    const root = await render();
+    expect(root.querySelector('h1')?.textContent).toContain('Galvdon');
+    expect(root.querySelectorAll('h1')).toHaveLength(1);
+    expect(root.textContent).toContain('You have 1.70M silver ready to withdraw.');
   });
 
-  it('renders personal identity, albion character, and season progress', () => {
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Guild Master');
-    expect(text).toContain('GalvdonAO');
-    expect(text).toContain('Season 8');
-    expect(text).toContain('Level 12');
-    expect(text).toContain('Rank #8');
-  });
-
-  it('orders the page: attention, upcoming events, summary band, then recent activity', () => {
-    const stack = fixture.nativeElement.querySelector('app-page-stack') as HTMLElement;
-    const blocks = Array.from(stack.children);
-    expect(blocks[0].querySelector('h2')?.textContent).toContain('Requires your attention');
-    expect(blocks[1].querySelector('h2')?.textContent).toContain('Live & upcoming events');
-    expect(blocks[2].tagName.toLowerCase()).toBe('app-summary-band');
-    expect(blocks[2].querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Your snapshot');
-    expect(blocks[3].querySelector('h2')?.textContent).toContain('Recent activity');
-  });
-
-  it('renders progression details when the response has no active season', async () => {
-    const original = mockApiService.get.getMockImplementation()!;
-    mockApiService.get.mockImplementation((path: string) =>
-      path === 'api/progression/me'
-        ? of({ ...mockProgression, season: null })
-        : original(path),
+  it('falls back to the Albion character when there is no silver to withdraw', async () => {
+    api.get.mockImplementation((path) =>
+      path === 'api/bank/balance' ? of({ ...mockBalance, pending_total: 0 }) : baseGet(path),
     );
-    await (component as Dashboard & { refreshNow: () => Promise<void> }).refreshNow();
-    fixture.detectChanges();
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('No active season');
-    expect(text).toContain('Level 12');
-    mockApiService.get.mockImplementation(original);
+    const root = await render();
+    expect(root.textContent).toContain('Albion character: GalvdonAO');
   });
 
-  it('shows progression loading and failure states', async () => {
-    const original = mockApiService.get.getMockImplementation()!;
-    const pending = new Subject<ProgressionMeView>();
-    mockApiService.get.mockImplementation((path: string) =>
-      path === 'api/progression/me' ? pending : original(path),
+  it('shows the season, the week count and attendance in the banner', async () => {
+    const root = await render();
+    const stats = root.querySelector('dl.stats') as HTMLElement;
+    expect(stats.getAttribute('aria-label')).toBe('Your snapshot');
+    expect(stats.textContent).toContain('Season 8');
+    expect(stats.textContent).toContain('23 days left');
+    expect(stats.textContent).toContain('events in 7 days');
+    expect(stats.textContent).toContain('80%');
+  });
+
+  it('renders the wallet card with the exact balance, earnings and pending payouts', async () => {
+    const root = await render();
+    const text = root.textContent ?? '';
+    expect(text).toContain('Your silver');
+    expect(text).toContain('1,700,000');
+    expect(text).toContain('2.50M earned from 5 splits');
+    expect(text).toContain('1 withdrawals awaiting payout');
+    const withdraw = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.includes('Withdraw'));
+    expect(withdraw?.getAttribute('href')).toBe('/bank');
+  });
+
+  it('renders the season card with rank, level, progress and a pace-based estimate', async () => {
+    const root = await render();
+    const text = root.textContent ?? '';
+    expect(text).toContain('#8 in guild');
+    expect(text).toContain('Level 12 · 840 XP');
+    expect(text).toContain('Next level in about 4 days');
+    expect(root.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('40');
+  });
+
+  it('says how much XP is missing when there is no pace to estimate from', async () => {
+    api.get.mockImplementation((path) =>
+      path === 'api/progression/pass'
+        ? of({ ...mockPass, me: { ...mockPass.me, pace_xp_per_day: null } })
+        : baseGet(path),
     );
-    const refresh = (component as Dashboard & { refreshNow: () => Promise<void> }).refreshNow();
+    const root = await render();
+    expect(root.textContent).toContain('360 XP to level 13');
+  });
+
+  it('skips the season pass for alliance tenants', async () => {
+    profile = { ...profile, tenant_kind: 'alliance' };
+    const root = await render();
+    expect(api.get).not.toHaveBeenCalledWith('api/progression/pass');
+    expect(root.textContent).not.toContain('Season 8');
+    expect(root.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it('shows a failed season pass as an error, not as an empty season', async () => {
+    api.get.mockImplementation((path) =>
+      path === 'api/progression/pass' ? throwError(() => new Error('offline')) : baseGet(path),
+    );
+    const root = await render();
+    expect(root.textContent).toContain('Something went wrong.');
+    expect(root.textContent).not.toContain('No active season');
+  });
+
+  it('lists only personal notices the cards do not already show', async () => {
+    api.get.mockImplementation((path) =>
+      path === 'api/albion/link/me' ? of({ linked: false, albion_player_name: null }) : baseGet(path),
+    );
+    const root = await render();
+    const notices = root.querySelector('.notices') as HTMLElement;
+    expect(notices.textContent).toContain('1 regear requests pending');
+    expect(notices.textContent).toContain('Link your Albion character');
+    expect(notices.textContent).not.toContain('silver');
+  });
+
+  it('shows empty states when nothing is scheduled', async () => {
+    const root = await render();
+    expect(root.textContent).toContain('No scheduled or live events.');
+    expect(root.textContent).toContain('Nothing else on the calendar.');
+  });
+
+  it('shows loading instead of zeros or empty states while refreshing', async () => {
+    fixture = TestBed.createComponent(Dashboard);
+    component = fixture.componentInstance;
+    const pending = new Subject<BalanceSummary>();
+    api.get.mockImplementation((path) => (path === 'api/bank/balance' ? pending : baseGet(path)));
+    const running = refresh();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Loading…');
-    pending.next(mockProgression);
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Loading…');
+    expect(text).not.toContain('No scheduled or live events.');
+    expect(text).not.toContain('1,700,000');
+    pending.next(mockBalance);
     pending.complete();
-    await refresh;
+    await running;
+  });
 
-    mockApiService.get.mockImplementation((path: string) =>
-      path === 'api/progression/me' ? throwError(() => new Error('offline')) : original(path),
+  it('reports a failed event source without claiming an empty schedule', async () => {
+    api.get.mockImplementation((path, params) =>
+      path === 'api/events' && params?.status === 'live' ? throwError(() => new Error('offline')) : baseGet(path),
     );
-    await (component as Dashboard & { refreshNow: () => Promise<void> }).refreshNow();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Something went wrong.');
-    expect(fixture.nativeElement.textContent).not.toContain('No active season');
-    mockApiService.get.mockImplementation(original);
+    const root = await render();
+    expect(root.textContent).toContain('Something went wrong.');
+    expect(root.textContent).not.toContain('No scheduled or live events.');
+    expect(root.textContent).not.toContain('Nothing else on the calendar.');
   });
 
-  it('renders one summary band of personal figures instead of guild totals', () => {
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Available to request');
-    expect(text).not.toContain('Bank pending');
-    expect(text).not.toContain('Bank requested');
-    expect(text).toContain('Split earnings');
-    expect(text).toContain('Attendance');
-    expect(text).toContain('1.70M');
-    expect(text).toContain('2.50M');
-    expect(text).toContain('80%');
-    expect(text).not.toContain('Guild paid out');
-    expect(text).not.toContain('Splits completed');
-    expect(text).not.toContain('Splits pending');
-    expect(text).not.toContain("Here's what's happening with Weaklings.");
-  });
-
-  it('renders personal attention items and hides the caught-up banner', () => {
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Requires your attention');
-    expect(text).toContain('Silver is available to request from the bank');
-    expect(text).toContain('withdrawals awaiting payout');
-    expect(text).toContain('regear requests pending');
-    expect(text).not.toContain("You're all caught up");
-    expect(text).not.toContain('bank request awaiting approval');
-  });
-
-  it('renders an empty upcoming and recent state when nothing is scheduled or finished', () => {
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('No scheduled or live events.');
-    expect(text).toContain('No finished events yet.');
-    expect(text).not.toContain('Launch Terry Grove');
-    expect(text).not.toContain('Composition ready');
-    expect(text).not.toContain('Build assigned');
-  });
-
-  it('formats numbers to compact silver notation correctly', () => {
-    expect(component.formatCompactSilver(1_700_000)).toBe('1.70M');
-    expect(component.formatCompactSilver(40_820_000)).toBe('40.82M');
-    expect(component.formatCompactSilver(10_800_000, true)).toBe('+10.80M');
-    expect(component.formatCompactSilver(500)).toBe('500');
-    expect(component.formatCompactSilver(null)).toBe('—');
-  });
-
-  it('shows the next mass of the day at its first (mass) time, not a later start', () => {
-    const now = new Date('2026-09-04T10:00:00Z');
-    const laterStart: EventView = eventFixture({
-      id: 99,
-      title: 'Night ZvZ',
-      mass_time_utc: '2026-09-10T21:30:00Z',
-      start_time_utc: '2026-09-10T22:00:00Z',
-      event_date_utc: '2026-09-10T22:00:00Z',
-      status: 'scheduled',
-    });
-    const firstToday: EventView = eventFixture({
+  describe('with events', () => {
+    const nextMass = new Date(Date.now() + 2 * HOUR);
+    const hero = eventFixture({
       id: 7,
       title: 'Outposts',
-      mass_time_utc: '2026-09-04T19:30:00Z',
-      start_time_utc: '2026-09-04T20:00:00Z',
-      event_date_utc: '2026-09-04T20:00:00Z',
       status: 'scheduled',
-    });
-    const secondToday: EventView = eventFixture({
-      id: 8,
-      title: 'Evening CTA',
-      mass_time_utc: '2026-09-04T21:30:00Z',
-      start_time_utc: '2026-09-04T22:00:00Z',
-      event_date_utc: '2026-09-04T22:00:00Z',
-      status: 'scheduled',
-    });
-
-    expect(selectNextMass([laterStart, secondToday, firstToday], now)?.id).toBe(7);
-
-    const duringFirstMass = new Date('2026-09-04T19:45:00Z');
-    expect(selectNextMass([laterStart, secondToday, firstToday], duringFirstMass)?.id).toBe(7);
-
-    const afterFirstStart = new Date('2026-09-04T20:05:00Z');
-    expect(selectNextMass([laterStart, secondToday, firstToday], afterFirstStart)?.id).toBe(8);
-  });
-
-  it('keeps a live mass as next even after its mass time has passed', () => {
-    const now = new Date('2026-09-04T21:50:00Z');
-    const live = eventFixture({
-      id: 3,
-      title: 'Live mass',
-      status: 'live',
-      mass_time_utc: '2026-09-04T21:30:00Z',
-      start_time_utc: '2026-09-04T22:00:00Z',
-      event_date_utc: '2026-09-04T22:00:00Z',
+      comp_name: 'Kite 20',
+      mass_time_utc: nextMass.toISOString(),
+      start_time_utc: new Date(nextMass.getTime() + HOUR / 2).toISOString(),
+      event_date_utc: new Date(nextMass.getTime() + HOUR / 2).toISOString(),
     });
     const later = eventFixture({
-      id: 4,
-      title: 'Tomorrow',
+      id: 8,
+      title: 'Castle defence',
       status: 'scheduled',
-      mass_time_utc: '2026-09-05T21:30:00Z',
-      start_time_utc: '2026-09-05T22:00:00Z',
-      event_date_utc: '2026-09-05T22:00:00Z',
+      comp_name: 'Brawl',
+      mass_time_utc: new Date(Date.now() + 50 * HOUR).toISOString(),
+      start_time_utc: new Date(Date.now() + 51 * HOUR).toISOString(),
+      event_date_utc: new Date(Date.now() + 51 * HOUR).toISOString(),
     });
-    expect(selectNextMass([later, live], now)?.id).toBe(3);
-  });
 
-  it('renders the selected mass time on the dashboard card', () => {
-    const massTime = new Date(Date.now() + 60 * 60 * 1000);
-    const massTimeUtc = massTime.toISOString();
+    function withEvents(rosters: Record<number, EventRosterView>) {
+      api.get.mockImplementation((path, params) => {
+        if (path === 'api/events') return of({ ...emptyPage, items: params?.status === 'scheduled' ? [later, hero] : [] });
+        const match = /^api\/events\/(\d+)\/roster$/.exec(path);
+        if (match) return of(rosters[Number(match[1])]);
+        return baseGet(path);
+      });
+    }
+
+    it('puts the next event in the hero with the member seat and build', async () => {
+      withEvents({
+        7: roster(7, [seat({ role: 'tank', build_name: 'Earthrune Staff', participant: member(7, 'Galvdon') })]),
+        8: roster(8, [
+          seat({ role: 'tank', participant: member(9, 'Other') }),
+          seat({ role: 'healer' }),
+          seat({ role: 'healer' }),
+        ]),
+      });
+      const root = await render();
+      const heroCard = root.querySelector('.hero') as HTMLElement;
+      expect(heroCard.querySelector('h2')?.textContent).toContain('Outposts');
+      expect(heroCard.textContent).toContain('Kite 20');
+      expect(heroCard.textContent).toContain('Called by Officer');
+      const today = nextMass.toDateString() === new Date().toDateString();
+      expect(heroCard.textContent).toContain(today ? 'Today' : 'Tomorrow');
+      expect(heroCard.textContent).toContain(
+        nextMass.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false }),
+      );
+      expect(heroCard.textContent).toContain('Mass in 2h');
+      expect(heroCard.textContent).toContain("You're the Tank in Party 1");
+      expect(heroCard.textContent).toContain('Earthrune Staff');
+      expect(heroCard.textContent).toContain('See what to bring');
+      expect(heroCard.textContent).toContain("Can't make it");
+      expect(heroCard.querySelector('.hero__art img')?.getAttribute('src')).toContain('size=217');
+      expect(root.textContent).toContain(
+        today ? "You're playing today and have 1.70M silver ready to withdraw." : 'You have 1.70M silver',
+      );
+    });
+
+    it('lists the following events with seats going, open roles and a sign-up link', async () => {
+      withEvents({
+        7: roster(7, []),
+        8: roster(8, [
+          seat({ role: 'tank', participant: member(9, 'Other') }),
+          seat({ role: 'healer' }),
+          seat({ role: 'healer' }),
+        ]),
+      });
+      const root = await render();
+      const rows = root.querySelectorAll('.rows > li');
+      expect(rows).toHaveLength(1);
+      const row = rows[0] as HTMLElement;
+      expect(row.querySelector('h3')?.textContent).toContain('Castle defence');
+      expect(row.textContent).toContain('Brawl');
+      expect(row.textContent).toContain('1/3 going');
+      expect(row.textContent).toContain('2 Healer');
+      const signUp = row.querySelector('a.btn') as HTMLAnchorElement;
+      expect(signUp.textContent).toContain('Sign up');
+      expect(signUp.getAttribute('href')).toBe('/events/8');
+    });
+
+    it('marks events the member already joined', async () => {
+      withEvents({
+        7: roster(7, []),
+        8: roster(8, [seat({ role: 'healer' })], [member(7, 'Galvdon')]),
+      });
+      const root = await render();
+      const row = root.querySelector('.rows > li') as HTMLElement;
+      expect(row.textContent).toContain("You're in");
+      expect(row.querySelector('a.btn')).toBeNull();
+      expect(row.textContent).not.toContain('Needs');
+    });
+
+    it('offers to sign up when the member is not on the next event', async () => {
+      withEvents({ 7: roster(7, [seat({ role: 'dps' })]), 8: roster(8, []) });
+      const root = await render();
+      const heroCard = root.querySelector('.hero') as HTMLElement;
+      expect(heroCard.textContent).toContain("You're not signed up yet");
+      expect(heroCard.querySelector('a.btn--primary')?.textContent).toContain('Sign up');
+      expect(heroCard.textContent).not.toContain("Can't make it");
+    });
+
+    it('shows a waiting member their first choice', async () => {
+      withEvents({ 7: roster(7, [seat({ role: 'dps' })], [member(7, 'Galvdon')]), 8: roster(8, []) });
+      const root = await render();
+      expect(root.textContent).toContain("You're signed up, waiting for a seat");
+      expect(root.textContent).toContain('First choice: Kite');
+    });
+
+    it('leaves the event after confirming and reloads its roster', async () => {
+      const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+      proto['showModal'] ??= function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      };
+      proto['close'] ??= function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      };
+      withEvents({
+        7: roster(7, [seat({ role: 'tank', participant: member(7, 'Galvdon') })]),
+        8: roster(8, []),
+      });
+      const root = await render();
+      const cantMakeIt = Array.from(root.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes("Can't make it"),
+      ) as HTMLButtonElement;
+      cantMakeIt.click();
+      fixture.detectChanges();
+      expect(document.body.textContent).toContain('Leave Outposts?');
+
+      api.get.mockClear();
+      await (component as unknown as { confirmLeave(event: EventView): Promise<void> }).confirmLeave(hero);
+      expect(api.delete).toHaveBeenCalledWith('api/events/7/participate');
+      expect(toasts.success).toHaveBeenCalledWith('You left the event.');
+      expect(api.get).toHaveBeenCalledWith('api/events/7/roster');
+    });
+  });
+});
+
+describe('dashboard data helpers', () => {
+  it('picks the next mass by its first (mass) time and keeps a live one first', () => {
+    const laterStart = eventFixture({
+      id: 99,
+      title: 'Night ZvZ',
+      status: 'scheduled',
+      mass_time_utc: '2026-09-10T21:30:00Z',
+      start_time_utc: '2026-09-10T22:00:00Z',
+    });
     const firstToday = eventFixture({
       id: 7,
       title: 'Outposts',
-      mass_time_utc: massTimeUtc,
-      start_time_utc: new Date(massTime.getTime() + 30 * 60 * 1000).toISOString(),
-      event_date_utc: new Date(massTime.getTime() + 30 * 60 * 1000).toISOString(),
       status: 'scheduled',
-      comp_name: 'Kite 20',
+      mass_time_utc: '2026-09-04T19:30:00Z',
+      start_time_utc: '2026-09-04T20:00:00Z',
     });
-    (component as Dashboard & { recentEvents: { set(events: EventView[]): void } }).recentEvents.set([
-      firstToday,
+    const secondToday = eventFixture({
+      id: 8,
+      title: 'Evening CTA',
+      status: 'scheduled',
+      mass_time_utc: '2026-09-04T21:30:00Z',
+      start_time_utc: '2026-09-04T22:00:00Z',
+    });
+    const events = [laterStart, secondToday, firstToday];
+
+    expect(selectNextMass(events, new Date('2026-09-04T10:00:00Z'))?.id).toBe(7);
+    expect(selectNextMass(events, new Date('2026-09-04T19:45:00Z'))?.id).toBe(7);
+    expect(selectNextMass(events, new Date('2026-09-04T20:05:00Z'))?.id).toBe(8);
+
+    const live = eventFixture({ id: 3, title: 'Live', status: 'live', mass_time_utc: '2026-09-04T09:00:00Z' });
+    expect(selectNextMass([...events, live], new Date('2026-09-04T10:00:00Z'))?.id).toBe(3);
+  });
+
+  it('counts upcoming events within the horizon', () => {
+    const now = new Date('2026-09-04T10:00:00Z');
+    const events = [
+      eventFixture({ id: 1, title: 'a', status: 'scheduled', mass_time_utc: '2026-09-05T19:00:00Z', start_time_utc: '2026-09-05T20:00:00Z' }),
+      eventFixture({ id: 2, title: 'b', status: 'scheduled', mass_time_utc: '2026-09-20T19:00:00Z', start_time_utc: '2026-09-20T20:00:00Z' }),
+      eventFixture({ id: 3, title: 'c', status: 'live' }),
+    ];
+    expect(countEventsWithin(events, 7, now)).toBe(2);
+  });
+
+  it('summarises a roster for the viewer', () => {
+    const snapshot = roster(1, [
+      seat({ role: 'dps', participant: member(9, 'Other') }),
+      seat({ role: 'healer' }),
+      seat({ role: 'tank' }),
+      seat({ role: 'healer' }),
+    ], [member(7, 'Galvdon')]);
+    const glance = summarizeRoster(snapshot, 7);
+    expect(glance.going).toBe(2);
+    expect(glance.seatTotal).toBe(4);
+    expect(glance.spot.state).toBe('waiting');
+    expect(glance.needs).toEqual([
+      { role: 'tank', count: 1 },
+      { role: 'healer', count: 2 },
     ]);
-    fixture.detectChanges();
-
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Outposts');
-    expect(text).toContain('Kite 20');
-    const expectedTime = massTime.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    expect(text).toContain(expectedTime);
-    expect(text).not.toContain(
-      new Date(massTime.getTime() + 30 * 60 * 1000).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }),
-    );
+    expect(glance.usernames.get(9)).toBe('Other');
+    expect(summarizeRoster(snapshot, 9).spot.state).toBe('seated');
+    expect(summarizeRoster(snapshot, null).spot.state).toBe('not-joined');
   });
 
-  it('shows the caught-up banner when there is nothing personal to do', () => {
-    const dash = component as Dashboard & {
-      bankBalance: { set(value: BalanceSummary): void };
-      metrics: { set(value: UserMetrics): void };
-      albionLink: { set(value: AlbionLinkStatus): void };
-      recentEvents: { set(value: EventView[]): void };
-    };
-    dash.bankBalance.set({
-      user_id: 7,
-      pending_total: 0,
-      pending_count: 0,
-      requested_total: 0,
-      requested_count: 0,
-    });
-    dash.metrics.set({ ...mockMetrics, regears_pending: 0 });
-    dash.albionLink.set({ linked: true, albion_player_name: 'GalvdonAO' });
-    dash.recentEvents.set([]);
-    fixture.detectChanges();
-
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain("You're all caught up");
-    expect(text).not.toContain('Silver is available to request');
+  it('estimates level progress and the days to the next level', () => {
+    expect(levelProgressPercent(840, 600, 1200)).toBe(40);
+    expect(levelProgressPercent(10, 10, 10)).toBe(100);
+    expect(etaDays(360, 100)).toBe(4);
+    expect(etaDays(0, null)).toBe(0);
+    expect(etaDays(10, 0)).toBeNull();
   });
 
-  it('does not show zeros or a caught-up state while refreshing', async () => {
-    const original = mockApiService.get.getMockImplementation()!;
-    const pending = new Subject<BalanceSummary>();
-    mockApiService.get.mockImplementation((path: string) =>
-      path === 'api/bank/balance' ? pending : original(path),
-    );
-    const refresh = (component as Dashboard & { refreshNow: () => Promise<void> }).refreshNow();
-    fixture.detectChanges();
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Loading…');
-    expect(text).not.toContain("You're all caught up");
-    expect(text).not.toContain('No scheduled or live events.');
-    expect(text).not.toContain('0 credits');
-    pending.next(mockBalance);
-    pending.complete();
-    await refresh;
-    mockApiService.get.mockImplementation(original);
-  });
-
-  it('reports partial event failure without claiming an empty schedule or caught-up state', async () => {
-    const original = mockApiService.get.getMockImplementation()!;
-    mockApiService.get.mockImplementation((path: string, params?: { status?: string }) => {
-      if (path === 'api/events' && params?.status === 'live') {
-        return throwError(() => new Error('offline'));
-      }
-      if (path === 'api/bank/balance') {
-        return of({ ...mockBalance, pending_total: 0, pending_count: 0, requested_total: 0, requested_count: 0 });
-      }
-      if (path === 'api/users/me/metrics') return of({ ...mockMetrics, regears_pending: 0 });
-      return original(path);
-    });
-    await (component as Dashboard & { refreshNow: () => Promise<void> }).refreshNow();
-    fixture.detectChanges();
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Something went wrong.');
-    expect(text).not.toContain("You're all caught up");
-    expect(text).not.toContain('No scheduled or live events.');
-    mockApiService.get.mockImplementation(original);
+  it('formats silver compactly', () => {
+    expect(formatCompactSilver(1_700_000)).toBe('1.70M');
+    expect(formatCompactSilver(40_820_000)).toBe('40.82M');
+    expect(formatCompactSilver(10_800_000, true)).toBe('+10.80M');
+    expect(formatCompactSilver(500)).toBe('500');
+    expect(formatCompactSilver(null)).toBe('—');
   });
 });
+
+function member(userId: number, username: string) {
+  return {
+    user_id: userId,
+    username,
+    discord_id: null,
+    primary_build_id: 1,
+    primary_build_name: 'Kite',
+    secondary_build_id: null,
+    secondary_build_name: null,
+    weapons: [],
+  };
+}
+
+let seatCounter = 0;
+function seat(overrides: Partial<EventRosterSeat> & Pick<EventRosterSeat, 'role'>): EventRosterSeat {
+  seatCounter += 1;
+  return {
+    key: `party:1:build:1:${seatCounter}`,
+    party_id: 1,
+    party_name: null,
+    party_position: 1,
+    party_number: 1,
+    position: seatCounter,
+    build_id: 1,
+    build_name: 'Kite',
+    build_version: 1,
+    weapon_key: 'weapon:MAIN_SWORD',
+    participant: null,
+    ...overrides,
+  };
+}
+
+function roster(
+  eventId: number,
+  seats: EventRosterSeat[],
+  bench: ReturnType<typeof member>[] = [],
+): EventRosterView {
+  return { event_id: eventId, roster_version: 1, active_comp_id: 1, parties: [], seats, bench };
+}
 
 function eventFixture(overrides: Partial<EventView> & Pick<EventView, 'id' | 'title' | 'status'>): EventView {
   return {
