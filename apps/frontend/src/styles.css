@@ -1,13 +1,12 @@
 /* =================================================================
    Weaklings Guild Manager — Global stylesheet
-   Design rules: DESIGN.md § Component rules (calm, dense, operational).
+   Design rules: DESIGN.md (dark, calm, one red accent, Inter only).
 
    The whole product is token driven: features only ever reference the
-   semantic `--color-*` / `--radius-*` variables declared here, so the
-   palette below is what gives every route its look. Chrome geometry
-   follows the Discord client (server rail → channel sidebar → content),
-   while the palette, radii and type scale come from DESIGN.md: an
-   indigo-black environment with Blurple as the single saturated accent.
+   semantic `--color-*` / `--radius-*` / `--ui-text-*` variables declared
+   here, so the palette below is what gives every route its look. The
+   source of truth is the Weaklings redesign UI kit (Foundations, Buttons,
+   Inputs, Selects, Controls, Tags, Cards, Navigation, Overlays, Feedback).
    ================================================================= */
 
 @import 'tailwindcss';
@@ -16,175 +15,179 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* -----------------------------------------------------------------
-   Tailwind v4 Theme Configuration — brand scale, available as utilities
+   Tailwind v4 Theme Configuration — raw palette, available as utilities
    ----------------------------------------------------------------- */
 @theme {
-  /* Discord brand palette (DESIGN.md § Tokens — Colors) */
+  /* Foundations · colour (Kit · Foundations) */
+  --color-ink: #141416;
+  --color-ink-1: #1c1c1f;
+  --color-ink-2: #232327;
+  --color-ink-3: #2c2c31;
+  --color-ink-popover: #26262b;
+  --color-ink-popover-hover: #33333a;
+  --color-line: #2a2a2e;
+  --color-line-strong: #3a3a40;
+  --color-zinc-50: #f4f4f5;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-accent-red: #ef4444;
+  --color-accent-red-hover: #f25858;
+  --color-accent-red-pressed: #dc2626;
+  --color-soft-red: #f87171;
+  --color-green: #4ade80;
+  --color-amber: #fbbf24;
+  --color-blue: #60a5fa;
+  --color-violet: #a78bfa;
+  --color-orange: #fb923c;
+  --color-discord: #5865f2;
+  --color-discord-hover: #6d78f5;
+  --color-discord-pressed: #4752c4;
+
+  /* Legacy palette names kept so older feature markup keeps resolving */
   --color-blurple: #5865f2;
-  --color-dark-blurple: #3442d9;
-  --color-hover-blurple: #8891f2;
-  --color-spring-green: #57f287;
-  --color-fuchsia: #eb459e;
-  --color-vivid-cerulean: #00b0f4;
-  --color-ember-orange: #fda220;
-  --color-ekko-red: #de2761;
-  --color-snow: #ffffff;
-  --color-fog: #babcd9;
-  --color-greyple: #99aab5;
-  --color-dim-grey: #50555f;
-  --color-off-white: #f6f6f6;
-
-  /* Environment surfaces — indigo-black, from the rail outwards */
-  --color-void: #0b0c11;
-  --color-cosmic: #15161c;
-  --color-chrome: #1d1e26;
-  --color-carbon: #24252e;
-  --color-obsidian: #2b2c36;
-  --color-graphite: #33353f;
-  --color-smoke: #43454f;
-  --color-ash: #7c8195;
-  --color-mist: #babcd9;
-  --color-bone: #e3e4ef;
+  --color-weaklings-red: #ef4444;
+  --color-coral-red: #f87171;
+  --color-spring-green: #4ade80;
+  --color-ember-orange: #fbbf24;
+  --color-vivid-cerulean: #60a5fa;
+  --color-fuchsia: #a78bfa;
+  --color-greyple: #a1a1aa;
+  --color-void: #0e0e10;
+  --color-cosmic: #141416;
+  --color-chrome: #141416;
+  --color-carbon: #1c1c1f;
+  --color-obsidian: #232327;
+  --color-graphite: #2c2c31;
+  --color-smoke: #3a3a40;
+  --color-ash: #71717a;
+  --color-mist: #a1a1aa;
+  --color-fog: #a1a1aa;
+  --color-bone: #e4e4e7;
   --color-paper: #ffffff;
+  --color-snow: #ffffff;
 
-  /* Legacy aliases kept so older feature markup keeps resolving */
-  --color-weaklings-red: #dc2626;
-  --color-pulse-green: #57f287;
-  --color-coral-red: #ed4245;
-  --color-signal-teal: #00b0f4;
-  --color-iris-violet: #5865f2;
-  --color-lavender: #8891f2;
-  --color-jet-ink: var(--color-void);
-  --color-charcoal: var(--color-cosmic);
-  --color-pewter: var(--color-mist);
-  --color-steel: var(--color-ash);
-  --color-dove: var(--color-mist);
-  --color-cream: var(--color-bone);
-  --color-sand: var(--color-obsidian);
-  --color-slate: var(--color-graphite);
-  --color-ember: var(--color-coral-red);
-  --color-sunbeam: var(--color-ember-orange);
-  --color-sprout: var(--color-spring-green);
-
-  /* Typography — Ginto Nord stands in as Nunito 800 (DESIGN.md substitute),
-     gg sans stands in as Inter, mono stays for ids and silver amounts. */
-  --font-display: 'Nunito', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Typography — Inter only. Mono stays for ids and silver amounts. */
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-universalsans: var(--font-sans);
-  --font-universalsansdisplay: var(--font-display);
+  --font-universalsansdisplay: var(--font-sans);
   --font-geistmono: var(--font-mono);
-  --font-wordmark: var(--font-display);
+  --font-wordmark: var(--font-sans);
 
-  /* Type scale (DESIGN.md § Type Scale, trimmed for an app density) */
+  /* Type scale (Kit · Foundations · Type) */
   --text-caption: 12px;
   --leading-caption: 16px;
   --text-body-sm: 14px;
   --leading-body-sm: 20px;
   --text-body: 16px;
   --leading-body: 24px;
-  --text-heading-sm: 24px;
+  --text-card-title: 18px;
+  --leading-card-title: 24px;
+  --text-heading-sm: 22px;
   --leading-heading-sm: 28px;
-  --tracking-heading-sm: -0.24px;
-  --text-subheading: 30px;
+  --tracking-heading-sm: 0;
+  --text-subheading: 28px;
   --leading-subheading: 34px;
-  --tracking-subheading: -0.3px;
-  --text-heading: 36px;
-  --leading-heading: 40px;
-  --tracking-heading: -0.36px;
+  --tracking-subheading: -0.01em;
+  --text-heading: 40px;
+  --leading-heading: 48px;
+  --tracking-heading: -0.01em;
   --text-heading-lg: 48px;
-  --leading-heading-lg: 46px;
-  --tracking-heading-lg: -0.48px;
+  --leading-heading-lg: 56px;
+  --tracking-heading-lg: -0.015em;
   --text-display: 56px;
-  --leading-display: 52px;
-  --tracking-display: -0.56px;
+  --leading-display: 64px;
+  --tracking-display: -0.02em;
 
-  /* Rounded component scale: controls, cards, and large surfaces follow
-     Discord's softer geometry while pills remain reserved for tags. */
+  /* Radius scale 8 / 10 / 12 / 16 / 20 / pill (Kit · Foundations) */
   --radius-sm: 4px;
-  --radius-md: 8px;
+  --radius-md: 10px;
   --radius-lg: 12px;
   --radius-xl: 16px;
-  --radius-2xl: 24px;
+  --radius-2xl: 20px;
   --radius-full: 9999px;
-  --radius-cards: 12px;
-  --radius-panels: 16px;
-  --radius-dialogs: 20px;
+  --radius-cards: 16px;
+  --radius-panels: 20px;
+  --radius-dialogs: 22px;
+  --radius-stat: 18px;
   --radius-pills: 9999px;
-  --radius-inputs: 8px;
-  --radius-buttons: 8px;
+  --radius-inputs: 12px;
+  --radius-buttons: 12px;
   --radius-smallcards: 12px;
-  --radius-checkboxes: 4px;
-  --radius-badges: 6px;
+  --radius-checkboxes: 6px;
+  --radius-badges: 8px;
+  --radius-menu: 14px;
+  --radius-item: 10px;
+  --radius-menu-item: 9px;
   /* Fine-grained steps for hairline bars, ticks and chips (never inline px). */
   --radius-hairline: 1px;
   --radius-xs: 2px;
-  --radius-chip: 3px;
+  --radius-chip: 6px;
   --radius-tick: 5px;
+  --radius-8: 8px;
 
-  /* Elevation — Discord builds depth from contrast, so shadows stay quiet */
-  --shadow-subtle: 0 0 0 1px rgb(11 12 17 / 30%);
-  --shadow-subtle-2: 0 1px 2px rgb(11 12 17 / 24%);
-  --shadow-xl: 0 8px 32px rgb(11 12 17 / 48%);
+  /* Elevation — only menus, popovers, toasts and dialogs cast a shadow */
+  --shadow-subtle: 0 0 0 1px rgb(0 0 0 / 30%);
+  --shadow-subtle-2: 0 1px 2px rgb(0 0 0 / 24%);
+  --shadow-xl: 0 16px 40px rgb(0 0 0 / 60%);
 }
 
 /* -----------------------------------------------------------------
    Semantic tokens — the single source of truth every feature reads.
-   Dark ("midnight indigo") is the base; `html.light` is the accessible
-   light override, mirroring Discord's own light client.
+   Dark is the product; `html.light` is the accessible light override.
    ----------------------------------------------------------------- */
 :root,
 html.dark {
   color-scheme: dark;
 
-  /* Chrome layers, rail → sidebar → content → cards */
-  --color-rail: var(--color-cosmic);
-  --color-chrome: #1d1e26;
-  --color-bg: var(--color-carbon);
-  --color-surface: var(--color-obsidian);
-  --color-surface-1: var(--color-obsidian);
-  --color-surface-2: var(--color-graphite);
-  --color-surface-3: var(--color-smoke);
-  --color-surface-muted: var(--color-graphite);
-  --color-surface-hover: #343640;
-  --color-surface-active: #3c3e49;
-  --color-surface-charcoal: var(--color-cosmic);
-  --color-border: #383a45;
-  --color-border-strong: #4a4c58;
-  --color-border-hover: var(--color-border-strong);
-  --color-overlay: rgb(11 12 17 / 72%);
+  /* Layers: page → surface 1 (cards) → surface 2 (controls, soft buttons) */
+  --color-rail: #1c1c1f;
+  --color-chrome: #141416;
+  --color-bg: #141416;
+  --color-surface: #1c1c1f;
+  --color-surface-1: #1c1c1f;
+  --color-surface-2: #232327;
+  --color-surface-3: #2c2c31;
+  --color-surface-muted: #232327;
+  --color-surface-hover: #232327;
+  --color-surface-active: #2c2c31;
+  --color-surface-charcoal: #141416;
+  /* Menus, popovers and toasts sit one step above surfaces. */
+  --color-popover: #26262b;
+  --color-popover-hover: #33333a;
+  --color-border-popover: #3a3a40;
+  /* Cards are borderless in dark (contrast carries them); light gives them a hairline. */
+  --color-card-border: #1c1c1f;
+  --color-border: #2a2a2e;
+  --color-border-strong: #3a3a40;
+  --color-border-hover: #3a3a40;
+  --color-overlay: rgb(0 0 0 / 60%);
 
-  /* Text — pure white for headings, Fog for body (DESIGN.md Do's) */
-  --color-text: #ffffff;
-  --color-text-heading: #ffffff;
-  --color-text-secondary: var(--color-fog);
-  --color-text-tertiary: #b2b7cb;
-  --color-text-muted: #9ea3b8;
-  --color-text-steel: #9ea3b8;
-  --color-text-disabled: #6e7387;
+  /* Text 1 / 2 / 3. Text 3 is #71717A in the mockups; we ship #8E8E96 so it keeps
+     4.5:1 on Surface 2. Disabled text may stay at the mockup grey. */
+  --color-text: #f4f4f5;
+  --color-text-heading: #f4f4f5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-tertiary: #8e8e96;
+  --color-text-muted: #8e8e96;
+  --color-text-steel: #8e8e96;
+  --color-text-disabled: #71717a;
 
-  /* Blurple is the only saturated colour in the layout chrome.
-
-     These three are the guild's to change. BrandingService sets --brand-* on
-     <html> from the session's tenant; the theme then decides what to do with
-     them, which is why the override is a separate variable rather than
-     --color-primary itself — an inline --color-primary would win over the
-     light theme's rule and skip its contrast adjustment. Everything below
-     derives from --color-primary, so a guild picking red repaints the product
-     without touching the theme, the surfaces, or the dark/light split. Never
-     hardcode a blurple where a derivation would do, or that spot stays blue on
-     a red server. */
-  --color-primary: var(--brand-primary, var(--color-blurple));
-  --color-secondary: var(--brand-secondary, #8b31a0);
-  --color-tertiary: var(--brand-tertiary, var(--color-fuchsia));
-  --color-primary-hover: color-mix(in oklab, var(--color-primary) 84%, #000);
-  --color-primary-active: color-mix(in oklab, var(--color-primary) 70%, #000);
-  --color-primary-container: color-mix(in oklab, var(--color-primary) 18%, transparent);
+  /* Accent. `--brand-primary` is the tenant's to change (BrandingService sets it on
+     <html>); everything else derives from --color-primary, so a guild picking another
+     colour repaints the product without touching surfaces or the dark/light split. */
+  --color-primary: var(--brand-primary, #ef4444);
+  --color-secondary: var(--brand-secondary, #a78bfa);
+  --color-tertiary: var(--brand-tertiary, #fbbf24);
+  --color-primary-hover: color-mix(in oklab, var(--color-primary) 88%, #fff);
+  --color-primary-active: color-mix(in oklab, var(--color-primary) 86%, #000);
+  --color-primary-container: color-mix(in oklab, var(--color-primary) 13%, transparent);
   --color-primary-soft: var(--color-primary-container);
-  --color-primary-subtle: color-mix(in oklab, var(--color-primary) 10%, transparent);
+  --color-primary-subtle: color-mix(in oklab, var(--color-primary) 8%, transparent);
+  --color-primary-text: color-mix(in oklab, var(--color-primary) 72%, #fff);
   --color-on-primary: #ffffff;
   --color-logo-glow: color-mix(in oklab, var(--color-primary) 26%, transparent);
-  /* The brand ramp, used wherever a surface wants all three at once. */
   --gradient-brand: linear-gradient(
     135deg,
     var(--color-primary) 0%,
@@ -192,72 +195,91 @@ html.dark {
     var(--color-tertiary) 100%
   );
 
-  /* Status colours — Discord's product states */
-  --color-success: var(--color-spring-green);
-  --color-success-container: color-mix(in oklab, var(--color-spring-green) 14%, transparent);
-  --color-success-subtle: color-mix(in oklab, var(--color-spring-green) 9%, transparent);
-  --color-success-solid: #248046;
-  --color-warning: var(--color-ember-orange);
-  --color-warning-container: color-mix(in oklab, var(--color-ember-orange) 14%, transparent);
-  --color-error: #f0596c;
-  --color-error-container: color-mix(in oklab, #f0596c 15%, transparent);
-  --color-error-solid: var(--color-ekko-red);
+  /* Status colours: one meaning each, everywhere */
+  --color-success: #4ade80;
+  --color-success-container: color-mix(in oklab, #4ade80 12%, transparent);
+  --color-success-subtle: color-mix(in oklab, #4ade80 8%, transparent);
+  --color-success-solid: #16a34a;
+  --color-warning: #fbbf24;
+  --color-warning-container: color-mix(in oklab, #fbbf24 12%, transparent);
+  --color-error: #f87171;
+  --color-error-container: color-mix(in oklab, #ef4444 12%, transparent);
+  --color-error-solid: #ef4444;
   --color-danger: var(--color-error);
-  --color-info: var(--color-vivid-cerulean);
-  --color-info-container: color-mix(in oklab, var(--color-vivid-cerulean) 14%, transparent);
-  --color-accent-gold: var(--color-ember-orange);
-  --color-accent-gold-soft: color-mix(in oklab, var(--color-ember-orange) 16%, transparent);
+  --color-info: #60a5fa;
+  --color-info-container: color-mix(in oklab, #60a5fa 12%, transparent);
+  --color-special: #a78bfa;
+  --color-special-container: color-mix(in oklab, #a78bfa 12%, transparent);
+  --color-discord: #5865f2;
+  --color-accent-gold: #fbbf24;
+  --color-accent-gold-soft: color-mix(in oklab, #fbbf24 14%, transparent);
 
-  /* Role colours used by comps / builds */
-  --role-tank: #5865f2;
-  --role-healer: #57f287;
-  --role-support: #fda220;
-  --role-dps: #ed4245;
-  --role-bm: #eb459e;
-  --role-brawler: #00b0f4;
+  /* Role colours (Kit · Foundations · Role) */
+  --role-tank: #60a5fa;
+  --role-healer: #4ade80;
+  --role-support: #fb923c;
+  --role-dps: #f87171;
+  --role-bm: #fbbf24;
+  --role-brawler: #a78bfa;
 
   /* Layout constants */
   --page-max-width: 1440px;
-  --page-gap: 1rem;
+  --page-gap: 2.5rem;
   --section-gap: 1.5rem;
-  --card-padding: 1rem;
+  --card-padding: 1.5rem;
   --element-gap: 0.75rem;
+  --topnav-height: 4.5rem;
+  --admin-sidebar-width: 260px;
+  --bottom-nav-height: 4.5rem;
 
-  /* UI type scale — the ONLY text sizes product UI may use. Nothing below 12px.
-       xs   12px  captions, chips, column headers, hints, form labels
-       sm   13px  dense body: table cells, controls, secondary buttons
-       md   14px  default body text
-       lg   16px  section titles, dialog titles
-       xl   20px  stat values, mobile page titles
-       2xl  26px  page titles */
+  /* UI type scale — the ONLY text sizes product UI may use. Nothing below 12px
+     except the 11px count badge and sidebar section label of the kit.
+       xs       12px  captions, chips, column headers
+       sm       13px  dense meta: chip text, hints, help text
+       md       14px  small body, table cells, menus, nav
+       lg       16px  body
+       card     18px  card titles
+       xl       22px  section titles
+       stat     28px  stat values
+       2xl      40px  page titles
+       display  56px  hero numbers / greetings */
+  --ui-text-2xs: 0.6875rem;
   --ui-text-xs: 0.75rem;
   --ui-text-sm: 0.8125rem;
   --ui-text-md: 0.875rem;
   --ui-text-lg: 1rem;
-  --ui-text-xl: 1.25rem;
-  --ui-text-2xl: 1.625rem;
+  --ui-text-card: 1.125rem;
+  --ui-text-xl: 1.375rem;
+  --ui-text-stat: 1.75rem;
+  --ui-text-2xl: 2.5rem;
+  --ui-text-display: 3.5rem;
 
-  /* Control sizes (touch targets grow to 2.5rem under (pointer: coarse)). */
-  --control-h: 2.25rem;
-  --control-h-sm: 2rem;
+  /* Control sizes: M is the default (toolbars, cards), L page actions, S tables. */
+  --control-h: 2.375rem;
+  --control-h-sm: 1.875rem;
+  --control-h-lg: 3rem;
+  --input-h: 2.875rem;
 
   /* Focus ring — one definition, used by every interactive component. */
-  --focus-ring: 2px solid var(--color-primary);
-  --focus-ring-offset: 2px;
+  --focus-ring: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+  --focus-ring-offset: 3px;
+  --focus-ring-nav: 2px solid var(--color-info);
 
   /* Table density — one density site-wide. */
-  --table-cell-y: 0.5rem;
-  --table-cell-x: 0.75rem;
+  --table-cell-y: 0.8125rem;
+  --table-cell-x: 1rem;
   --rail-width: 72px;
-  --sidebar-width: 248px;
-  --chrome-height: 3rem;
+  --sidebar-width: 260px;
+  --chrome-height: 4.5rem;
   --motion-fast: 150ms ease;
 
   --shadow-1: var(--shadow-subtle);
   --shadow-2: var(--shadow-subtle-2);
   --shadow-3: var(--shadow-xl);
+  --shadow-menu: 0 16px 40px rgb(0 0 0 / 60%);
+  --shadow-dialog: 0 20px 50px rgb(0 0 0 / 67%);
 
-  /* Component-level spacing aliases (safe in :root, Tailwind utilities unaffected) */
+  /* Component-level spacing aliases: 4 · 8 · 12 · 16 · 24 · 40 */
   --spacing-4: 0.25rem;
   --spacing-8: 0.5rem;
   --spacing-12: 0.75rem;
@@ -289,67 +311,76 @@ html.dark {
 html.light {
   color-scheme: light;
 
-  --color-rail: #dfe1f0;
-  --color-chrome: #eceef5;
-  --color-bg: #f6f7fb;
+  --color-rail: #ffffff;
+  --color-chrome: #ffffff;
+  --color-bg: #f4f4f5;
   --color-surface: #ffffff;
   --color-surface-1: #ffffff;
-  --color-surface-2: #f0f1f7;
-  --color-surface-3: #e3e5f0;
-  --color-surface-muted: #f0f1f7;
-  --color-surface-hover: #e8eaf4;
-  --color-surface-active: #dcdfee;
-  --color-surface-charcoal: #1d1e26;
-  --color-border: #dcdeeb;
-  --color-border-strong: #c2c5d8;
-  --color-overlay: rgb(29 30 38 / 55%);
+  --color-surface-2: #ededef;
+  --color-surface-3: #e4e4e7;
+  --color-surface-muted: #ededef;
+  --color-surface-hover: #f4f4f5;
+  --color-surface-active: #e4e4e7;
+  --color-surface-charcoal: #18181b;
+  --color-popover: #ffffff;
+  --color-popover-hover: #f4f4f5;
+  --color-border-popover: #e4e4e7;
+  --color-card-border: #e4e4e7;
+  --color-border: #e4e4e7;
+  --color-border-strong: #d4d4d8;
+  --color-border-hover: #d4d4d8;
+  --color-overlay: rgb(24 24 27 / 50%);
 
-  --color-text: #1d1e26;
-  --color-text-heading: #0b0c11;
-  --color-text-secondary: #4a4d63;
-  --color-text-tertiary: #52566d;
-  --color-text-muted: #5d6178;
-  --color-text-steel: #52566d;
-  --color-text-disabled: #8a8fa5;
+  --color-text: #18181b;
+  --color-text-heading: #09090b;
+  --color-text-secondary: #52525b;
+  --color-text-tertiary: #5f5f68;
+  --color-text-muted: #5f5f68;
+  --color-text-steel: #5f5f68;
+  --color-text-disabled: #a1a1aa;
 
-  /* Light mode darkens the brand hues rather than replacing them, so a guild's
-     colours survive the theme switch instead of snapping back to blurple, and
-     still carry their weight against white surfaces. */
-  --color-primary: color-mix(in oklab, var(--brand-primary, var(--color-blurple)) 88%, #000);
-  --color-secondary: color-mix(in oklab, var(--brand-secondary, #8b31a0) 90%, #000);
-  --color-tertiary: color-mix(in oklab, var(--brand-tertiary, var(--color-fuchsia)) 88%, #000);
-  --color-primary-hover: color-mix(in oklab, var(--color-primary) 82%, #000);
-  --color-primary-active: color-mix(in oklab, var(--color-primary) 68%, #000);
-  --color-primary-container: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  /* Light mode darkens the brand hue rather than replacing it, so a guild's colour
+     survives the theme switch and still carries its weight against white. */
+  --color-primary: color-mix(in oklab, var(--brand-primary, #ef4444) 86%, #000);
+  --color-secondary: color-mix(in oklab, var(--brand-secondary, #a78bfa) 80%, #000);
+  --color-tertiary: color-mix(in oklab, var(--brand-tertiary, #fbbf24) 70%, #000);
+  --color-primary-hover: color-mix(in oklab, var(--color-primary) 88%, #000);
+  --color-primary-active: color-mix(in oklab, var(--color-primary) 76%, #000);
+  --color-primary-container: color-mix(in oklab, var(--color-primary) 11%, transparent);
   --color-primary-soft: var(--color-primary-container);
-  --color-primary-subtle: color-mix(in oklab, var(--color-primary) 8%, transparent);
+  --color-primary-subtle: color-mix(in oklab, var(--color-primary) 7%, transparent);
+  --color-primary-text: color-mix(in oklab, var(--color-primary) 85%, #000);
   --color-on-primary: #ffffff;
 
-  --color-success: #1a7f43;
-  --color-success-container: #e2f7e9;
-  --color-success-subtle: #eefaf2;
-  --color-success-solid: #248046;
-  --color-warning: #9a6300;
-  --color-warning-container: #fdf1d8;
-  --color-error: #c62a4d;
-  --color-error-container: #fde8ed;
-  --color-error-solid: #de2761;
+  --color-success: #15803d;
+  --color-success-container: #dcfce7;
+  --color-success-subtle: #f0fdf4;
+  --color-success-solid: #16a34a;
+  --color-warning: #a16207;
+  --color-warning-container: #fef3c7;
+  --color-error: #b91c1c;
+  --color-error-container: #fee2e2;
+  --color-error-solid: #dc2626;
   --color-danger: var(--color-error);
-  --color-info: #0273a6;
-  --color-info-container: #dcf1fb;
-  --color-accent-gold: #96590a;
-  --color-accent-gold-soft: #fdf1d8;
+  --color-info: #1d4ed8;
+  --color-info-container: #dbeafe;
+  --color-special: #6d28d9;
+  --color-special-container: #ede9fe;
+  --color-accent-gold: #a16207;
+  --color-accent-gold-soft: #fef3c7;
 
-  --role-tank: #3b45c9;
-  --role-healer: #1a7f43;
-  --role-support: #9a6300;
-  --role-dps: #c62a4d;
-  --role-bm: #a1256d;
-  --role-brawler: #0273a6;
+  --role-tank: #1d4ed8;
+  --role-healer: #15803d;
+  --role-support: #c2410c;
+  --role-dps: #b91c1c;
+  --role-bm: #a16207;
+  --role-brawler: #6d28d9;
 
-  --shadow-subtle: 0 0 0 1px rgb(29 30 38 / 8%);
-  --shadow-subtle-2: 0 1px 2px rgb(29 30 38 / 10%);
-  --shadow-xl: 0 8px 32px rgb(29 30 38 / 16%);
+  --shadow-subtle: 0 0 0 1px rgb(24 24 27 / 8%);
+  --shadow-subtle-2: 0 1px 2px rgb(24 24 27 / 10%);
+  --shadow-xl: 0 16px 40px rgb(24 24 27 / 14%);
+  --shadow-menu: 0 16px 40px rgb(24 24 27 / 14%);
+  --shadow-dialog: 0 20px 50px rgb(24 24 27 / 20%);
 }
 
 /* -----------------------------------------------------------------
@@ -366,11 +397,12 @@ html.light {
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
-    font-size: 0.875rem;
+    font-size: var(--ui-text-lg);
+    font-weight: 500;
     line-height: 1.5;
-    letter-spacing: 0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'cv11', 'ss01';
   }
 
   *,
@@ -389,21 +421,31 @@ html.light {
     border-radius: var(--radius-inputs);
   }
 
-  input[type='checkbox'] {
-    width: 1.125rem;
-    height: 1.125rem;
+  /* Checkbox (Kit · Controls): 2px grey ring, red fill with a white tick when on. */
+  input[type='checkbox']:not(.switch) {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
     appearance: none;
     margin: 0.125rem 0 0;
-    border: 1px solid var(--color-border-strong);
+    border: 2px solid var(--color-text-disabled);
     border-radius: var(--radius-checkboxes);
-    background-color: var(--color-surface);
+    background-color: transparent;
     color: var(--color-on-primary);
     cursor: pointer;
     vertical-align: middle;
+    transition:
+      background-color var(--motion-fast),
+      border-color var(--motion-fast);
   }
 
-  input[type='checkbox']:checked,
-  input[type='checkbox']:indeterminate {
+  input[type='checkbox']:not(.switch):hover:not(:disabled) {
+    border-color: var(--color-text-secondary);
+    background-color: var(--color-surface-3);
+  }
+
+  input[type='checkbox']:not(.switch):checked,
+  input[type='checkbox']:not(.switch):indeterminate {
     border-color: var(--color-primary);
     background-color: var(--color-primary);
     background-position: center;
@@ -411,27 +453,46 @@ html.light {
     background-size: 0.75rem;
   }
 
-  input[type='checkbox']:checked {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3.2 3.2L13 4.5' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'/%3E%3C/svg%3E");
+  input[type='checkbox']:not(.switch):checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3.2 3.2L13 4.5' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.2'/%3E%3C/svg%3E");
   }
 
-  input[type='checkbox']:indeterminate {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8h10' fill='none' stroke='white' stroke-linecap='round' stroke-width='2'/%3E%3C/svg%3E");
+  input[type='checkbox']:not(.switch):indeterminate {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8h9' fill='none' stroke='white' stroke-linecap='round' stroke-width='2.2'/%3E%3C/svg%3E");
   }
 
-  input[type='checkbox']:disabled {
+  input[type='checkbox']:disabled,
+  input[type='radio']:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: 0.4;
+  }
+
+  /* Radio: grey ring off, red ring with a red dot on. */
+  input[type='radio'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+    appearance: none;
+    margin: 0.125rem 0 0;
+    border: 2px solid var(--color-text-disabled);
+    border-radius: var(--radius-pills);
+    background: transparent;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+
+  input[type='radio']:checked {
+    border-color: var(--color-primary);
+    background: radial-gradient(circle, var(--color-primary) 0 42%, transparent 46%);
   }
 
   :focus-visible {
     outline: var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
-    border-radius: var(--radius-inputs);
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--color-primary) 45%, transparent);
+    background: color-mix(in oklab, var(--color-primary) 40%, transparent);
     color: var(--color-text);
   }
 
@@ -446,18 +507,18 @@ html.light {
 }
 
 /* -----------------------------------------------------------------
-   Typography primitives
+   Typography primitives (Kit · Foundations · Type · Inter)
+     Display 56/800 · Page title 40/800 · Section 22/700 · Card title 18/700
+     Body 16/500 · Small 14/500 · Caption 12/700
    ----------------------------------------------------------------- */
 @layer components {
-  /* Display headings are the signature move: Nord-substitute at 800,
-     all-caps, tight tracking, compressed into a stamped block. */
   .display,
   .heading-lg,
   .heading,
   .subheading {
-    font-family: var(--font-display);
+    margin: 0;
+    font-family: var(--font-sans);
     font-weight: 800;
-    text-transform: uppercase;
     color: var(--color-text-heading);
   }
 
@@ -485,12 +546,11 @@ html.light {
     letter-spacing: var(--tracking-subheading);
   }
 
-  /* Section-level heading: dense UI label, so it stays mixed case. */
   .heading-sm {
+    margin: 0;
     font-family: var(--font-sans);
     font-size: var(--text-heading-sm);
     line-height: var(--leading-heading-sm);
-    letter-spacing: var(--tracking-heading-sm);
     font-weight: 700;
     color: var(--color-text-heading);
   }
@@ -499,20 +559,22 @@ html.light {
     font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--leading-body);
-    font-weight: 400;
+    font-weight: 500;
   }
 
-  .body-sm {
+  .body-sm,
+  .text-small {
     font-family: var(--font-sans);
     font-size: var(--text-body-sm);
     line-height: var(--leading-body-sm);
-    font-weight: 400;
+    font-weight: 500;
   }
 
   .caption {
     font-family: var(--font-sans);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
+    font-weight: 700;
   }
 
   .mono,
@@ -522,53 +584,83 @@ html.light {
     letter-spacing: -0.01em;
   }
 
-  /* Small section label above a block: 12px, sentence case, secondary colour.
-     (Uppercase micro-headings were retired: they read as noise at 12px.) */
+  /* Eyebrow: the small uppercase, letter-spaced red label that sits above a block
+     ("TONIGHT · 18:30", kit group heads). Use .eyebrow--muted for grey group labels. */
   .eyebrow {
+    margin: 0;
     font-family: var(--font-sans);
-    font-size: var(--ui-text-xs);
-    font-weight: 600;
+    font-size: var(--ui-text-sm);
+    font-weight: 700;
     line-height: 1rem;
-    color: var(--color-text-secondary);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--color-primary-text);
   }
 
-  /* Page title (h1) of every page header and entity header. */
+  .eyebrow--muted,
+  .section-label {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--ui-text-2xs);
+    font-weight: 700;
+    line-height: 1rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--color-text-tertiary);
+  }
+
+  /* Page title (h1) of every page header and entity header: 40/800 (28 on phones). */
   .page-title {
     margin: 0;
     color: var(--color-text-heading);
-    font-family: var(--font-display);
-    font-size: var(--ui-text-xl);
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    font-family: var(--font-sans);
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
   }
 
-  @media (min-width: 40rem) {
+  @media (min-width: 48rem) {
     .page-title {
       font-size: var(--ui-text-2xl);
     }
   }
 
-  /* Section title inside a page (h2). One size, so sections read as a set. */
+  /* Subtitle line under a page title. */
+  .page-subtitle {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 1.0625rem;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  /* Section title inside a page (h2): 22/700. */
   .section-title {
     margin: 0;
     font-family: var(--font-sans);
-    font-size: var(--ui-text-lg);
-    font-weight: 600;
-    line-height: 1.375rem;
+    font-size: var(--ui-text-xl);
+    font-weight: 700;
+    line-height: 1.75rem;
     color: var(--color-text-heading);
   }
 
-  .section-title--sm {
-    font-size: var(--ui-text-md);
+  .section-title--sm,
+  .card-title {
+    margin: 0;
+    font-size: var(--ui-text-card);
+    font-weight: 700;
+    line-height: 1.5rem;
+    color: var(--color-text-heading);
   }
 
   /* Muted helper text under titles and fields. */
   .hint {
     margin: 0;
-    font-size: var(--ui-text-xs);
-    line-height: 1rem;
-    color: var(--color-text-secondary);
+    font-size: var(--ui-text-sm);
+    font-weight: 500;
+    line-height: 1.125rem;
+    color: var(--color-text-tertiary);
   }
 
   /* Right-aligned tabular figures for amounts and counts. */
@@ -578,11 +670,19 @@ html.light {
     white-space: nowrap;
   }
 
-  .wordmark {
-    font-family: var(--font-display);
+  /* Big figure of a stat card (28/800). */
+  .stat-value {
+    font-size: var(--ui-text-stat);
     font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: -0.01em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-heading);
+  }
+
+  .wordmark {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0;
   }
 
   .text-success {
@@ -594,21 +694,66 @@ html.light {
   .text-error {
     color: var(--color-error);
   }
+  .text-info {
+    color: var(--color-info);
+  }
+  .text-special {
+    color: var(--color-special);
+  }
 }
 
 /* -----------------------------------------------------------------
-   Surfaces
+   Page layout — the shell already centres the content column (max 1440px)
+   and pads it; `.page` gives a page its vertical rhythm (40px between blocks).
+   ----------------------------------------------------------------- */
+@layer components {
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--page-gap);
+    min-width: 0;
+  }
+
+  .page-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .page-section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
+  /* Stat grid: 3-4 equal stat cards with 16px gaps. */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1rem;
+  }
+}
+
+/* -----------------------------------------------------------------
+   Surfaces (Kit · Cards & rows)
    ----------------------------------------------------------------- */
 @layer components {
   .surface,
   .card {
     background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-card-border);
     border-radius: var(--radius-cards);
     transition:
       border-color 150ms ease,
       background-color 150ms ease,
       box-shadow 150ms ease;
+  }
+
+  .card--padded {
+    padding: var(--card-padding);
   }
 
   /* Static cards do not react to hover; only cards that are links or buttons do. */
@@ -617,8 +762,7 @@ html.light {
   }
 
   .card--interactive:hover {
-    border-color: var(--color-border-strong);
-    background-color: var(--color-surface-hover);
+    background-color: var(--color-surface-2);
   }
 
   .card--flat {
@@ -627,33 +771,73 @@ html.light {
     border: none;
   }
 
-  .card--elevated {
-    background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-cards);
-    box-shadow: var(--shadow-xl);
+  /* Hairline card, for content that must read as a box on the page background. */
+  .card--outlined {
+    border-color: var(--color-border);
   }
 
-  /* Panel: a roomier surface for onboarding and empty-page content. Plain, no gradient. */
+  /* State outlines: call to arms / needs you / signed up. */
+  .card--accent {
+    border-color: color-mix(in oklab, var(--color-primary) 30%, transparent);
+  }
+  .card--warning {
+    border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+  }
+  .card--success {
+    border-color: color-mix(in oklab, var(--color-success) 40%, transparent);
+  }
+
+  .card--muted {
+    opacity: 0.55;
+  }
+
+  .card--elevated {
+    background-color: var(--color-popover);
+    border: 1px solid var(--color-border-popover);
+    border-radius: var(--radius-cards);
+    box-shadow: var(--shadow-menu);
+  }
+
+  /* Panel: a roomier surface (20px radius, 24px padding). */
   .panel {
     border-radius: var(--radius-panels);
     padding: clamp(1rem, 3vw, 1.5rem);
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-card-border);
   }
 
-  /* Legacy KPI tile. New pages use <app-summary-band> instead (DESIGN.md Component rules). */
-  .kpi-card {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-cards);
+  /* Stat card (Admin · Finance): label 14/600, value 28/800, hint 13/500. */
+  .kpi-card,
+  .stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+    border: 1px solid var(--color-card-border);
+    border-radius: var(--radius-stat);
     background: var(--color-surface);
-    padding: 0.75rem 1rem;
+    padding: 1.375rem;
+  }
+
+  /* List row inside a card: hairline separated, 16px gaps. */
+  .list-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .list-row:last-child {
+    border-bottom: 0;
   }
 
   .icon-capsule {
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--radius-inputs);
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-2);
+    color: var(--color-text-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -665,28 +849,89 @@ html.light {
   }
 
   .page-header__tabs:has(*) {
-    margin-top: 1rem;
+    margin-top: 1.5rem;
+  }
+
+  /* Inline banner (Kit · Feedback): tinted surface with a matching hairline. */
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid color-mix(in oklab, var(--color-info) 27%, transparent);
+    border-radius: var(--radius-xl);
+    background: color-mix(in oklab, var(--color-info) 8%, transparent);
+    color: var(--color-text);
+  }
+  .banner__icon {
+    flex-shrink: 0;
+    color: var(--color-info);
+  }
+  .banner__text {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .banner__title {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+  .banner__body {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--ui-text-sm);
+  }
+  .banner--accent {
+    border-color: color-mix(in oklab, var(--color-primary) 27%, transparent);
+    background: color-mix(in oklab, var(--color-primary) 8%, transparent);
+  }
+  .banner--accent .banner__icon {
+    color: var(--color-primary);
+  }
+  .banner--warning {
+    border-color: color-mix(in oklab, var(--color-warning) 27%, transparent);
+    background: color-mix(in oklab, var(--color-warning) 8%, transparent);
+  }
+  .banner--warning .banner__icon {
+    color: var(--color-warning);
+  }
+  .banner--success {
+    border-color: color-mix(in oklab, var(--color-success) 27%, transparent);
+    background: color-mix(in oklab, var(--color-success) 8%, transparent);
+  }
+  .banner--success .banner__icon {
+    color: var(--color-success);
   }
 }
 
 /* -----------------------------------------------------------------
-   Buttons — compact, low-radius controls keep the workbench dense while
-   the tenant primary color remains reserved for the primary action.
+   Buttons (Kit · Buttons)
+   One primary action per screen. Soft for secondary, ghost for cancel,
+   danger only for destructive actions. Sizes: L page actions, M (default)
+   cards and toolbars, S tables and chips.
    ----------------------------------------------------------------- */
 @layer components {
   .btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
     min-height: var(--control-h);
-    padding: 0.4375rem 0.875rem;
-    border-radius: var(--radius-buttons);
+    padding: 0.5625rem 1rem;
+    border-radius: var(--radius-md);
     border: 1px solid transparent;
+    background-color: var(--color-surface-2);
+    color: var(--color-text);
     font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: var(--ui-text-md);
+    font-weight: 700;
     line-height: 1.25rem;
+    white-space: nowrap;
+    text-decoration: none;
     cursor: pointer;
     user-select: none;
     transition:
@@ -696,8 +941,9 @@ html.light {
       box-shadow 150ms ease;
   }
 
-  .btn:disabled {
-    opacity: 0.55;
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    opacity: 0.4;
     cursor: not-allowed;
   }
 
@@ -706,111 +952,198 @@ html.light {
     outline-offset: var(--focus-ring-offset);
   }
 
+  /* Sizes */
+  .btn--lg {
+    min-height: var(--control-h-lg);
+    padding: 0.8125rem 1.375rem;
+    border-radius: var(--radius-lg);
+    font-size: var(--ui-text-lg);
+  }
+
+  .btn--sm {
+    min-height: var(--control-h-sm);
+    padding: 0.3125rem 0.75rem;
+    border-radius: var(--radius-8);
+    font-size: var(--ui-text-sm);
+    gap: 0.375rem;
+  }
+
+  /* Primary: the one red action of a screen. */
   .btn--primary {
     background-color: var(--color-primary);
     color: var(--color-on-primary);
-    border-color: transparent;
   }
-
   .btn--primary:hover:not(:disabled) {
     background-color: var(--color-primary-hover);
   }
-
   .btn--primary:active:not(:disabled) {
     background-color: var(--color-primary-active);
   }
 
-  /* Secondary actions stay light and bordered so the tenant color keeps priority. */
-  .btn--tonal {
-    background-color: var(--color-surface);
+  /* Soft: secondary actions (old tonal / secondary / nav). */
+  .btn--soft,
+  .btn--tonal,
+  .btn--secondary,
+  .btn--nav {
+    background-color: var(--color-surface-2);
+    color: var(--color-text);
+    border-color: transparent;
+  }
+  .btn--soft:hover:not(:disabled),
+  .btn--tonal:hover:not(:disabled),
+  .btn--secondary:hover:not(:disabled),
+  .btn--nav:hover:not(:disabled) {
+    background-color: var(--color-surface-3);
+  }
+  .btn--soft:active:not(:disabled),
+  .btn--tonal:active:not(:disabled),
+  .btn--secondary:active:not(:disabled),
+  .btn--nav:active:not(:disabled) {
+    background-color: var(--color-surface-1);
+  }
+
+  /* Ghost: cancel / tertiary. Transparent with a hairline (old outline). */
+  .btn--ghost,
+  .btn--outline {
+    background-color: transparent;
     color: var(--color-text);
     border-color: var(--color-border);
   }
-
-  .btn--tonal:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
+  .btn--ghost:hover:not(:disabled),
+  .btn--outline:hover:not(:disabled) {
+    background-color: var(--color-surface-1);
     border-color: var(--color-border-strong);
   }
+  .btn--ghost:active:not(:disabled),
+  .btn--outline:active:not(:disabled) {
+    background-color: var(--color-surface-2);
+  }
 
-  .btn--ghost {
+  /* Quiet: borderless text button (inline links, icon actions inside rows). */
+  .btn--quiet {
     background-color: transparent;
     color: var(--color-text-secondary);
     border-color: transparent;
   }
-
-  .btn--ghost:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
+  .btn--quiet:hover:not(:disabled) {
+    background-color: var(--color-surface-2);
     color: var(--color-text);
   }
 
-  .btn--outline {
-    background-color: transparent;
-    border-color: var(--color-border-strong);
-    color: var(--color-text);
-  }
-
-  .btn--outline:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
-    border-color: var(--color-text-secondary);
-  }
-
-  .btn--danger {
-    background-color: var(--color-error-solid);
-    color: #ffffff;
+  /* Danger: destructive only. Soft red, never a solid red slab. */
+  .btn--danger,
+  .btn--error {
+    background-color: color-mix(in oklab, var(--color-error-solid) 10%, transparent);
+    color: var(--color-error);
     border-color: transparent;
   }
-
-  .btn--danger:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--color-error-solid) 82%, #000);
+  .btn--danger:hover:not(:disabled),
+  .btn--error:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--color-error-solid) 18%, transparent);
+  }
+  .btn--danger:active:not(:disabled),
+  .btn--error:active:not(:disabled) {
+    background-color: color-mix(in oklab, var(--color-error-solid) 25%, transparent);
   }
 
   .btn--success {
     background-color: var(--color-success-container);
     color: var(--color-success);
-    border-color: color-mix(in oklab, var(--color-success) 30%, transparent);
+    border-color: transparent;
   }
-
   .btn--success:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--color-success) 22%, transparent);
+    background-color: color-mix(in oklab, var(--color-success) 20%, transparent);
   }
 
-  .btn--error {
-    background-color: var(--color-error-container);
-    color: var(--color-error);
-    border-color: color-mix(in oklab, var(--color-error) 30%, transparent);
+  /* Discord: sign-in and "open in Discord" only. */
+  .btn--discord {
+    background-color: var(--color-discord);
+    color: #ffffff;
+    border-color: transparent;
+  }
+  .btn--discord:hover:not(:disabled) {
+    background-color: #6d78f5;
+  }
+  .btn--discord:active:not(:disabled) {
+    background-color: #4752c4;
   }
 
-  .btn--error:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--color-error) 22%, transparent);
-  }
-
-  .btn--sm {
-    min-height: var(--control-h-sm);
-    padding: 0.25rem 0.75rem;
-    font-size: var(--ui-text-sm);
-    gap: 0.375rem;
-  }
-
+  /* Icon buttons: square, 38px (M), 30px (S), 44px (L / top nav). */
   .btn--icon {
-    min-height: var(--control-h-sm);
+    min-width: var(--control-h);
+    width: var(--control-h);
+    height: var(--control-h);
+    padding: 0;
+    border-radius: var(--radius-md);
+  }
+  .btn--icon.btn--sm {
     min-width: var(--control-h-sm);
-    padding: 0.375rem;
-    border-radius: var(--radius-inputs);
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    border-radius: var(--radius-8);
+  }
+  .btn--icon.btn--lg {
+    min-width: 2.75rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-lg);
   }
 
-  .btn--nav {
-    background-color: var(--color-surface-2);
+  /* Loading: keep the label ("Saving…"), prepend a spinner, block clicks. */
+  .btn--loading,
+  .btn[aria-busy='true'] {
+    pointer-events: none;
+    cursor: progress;
+  }
+  .btn--loading::before,
+  .btn[aria-busy='true']::before {
+    content: '';
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: btn-spin 0.75s linear infinite;
+  }
+
+  @keyframes btn-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Done state of an action: becomes a status pill (Kit · Buttons · flow). */
+  .btn--done {
+    background-color: var(--color-success-container);
+    color: var(--color-success);
+    pointer-events: none;
+  }
+
+  /* Back link ("← All events"): small, quiet, filled on hover. */
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.625rem;
+    margin-inline-start: -0.625rem;
+    border-radius: var(--radius-md);
     color: var(--color-text-secondary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-buttons);
-    padding: 0.375rem 0.875rem;
-    font-size: var(--ui-text-sm);
+    font-size: var(--ui-text-md);
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      background-color var(--motion-fast),
+      color var(--motion-fast);
+  }
+  .back-link:hover {
+    background: var(--color-surface-2);
+    color: var(--color-text);
   }
 
-  .btn--nav:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
-    border-color: var(--color-border-strong);
-    color: var(--color-text);
+  /* "Show older events" load-more. */
+  .load-more {
+    align-self: center;
   }
 
   .cta-star {
@@ -821,40 +1154,61 @@ html.light {
 }
 
 /* -----------------------------------------------------------------
-   Form controls
+   Form controls (Kit · Inputs & forms, Selects & dropdowns)
+   Labels above, help or error below. Focus is always the red ring.
    ----------------------------------------------------------------- */
 @layer components {
   .input,
   .select,
   .textarea {
     width: 100%;
-    min-height: var(--control-h);
-    padding: 0.5rem 0.75rem;
+    min-height: var(--input-h);
+    padding: 0.6875rem 0.875rem;
     background-color: var(--color-surface-1);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-inputs);
     color: var(--color-text);
     font-family: var(--font-sans);
-    font-size: 0.875rem;
-    line-height: 1.25rem;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.375rem;
     transition:
       border-color 150ms ease,
-      background-color 150ms ease;
+      background-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+
+  .input:hover:not(:disabled):not(:focus),
+  .select:hover:not(:disabled):not(:focus),
+  .textarea:hover:not(:disabled):not(:focus) {
+    border-color: var(--color-border-strong);
+  }
+
+  /* Native <select class="select">: draw the chevron ourselves. */
+  select.select {
+    appearance: none;
+    padding-inline-end: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.875rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
   }
 
   .textarea {
+    min-height: 6rem;
     resize: vertical;
   }
 
   .input::placeholder,
   .textarea::placeholder {
-    color: var(--color-text-muted);
+    color: var(--color-text-tertiary);
+    font-weight: 500;
   }
 
   .input:disabled,
   .select:disabled,
   .textarea:disabled {
-    opacity: 0.6;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 
@@ -862,6 +1216,7 @@ html.light {
   .select[aria-invalid='true'],
   .textarea[aria-invalid='true'] {
     border-color: var(--color-error);
+    box-shadow: 0 0 0 1px var(--color-error);
   }
 
   .input:focus,
@@ -869,45 +1224,99 @@ html.light {
   .textarea:focus {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: none;
+    box-shadow: 0 0 0 1px var(--color-primary);
   }
 
   .input:focus-visible,
   .select:focus-visible,
   .textarea:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: var(--focus-ring-offset);
+    outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 1px var(--color-bg);
+    box-shadow: 0 0 0 1px var(--color-primary);
   }
 
+  /* Compact / toolbar variant (Audit log filters): soft fill, no hairline. */
   .input--sm,
   .select--sm {
-    min-height: var(--control-h-sm);
-    padding: 0.3125rem 0.5rem;
-    font-size: var(--ui-text-sm);
+    min-height: var(--control-h);
+    padding: 0.5rem 0.875rem;
+    border-color: transparent;
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-2);
+    font-size: var(--ui-text-md);
+    font-weight: 600;
   }
 
-  /* Form label: 12px, 600, sentence case. */
+  select.select--sm {
+    padding-inline-end: 2.25rem;
+    background-position: right 0.75rem center;
+  }
+
+  /* Field: label + control + help/error, 8px apart. */
+  .field {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .field__help {
+    margin: 0;
+    color: var(--color-text-tertiary);
+    font-size: var(--ui-text-sm);
+    font-weight: 500;
+  }
+
+  .field__error {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    color: var(--color-error);
+    font-size: var(--ui-text-sm);
+    font-weight: 500;
+  }
+
+  /* Input with a leading icon (search). Put the icon first, then the .input. */
+  .input-icon {
+    position: relative;
+    display: block;
+  }
+  .input-icon > app-icon:first-child {
+    position: absolute;
+    top: 50%;
+    left: 0.875rem;
+    transform: translateY(-50%);
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+  }
+  .input-icon > .input {
+    padding-inline-start: 2.5rem;
+  }
+
+  /* Form label: 14/600, secondary. */
   .label {
     display: block;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.5rem;
     color: var(--color-text-secondary);
     font-family: var(--font-sans);
-    font-size: var(--ui-text-xs);
+    font-size: var(--ui-text-md);
     font-weight: 600;
-    line-height: 1rem;
+    line-height: 1.25rem;
+  }
+
+  .field > .label {
+    margin-bottom: 0;
   }
 
   /* Filter facet: a labelled control inside <app-filter-bar>. */
   .filter-field {
     display: grid;
-    gap: 0.25rem;
+    gap: 0.375rem;
     min-width: 0;
   }
 
   .filter-field__label {
-    font-size: var(--ui-text-xs);
+    font-size: var(--ui-text-sm);
     font-weight: 600;
     line-height: 1rem;
     color: var(--color-text-secondary);
@@ -918,38 +1327,186 @@ html.light {
     align-items: center;
     gap: 0.5rem;
     min-height: var(--control-h-sm);
-    font-size: var(--ui-text-sm);
+    font-size: var(--ui-text-md);
     cursor: pointer;
   }
 
   .checkbox,
   .radio {
-    width: 1rem;
-    height: 1rem;
     accent-color: var(--color-primary);
     cursor: pointer;
+  }
+
+  /* Toggle switch (Kit · Controls): 44x24 track, 18px knob, red when on. */
+  .switch {
+    position: relative;
+    width: 2.75rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    margin: 0;
+    appearance: none;
+    border: 0;
+    border-radius: var(--radius-pills);
+    background: var(--color-surface-2);
+    cursor: pointer;
+    transition: background-color var(--motion-fast);
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-text-disabled);
+    transition:
+      transform var(--motion-fast),
+      background-color var(--motion-fast);
+  }
+  .switch:hover:not(:disabled) {
+    background: var(--color-surface-3);
+  }
+  .switch:checked,
+  .switch[aria-checked='true'] {
+    background: var(--color-primary);
+  }
+  .switch:checked:hover:not(:disabled),
+  .switch[aria-checked='true']:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+  }
+  .switch:checked::after,
+  .switch[aria-checked='true']::after {
+    transform: translateX(20px);
+    background: #ffffff;
+  }
+  .switch:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Settings row: title + help on the left, a control on the right. */
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1.125rem;
+    border-radius: var(--radius-menu);
+    background: var(--color-surface);
+  }
+  .setting-row__title {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+  .setting-row__hint {
+    margin: 0.125rem 0 0;
+    font-size: var(--ui-text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  /* Segmented control (7 days / 30 days / Season / All time). */
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.25rem;
+    border-radius: var(--radius-pills);
+    background: var(--color-surface);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .segmented__option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: var(--radius-pills);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-fast),
+      color var(--motion-fast);
+  }
+  .segmented__option:hover {
+    color: var(--color-text);
+  }
+  .segmented__option[aria-pressed='true'],
+  .segmented__option[aria-selected='true'],
+  .segmented__option[aria-current='page'],
+  .segmented__option.is-active {
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+
+  /* Filter chips: All (filled white when active), role chips with icons. */
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: var(--radius-pills);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast);
+  }
+  .filter-chip:hover {
+    background: var(--color-surface-3);
+  }
+  .filter-chip[aria-pressed='true'],
+  .filter-chip.is-active {
+    background: var(--color-text);
+    color: var(--color-bg);
   }
 }
 
 /* -----------------------------------------------------------------
-   Chips, badges and status dots
+   Chips, tags, badges and status dots (Kit · Tags, avatars & items)
+   Colour always means the same thing, and always comes with text.
    ----------------------------------------------------------------- */
 @layer components {
-  /* Chip: 12px, 500, rounded rectangle. Neutral by default; semantic colour
-     (success/warning/error/info) only for a state, and always with text. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    min-height: 1.5rem;
-    padding: 0.125rem 0.5rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-badges);
+    min-height: 1.75rem;
+    padding: 0.25rem 0.75rem;
+    border: 0;
+    border-radius: var(--radius-pills);
+    background: color-mix(in oklab, var(--color-text-secondary) 12%, transparent);
+    color: var(--color-text-secondary);
     font-family: var(--font-sans);
-    font-size: var(--ui-text-xs);
-    font-weight: 500;
+    font-size: var(--ui-text-sm);
+    font-weight: 700;
     line-height: 1rem;
     white-space: nowrap;
+  }
+
+  .chip--sm {
+    min-height: 1.375rem;
+    padding: 0.125rem 0.5rem;
+    font-size: var(--ui-text-xs);
+  }
+
+  /* Table area chips use a small rectangle instead of a pill. */
+  .chip--square {
+    border-radius: var(--radius-8);
   }
 
   .status-dot {
@@ -962,29 +1519,98 @@ html.light {
   }
 
   .chip--neutral {
-    background: color-mix(in oklab, var(--color-greyple) 14%, transparent);
+    background: color-mix(in oklab, var(--color-text-secondary) 12%, transparent);
     color: var(--color-text-secondary);
-    border-color: color-mix(in oklab, var(--color-greyple) 24%, transparent);
+  }
+  .chip--muted {
+    background: var(--color-surface-2);
+    color: var(--color-text-tertiary);
+  }
+  .chip--primary,
+  .chip--accent {
+    background: var(--color-primary-container);
+    color: var(--color-primary-text);
   }
   .chip--info {
     background: var(--color-info-container);
     color: var(--color-info);
-    border-color: color-mix(in oklab, var(--color-info) 28%, transparent);
   }
   .chip--success {
     background: var(--color-success-container);
     color: var(--color-success);
-    border-color: color-mix(in oklab, var(--color-success) 28%, transparent);
   }
   .chip--warning {
     background: var(--color-warning-container);
     color: var(--color-warning);
-    border-color: color-mix(in oklab, var(--color-warning) 28%, transparent);
   }
   .chip--error {
     background: var(--color-error-container);
     color: var(--color-error);
-    border-color: color-mix(in oklab, var(--color-error) 28%, transparent);
+  }
+  .chip--special {
+    background: var(--color-special-container);
+    color: var(--color-special);
+  }
+
+  /* Role pills (tank / healer / support / dps / battle mount). */
+  .role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.75rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-pills);
+    background: color-mix(in oklab, var(--role-color, var(--color-text-secondary)) 12%, transparent);
+    color: var(--role-color, var(--color-text-secondary));
+    font-size: var(--ui-text-sm);
+    font-weight: 700;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+  .role-pill--tank {
+    --role-color: var(--role-tank);
+  }
+  .role-pill--healer {
+    --role-color: var(--role-healer);
+  }
+  .role-pill--support {
+    --role-color: var(--role-support);
+  }
+  .role-pill--dps {
+    --role-color: var(--role-dps);
+  }
+  .role-pill--battle_mount,
+  .role-pill--bm {
+    --role-color: var(--role-bm);
+  }
+  .role-pill--brawler {
+    --role-color: var(--role-brawler);
+  }
+
+  /* Count badge: red when something needs you (nav), amber "needs action" (tabs, sidebar). */
+  .count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    padding: 0.0625rem 0.4375rem;
+    border-radius: var(--radius-pills);
+    background: var(--color-primary);
+    color: #ffffff;
+    font-size: var(--ui-text-2xs);
+    font-weight: 700;
+    line-height: 1rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .count-badge--warning {
+    background: color-mix(in oklab, var(--color-warning) 20%, transparent);
+    color: var(--color-warning);
+  }
+  .count-badge--muted {
+    background: transparent;
+    color: var(--color-text-tertiary);
+    font-size: var(--ui-text-xs);
+    font-weight: 500;
   }
 
   .pill-beta,
@@ -993,34 +1619,37 @@ html.light {
     align-items: center;
     padding: 2px 8px;
     border-radius: var(--radius-pills);
-    background-color: var(--color-primary);
-    color: var(--color-on-primary);
+    background-color: var(--color-primary-container);
+    color: var(--color-primary-text);
     font-family: var(--font-sans);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
   }
 }
 
 /* -----------------------------------------------------------------
-   Tables - one density. Header 12px/600 secondary, body 13px, rows are
-   hairline-separated and 36-40px tall. <app-data-table> uses the same values.
+   Tables — one density. The table sits in a 20px card; header 11px/700
+   uppercase grey, rows 14px with hairlines, 50px tall.
+   <app-data-table> uses the same values.
    ----------------------------------------------------------------- */
 @layer components {
   .table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--ui-text-sm);
+    font-size: var(--ui-text-md);
     font-variant-numeric: tabular-nums;
   }
 
   .table thead th {
     text-align: left;
-    padding: var(--table-cell-y) var(--table-cell-x);
-    background: var(--color-surface-2);
-    color: var(--color-text-secondary);
+    padding: 0.875rem var(--table-cell-x);
+    background: transparent;
+    color: var(--color-text-tertiary);
     font-family: var(--font-sans);
-    font-size: var(--ui-text-xs);
-    font-weight: 600;
+    font-size: var(--ui-text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     line-height: 1rem;
     border-bottom: 1px solid var(--color-border);
     white-space: nowrap;
@@ -1042,7 +1671,7 @@ html.light {
   }
 
   .table tbody tr:hover {
-    background-color: var(--color-surface-hover);
+    background-color: var(--color-surface-2);
   }
 
   .table tbody tr:last-child td,
@@ -1055,8 +1684,8 @@ html.light {
   .table tfoot th {
     padding: var(--table-cell-y) var(--table-cell-x);
     border-top: 1px solid var(--color-border-strong);
-    background: var(--color-surface-2);
-    font-weight: 600;
+    background: transparent;
+    font-weight: 700;
     text-align: left;
   }
 
@@ -1075,6 +1704,14 @@ html.light {
     text-align: left;
   }
 
+  /* Card that holds a table (Audit log). */
+  .table-card {
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-panels);
+    background: var(--color-surface);
+    border: 1px solid var(--color-card-border);
+  }
+
   /* Scroll container for wide tables: scrolls inside itself, never the page. */
   .table-scroll {
     max-width: 100%;
@@ -1084,58 +1721,199 @@ html.light {
 }
 
 /* -----------------------------------------------------------------
-   Navigation — Discord channel rows
+   Navigation primitives (Kit · Navigation)
    ----------------------------------------------------------------- */
 @layer components {
+  /* Top-nav link: grey, lightens on hover, filled pill when active. */
   .nav-link {
     position: relative;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    width: 100%;
-    padding: 0.4375rem 0.5rem;
-    border-radius: var(--radius-inputs);
-    color: var(--color-text-tertiary);
+    padding: 0.5625rem 1rem;
+    border-radius: var(--radius-pills);
+    color: var(--color-text-secondary);
     text-decoration: none;
     font-family: var(--font-sans);
     font-size: 0.9375rem;
-    font-weight: 500;
-    line-height: 1.25rem;
+    font-weight: 600;
+    line-height: 1.125rem;
     white-space: nowrap;
-    border: 1px solid transparent;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
     transition:
       background-color 120ms ease,
       color 120ms ease;
   }
 
   .nav-link:hover {
-    background-color: var(--color-primary-subtle);
-    color: var(--color-primary);
+    background-color: color-mix(in oklab, var(--color-surface-2) 60%, var(--color-bg));
+    color: var(--color-text);
+  }
+
+  .nav-link:focus-visible {
+    outline: var(--focus-ring-nav);
+    outline-offset: 0;
   }
 
   .nav-link--active,
   .nav-link--active:hover {
-    background-color: var(--color-primary-container);
-    color: var(--color-primary);
-    font-weight: 600;
+    background-color: var(--color-surface-2);
+    color: var(--color-text);
   }
 
-  .nav-link--active app-icon,
-  .nav-link--active .app-icon {
+  /* Pill trigger (Guild ▾, Admin): outlined when idle, filled when open or current. */
+  .nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pills);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    font-weight: 600;
+    line-height: 1.125rem;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      border-color 120ms ease;
+  }
+  .nav-pill:hover {
+    background: color-mix(in oklab, var(--color-surface-2) 60%, var(--color-bg));
+    color: var(--color-text);
+  }
+  .nav-pill--active,
+  .nav-pill[aria-expanded='true'] {
+    border-color: transparent;
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+
+  /* Menu surface shared by every dropdown (Kit · Selects · Menus). */
+  .menu-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 15rem;
+    padding: 0.375rem;
+    border: 1px solid var(--color-border-popover);
+    border-radius: var(--radius-menu);
+    background: var(--color-popover);
+    box-shadow: var(--shadow-menu);
+  }
+  .menu-label {
+    padding: 0.5rem 0.75rem 0.25rem;
+    color: var(--color-text-tertiary);
+    font-size: var(--ui-text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.25rem;
+    padding: 0.5625rem 0.75rem;
+    border: 0;
+    border-radius: var(--radius-menu-item);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    font-weight: 600;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .menu-item > app-icon {
+    color: var(--color-text-secondary);
+  }
+  .menu-item:hover:not(:disabled),
+  .menu-item:focus-visible,
+  .menu-item--active {
+    background: var(--color-popover-hover);
+  }
+  .menu-item:focus-visible {
+    outline: none;
+  }
+  .menu-item:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .menu-item--danger,
+  .menu-item--danger > app-icon {
+    color: var(--color-error);
+  }
+  .menu-item__count {
+    margin-inline-start: auto;
+    color: var(--color-text-tertiary);
+    font-size: var(--ui-text-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .menu-item__check {
+    margin-inline-start: auto;
     color: var(--color-primary);
+  }
+  .menu-sep {
+    height: 1px;
+    margin: 0.25rem 0.125rem;
+    background: var(--color-border-popover);
+  }
+
+  /* Pagination (Kit · Navigation · Back link & pagination). */
+  .pagination {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .pagination__page {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2.375rem;
+    height: 2.375rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pagination__page:hover:not(:disabled) {
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+  .pagination__page[aria-current='page'] {
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+  .pagination__page:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-rail) transparent;
-    scrollbar-gutter: stable;
+    scrollbar-color: var(--color-surface-3) transparent;
   }
   .scrollbar-thin::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: var(--color-rail);
+    background-color: var(--color-surface-3);
     border-radius: var(--radius-pills);
   }
   .scrollbar-thin::-webkit-scrollbar-track {
@@ -1144,7 +1922,8 @@ html.light {
 }
 
 /* -----------------------------------------------------------------
-   Dialogs
+   Dialogs (Kit · Overlays): centered over a 60% black dim, 28px padding,
+   primary action on the right, closes with Esc, outside click or the X.
    ----------------------------------------------------------------- */
 @layer components {
   .app-dialog {
@@ -1157,12 +1936,12 @@ html.light {
     border-radius: var(--radius-dialogs);
     background: var(--color-surface);
     color: var(--color-text);
-    box-shadow: var(--shadow-xl);
+    box-shadow: var(--shadow-dialog);
     animation: dialogScaleIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   .app-dialog--sm {
-    width: min(380px, calc(100vw - 2rem));
+    width: min(420px, calc(100vw - 2rem));
   }
   .app-dialog--md {
     width: min(520px, calc(100vw - 2rem));
@@ -1191,7 +1970,7 @@ html.light {
   @keyframes dialogScaleIn {
     from {
       opacity: 0;
-      transform: scale(0.95) translateY(-4px);
+      transform: scale(0.96) translateY(-4px);
     }
     to {
       opacity: 1;
@@ -1213,7 +1992,7 @@ html.light {
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1rem 1.25rem 0.5rem;
+    padding: 1.75rem 1.75rem 0.5rem;
     background-color: var(--color-surface);
     flex-shrink: 0;
   }
@@ -1221,7 +2000,7 @@ html.light {
   .app-dialog__header-content {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.75rem;
     min-width: 0;
     flex: 1;
   }
@@ -1229,43 +2008,59 @@ html.light {
   .app-dialog__title-row {
     display: flex;
     align-items: center;
-    gap: 0.625rem;
+    gap: 0.875rem;
   }
 
+  /* 44px tinted icon box; the dialog's `tone` picks the tint. */
   .app-dialog__icon-wrapper {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-2);
     color: var(--color-text-secondary);
     flex-shrink: 0;
+  }
+  .app-dialog--danger .app-dialog__icon-wrapper {
+    background: var(--color-error-container);
+    color: var(--color-error);
+  }
+  .app-dialog--success .app-dialog__icon-wrapper {
+    background: var(--color-success-container);
+    color: var(--color-success);
+  }
+  .app-dialog--info .app-dialog__icon-wrapper {
+    background: var(--color-info-container);
+    color: var(--color-info);
   }
 
   .app-dialog__title {
     margin: 0;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--color-text);
-    line-height: 1.35;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--color-text-heading);
+    line-height: 1.3;
   }
 
   .app-dialog__subtitle {
     margin: 0;
-    font-size: var(--ui-text-sm);
+    font-size: 0.9375rem;
     color: var(--color-text-secondary);
-    line-height: 1.4;
+    line-height: 1.45;
   }
 
-  .app-dialog__close {
-    margin: -0.25rem -0.25rem 0 0;
+  .app-dialog__close.btn {
+    margin: -0.25rem -0.5rem 0 0;
     flex-shrink: 0;
+    border-color: transparent;
     color: var(--color-text-secondary);
   }
 
-  .app-dialog__close:hover {
+  .app-dialog__close.btn:hover {
     color: var(--color-text);
-    background-color: var(--color-surface-hover);
+    background-color: var(--color-surface-2);
   }
 
   .app-dialog__body {
@@ -1273,7 +2068,7 @@ html.light {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.75rem 1.25rem;
+    padding: 0.75rem 1.75rem 1.25rem;
     background-color: var(--color-surface);
   }
 
@@ -1281,33 +2076,72 @@ html.light {
     display: none;
   }
 
+  /* Footer buttons are M size: ghost Cancel on the left, the primary on the right. */
   .app-dialog__footer:has(*) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.5rem 0.625rem;
-    padding: 0.75rem 1.25rem 1rem;
-    border-top: 1px solid var(--color-border);
+    gap: 0.625rem;
+    padding: 0.25rem 1.75rem 1.75rem;
     background-color: var(--color-surface);
     flex-shrink: 0;
   }
 
-  /* Global micro-tooltip — Discord's black capsule. */
+  /* Side drawer (Kit · Overlays): slides in from the right in 240ms. */
+  .drawer-panel {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    width: min(24rem, 100vw);
+    border-inline-start: 1px solid var(--color-border);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-dialog);
+    animation: drawerIn 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .drawer-panel--start {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    border-inline-start: 0;
+    border-inline-end: 1px solid var(--color-border);
+    animation-name: drawerInStart;
+  }
+
+  @keyframes drawerIn {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  @keyframes drawerInStart {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  /* Global micro-tooltip: light capsule, text only, one line. */
   .app-tooltip {
     position: fixed;
     z-index: 10000;
     pointer-events: none;
-    background-color: var(--color-void);
-    color: var(--color-text);
+    background-color: var(--color-text);
+    color: var(--color-bg);
     font-family: var(--font-sans);
     font-size: var(--ui-text-xs);
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1.3;
     padding: 6px 10px;
-    border-radius: var(--radius-inputs);
+    border-radius: var(--radius-8);
     border: 1px solid transparent;
-    box-shadow: var(--shadow-xl);
+    box-shadow: var(--shadow-menu);
     white-space: nowrap;
     opacity: 0;
     transform: scale(0.96);
@@ -1324,9 +2158,7 @@ html.light {
 }
 
 /* -----------------------------------------------------------------
-   Auth & onboarding surfaces — the one place the marketing treatment
-   from DESIGN.md applies in full: a cosmic ground with the card as a
-   self-contained stage floating in it.
+   Auth & onboarding surfaces: the full logo on a quiet dark stage.
    ----------------------------------------------------------------- */
 @layer components {
   .auth-shell {
@@ -1338,27 +2170,22 @@ html.light {
     padding: 1.5rem;
     background:
       radial-gradient(
-        1100px 620px at 10% -12%,
-        color-mix(in oklab, var(--color-primary) 55%, transparent),
-        transparent 62%
+        900px 520px at 50% -10%,
+        color-mix(in oklab, var(--color-primary) 16%, transparent),
+        transparent 65%
       ),
-      radial-gradient(
-        900px 520px at 94% 112%,
-        color-mix(in oklab, var(--color-tertiary) 38%, transparent),
-        transparent 58%
-      ),
-      var(--color-rail);
+      var(--color-bg);
   }
 
   .auth-card {
     position: relative;
     width: 100%;
-    max-width: 26rem;
+    max-width: 28rem;
     padding: clamp(1.5rem, 4vw, 2.25rem);
     border-radius: var(--radius-panels);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-xl);
+    box-shadow: var(--shadow-dialog);
   }
 
   .auth-card--wide {
@@ -1367,11 +2194,10 @@ html.light {
 
   .auth-card__title {
     margin: 0;
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-weight: 800;
-    text-transform: uppercase;
-    font-size: 1.625rem;
-    line-height: 1.05;
+    font-size: 1.75rem;
+    line-height: 1.15;
     letter-spacing: -0.01em;
     color: var(--color-text-heading);
   }
@@ -1379,7 +2205,7 @@ html.light {
   .auth-card__subtitle {
     margin: 0.625rem 0 0;
     color: var(--color-text-secondary);
-    font-size: 0.9375rem;
+    font-size: 1rem;
     line-height: 1.5;
   }
 }
@@ -1390,9 +2216,9 @@ html.light {
 @layer components {
   .terminal-block,
   .code-block {
-    background-color: var(--color-cosmic);
+    background-color: var(--color-bg);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-cards);
+    border-radius: var(--radius-lg);
     font-family: var(--font-mono);
     color: var(--color-text-secondary);
     padding: 1rem 1.25rem;
@@ -1486,8 +2312,8 @@ html.light {
     aspect-ratio: 1 / 1;
     padding: 0.5rem;
     background-color: var(--color-surface-2);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-cards);
+    border: 1px solid transparent;
+    border-radius: var(--radius-xl);
     color: var(--color-text-tertiary);
     text-align: center;
     transition:
@@ -1501,19 +2327,19 @@ html.light {
 
   .equipment-slot--interactive:hover {
     border-color: var(--color-border-strong);
-    background-color: var(--color-surface-hover);
+    background-color: var(--color-surface-3);
   }
 
   .equipment-slot--filled {
     background-color: var(--color-surface);
-    border-color: var(--color-border-strong);
+    border-color: var(--color-border);
     color: var(--color-text);
   }
 
   .equipment-slot--editing {
     z-index: 30;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px var(--color-primary);
+    box-shadow: 0 0 0 1px var(--color-primary);
   }
 
   .equipment-slot__icon {
@@ -1529,7 +2355,7 @@ html.light {
     justify-content: center;
     width: 3rem;
     height: 3rem;
-    border-radius: var(--radius-inputs);
+    border-radius: var(--radius-md);
     background-color: var(--color-surface-3);
     color: var(--color-text-disabled);
     font-size: 1.5rem;
@@ -1545,7 +2371,7 @@ html.light {
 
   .equipment-slot__name {
     font-size: 0.75rem;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--color-text);
     max-width: 100%;
     overflow: hidden;
@@ -1560,7 +2386,7 @@ html.light {
     font-size: 0.75rem;
     font-weight: 700;
     padding: 0.05rem 0.35rem;
-    border-radius: var(--radius-badges);
+    border-radius: var(--radius-chip);
     background-color: var(--color-surface-3);
     color: var(--color-text);
   }
@@ -1572,7 +2398,7 @@ html.light {
     font-size: 0.75rem;
     font-weight: 700;
     padding: 0.05rem 0.3rem;
-    border-radius: var(--radius-badges);
+    border-radius: var(--radius-chip);
     background-color: var(--color-surface-3);
     color: var(--color-text);
   }
@@ -1621,14 +2447,8 @@ html.light {
 
 /* -----------------------------------------------------------------
    Workspace treatment — applied inside the app shell so every feature
-   route inherits the same chrome geometry without touching its markup.
+   route inherits the same geometry without touching its markup.
    ----------------------------------------------------------------- */
-app-shell .card,
-app-shell .surface {
-  border-radius: var(--radius-cards);
-  background: var(--color-surface);
-}
-
 app-shell .card.p-5 {
   padding: 1.25rem;
 }
@@ -1641,22 +2461,26 @@ app-shell .card.p-3 {
 
 app-shell .card > :where(h2, h3) {
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 app-shell .table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--color-surface-2);
+  background: var(--color-surface);
 }
 
 app-shell .table tbody tr {
   transition: background-color 120ms ease-out;
 }
 
-app-shell .table tbody tr:hover {
-  background: var(--color-surface-hover);
+/* The page header's projected actions are page actions: size L. */
+app-page-header .page-header__actions > .btn:not(.btn--sm):not(.btn--icon) {
+  min-height: var(--control-h-lg);
+  padding: 0.8125rem 1.375rem;
+  border-radius: var(--radius-lg);
+  font-size: var(--ui-text-lg);
 }
 
 /* -----------------------------------------------------------------
@@ -1664,15 +2488,14 @@ app-shell .table tbody tr:hover {
    ----------------------------------------------------------------- */
 @media (pointer: coarse) {
   .btn,
-  .input,
-  .select,
-  .textarea {
-    min-height: 2.5rem;
+  .input--sm,
+  .select--sm {
+    min-height: 2.75rem;
   }
   .btn--sm,
   .btn--icon {
-    min-width: 2.5rem;
-    min-height: 2.5rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
 }
 
@@ -1681,12 +2504,16 @@ app-shell .table tbody tr:hover {
     scroll-behavior: auto;
   }
   .btn,
+  .btn::before,
   .card,
   .surface,
   .nav-link,
+  .switch,
+  .switch::after,
   .app-tooltip,
   .app-dialog,
   .app-dialog::backdrop,
+  .drawer-panel,
   .spinner {
     transition-duration: 0.01ms;
     animation-duration: 0.01ms;

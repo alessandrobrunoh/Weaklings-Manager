@@ -45,11 +45,17 @@ describe('design system: Discord token layer', () => {
     expect(offenders.map(relativeToSrc)).toEqual([]);
   });
 
-  it('keeps the Discord font stack (Nunito display, Inter sans, Geist Mono)', () => {
+  it('keeps the Inter-only font stack (display aliases sans, Geist Mono for figures)', () => {
     const css = readFileSync(STYLES_PATH, 'utf8');
-    expect(css).toMatch(/--font-display:\s*'Nunito'/);
     expect(css).toMatch(/--font-sans:\s*'Inter'/);
+    expect(css).toMatch(/--font-display:\s*var\(--font-sans\)/);
     expect(css).toMatch(/--font-mono:\s*'Geist Mono'/);
+    expect(css).not.toMatch(/Nunito/);
+  });
+
+  it('defaults the accent to the Weaklings red while keeping the tenant override', () => {
+    const css = readFileSync(STYLES_PATH, 'utf8');
+    expect(css).toMatch(/--color-primary:\s*var\(--brand-primary,\s*#ef4444\)/);
   });
 });
 

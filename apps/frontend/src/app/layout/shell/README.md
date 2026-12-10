@@ -2,21 +2,26 @@
 
 ## Overview
 
-`app-shell` composes the tenant rail, sidebar, topbar, active router outlet, and—when a tenant exists—the Albion link gate.
+`app-shell` wraps every authenticated page:
+
+- The top nav.
+- A centred 1440px content column holding the keyed router outlet.
+- Guild tabs on Guild pages.
+- The 260px console sidebar for the admin and platform consoles; below 64rem it becomes a drawer.
+- The mobile bottom nav and the toast stack.
+- When a tenant exists, the Albion link gate.
+- The Christmas decorations and greetings.
 
 ## Interface
 
-The shell derives navigation sections and route mode from the current router URL and `AuthService` profile. Child navigation controls are connected to shell toggle/close handlers.
+The layout comes from `shellLayoutFor(url, NavAccess.canUseAdminNav())`, recomputed on each `NavigationEnd`.
 
 ## Invariants
 
-- Platform navigation takes precedence over admin and regular app navigation.
-- Admin navigation for `/users` requires at least one admin-access permission.
-- The tenant rail depends on tenant/profile features and is hidden on platform routes; the main element is the route scroll container.
-
-## Side Effects
-
-The shell reads and writes sidebar/tenant-rail collapsed state in `localStorage`, subscribes to router navigation events until destruction, resets scroll after navigation, and closes the drawer on Escape.
+- The router outlet sits in one place for every layout, so changing chrome never rebuilds the page.
+- The outlet is keyed on a tenant epoch. A tenant switch that lands on the same URL (`NavigationSkipped`) recreates the page.
+- `main.workspace-main` is the scroll container and resets to the top on navigation. The Christmas engine relies on the `.workspace-main` / `.workspace-main__inner` class names.
+- Escape closes the console drawer.
 
 ## Verification
 

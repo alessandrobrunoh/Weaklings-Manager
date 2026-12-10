@@ -4,10 +4,14 @@ import {
   ADMIN_ACCESS_PERMISSIONS,
   ADMIN_NAV_SECTIONS,
   APP_NAV_SECTIONS,
+  GUILD_NAV_SECTIONS,
   PLATFORM_NAV_SECTIONS,
+  PRIMARY_NAV_SECTIONS,
   filterNavSections,
   isAdminUrl,
+  isGuildUrl,
   isPlatformUrl,
+  shellLayoutFor,
 } from './nav';
 
 describe('isAdminUrl', () => {
@@ -39,7 +43,6 @@ describe('filterNavSections', () => {
       permission === 'progression.settings.manage',
     );
     const paths = visible.flatMap((section) => section.items.map((item) => item.path));
-    expect(paths).toContain('/dashboard');
     expect(paths).toContain('/admin');
     expect(paths).toContain('/admin/progression');
     expect(paths).not.toContain('/admin/roles');
@@ -181,6 +184,74 @@ describe('isPlatformUrl', () => {
     expect(paths).toContain('/platform/tenants');
     expect(paths).toContain('/platform/admins');
     expect(paths).toContain('/platform/ranks');
-    expect(paths).toContain('/dashboard');
+    expect(paths).not.toContain('/dashboard');
+  });
+});
+
+describe('shellLayoutFor', () => {
+  it('puts the platform console first, then the admin console, then the guild pages', () => {
+    expect(shellLayoutFor('/platform/tenants', true)).toBe('platform');
+    expect(shellLayoutFor('/admin', false)).toBe('admin');
+    expect(shellLayoutFor('/admin/withdrawals?x=1', false)).toBe('admin');
+    expect(shellLayoutFor('/splits/12', false)).toBe('guild');
+    expect(shellLayoutFor('/comps/builds/3', false)).toBe('guild');
+    expect(shellLayoutFor('/tabs', false)).toBe('guild');
+    expect(shellLayoutFor('/regears/new', false)).toBe('guild');
+    expect(shellLayoutFor('/dashboard', true)).toBe('app');
+    expect(shellLayoutFor('/builds', true)).toBe('app');
+    expect(shellLayoutFor('/splitsville', true)).toBe('app');
+  });
+
+  it('gives /users and /audit the admin sidebar only to sessions that can open the console', () => {
+    expect(shellLayoutFor('/users', true)).toBe('admin');
+    expect(shellLayoutFor('/users/42', true)).toBe('admin');
+    expect(shellLayoutFor('/users', false)).toBe('guild');
+    expect(shellLayoutFor('/audit', true)).toBe('admin');
+    expect(shellLayoutFor('/audit', false)).toBe('app');
+  });
+
+  it('recognises guild pages by prefix, never by a look-alike', () => {
+    expect(isGuildUrl('/comps')).toBe(true);
+    expect(isGuildUrl('/users/1#top')).toBe(true);
+    expect(isGuildUrl('/compsx')).toBe(false);
+    expect(isGuildUrl('/bank')).toBe(false);
+  });
+});
+
+describe('top nav data', () => {
+  it('shows the same five links to everyone, each behind its module', () => {
+    const all = filterNavSections(PRIMARY_NAV_SECTIONS, () => false);
+    expect(all.flatMap((section) => section.items.map((item) => item.path))).toEqual([
+      '/dashboard',
+      '/events',
+      '/builds',
+      '/season',
+      '/bank',
+    ]);
+  });
+
+  it('keeps permission-gated guild tools out of the Guild menu until granted', () => {
+    const member = filterNavSections(GUILD_NAV_SECTIONS, () => false);
+    const memberPaths = member.flatMap((section) => section.items.map((item) => item.path));
+    expect(memberPaths).toContain('/splits');
+    expect(memberPaths).not.toContain('/guild-bank');
+    expect(memberPaths).not.toContain('/intel');
+    expect(memberPaths).not.toContain('/warns');
+
+    const officer = filterNavSections(GUILD_NAV_SECTIONS, () => true);
+    const officerPaths = officer.flatMap((section) => section.items.map((item) => item.path));
+    expect(officerPaths).toContain('/guild-bank');
+    expect(officerPaths).toContain('/intel');
+    expect(officerPaths).toContain('/audit');
+  });
+
+  it('groups the admin sidebar as the design does', () => {
+    expect(ADMIN_NAV_SECTIONS.map((section) => section.headingKey)).toEqual([
+      'nav.section.admin',
+      'nav.section.membersAccess',
+      'nav.section.economy',
+      'nav.section.activities',
+      'nav.section.guildSetup',
+    ]);
   });
 });

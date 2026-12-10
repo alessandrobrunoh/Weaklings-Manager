@@ -2,22 +2,22 @@
 
 ## Overview
 
-This directory defines application navigation data and composes the shell, sidebar, tenant rail, and topbar.
+This directory defines the navigation data and composes the top-nav shell: [shell](shell/README.md), [top nav](top-nav/README.md) (bell, profile menu), `guild-tabs/`, `admin-sidebar/` (admin and platform consoles), `bottom-nav/` and `toasts/`.
 
 ## Interface
 
-- `NavItem`, `NavSection`, and `AdminPanel` describe navigation entries and groups.
-- `ADMIN_ACCESS_PERMISSIONS`, `isAdminUrl`, `isPlatformUrl`, `filterNavSections`, and `APP_NAV_SECTIONS` provide permission-aware navigation data and helpers.
-- Child boundaries: [shell](shell/README.md), [sidebar](sidebar/README.md), [tenant rail](tenant-rail/README.md), and [topbar](topbar/README.md).
+- `nav.ts` is the single source of nav targets:
+  - Lists: `PRIMARY_NAV_SECTIONS` (top-nav links), `GUILD_NAV_SECTIONS` (Guild menu; its first group is also the guild tabs), `SYSTEM_NAV_SECTIONS` (Admin pill and platform console), `MOBILE_NAV_SECTIONS` (bottom nav), `PROFILE_MENU_ITEMS`, `ADMIN_NAV_SECTIONS`, `PLATFORM_NAV_SECTIONS`, `ADMIN_PANELS`.
+  - Helpers: `shellLayoutFor`, `isNavItemActive` and `filterNavSections`.
+- `NavAccess` applies the session's permissions, features, platform role and tenant kind.
+- `NavCounts` holds the "needs action" counters (pending splits, requested withdrawals, open regears). The top nav refreshes them on navigation, throttled to 60s.
 
 ## Invariants
 
-URL helpers strip query and fragment portions. Navigation filtering applies permissions, platform-admin status, tenant kind, and feature checks; empty sections are removed.
-
-## Side Effects
-
-The direct navigation helpers create filtered data without I/O. UI state and router effects are owned by the linked layout components.
+- URL helpers strip the query and fragment.
+- Filtering applies permissions (OR), platform-admin status, tenant kind and feature keys, and drops empty sections.
+- Counts are fetched only when the session holds the gating permission.
 
 ## Verification
 
-Run `npm test --prefix apps/frontend` from the repository root. The `nav.ts` scan exceeded the 300-line cap; findings are limited to the first 300 lines.
+Run `npm test --prefix apps/frontend` from the repository root.

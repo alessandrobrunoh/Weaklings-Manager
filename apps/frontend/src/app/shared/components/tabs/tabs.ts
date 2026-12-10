@@ -31,7 +31,7 @@ export interface TabOption {
   readonly queryParams?: Readonly<Record<string, string | number | boolean | null | undefined>>;
 }
 
-export type TabsVariant = 'underline' | 'segmented';
+export type TabsVariant = 'underline' | 'segmented' | 'pill';
 
 let nextTabsId = 0;
 
@@ -49,7 +49,8 @@ let nextTabsId = 0;
  *
  * Looks: `underline` (default) is a compact bar with a 2px primary underline on the active tab,
  * for sections of a page. `segmented` is a small joined control for inline switches in a toolbar
- * (Mine/Everyone, 7/30/90 days). Both scroll horizontally inside themselves on a phone, never the
+ * (Mine/Everyone, 7/30/90 days). `pill` is the kit's rounded track with a filled active pill
+ * (guild tabs, page-level sub-pages). All scroll horizontally inside themselves on a phone, never the
  * page, and bring the active tab into view.
  *
  * @example
@@ -60,7 +61,7 @@ let nextTabsId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, RouterLink],
   host: {
-    '[class.tabs-host--segmented]': 'variant() === "segmented"',
+    '[class.tabs-host--segmented]': 'variant() !== "underline"',
   },
   styles: `
     :host {
@@ -171,6 +172,32 @@ let nextTabsId = 0;
       outline-offset: 1px;
     }
 
+    /* Pill (Kit · Navigation · Guild tabs): rounded track, filled active pill. */
+    .tabs--pill {
+      min-width: 0;
+      gap: 0.375rem;
+      padding: 0.25rem;
+      border: 0;
+      border-radius: var(--radius-pills);
+      background: var(--color-surface);
+    }
+    .tabs--pill .tab {
+      margin: 0;
+      padding: 0.5625rem 1rem;
+      border: 0;
+      border-radius: var(--radius-pills);
+      font-size: var(--ui-text-md);
+      font-weight: 600;
+    }
+    .tabs--pill .tab--active {
+      background: var(--color-surface-2);
+      color: var(--color-text);
+    }
+    .tabs--pill .tab__count {
+      background: var(--color-warning-container);
+      color: var(--color-warning);
+    }
+
     @media (pointer: coarse) {
       .tab {
         min-height: 2.5rem;
@@ -185,7 +212,7 @@ let nextTabsId = 0;
   template: `
     @if (routed()) {
       <nav class="tabs-scroll" [attr.aria-label]="ariaLabel() || null">
-        <div class="tabs" [class.tabs--segmented]="variant() === 'segmented'">
+        <div class="tabs" [class.tabs--segmented]="variant() === 'segmented'" [class.tabs--pill]="variant() === 'pill'">
           @for (option of options(); track option.id) {
             <a
               #item
@@ -214,6 +241,7 @@ let nextTabsId = 0;
         <div
           class="tabs"
           [class.tabs--segmented]="variant() === 'segmented'"
+          [class.tabs--pill]="variant() === 'pill'"
           role="tablist"
           [attr.aria-label]="ariaLabel() || null"
           (keydown)="onKeydown($event)"

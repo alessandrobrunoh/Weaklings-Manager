@@ -1,7 +1,10 @@
 import type { TranslationKey } from '../i18n/en';
 import type { IconName } from '../shared/components/icon/icon';
 
-/** Single entry in the sidebar. */
+/** "Needs action" counters the shell can show next to a nav entry (see `NavCounts`). */
+export type NavCountKey = 'splits' | 'withdrawals' | 'regears';
+
+/** Single navigation entry (top-nav link, Guild menu item, admin sidebar row, bottom tab). */
 export interface NavItem {
   readonly path: string;
   readonly icon: IconName;
@@ -16,11 +19,17 @@ export interface NavItem {
   readonly featureKey?: string;
   /** Hidden when the session tenant is an alliance hub, not a guild. */
   readonly hiddenForAlliance?: boolean;
+  /** Pending-work counter shown as a badge next to the label. */
+  readonly countKey?: NavCountKey;
+  /** Query params carried by the link (profile menu tabs). */
+  readonly queryParams?: Readonly<Record<string, string>>;
 }
 
 /** Group of nav entries with a small heading label. */
 export interface NavSection {
   readonly headingKey: TranslationKey;
+  /** The group renders without its heading (the first, ungrouped admin row). */
+  readonly hideHeading?: boolean;
   readonly items: NavItem[];
 }
 
@@ -36,6 +45,9 @@ export interface AdminPanel {
   /** Hidden when the session tenant is an alliance hub, not a guild. */
   readonly hiddenForAlliance?: boolean;
 }
+
+/** Which chrome the shell wraps the routed page in. */
+export type ShellLayout = 'app' | 'guild' | 'admin' | 'platform';
 
 /** Any of these is enough to enter the admin console. */
 export const ADMIN_ACCESS_PERMISSIONS = [
@@ -57,20 +69,23 @@ export const ADMIN_ACCESS_PERMISSIONS = [
   'buffs.manage',
 ] as const;
 
+function pathOf(url: string): string {
+  return url.split('?')[0].split('#')[0];
+}
+
+function matchesPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path === `${prefix}/` || path.startsWith(`${prefix}/`);
+}
+
 /**
- * True for the admin console and its child panels.
+ * True for the admin console and its child panels (and the member directory, which the
+ * console owns for admins).
  *
  * `/administrator` must not match: the prefix is `/admin/` (or exact `/admin`).
  */
 export function isAdminUrl(url: string): boolean {
-  const path = url.split('?')[0].split('#')[0];
-  return (
-    path === '/admin' ||
-    path === '/admin/' ||
-    path.startsWith('/admin/') ||
-    path === '/users' ||
-    path.startsWith('/users/')
-  );
+  const path = pathOf(url);
+  return matchesPrefix(path, '/admin') || matchesPrefix(path, '/users');
 }
 
 /**
@@ -79,8 +94,60 @@ export function isAdminUrl(url: string): boolean {
  * `/platforms` must not match: the prefix is `/platform/` (or exact `/platform`).
  */
 export function isPlatformUrl(url: string): boolean {
-  const path = url.split('?')[0].split('#')[0];
-  return path === '/platform' || path === '/platform/' || path.startsWith('/platform/');
+  return matchesPrefix(pathOf(url), '/platform');
+}
+
+/** Routes that belong to the "Guild" area and get the guild tabs above the page. */
+export const GUILD_ROUTE_PREFIXES = [
+  '/guild-bank',
+  '/regears',
+  '/splits',
+  '/tabs',
+  '/comps',
+  '/users',
+] as const;
+
+/** True for the Guild pages (compositions, splits, tabs, regears, members). */
+export function isGuildUrl(url: string): boolean {
+  const path = pathOf(url);
+  return GUILD_ROUTE_PREFIXES.some((prefix) => matchesPrefix(path, prefix));
+}
+
+/**
+ * Chrome for a URL.
+ *
+ * - `/platform/*` → the platform console (sidebar).
+ * - `/admin/*`, and `/users` + `/audit` for sessions that can open the console → admin sidebar.
+ * - Guild pages → top nav plus guild tabs.
+ * - Everything else → top nav only.
+ */
+export function shellLayoutFor(url: string, canUseAdminNav: boolean): ShellLayout {
+  const path = pathOf(url);
+  if (isPlatformUrl(path)) {
+    return 'platform';
+  }
+  if (matchesPrefix(path, '/users')) {
+    return canUseAdminNav ? 'admin' : 'guild';
+  }
+  if (matchesPrefix(path, '/admin')) {
+    return 'admin';
+  }
+  if (matchesPrefix(path, '/audit') && canUseAdminNav) {
+    return 'admin';
+  }
+  if (isGuildUrl(path)) {
+    return 'guild';
+  }
+  return 'app';
+}
+
+/** True when `url` is the item's page (exact items) or one of its children. */
+export function isNavItemActive(item: Pick<NavItem, 'path' | 'exact'>, url: string): boolean {
+  const path = pathOf(url);
+  if (item.exact) {
+    return path === item.path || path === `${item.path}/`;
+  }
+  return matchesPrefix(path, item.path);
 }
 
 /** Hide items the session cannot reach; drop sections that become empty. */
@@ -120,26 +187,68 @@ export function filterNavSections(
     .filter((section) => section.items.length > 0);
 }
 
-export const APP_NAV_SECTIONS: NavSection[] = [
+/* ---------------------------------------------------------------- top nav */
+
+/** Top-nav links, the same bar for everyone: Home · Events · Builds · Season · Wallet. */
+export const PRIMARY_NAV_SECTIONS: NavSection[] = [
   {
     headingKey: 'nav.section.main',
     items: [
-      { path: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
-      { path: '/season', icon: 'chart', labelKey: 'nav.season', hiddenForAlliance: true },
+      { path: '/dashboard', icon: 'house', labelKey: 'nav.home' },
+      { path: '/events', icon: 'calendar', labelKey: 'nav.events', featureKey: 'events' },
+      { path: '/builds', icon: 'sword', labelKey: 'nav.builds', featureKey: 'comps' },
+      { path: '/season', icon: 'trophy', labelKey: 'nav.seasonShort', hiddenForAlliance: true },
+      { path: '/bank', icon: 'wallet', labelKey: 'nav.wallet', featureKey: 'bank' },
+    ],
+  },
+];
+
+/**
+ * The "Guild ▾" menu and the guild tabs. The first group is the design's officer menu; the
+ * second holds the remaining guild tools (intel, battles, tests, siphoned, warns, audit),
+ * each behind its own permission/feature key.
+ */
+export const GUILD_NAV_SECTIONS: NavSection[] = [
+  {
+    headingKey: 'nav.section.officer',
+    items: [
+      {
+        path: '/guild-bank',
+        icon: 'landmark',
+        labelKey: 'nav.bank',
+        permissions: ['bank.withdraw.accept', 'bank.view_others'],
+        featureKey: 'bank',
+        countKey: 'withdrawals',
+      },
+      {
+        path: '/regears',
+        icon: 'shield-plus',
+        labelKey: 'nav.regears',
+        featureKey: 'regears',
+        hiddenForAlliance: true,
+        countKey: 'regears',
+      },
+      {
+        path: '/splits',
+        icon: 'coins',
+        labelKey: 'nav.splits',
+        featureKey: 'splits',
+        countKey: 'splits',
+      },
+      { path: '/tabs', icon: 'archive', labelKey: 'nav.tabs', featureKey: 'splits.paid' },
+      { path: '/comps', icon: 'layers', labelKey: 'nav.comps', featureKey: 'comps' },
+      { path: '/users', icon: 'users', labelKey: 'nav.users' },
     ],
   },
   {
-    headingKey: 'nav.section.operations',
+    headingKey: 'nav.section.tools',
     items: [
-      { path: '/events', icon: 'calendar', labelKey: 'nav.events', featureKey: 'events' },
-      { path: '/comps', icon: 'package', labelKey: 'nav.comps', featureKey: 'comps' },
-      { path: '/builds', icon: 'package', labelKey: 'nav.builds', featureKey: 'comps' },
       {
-        path: '/tests',
-        icon: 'activity',
-        labelKey: 'nav.tests',
-        permissions: ['combat.tests.view'],
-        featureKey: 'tests',
+        path: '/intel',
+        icon: 'scan',
+        labelKey: 'nav.intel',
+        permissions: ['intel.view'],
+        featureKey: 'intel',
         hiddenForAlliance: true,
       },
       {
@@ -150,26 +259,11 @@ export const APP_NAV_SECTIONS: NavSection[] = [
         hiddenForAlliance: true,
       },
       {
-        path: '/intel',
-        icon: 'scan',
-        labelKey: 'nav.intel',
-        permissions: ['intel.view'],
-        featureKey: 'intel',
-        hiddenForAlliance: true,
-      },
-    ],
-  },
-  {
-    headingKey: 'nav.section.economy',
-    items: [
-      { path: '/bank', icon: 'bank', labelKey: 'nav.bank', featureKey: 'bank' },
-      { path: '/splits', icon: 'percent', labelKey: 'nav.splits', featureKey: 'splits' },
-      { path: '/tabs', icon: 'package', labelKey: 'nav.tabs', featureKey: 'splits.paid' },
-      {
-        path: '/regears',
-        icon: 'shield',
-        labelKey: 'nav.regears',
-        featureKey: 'regears',
+        path: '/tests',
+        icon: 'activity',
+        labelKey: 'nav.tests',
+        permissions: ['combat.tests.view'],
+        featureKey: 'tests',
         hiddenForAlliance: true,
       },
       {
@@ -180,12 +274,6 @@ export const APP_NAV_SECTIONS: NavSection[] = [
         featureKey: 'siphoned',
         hiddenForAlliance: true,
       },
-    ],
-  },
-  {
-    headingKey: 'nav.section.guild',
-    items: [
-      { path: '/users', icon: 'users', labelKey: 'nav.users' },
       {
         path: '/warns',
         icon: 'alert',
@@ -194,8 +282,18 @@ export const APP_NAV_SECTIONS: NavSection[] = [
         featureKey: 'warns',
         hiddenForAlliance: true,
       },
+      {
+        path: '/audit',
+        icon: 'history',
+        labelKey: 'nav.admin.audit',
+        permissions: ['audit.view'],
+      },
     ],
   },
+];
+
+/** Console entries of the top nav (Admin pill, platform console in the profile menu). */
+export const SYSTEM_NAV_SECTIONS: NavSection[] = [
   {
     headingKey: 'nav.section.system',
     items: [
@@ -211,48 +309,72 @@ export const APP_NAV_SECTIONS: NavSection[] = [
         labelKey: 'nav.platform',
         platformAdmin: true,
       },
-      {
-        path: '/audit',
-        icon: 'list',
-        labelKey: 'nav.audit',
-        permissions: ['audit.view'],
-      },
     ],
   },
 ];
 
+/** Every destination of the app chrome, for searches and tests. */
+export const APP_NAV_SECTIONS: NavSection[] = [
+  ...PRIMARY_NAV_SECTIONS,
+  ...GUILD_NAV_SECTIONS,
+  ...SYSTEM_NAV_SECTIONS,
+];
+
+/** Mobile bottom nav: five fixed tabs. */
+export const MOBILE_NAV_SECTIONS: NavSection[] = [
+  {
+    headingKey: 'nav.section.main',
+    items: [
+      { path: '/dashboard', icon: 'house', labelKey: 'nav.home' },
+      { path: '/events', icon: 'calendar', labelKey: 'nav.events', featureKey: 'events' },
+      { path: '/builds', icon: 'sword', labelKey: 'nav.builds', featureKey: 'comps' },
+      { path: '/bank', icon: 'wallet', labelKey: 'nav.wallet', featureKey: 'bank' },
+      { path: '/profile', icon: 'user', labelKey: 'nav.me' },
+    ],
+  },
+];
+
+/** Profile menu: the member's own pages. */
+export const PROFILE_MENU_ITEMS: readonly NavItem[] = [
+  { path: '/profile', icon: 'user', labelKey: 'nav.profile', exact: true },
+  { path: '/profile/weapons', icon: 'swords', labelKey: 'nav.whatIPlay' },
+  { path: '/settings', icon: 'settings', labelKey: 'nav.settings' },
+];
+
+/* ---------------------------------------------------------------- admin */
+
 export const ADMIN_PANELS: readonly AdminPanel[] = [
   {
     path: '/admin/general',
-    icon: 'sparkles',
+    icon: 'settings',
     labelKey: 'nav.admin.general',
     hintKey: 'admin.hub.generalHint',
     permissions: ['admin.settings.manage'],
   },
   {
     path: '/admin/withdrawals',
-    icon: 'bank',
+    icon: 'landmark',
     labelKey: 'nav.admin.withdrawals',
     hintKey: 'admin.hub.withdrawalsHint',
     permissions: ['bank.withdraw.accept'],
   },
   {
     path: '/admin/finance',
-    icon: 'chart',
+    icon: 'chart-line',
     labelKey: 'nav.admin.finance',
     hintKey: 'admin.hub.financeHint',
     permissions: ['bank.view_others'],
   },
   {
     path: '/admin/transactions',
-    icon: 'bank',
+    icon: 'arrow-left-right',
     labelKey: 'nav.admin.transactions',
     hintKey: 'admin.hub.transactionsHint',
     permissions: ['bank.view_others'],
   },
   {
     path: '/admin/bank-log',
-    icon: 'list',
+    icon: 'scroll-text',
     labelKey: 'nav.bankLog',
     hintKey: 'admin.hub.bankLogHint',
     permissions: ['banklog.view'],
@@ -268,42 +390,42 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
   },
   {
     path: '/admin/roles',
-    icon: 'users',
+    icon: 'circle',
     labelKey: 'nav.admin.roles',
     hintKey: 'admin.hub.rolesHint',
     permissions: ['roles.manage'],
   },
   {
     path: '/admin/permissions',
-    icon: 'shield',
+    icon: 'key-round',
     labelKey: 'nav.admin.permissions',
     hintKey: 'admin.hub.permissionsHint',
     permissions: ['roles.manage', 'permissions.reload'],
   },
   {
     path: '/admin/discord',
-    icon: 'discord',
+    icon: 'message-circle',
     labelKey: 'nav.admin.discord',
     hintKey: 'admin.hub.discordHint',
     permissions: ['admin.settings.manage', 'autorole.manage'],
   },
   {
     path: '/admin/alliance',
-    icon: 'users',
+    icon: 'handshake',
     labelKey: 'nav.admin.alliance',
     hintKey: 'admin.hub.allianceHint',
     permissions: ['admin.settings.manage', 'autorole.manage'],
   },
   {
     path: '/admin/features',
-    icon: 'sparkles',
+    icon: 'blocks',
     labelKey: 'nav.admin.features',
     hintKey: 'admin.hub.featuresHint',
     permissions: ['admin.settings.manage'],
   },
   {
     path: '/admin/applications',
-    icon: 'users',
+    icon: 'inbox',
     labelKey: 'nav.admin.applications',
     hintKey: 'admin.hub.applicationsHint',
     permissions: ['admin.settings.manage'],
@@ -321,7 +443,7 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
   },
   {
     path: '/admin/achievements',
-    icon: 'sparkles',
+    icon: 'award',
     labelKey: 'nav.admin.achievements',
     hintKey: 'admin.hub.achievementsHint',
     permissions: ['achievements.grant', 'achievements.manage'],
@@ -339,7 +461,7 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
   },
   {
     path: '/admin/regears',
-    icon: 'shield',
+    icon: 'shield-plus',
     labelKey: 'nav.admin.regears',
     hintKey: 'admin.hub.regearsHint',
     permissions: ['regear.settings.manage'],
@@ -348,7 +470,7 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
   },
   {
     path: '/admin/islands',
-    icon: 'swords',
+    icon: 'map',
     labelKey: 'nav.admin.islands',
     hintKey: 'admin.hub.islandsHint',
     permissions: ['splits.islands.manage'],
@@ -356,7 +478,7 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
   },
   {
     path: '/admin/giveaways',
-    icon: 'sparkles',
+    icon: 'gift',
     labelKey: 'nav.admin.giveaways',
     hintKey: 'admin.hub.giveawaysHint',
     permissions: ['giveaways.view'],
@@ -365,24 +487,76 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
   },
 ];
 
+/** Sidebar row built from an admin panel, so permissions/feature keys live in one place. */
+function panelItem(
+  path: string,
+  overrides: Partial<Pick<NavItem, 'labelKey' | 'icon' | 'countKey'>> = {},
+): NavItem {
+  const panel = ADMIN_PANELS.find((candidate) => candidate.path === path);
+  if (!panel) {
+    throw new Error(`Unknown admin panel ${path}`);
+  }
+  return {
+    path: panel.path,
+    icon: overrides.icon ?? panel.icon,
+    labelKey: overrides.labelKey ?? panel.labelKey,
+    permissions: panel.permissions,
+    exact: panel.exact,
+    featureKey: panel.featureKey,
+    hiddenForAlliance: panel.hiddenForAlliance,
+    countKey: overrides.countKey,
+  };
+}
+
+/** Admin sidebar (260px, grouped): Overview; Members & access; Economy; Activities; Guild setup. */
 export const ADMIN_NAV_SECTIONS: NavSection[] = [
   {
     headingKey: 'nav.section.admin',
+    hideHeading: true,
+    items: [{ path: '/admin', icon: 'layout-dashboard', labelKey: 'nav.admin.overview', exact: true }],
+  },
+  {
+    headingKey: 'nav.section.membersAccess',
     items: [
-      { path: '/dashboard', icon: 'chevron-left', labelKey: 'nav.admin.back' },
-      { path: '/admin', icon: 'hammer', labelKey: 'nav.admin.overview', exact: true },
-      ...ADMIN_PANELS.map((panel) => ({
-        path: panel.path,
-        icon: panel.icon,
-        labelKey: panel.labelKey,
-        permissions: panel.permissions,
-        exact: panel.exact,
-        featureKey: panel.featureKey,
-        hiddenForAlliance: panel.hiddenForAlliance,
-      })),
+      panelItem('/users'),
+      panelItem('/admin/roles'),
+      panelItem('/admin/permissions'),
+      panelItem('/admin/applications'),
+    ],
+  },
+  {
+    headingKey: 'nav.section.economy',
+    items: [
+      panelItem('/admin/finance'),
+      panelItem('/admin/transactions'),
+      panelItem('/admin/bank-log'),
+      panelItem('/admin/withdrawals', { countKey: 'withdrawals' }),
+      panelItem('/admin/regears', { labelKey: 'nav.admin.regearSettings' }),
+    ],
+  },
+  {
+    headingKey: 'nav.section.activities',
+    items: [
+      panelItem('/admin/progression'),
+      panelItem('/admin/achievements'),
+      panelItem('/admin/buffs'),
+      panelItem('/admin/giveaways'),
+      panelItem('/admin/islands'),
+    ],
+  },
+  {
+    headingKey: 'nav.section.guildSetup',
+    items: [
+      panelItem('/admin/general'),
+      panelItem('/admin/features'),
+      panelItem('/admin/discord'),
+      panelItem('/admin/alliance'),
+      { path: '/audit', icon: 'history', labelKey: 'nav.admin.audit', permissions: ['audit.view'] },
     ],
   },
 ];
+
+/* ---------------------------------------------------------------- platform */
 
 export const PLATFORM_PANELS: readonly AdminPanel[] = [
   {
@@ -405,20 +579,22 @@ export const PLATFORM_PANELS: readonly AdminPanel[] = [
   },
 ];
 
+/** Platform console sidebar: the same grouped-sidebar layout as the admin console. */
 export const PLATFORM_NAV_SECTIONS: NavSection[] = [
   {
     headingKey: 'nav.section.platform',
-    items: [
-      { path: '/dashboard', icon: 'chevron-left', labelKey: 'nav.platform.back' },
-      { path: '/platform', icon: 'hammer', labelKey: 'nav.platform.overview', exact: true },
-      ...PLATFORM_PANELS.map((panel) => ({
-        path: panel.path,
-        icon: panel.icon,
-        labelKey: panel.labelKey,
-        permissions: panel.permissions,
-        exact: panel.exact,
-      })),
-    ],
+    hideHeading: true,
+    items: [{ path: '/platform', icon: 'layout-dashboard', labelKey: 'nav.platform.overview', exact: true }],
+  },
+  {
+    headingKey: 'nav.section.platform',
+    items: PLATFORM_PANELS.map((panel) => ({
+      path: panel.path,
+      icon: panel.icon,
+      labelKey: panel.labelKey,
+      permissions: panel.permissions,
+      exact: panel.exact,
+    })),
   },
 ];
 

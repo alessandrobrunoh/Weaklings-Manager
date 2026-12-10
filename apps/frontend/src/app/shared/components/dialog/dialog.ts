@@ -17,6 +17,8 @@ import type { TranslationKey } from '../../../i18n/en';
 import { Icon, type IconName } from '../icon/icon';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
+/** Tints the header icon box (Kit · Overlays): neutral, danger, success or info. */
+export type DialogTone = 'neutral' | 'danger' | 'success' | 'info';
 
 let nextDialogTitleId = 0;
 
@@ -39,6 +41,9 @@ let nextDialogTitleId = 0;
       [class.app-dialog--md]="size() === 'md'"
       [class.app-dialog--lg]="size() === 'lg'"
       [class.app-dialog--xl]="size() === 'xl'"
+      [class.app-dialog--danger]="tone() === 'danger'"
+      [class.app-dialog--success]="tone() === 'success'"
+      [class.app-dialog--info]="tone() === 'info'"
       [attr.closedby]="'any'"
       [attr.aria-labelledby]="titleId"
       [attr.aria-describedby]="subtitle() ? subtitleId : null"
@@ -92,6 +97,8 @@ export class Dialog {
   readonly icon = input<IconName | undefined>(undefined);
   /** Width preset: sm (380px), md (520px), lg (720px), xl (900px). */
   readonly size = input<DialogSize>('md');
+  /** Header icon tint; `danger` for destructive confirmations. */
+  readonly tone = input<DialogTone>('neutral');
 
   /** Emitted when the dialog is dismissed (Esc, backdrop, close button, or `open` going false). */
   readonly closed = output<void>();

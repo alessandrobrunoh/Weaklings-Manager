@@ -41,31 +41,108 @@ const BODY_MAX = 2000;
     :host {
       display: inline-flex;
     }
+    .bell {
+      position: relative;
+      color: var(--color-text-secondary);
+    }
+    .bell:hover,
+    .bell[aria-expanded='true'] {
+      color: var(--color-text);
+    }
+    /* Red dot = unread (Kit · Feedback · Notification center). */
+    .bell__dot {
+      position: absolute;
+      top: 9px;
+      right: 10px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--color-primary);
+      box-shadow: 0 0 0 2px var(--color-bg);
+    }
     .inbox-panel {
       position: absolute;
-      top: calc(100% + 8px);
+      top: calc(100% + 10px);
       right: 0;
-      z-index: 40;
-      width: min(22rem, calc(100vw - 1.5rem));
-      max-height: min(24rem, calc(100vh - 5rem));
+      z-index: 60;
+      width: min(27.5rem, calc(100vw - 1.5rem));
+      max-height: min(32rem, calc(100vh - 6rem));
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      border-radius: var(--radius-cards);
-      background: var(--color-surface);
-      border: 1px solid var(--color-border);
-      box-shadow: var(--shadow-xl);
+      padding: 0.5rem;
+      border-radius: var(--radius-stat);
+      background: var(--color-popover);
+      border: 1px solid var(--color-border-popover);
+      box-shadow: var(--shadow-menu);
+    }
+    .inbox-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.625rem 0.625rem 0.75rem;
+    }
+    .inbox-title {
+      margin: 0;
+      font-size: var(--ui-text-lg);
+      font-weight: 700;
+      color: var(--color-text);
     }
     .inbox-list {
       overflow-y: auto;
       flex: 1;
     }
+    .inbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      width: 100%;
+      padding: 0.75rem;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: transparent;
+      color: var(--color-text);
+      text-align: start;
+      cursor: pointer;
+    }
+    .inbox-row:hover,
+    .inbox-row:focus-visible {
+      background: var(--color-popover-hover);
+      outline: none;
+    }
+    .inbox-row__icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.125rem;
+      height: 2.125rem;
+      flex-shrink: 0;
+      border-radius: var(--radius-md);
+      background: var(--color-info-container);
+      color: var(--color-info);
+    }
+    .inbox-row__unread {
+      width: 7px;
+      height: 7px;
+      margin-top: 0.4rem;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--color-primary);
+    }
+    .inbox-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 2rem 1rem;
+      text-align: center;
+    }
   `,
   template: `
     <button
       type="button"
-      class="btn btn--ghost shrink-0 relative text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
-      style="min-width: 36px; height: 36px; padding: 0.35rem;"
+      class="btn btn--quiet btn--icon btn--lg bell"
       (click)="togglePanel()"
       [appTooltip]="t('notifications.open')"
       tooltipPosition="bottom"
@@ -73,21 +150,10 @@ const BODY_MAX = 2000;
       [attr.aria-expanded]="panelOpen()"
       [attr.aria-controls]="panelOpen() ? panelId : null"
     >
-      <app-icon name="bell" size="1.125rem" />
+      <app-icon name="bell" size="1.25rem" />
       @if (unreadCount() > 0) {
-        <span
-          class="absolute flex items-center justify-center rounded-full text-xs font-bold text-[var(--color-on-primary)] bg-[var(--color-primary)]"
-          style="
-            top: 2px;
-            right: 2px;
-            min-width: 14px;
-            height: 14px;
-            padding: 0 3px;
-          "
-          aria-hidden="true"
-        >
-          {{ unreadLabel() }}
-        </span>
+        <span class="bell__dot" aria-hidden="true"></span>
+        <span class="sr-only">{{ unreadLabel() }}</span>
       }
     </button>
 
@@ -98,77 +164,52 @@ const BODY_MAX = 2000;
         role="dialog"
         [attr.aria-labelledby]="titleId"
       >
-        <header
-          class="flex items-center justify-between gap-2 px-3.5 py-2.5"
-          style="border-bottom: 1px solid var(--color-border)"
-        >
-          <h2 [id]="titleId" class="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
-            {{ t('notifications.title') }}
-          </h2>
+        <header class="inbox-head">
+          <h2 [id]="titleId" class="inbox-title">{{ t('notifications.title') }}</h2>
           @if (unreadCount() > 0) {
-            <button
-              type="button"
-              class="btn btn--ghost text-xs"
-              style="min-width: auto; height: 26px; padding: 0 0.5rem"
-              (click)="onMarkAllRead()"
-            >
+            <button type="button" class="btn btn--quiet btn--sm" (click)="onMarkAllRead()">
               {{ t('notifications.markAllRead') }}
             </button>
           }
         </header>
 
-        <div class="inbox-list">
+        <div class="inbox-list scrollbar-thin">
           @if (notifications.loading()) {
-            <p class="px-3 py-6 text-sm text-center" style="color: var(--color-text-secondary)">
-              {{ t('common.loading') }}
-            </p>
+            <p class="hint px-3 py-6 text-center">{{ t('common.loading') }}</p>
           } @else if (notifications.error()) {
-            <p class="px-3 py-6 text-sm text-center" style="color: var(--color-text-secondary)">
-              {{ t('notifications.loadError') }}
-            </p>
+            <p class="hint px-3 py-6 text-center">{{ t('notifications.loadError') }}</p>
           } @else if (notifications.items().length === 0) {
-            <div class="px-3 py-6 text-center">
-              <p class="text-sm font-medium" style="color: var(--color-text)">
-                {{ t('notifications.empty') }}
-              </p>
-              <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">
-                {{ t('notifications.emptyHint') }}
-              </p>
+            <div class="inbox-empty">
+              <app-icon name="bell-off" size="1.5rem" class="text-[var(--color-text-tertiary)]" />
+              <p class="m-0 text-base font-bold text-[var(--color-text)]">{{ t('notifications.empty') }}</p>
+              <p class="hint">{{ t('notifications.emptyHint') }}</p>
             </div>
           } @else {
-            <ul class="m-0 list-none p-0">
+            <ul class="m-0 grid list-none gap-0.5 p-0">
               @for (row of notifications.items(); track row.id) {
-                <li style="border-bottom: 1px solid var(--color-border)">
-                  <button
-                    type="button"
-                    class="w-full text-left px-3.5 py-2.5 transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)] block"
-                    style="background: none; border: none; cursor: pointer"
-                    (click)="onOpenRow(row)"
-                  >
-                    <div class="flex items-start justify-between gap-2">
+                <li>
+                  <button type="button" class="inbox-row" (click)="onOpenRow(row)">
+                    <span class="inbox-row__icon" aria-hidden="true">
+                      <app-icon name="bell" size="1rem" />
+                    </span>
+                    <span class="min-w-0 flex-1">
                       <span
-                        class="block text-xs truncate"
-                        [style.font-weight]="row.read_at ? '400' : '600'"
+                        class="block truncate text-sm"
+                        [style.font-weight]="row.read_at ? '500' : '700'"
                         [style.color]="row.read_at ? 'var(--color-text-secondary)' : 'var(--color-text)'"
                       >
                         {{ row.title }}
                       </span>
-                      @if (!row.read_at) {
-                        <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-info)] shrink-0 mt-1" aria-hidden="true"></span>
-                      }
-                    </div>
-                    <span
-                      class="mt-0.5 block text-xs line-clamp-2"
-                      style="color: var(--color-text-secondary)"
-                    >
-                      {{ row.body }}
+                      <span class="mt-0.5 block text-xs line-clamp-2 text-[var(--color-text-secondary)]">
+                        {{ row.body }}
+                      </span>
+                      <span class="mt-1 block text-xs text-[var(--color-text-tertiary)]">
+                        {{ row.created_at | date: 'MMM d, HH:mm' }}
+                      </span>
                     </span>
-                    <span
-                      class="mt-1 block text-xs mono"
-                      style="color: var(--color-text-tertiary)"
-                    >
-                      {{ row.created_at | date: 'MMM d, HH:mm' }}
-                    </span>
+                    @if (!row.read_at) {
+                      <span class="inbox-row__unread" aria-hidden="true"></span>
+                    }
                   </button>
                 </li>
               }
@@ -177,16 +218,8 @@ const BODY_MAX = 2000;
         </div>
 
         @if (canBroadcast()) {
-          <footer
-            class="px-3 py-2"
-            style="border-top: 1px solid var(--color-border)"
-          >
-            <button
-              type="button"
-              class="btn btn--ghost w-full text-xs"
-              style="height: 32px"
-              (click)="openCompose()"
-            >
+          <footer class="px-2 pt-2" style="border-top: 1px solid var(--color-border-popover)">
+            <button type="button" class="btn btn--quiet w-full" (click)="openCompose()">
               {{ t('notifications.broadcast') }}
             </button>
           </footer>
