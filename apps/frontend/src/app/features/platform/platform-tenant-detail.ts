@@ -21,11 +21,13 @@ import {
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { featureIcon } from './platform-feature-icon';
+import { PlatformSwitch } from './platform-switch';
+import { PLATFORM_STYLES } from './platform.styles';
 
 const REGIONS = [
   { id: 'europe', labelKey: 'register.region.europe' as const },
@@ -53,38 +55,55 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
     ErrorState,
     Icon,
     Loading,
-    PageStack,
+    PlatformSwitch,
     RouterLink,
     Select,
     StatusChip,
     SummaryBand,
     Tabs,
   ],
-  styles: `
-    :host {
-      display: block;
+  styles: [
+    PLATFORM_STYLES,
+    `
+    .tenant-body {
+      display: grid;
+      gap: 1.25rem;
       min-width: 0;
+      margin-top: 1.25rem;
+    }
+    .tenant-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+      gap: 1rem;
+      align-items: start;
     }
     .tenant-section {
-      display: grid;
-      gap: 0.875rem;
-      max-width: 40rem;
-      padding: var(--card-padding);
-    }
-    .tenant-section > .section-title,
-    .tenant-section > .hint {
-      margin: 0;
+      max-width: 44rem;
     }
     .tenant-facts {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-      gap: 0.75rem 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+      gap: 1rem 1.5rem;
       margin: 0;
     }
+    .tenant-facts dt {
+      font-size: var(--ui-text-xs);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+    }
     .tenant-facts dd {
-      margin: 0;
-      font-size: var(--ui-text-sm);
+      margin: 0.25rem 0 0;
+      font-size: var(--ui-text-md);
+      font-weight: 500;
+      color: var(--color-text);
       overflow-wrap: anywhere;
+    }
+    .tenant-section fieldset {
+      margin: 0;
+      padding: 0;
+      border: 0;
     }
     .tenant-radios {
       display: flex;
@@ -97,23 +116,32 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
       gap: 0.5rem;
       font-size: var(--ui-text-sm);
     }
-    .tenant-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-    }
     .tenant-back {
-      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      margin-bottom: 0.75rem;
+      font-size: var(--ui-text-md);
+      font-weight: 600;
+      color: var(--color-text-secondary);
       text-decoration: none;
     }
+    .tenant-back:hover {
+      color: var(--color-text);
+    }
+    .tenant-back:focus-visible {
+      outline: var(--focus-ring);
+      outline-offset: var(--focus-ring-offset);
+      border-radius: var(--radius-md);
+    }
   `,
+  ],
   template: `
     @if (loading()) {
       <app-loading variant="detail" [label]="t('common.loading')" />
     } @else if (notFound()) {
       <app-error-state variant="not-found">
-        <a class="btn btn--outline btn--sm no-underline" routerLink="/platform/tenants">
+        <a class="btn btn--soft btn--sm no-underline" routerLink="/platform/tenants">
           <app-icon name="chevron-left" size="0.875rem" />
           {{ t('nav.platform.tenants') }}
         </a>
@@ -125,8 +153,8 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
         (retry)="load()"
       />
     } @else if (tenant(); as row) {
-      <a class="btn btn--ghost btn--sm tenant-back" routerLink="/platform/tenants">
-        <app-icon name="chevron-left" size="0.875rem" />
+      <a class="tenant-back" routerLink="/platform/tenants">
+        <app-icon name="chevron-left" size="1rem" />
         {{ t('nav.platform.tenants') }}
       </a>
 
@@ -161,7 +189,7 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
         </div>
       </app-entity-header>
 
-      <app-page-stack>
+      <div class="tenant-body">
         <app-tabs
           [options]="tabOptions()"
           [active]="tab()"
@@ -171,42 +199,42 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
 
         <!-- ================= OVERVIEW ================= -->
         @if (tab() === 'overview') {
-          <section
-            class="card tenant-section"
-            [attr.aria-label]="t('platform.tenant.tab.overview')"
-          >
-            <h2 class="section-title">{{ t('platform.tenant.section.record') }}</h2>
+          <div class="tenant-columns">
+          <section class="pf-panel" aria-labelledby="tenant-record-title">
+            <h2 class="pf-panel__title" id="tenant-record-title">{{ t('platform.tenant.section.record') }}</h2>
             <dl class="tenant-facts">
               <div>
-                <dt class="label">{{ t('platform.tenants.id') }}</dt>
+                <dt>{{ t('platform.tenants.id') }}</dt>
                 <dd class="font-mono">{{ row.id }}</dd>
               </div>
               <div>
-                <dt class="label">{{ t('platform.tenants.slug') }}</dt>
+                <dt>{{ t('platform.tenants.slug') }}</dt>
                 <dd class="font-mono">{{ row.slug }}</dd>
               </div>
               <div>
-                <dt class="label">{{ t('platform.tenants.schema') }}</dt>
+                <dt>{{ t('platform.tenants.schema') }}</dt>
                 <dd class="font-mono">{{ row.schema_name }}</dd>
               </div>
               <div>
-                <dt class="label">{{ t('platform.tenants.created') }}</dt>
+                <dt>{{ t('platform.tenants.created') }}</dt>
                 <dd>{{ row.created_at ?? '—' }}</dd>
               </div>
               <div>
-                <dt class="label">{{ t('platform.tenants.suspendedAt') }}</dt>
+                <dt>{{ t('platform.tenants.suspendedAt') }}</dt>
                 <dd>{{ row.suspended_at ?? '—' }}</dd>
               </div>
               <div>
-                <dt class="label">{{ t('platform.tenants.icon') }}</dt>
+                <dt>{{ t('platform.tenants.icon') }}</dt>
                 <dd class="font-mono">{{ row.icon_hash || '—' }}</dd>
               </div>
             </dl>
           </section>
 
-          <form class="card tenant-section" (submit)="onSaveName($event)">
-            <h2 class="section-title">{{ t('platform.tenant.rename') }}</h2>
-            <p class="hint">{{ t('platform.tenant.section.nameHint') }}</p>
+          <form class="pf-panel" aria-labelledby="tenant-name-title" (submit)="onSaveName($event)">
+            <div class="grid gap-1">
+              <h2 class="pf-panel__title" id="tenant-name-title">{{ t('platform.tenant.rename') }}</h2>
+              <p class="pf-panel__hint">{{ t('platform.tenant.section.nameHint') }}</p>
+            </div>
             <label class="block" for="tenant-name">
               <span class="label">
                 {{ t('platform.tenant.rename') }}
@@ -223,20 +251,23 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
                 (input)="onText(nameDraft, $event)"
               />
             </label>
-            <div class="tenant-actions">
+            <div class="pf-panel__actions">
               <span class="hint">{{ t('validation.requiredLegend') }}</span>
-              <button type="submit" class="btn btn--primary btn--sm" [disabled]="busy()">
+              <button type="submit" class="btn btn--primary" [disabled]="busy()">
                 {{ t('common.save') }}
               </button>
             </div>
           </form>
+          </div>
         }
 
         <!-- ================= ACCESS ================= -->
         @if (tab() === 'access') {
-          <form class="card tenant-section" (submit)="onSaveAccess($event)">
-            <h2 class="section-title">{{ t('platform.tenant.section.access') }}</h2>
-            <p class="hint">{{ t('platform.tenant.section.accessHint') }}</p>
+          <form class="pf-panel tenant-section" aria-labelledby="tenant-access-title" (submit)="onSaveAccess($event)">
+            <div class="grid gap-1">
+              <h2 class="pf-panel__title" id="tenant-access-title">{{ t('platform.tenant.section.access') }}</h2>
+              <p class="pf-panel__hint">{{ t('platform.tenant.section.accessHint') }}</p>
+            </div>
             <label class="block" for="tenant-owner">
               <span class="label">
                 {{ t('platform.tenants.superadmin') }}
@@ -271,9 +302,9 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
               [checked]="defaultDraft()"
               (checkedChange)="defaultDraft.set($event)"
             />
-            <div class="tenant-actions">
+            <div class="pf-panel__actions">
               <span class="hint">{{ t('validation.requiredLegend') }}</span>
-              <button type="submit" class="btn btn--primary btn--sm" [disabled]="busy()">
+              <button type="submit" class="btn btn--primary" [disabled]="busy()">
                 {{ t('common.save') }}
               </button>
             </div>
@@ -282,9 +313,11 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
 
         <!-- ================= ALBION ================= -->
         @if (tab() === 'albion') {
-          <form class="card tenant-section" (submit)="onSaveAlbion($event)">
-            <h2 class="section-title">{{ t('platform.tenant.section.albion') }}</h2>
-            <p class="hint">{{ t('platform.tenant.section.albionHint') }}</p>
+          <form class="pf-panel tenant-section" aria-labelledby="tenant-albion-title" (submit)="onSaveAlbion($event)">
+            <div class="grid gap-1">
+              <h2 class="pf-panel__title" id="tenant-albion-title">{{ t('platform.tenant.section.albion') }}</h2>
+              <p class="pf-panel__hint">{{ t('platform.tenant.section.albionHint') }}</p>
+            </div>
             <label class="block" for="tenant-albion-guild">
               <span class="label">{{ t('platform.tenants.albionGuild') }}</span>
               <input
@@ -340,8 +373,8 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
                 (input)="onText(alliedNamesDraft, $event)"
               />
             </label>
-            <div class="tenant-actions">
-              <button type="submit" class="btn btn--primary btn--sm" [disabled]="busy()">
+            <div class="pf-panel__actions">
+              <button type="submit" class="btn btn--primary" [disabled]="busy()">
                 {{ t('common.save') }}
               </button>
             </div>
@@ -350,9 +383,17 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
 
         <!-- ================= FEATURES ================= -->
         @if (tab() === 'features') {
-          <section class="card tenant-section" [attr.aria-label]="t('platform.tenant.features')">
-            <h2 class="section-title">{{ t('platform.features.title') }}</h2>
-            <p class="hint">{{ t('platform.features.subtitle') }}</p>
+          <section class="grid gap-4" aria-labelledby="tenant-features-title">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="grid gap-1">
+                <h2 class="pf-panel__title" id="tenant-features-title">{{ t('platform.features.title') }}</h2>
+                <p class="pf-panel__hint">{{ t('platform.features.subtitle') }}</p>
+              </div>
+              <a class="btn btn--soft btn--sm no-underline" [routerLink]="['/platform/tenants', row.id, 'features']">
+                {{ t('platform.tenant.features.openEditor') }}
+                <app-icon name="arrow-right" size="0.875rem" />
+              </a>
+            </div>
             @if (featuresFailed()) {
               <app-error-state
                 [message]="t('platform.tenant.features.error')"
@@ -368,23 +409,37 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
                 [compact]="true"
               />
             } @else {
-              <form class="grid gap-3" (submit)="onSaveFeatures($event)">
-                <fieldset class="grid gap-3" [disabled]="busy()">
+              <form class="grid gap-4" (submit)="onSaveFeatures($event)">
+                <fieldset class="m-0 min-w-0 border-0 p-0" [disabled]="busy()">
                   <legend class="sr-only">{{ t('platform.features.title') }}</legend>
-                  @for (item of featureRows(); track item.key) {
-                    <app-checkbox
-                      [inputId]="'flag-' + item.key"
-                      [name]="item.key"
-                      [label]="item.display_name"
-                      [hint]="item.description ? item.key + ' · ' + item.description : item.key"
-                      [checked]="item.enabled"
-                      [disabled]="busy()"
-                      (checkedChange)="onFeatureToggle(item.key, $event)"
-                    />
-                  }
+                  <ul class="pf-modules">
+                    @for (item of featureRows(); track item.key) {
+                      <li class="pf-module" [class.pf-module--off]="!item.enabled">
+                        <span class="pf-icon-box pf-icon-box--lg" aria-hidden="true">
+                          <app-icon [name]="icon(item.key)" size="1.25rem" />
+                        </span>
+                        <span class="pf-module__text">
+                          <span class="pf-module__name">{{ item.display_name }}</span>
+                          <span class="pf-module__desc" [id]="'flag-' + item.key + '-desc'">
+                            {{ item.description || item.key }}
+                          </span>
+                        </span>
+                        <app-platform-switch
+                          [inputId]="'flag-' + item.key"
+                          [name]="item.key"
+                          [label]="item.display_name"
+                          [hideLabel]="true"
+                          [describedBy]="'flag-' + item.key + '-desc'"
+                          [checked]="item.enabled"
+                          [disabled]="busy()"
+                          (checkedChange)="onFeatureToggle(item.key, $event)"
+                        />
+                      </li>
+                    }
+                  </ul>
                 </fieldset>
-                <div class="tenant-actions">
-                  <button type="submit" class="btn btn--primary btn--sm" [disabled]="busy()">
+                <div class="pf-panel__actions">
+                  <button type="submit" class="btn btn--primary" [disabled]="busy()">
                     {{ t('common.save') }}
                   </button>
                 </div>
@@ -392,13 +447,13 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
             }
           </section>
         }
-      </app-page-stack>
+      </div>
 
       @if (pendingSuspend()) {
         <app-dialog [title]="t('common.confirm')" size="sm" (closed)="closeSuspend()">
           <p>{{ t('platform.tenant.suspendConfirm', { name: row.name }) }}</p>
           <div dialogFooter>
-            <button type="button" class="btn btn--outline" (click)="closeSuspend()">
+            <button type="button" class="btn btn--ghost" (click)="closeSuspend()">
               {{ t('common.cancel') }}
             </button>
             <button
@@ -431,6 +486,7 @@ export class PlatformTenantDetail {
   protected readonly pendingSuspend = signal(false);
   protected readonly ranks = signal<TenantRankView[]>([]);
   protected readonly regions = REGIONS;
+  protected readonly icon = featureIcon;
 
   protected readonly nameDraft = signal('');
   protected readonly ownerDraft = signal('');

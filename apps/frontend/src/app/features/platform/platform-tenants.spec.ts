@@ -106,10 +106,17 @@ describe('PlatformTenants', () => {
     fixture.destroy();
   });
 
-  it('lists tenants with kind, status and summary counts', () => {
+  it('lists tenants with kind, status and counts on the filter pills', () => {
     expect(api.get).toHaveBeenCalledWith('api/platform/tenants');
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('app-summary-band')).toBeTruthy();
+    const pill = (view: string) => compiled.querySelector(`button[data-view="${view}"]`);
+    expect(pill('all')?.textContent).toContain('2');
+    expect(pill('all')?.getAttribute('aria-pressed')).toBe('true');
+    expect(pill('guild')?.textContent).toContain('1');
+    expect(pill('alliance')?.textContent).toContain('1');
+    expect(pill('suspended')?.textContent).toContain('1');
+    // Provisioning only appears while a tenant is in that state.
+    expect(pill('provisioning')).toBeNull();
     expect(compiled.textContent).toContain('Weaklings');
     expect(compiled.textContent).toContain('Paused');
     expect(compiled.textContent).toContain('platform.tenants.kind.alliance');
@@ -119,23 +126,28 @@ describe('PlatformTenants', () => {
     expect(nameLink?.textContent).toContain('Weaklings');
   });
 
-  it('filters rows by search text and by the kind facet', () => {
+  it('filters rows by search text and by the selected pill', () => {
     const compiled = fixture.nativeElement as HTMLElement;
+    const rowText = () => compiled.querySelector('app-data-table')?.textContent ?? '';
     const search = compiled.querySelector('[role="search"] input') as HTMLInputElement;
     search.value = 'paused';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(compiled.textContent).toContain('Paused');
-    expect(compiled.textContent).not.toContain('Weaklings');
+    expect(rowText()).toContain('Paused');
+    expect(rowText()).not.toContain('Weaklings');
 
     search.value = '';
     search.dispatchEvent(new Event('input'));
-    const kind = compiled.querySelector('select') as HTMLSelectElement;
-    kind.value = 'guild';
-    kind.dispatchEvent(new Event('change'));
+    (compiled.querySelector('button[data-view="guild"]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(compiled.textContent).toContain('Weaklings');
-    expect(compiled.textContent).not.toContain('Paused');
+    expect(compiled.querySelector('button[data-view="guild"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(rowText()).toContain('Weaklings');
+    expect(rowText()).not.toContain('Paused');
+
+    (compiled.querySelector('button[data-view="suspended"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(rowText()).toContain('Paused');
+    expect(rowText()).not.toContain('Weaklings');
   });
 
   it('suspends an active tenant from its row menu', async () => {

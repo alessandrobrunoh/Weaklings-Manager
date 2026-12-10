@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -7,38 +6,86 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
+import { PlatformSwitch } from './platform-switch';
+import { PLATFORM_STYLES } from './platform.styles';
+
+const RANK_STYLES = `
+  .rank-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .rank-dot {
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+  }
+  .rank-dot--default {
+    background: var(--color-primary);
+  }
+  .rank-desc {
+    display: block;
+    margin-top: 0.125rem;
+    padding-inline-start: 1.125rem;
+    font-size: var(--ui-text-sm);
+    color: var(--color-text-secondary);
+  }
+  .rank-modules {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rank-modules li {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .rank-modules li:first-child {
+    border-top: 0;
+  }
+  .rank-modules__text {
+    display: grid;
+    flex: 1;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+`;
 
 /**
- * Platform-created tenant ranks and the modules each rank unlocks.
- * The table lists ranks; creating, editing modules and deleting happen in dialogs.
+ * Platform-created tenant ranks and the modules each rank unlocks, in the admin Roles layout
+ * (A6r4H5). The table lists ranks; creating, editing modules (a list of switches) and deleting
+ * happen in dialogs.
  */
 @Component({
   selector: 'app-platform-ranks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
-  imports: [Checkbox, DataTable, DataTableCell, Dialog, Icon, Menu, PageHeader, PageStack, StatusChip],
+  styles: [PLATFORM_STYLES, RANK_STYLES],
+  imports: [DataTable, DataTableCell, Dialog, Icon, Menu, PageHeader, PlatformSwitch, StatusChip],
   template: `
     <app-page-header [title]="t('platform.ranks.title')" [subtitle]="t('platform.ranks.subtitle')">
-      <button
-        type="button"
-        class="btn btn--primary btn--sm inline-flex items-center gap-1.5"
-        (click)="openCreate()"
-      >
-        <app-icon name="plus" size="0.875rem" />
+      <button type="button" class="btn btn--primary inline-flex items-center gap-2" (click)="openCreate()">
+        <app-icon name="plus" size="1rem" />
         {{ t('platform.ranks.create') }}
       </button>
     </app-page-header>
 
-    <app-page-stack>
+    <div class="pf-stack">
       <app-data-table
         [columns]="columns()"
         [rows]="ranks()"
@@ -47,39 +94,43 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
         (retry)="load()"
         [trackBy]="trackById"
         [emptyLabel]="'platform.ranks.empty'"
-        emptyIcon="sparkles"
+        emptyIcon="trophy"
+        mobileLayout="stack"
         [pageSize]="25"
         [ariaLabel]="t('platform.ranks.title')"
       >
         <ng-template dataTableCell="name" let-row>
-          <span class="block font-medium">{{ row.name }}</span>
+          <span class="rank-name">
+            <span class="rank-dot" [class.rank-dot--default]="row.is_default" aria-hidden="true"></span>
+            {{ row.name }}
+          </span>
           @if (row.description) {
-            <span class="hint block">{{ row.description }}</span>
+            <span class="rank-desc">{{ row.description }}</span>
           }
         </ng-template>
         <ng-template dataTableCell="features" let-row>
           @if (row.feature_keys.length === 0) {
-            <span class="hint">{{ t('platform.ranks.noFeatures') }}</span>
+            <span class="pf-cell-muted">{{ t('platform.ranks.noFeatures') }}</span>
           } @else {
-            <span class="flex flex-wrap gap-1">
+            <span class="pf-tags">
               @for (name of unlockNames(row); track name) {
-                <span class="chip chip--neutral">{{ name }}</span>
+                <span class="pf-tag">{{ name }}</span>
               }
             </span>
           }
         </ng-template>
         <ng-template dataTableCell="default" let-row>
           @if (row.is_default) {
-            <app-status-chip [value]="'default'" [label]="t('platform.ranks.default')" />
+            <app-status-chip value="default" [label]="t('platform.ranks.default')" toneOverride="info" [showDot]="false" />
           } @else {
-            <span class="hint">—</span>
+            <span class="pf-cell-muted">—</span>
           }
         </ng-template>
         <ng-template dataTableCell="actions" let-row>
           <div class="flex items-center justify-end gap-2">
             <button
               type="button"
-              class="btn btn--outline btn--sm"
+              class="btn btn--soft btn--sm"
               [disabled]="busyId() === row.id"
               (click)="openEdit(row)"
             >
@@ -93,7 +144,7 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
           </div>
         </ng-template>
       </app-data-table>
-    </app-page-stack>
+    </div>
 
     @if (createOpen()) {
       <app-dialog
@@ -153,18 +204,27 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
         (closed)="selectedId.set(null)"
       >
         <form id="edit-rank-form" class="grid gap-3" (submit)="onSaveFeatures($event)">
-          <fieldset class="grid gap-3" [disabled]="saving()">
+          <fieldset class="m-0 grid gap-2 border-0 p-0" [disabled]="saving()">
             <legend class="label">{{ t('platform.ranks.features') }}</legend>
-            @for (item of catalog(); track item.key) {
-              <app-checkbox
-                [inputId]="'rank-feat-' + item.key"
-                [name]="item.key"
-                [label]="item.display_name"
-                [hint]="item.key"
-                [checked]="draftKeys().includes(item.key)"
-                (checkedChange)="onToggle(item.key, $event)"
-              />
-            }
+            <ul class="rank-modules">
+              @for (item of catalog(); track item.key) {
+                <li>
+                  <span class="rank-modules__text" aria-hidden="true">
+                    <span class="pf-cell-title">{{ item.display_name }}</span>
+                    <span class="pf-cell-sub">{{ item.key }}</span>
+                  </span>
+                  <app-platform-switch
+                    [inputId]="'rank-feat-' + item.key"
+                    [name]="item.key"
+                    [label]="item.display_name"
+                    [hideLabel]="true"
+                    [checked]="draftKeys().includes(item.key)"
+                    [disabled]="saving()"
+                    (checkedChange)="onToggle(item.key, $event)"
+                  />
+                </li>
+              }
+            </ul>
           </fieldset>
         </form>
         <div dialogFooter>

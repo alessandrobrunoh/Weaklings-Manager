@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -11,124 +10,131 @@ import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
-import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
+import { PLATFORM_STYLES } from './platform.styles';
 
-type KindFilter = 'all' | 'guild' | 'alliance';
-type StatusFilter = 'all' | 'active' | 'suspended' | 'provisioning';
+/** One pill of the filter row: a kind or a status, each with its count. */
+type TenantView = 'all' | 'guild' | 'alliance' | 'suspended' | 'provisioning';
+
+interface ViewChip {
+  readonly id: TenantView;
+  readonly label: string;
+  /** Null while loading, so the pill never shows a zero that is not a result. */
+  readonly count: number | null;
+}
+
+const VIEW_MATCH: Readonly<Record<TenantView, (row: PlatformTenant) => boolean>> = {
+  all: () => true,
+  guild: (row) => row.kind !== 'alliance',
+  alliance: (row) => row.kind === 'alliance',
+  suspended: (row) => row.status === 'suspended',
+  provisioning: (row) => row.status === 'provisioning',
+};
 
 /**
- * Control-plane tenant list: register, suspend, and resume Discord servers (guilds and alliances).
+ * Control-plane tenant list (Members & users layout, RmQh0): register, suspend and resume Discord
+ * servers (guilds and alliances).
  *
- * The page owns the search and facet state and filters the rows it already loaded; the summary
- * band counts every tenant, not the filtered subset. Each name links to the tenant detail page.
+ * A search box and one row of pills (All, Guilds, Alliances, Suspended, and Provisioning while any
+ * tenant is in that state) filter the rows already loaded; each pill counts every tenant, not the
+ * filtered subset. Each name links to the tenant detail page.
  */
 @Component({
   selector: 'app-platform-tenants',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
-  imports: [
-    DataTable,
-    DataTableCell,
-    Dialog,
-    FilterBar,
-    Icon,
-    Menu,
-    PageHeader,
-    PageStack,
-    RouterLink,
-    StatusChip,
-    SummaryBand,
-  ],
+  styles: [PLATFORM_STYLES],
+  imports: [DataTable, DataTableCell, Dialog, Icon, Menu, PageHeader, RouterLink, StatusChip],
   template: `
     <app-page-header [title]="t('platform.tenants.title')" [subtitle]="t('platform.tenants.subtitle')">
-      <button
-        type="button"
-        class="btn btn--primary btn--sm inline-flex items-center gap-1.5"
-        (click)="createOpen.set(true)"
-      >
-        <app-icon name="plus" size="0.875rem" />
+      <button type="button" class="btn btn--primary inline-flex items-center gap-2" (click)="createOpen.set(true)">
+        <app-icon name="plus" size="1rem" />
         {{ t('platform.tenants.create') }}
       </button>
     </app-page-header>
 
-    <app-page-stack>
-      <app-summary-band [ariaLabel]="t('platform.tenants.summary.label')" [items]="summary()" />
-
-      <app-filter-bar
-        [searchLabel]="t('platform.tenants.searchLabel')"
-        [searchPlaceholder]="t('platform.tenants.searchPlaceholder')"
-        [query]="query()"
-        [activeCount]="activeFilterCount()"
-        (queryChange)="query.set($event)"
-        (clear)="clearFilters()"
-      >
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('platform.tenants.filterKind') }}</span>
-          <select class="select select--sm" [value]="kindFilter()" (change)="onKindChange($event)">
-            <option value="all">{{ t('common.all') }}</option>
-            <option value="guild">{{ t('platform.tenants.kind.guild') }}</option>
-            <option value="alliance">{{ t('platform.tenants.kind.alliance') }}</option>
-          </select>
-        </label>
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('platform.tenants.filterStatus') }}</span>
-          <select class="select select--sm" [value]="statusFilter()" (change)="onStatusChange($event)">
-            <option value="all">{{ t('common.all') }}</option>
-            <option value="active">{{ t('platform.tenants.status.active') }}</option>
-            <option value="suspended">{{ t('platform.tenants.status.suspended') }}</option>
-            <option value="provisioning">{{ t('platform.tenants.status.provisioning') }}</option>
-          </select>
-        </label>
-      </app-filter-bar>
-
-      <app-data-table
-        [columns]="columns()"
-        [rows]="visibleRows()"
-        [loading]="loading()"
-        [error]="loadFailed()"
-        (retry)="load()"
-        [trackBy]="trackById"
-        [hideSearch]="true"
-        [emptyLabel]="emptyLabel()"
-        emptyIcon="users"
-        [pageSize]="25"
-        [ariaLabel]="t('platform.tenants.title')"
-      >
-        <ng-template dataTableCell="name" let-row>
-          <a
-            class="font-medium text-(--color-text) no-underline hover:underline"
-            [routerLink]="['/platform/tenants', row.id]"
-          >
-            {{ row.name }}
-          </a>
-          <span class="block font-mono text-xs" style="color: var(--color-text-secondary)">{{ row.id }}</span>
-        </ng-template>
-        <ng-template dataTableCell="kind" let-row>
-          <span class="text-sm">{{ kindLabel(row.kind) }}</span>
-        </ng-template>
-        <ng-template dataTableCell="status" let-row>
-          <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" />
-        </ng-template>
-        <ng-template dataTableCell="created" let-row>
-          <span class="num text-sm">{{ formatDate(row.created_at) }}</span>
-        </ng-template>
-        <ng-template dataTableCell="actions" let-row>
-          <div class="flex justify-end">
-            <app-menu
-              [items]="rowMenu(row)"
-              [label]="t('platform.tenants.rowActions', { name: row.name })"
-              (itemSelect)="onRowAction(row, $event)"
+    <div class="pf-stack">
+      <div class="grid gap-4">
+        <div class="pf-filters">
+          <div class="pf-search" role="search" [attr.aria-label]="t('platform.tenants.searchLabel')">
+            <app-icon name="search" size="1rem" />
+            <label class="sr-only" for="tenant-search">{{ t('platform.tenants.searchLabel') }}</label>
+            <input
+              id="tenant-search"
+              type="search"
+              autocomplete="off"
+              [placeholder]="t('platform.tenants.searchPlaceholder')"
+              [value]="query()"
+              (input)="onQuery($event)"
             />
           </div>
-        </ng-template>
-      </app-data-table>
-    </app-page-stack>
+          <div class="pf-chips" role="group" [attr.aria-label]="t('platform.tenants.summary.label')">
+            @for (chip of viewChips(); track chip.id) {
+              <button
+                type="button"
+                class="pf-chip"
+                [attr.data-view]="chip.id"
+                [attr.aria-pressed]="view() === chip.id"
+                (click)="view.set(chip.id)"
+              >
+                {{ chip.label }}
+                <span class="pf-chip__count">{{ chip.count ?? '—' }}</span>
+              </button>
+            }
+          </div>
+        </div>
+
+        <app-data-table
+          [columns]="columns()"
+          [rows]="visibleRows()"
+          [loading]="loading()"
+          [error]="loadFailed()"
+          (retry)="load()"
+          [trackBy]="trackById"
+          [hideSearch]="true"
+          [emptyLabel]="emptyLabel()"
+          emptyIcon="users"
+          mobileLayout="stack"
+          [pageSize]="25"
+          [ariaLabel]="t('platform.tenants.title')"
+        >
+          <ng-template dataTableCell="name" let-row>
+            <a class="pf-cell-title" [routerLink]="['/platform/tenants', row.id]">{{ row.name }}</a>
+            <span class="pf-cell-sub">{{ row.id }}</span>
+          </ng-template>
+          <ng-template dataTableCell="kind" let-row>
+            <span class="pf-cell-muted inline-flex items-center gap-2">
+              <app-icon [name]="row.kind === 'alliance' ? 'link' : 'shield'" size="0.9375rem" />
+              {{ kindLabel(row.kind) }}
+            </span>
+          </ng-template>
+          <ng-template dataTableCell="rank" let-row>
+            @if (row.rank_name) {
+              <span class="pf-tag">{{ row.rank_name }}</span>
+            } @else {
+              <span class="pf-cell-muted">—</span>
+            }
+          </ng-template>
+          <ng-template dataTableCell="status" let-row>
+            <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" [toneOverride]="statusTone(row.status)" />
+          </ng-template>
+          <ng-template dataTableCell="created" let-row>
+            <span class="pf-cell-muted num">{{ formatDate(row.created_at) }}</span>
+          </ng-template>
+          <ng-template dataTableCell="actions" let-row>
+            <div class="flex justify-end">
+              <app-menu
+                [items]="rowMenu(row)"
+                [label]="t('platform.tenants.rowActions', { name: row.name })"
+                (itemSelect)="onRowAction(row, $event)"
+              />
+            </div>
+          </ng-template>
+        </app-data-table>
+      </div>
+    </div>
 
     @if (createOpen()) {
       <app-dialog
@@ -138,9 +144,7 @@ type StatusFilter = 'all' | 'active' | 'suspended' | 'provisioning';
         (closed)="createOpen.set(false)"
       >
         <form id="create-tenant-form" class="grid gap-4" (submit)="onCreate($event)">
-          <p class="text-xs" style="color: var(--color-text-secondary)">
-            {{ t('validation.requiredLegend') }}
-          </p>
+          <p class="hint">{{ t('validation.requiredLegend') }}</p>
           <label class="block" for="tenant-id">
             <span class="label">
               {{ t('platform.tenants.id') }}
@@ -192,12 +196,7 @@ type StatusFilter = 'all' | 'active' | 'suspended' | 'provisioning';
           <button type="button" class="btn btn--ghost" (click)="createOpen.set(false)">
             {{ t('common.cancel') }}
           </button>
-          <button
-            type="submit"
-            class="btn btn--primary"
-            form="create-tenant-form"
-            [disabled]="creating()"
-          >
+          <button type="submit" class="btn btn--primary" form="create-tenant-form" [disabled]="creating()">
             {{ creating() ? t('common.loading') : t('platform.tenants.create') }}
           </button>
         </div>
@@ -221,23 +220,14 @@ export class PlatformTenants {
   protected readonly newSlug = signal('');
 
   protected readonly query = signal('');
-  protected readonly kindFilter = signal<KindFilter>('all');
-  protected readonly statusFilter = signal<StatusFilter>('all');
+  protected readonly view = signal<TenantView>('all');
 
-  protected readonly activeFilterCount = computed(
-    () => (this.kindFilter() === 'all' ? 0 : 1) + (this.statusFilter() === 'all' ? 0 : 1),
-  );
-
-  /** Rows that pass the search text and both facets. */
+  /** Rows that pass the search text and the selected pill. */
   protected readonly visibleRows = computed<readonly PlatformTenant[]>(() => {
     const needle = this.query().trim().toLowerCase();
-    const kind = this.kindFilter();
-    const status = this.statusFilter();
+    const matches = VIEW_MATCH[this.view()];
     return this.tenants().filter((row) => {
-      if (kind !== 'all' && row.kind !== kind) {
-        return false;
-      }
-      if (status !== 'all' && row.status !== status) {
+      if (!matches(row)) {
         return false;
       }
       if (!needle) {
@@ -249,32 +239,36 @@ export class PlatformTenants {
     });
   });
 
-  /** Counts over every loaded tenant; null while loading so a zero never reads as a result. */
-  protected readonly summary = computed<readonly SummaryItem[]>(() => {
+  /** Pills with counts over every loaded tenant; Provisioning only appears while it applies. */
+  protected readonly viewChips = computed<readonly ViewChip[]>(() => {
     const loaded = !this.loading();
     const rows = this.tenants();
-    const count = (predicate: (row: PlatformTenant) => boolean): number | null =>
-      loaded ? rows.filter(predicate).length : null;
-    return [
-      { label: this.t('platform.tenants.summary.total'), value: count(() => true) },
-      { label: this.t('platform.tenants.kind.guild'), value: count((row) => row.kind === 'guild') },
-      { label: this.t('platform.tenants.kind.alliance'), value: count((row) => row.kind === 'alliance') },
-      {
-        label: this.t('platform.tenants.status.suspended'),
-        value: count((row) => row.status === 'suspended'),
-        hint: this.t('platform.tenants.summary.suspendedHint'),
-        tone: 'warning',
-      },
+    const count = (view: TenantView): number | null =>
+      loaded ? rows.filter(VIEW_MATCH[view]).length : null;
+    const chips: ViewChip[] = [
+      { id: 'all', label: this.t('common.all'), count: count('all') },
+      { id: 'guild', label: this.t('platform.tenants.view.guilds'), count: count('guild') },
+      { id: 'alliance', label: this.t('platform.tenants.view.alliances'), count: count('alliance') },
+      { id: 'suspended', label: this.t('platform.tenants.status.suspended'), count: count('suspended') },
     ];
+    if ((count('provisioning') ?? 0) > 0 || this.view() === 'provisioning') {
+      chips.push({
+        id: 'provisioning',
+        label: this.t('platform.tenants.status.provisioning'),
+        count: count('provisioning'),
+      });
+    }
+    return chips;
   });
 
   protected readonly emptyLabel = computed<TranslationKey>(() =>
-    this.query().trim() || this.activeFilterCount() > 0 ? 'ui.table.noMatches' : 'platform.tenants.empty',
+    this.query().trim() || this.view() !== 'all' ? 'ui.table.noMatches' : 'platform.tenants.empty',
   );
 
   protected readonly columns = computed<readonly DataTableColumn<PlatformTenant>[]>(() => [
-    { key: 'name', label: 'platform.tenants.name', accessor: (row) => row.name },
+    { key: 'name', label: 'platform.tenants.tenant', accessor: (row) => row.name },
     { key: 'kind', label: 'platform.tenants.kind', accessor: (row) => row.kind ?? '' },
+    { key: 'rank', label: 'platform.tenants.rank', accessor: (row) => row.rank_name ?? '' },
     { key: 'status', label: 'platform.tenants.status', accessor: (row) => row.status },
     { key: 'created', label: 'platform.tenants.created', accessor: (row) => row.created_at ?? '' },
     { key: 'actions', label: 'common.actions', align: 'right' },
@@ -285,26 +279,16 @@ export class PlatformTenants {
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
+  constructor() {
+    void this.load();
+  }
+
   protected onText(target: ReturnType<typeof signal<string>>, event: Event): void {
     target.set((event.target as HTMLInputElement).value);
   }
 
-  protected onKindChange(event: Event): void {
-    this.kindFilter.set((event.target as HTMLSelectElement).value as KindFilter);
-  }
-
-  protected onStatusChange(event: Event): void {
-    this.statusFilter.set((event.target as HTMLSelectElement).value as StatusFilter);
-  }
-
-  protected clearFilters(): void {
-    this.query.set('');
-    this.kindFilter.set('all');
-    this.statusFilter.set('all');
-  }
-
-  constructor() {
-    void this.load();
+  protected onQuery(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
   }
 
   protected kindLabel(kind: string | undefined): string {
@@ -330,6 +314,16 @@ export class PlatformTenants {
     return status;
   }
 
+  protected statusTone(status: string): 'success' | 'warning' | 'info' | 'neutral' {
+    if (status === 'active') {
+      return 'success';
+    }
+    if (status === 'suspended') {
+      return 'warning';
+    }
+    return status === 'provisioning' ? 'info' : 'neutral';
+  }
+
   protected formatDate(value: string | null): string {
     const date = value ? new Date(value) : null;
     if (!date || Number.isNaN(date.getTime())) {
@@ -341,13 +335,13 @@ export class PlatformTenants {
   /** Row actions: suspend an active tenant, resume a suspended one. */
   protected rowMenu(row: PlatformTenant): readonly MenuItem[] {
     const busy = this.busyId() === row.id;
+    const items: MenuItem[] = [];
     if (row.status === 'active') {
-      return [{ id: 'suspend', label: this.t('platform.tenants.suspend'), danger: true, disabled: busy }];
+      items.push({ id: 'suspend', label: this.t('platform.tenants.suspend'), danger: true, disabled: busy });
+    } else if (row.status === 'suspended') {
+      items.push({ id: 'resume', label: this.t('platform.tenants.resume'), disabled: busy });
     }
-    if (row.status === 'suspended') {
-      return [{ id: 'resume', label: this.t('platform.tenants.resume'), disabled: busy }];
-    }
-    return [];
+    return items;
   }
 
   protected onRowAction(row: PlatformTenant, id: string): void {

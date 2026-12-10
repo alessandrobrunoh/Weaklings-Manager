@@ -7,18 +7,17 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
-import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import type { MenuItem } from '../../shared/components/menu/menu';
+import { PageHeader } from '../../shared/components/page-header/page-header';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { featureIcon } from './platform-feature-icon';
+import { PlatformSwitch } from './platform-switch';
+import { PLATFORM_STYLES } from './platform.styles';
 
 type StateFilter = 'all' | 'on' | 'off';
 
@@ -42,26 +41,36 @@ const MENU_DISCARD = 'discard';
 const FORM_ID = 'platform-feature-flags-form';
 
 /**
- * Global feature flags for one tenant on the control plane.
+ * Global feature flags for one tenant on the control plane, laid out like the admin Modules page
+ * (RJK74): one card per catalog feature with a switch.
  *
- * The catalog is global; each row shows what the tenant's rank allows, whether the tenant has
- * an explicit override, and the toggle. Turning a feature off asks for confirmation on save.
+ * Each card also says what the tenant's rank allows, whether the tenant has an explicit value and
+ * whether the switch differs from the saved value. Turning a feature off asks for confirmation on
+ * save.
  */
 @Component({
   selector: 'app-platform-feature-flags',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    Checkbox,
-    Dialog,
-    EmptyState,
-    ErrorState,
-    FilterBar,
-    Loading,
-    PageHeader,
-    PageStack,
-    StatusChip,
-    SummaryBand,
-    Tabs,
+  imports: [Dialog, EmptyState, ErrorState, Icon, Loading, PageHeader, PlatformSwitch, StatusChip],
+  styles: [
+    PLATFORM_STYLES,
+    `
+      .ff-unsaved {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-inline-start: auto;
+        font-size: var(--ui-text-md);
+        font-weight: 600;
+        color: var(--color-warning);
+      }
+      .ff-unsaved__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: currentColor;
+      }
+    `,
   ],
   template: `
     <app-page-header
@@ -74,122 +83,121 @@ const FORM_ID = 'platform-feature-flags-form';
       [menuLabel]="t('ui.menu.moreActions')"
       (menuSelect)="onMenu($event)"
     >
-      <button
-        type="submit"
-        class="btn btn--primary btn--sm"
-        [attr.form]="formId"
-        [disabled]="!canSave()"
-      >
+      <button type="submit" class="btn btn--primary" [attr.form]="formId" [disabled]="!canSave()">
         {{ saving() ? t('common.loading') : t('common.save') }}
       </button>
     </app-page-header>
 
-    <app-page-stack>
+    <div class="pf-stack">
       @if (loading()) {
-        <app-loading variant="table" [label]="t('common.loading')" [rows]="6" [cells]="4" />
+        <app-loading variant="lines" [label]="t('common.loading')" [rows]="6" />
       } @else if (loadFailed()) {
         <app-error-state [message]="t('common.error')" [retryLabel]="t('common.retry')" (retry)="load()" />
       } @else if (rows().length === 0) {
         <app-empty-state icon="sparkles" [message]="t('platform.features.empty')" />
       } @else {
-        <app-summary-band [items]="summary()" [ariaLabel]="t('platform.features.summaryLabel')" />
-
-        <app-filter-bar
-          [searchLabel]="t('platform.features.search')"
-          [searchPlaceholder]="t('platform.features.searchPlaceholder')"
-          [query]="query()"
-          [activeCount]="activeCount()"
-          (queryChange)="query.set($event)"
-          (clear)="resetFilters()"
-        >
-          <div filterPrimary>
-            <app-tabs
-              variant="segmented"
-              [ariaLabel]="t('platform.features.stateFilter')"
-              [options]="stateOptions()"
-              [active]="stateFilter()"
-              (activeChange)="onStateFilter($event)"
-            />
+        <div class="grid gap-5">
+          <div class="pf-filters">
+            <div class="pf-search" role="search" [attr.aria-label]="t('platform.features.search')">
+              <app-icon name="search" size="1rem" />
+              <label class="sr-only" for="feature-search">{{ t('platform.features.search') }}</label>
+              <input
+                id="feature-search"
+                type="search"
+                autocomplete="off"
+                [placeholder]="t('platform.features.searchPlaceholder')"
+                [value]="query()"
+                (input)="onQuery($event)"
+              />
+            </div>
+            <div class="pf-chips" role="group" [attr.aria-label]="t('platform.features.stateFilter')">
+              @for (chip of stateChips(); track chip.id) {
+                <button
+                  type="button"
+                  class="pf-chip"
+                  [attr.aria-pressed]="stateFilter() === chip.id"
+                  (click)="stateFilter.set(chip.id)"
+                >
+                  {{ chip.label }}
+                  <span class="pf-chip__count">{{ chip.count }}</span>
+                </button>
+              }
+              <button
+                type="button"
+                class="pf-chip"
+                [attr.aria-pressed]="changedOnly()"
+                (click)="changedOnly.set(!changedOnly())"
+              >
+                {{ t('platform.features.changedOnly') }}
+                <span class="pf-chip__count">{{ dirtyCount() }}</span>
+              </button>
+            </div>
+            @if (dirtyCount() > 0) {
+              <span class="ff-unsaved" role="status">
+                <span class="ff-unsaved__dot" aria-hidden="true"></span>
+                {{ t('platform.features.unsavedSummary', { count: dirtyCount() }) }}
+              </span>
+            }
           </div>
-          <label class="filter-check">
-            <input
-              type="checkbox"
-              name="changedOnly"
-              [checked]="changedOnly()"
-              (change)="onChangedOnly($event)"
-            />
-            <span>{{ t('platform.features.changedOnly') }}</span>
-          </label>
-        </app-filter-bar>
 
-        <form [id]="formId" class="grid gap-3" (submit)="onSave($event)">
-          <fieldset class="grid gap-3 min-w-0" [disabled]="saving()">
-            <div class="table-scroll">
-              <table class="table" [attr.aria-label]="t('platform.features.title')">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ t('platform.features.colFeature') }}</th>
-                    <th scope="col">{{ t('platform.features.colRank') }}</th>
-                    <th scope="col">{{ t('platform.features.colSource') }}</th>
-                    <th scope="col">{{ t('platform.features.colEnabled') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
+          <form [id]="formId" (submit)="onSave($event)">
+            <fieldset class="m-0 min-w-0 border-0 p-0" [disabled]="saving()">
+              <legend class="sr-only">{{ t('platform.features.title') }}</legend>
+              @if (visibleRows().length > 0) {
+                <ul class="pf-modules">
                   @for (row of visibleRows(); track row.key) {
-                    <tr>
-                      <td>
-                        <span class="font-medium">{{ row.name }}</span>
-                        <span class="block font-mono text-xs" style="color: var(--color-text-secondary)">{{ row.key }}</span>
+                    <li class="pf-module" [class.pf-module--off]="!row.enabled" data-flag-row>
+                      <span class="pf-icon-box pf-icon-box--lg" aria-hidden="true">
+                        <app-icon [name]="icon(row.key)" size="1.25rem" />
+                      </span>
+                      <div class="pf-module__text">
+                        <span class="pf-module__name">{{ row.name }}</span>
+                        <span class="pf-module__desc" [id]="'flag-' + row.key + '-desc'">
+                          {{ row.description || row.key }}
+                        </span>
                         @if (row.description) {
-                          <span class="block text-xs" style="color: var(--color-text-secondary)">{{ row.description }}</span>
+                          <span class="pf-cell-sub">{{ row.key }}</span>
                         }
-                      </td>
-                      <td>
-                        @if (row.allowedByRank === null) {
-                          <app-status-chip value="no-rank" [label]="t('platform.features.noRank')" [toneOverride]="'neutral'" />
-                        } @else if (row.allowedByRank) {
-                          <app-status-chip value="rank-allows" [label]="t('platform.features.rankAllows')" [toneOverride]="'success'" />
-                        } @else {
-                          <app-status-chip value="rank-denies" [label]="t('platform.features.rankDenies')" [toneOverride]="'neutral'" />
-                        }
-                      </td>
-                      <td>
-                        <span class="flex flex-wrap gap-1">
+                        <span class="pf-module__meta">
+                          @if (row.allowedByRank === null) {
+                            <app-status-chip value="no-rank" [label]="t('platform.features.noRank')" toneOverride="neutral" [showDot]="false" />
+                          } @else if (row.allowedByRank) {
+                            <app-status-chip value="rank-allows" [label]="t('platform.features.rankAllows')" toneOverride="success" [showDot]="false" />
+                          } @else {
+                            <app-status-chip value="rank-denies" [label]="t('platform.features.rankDenies')" toneOverride="neutral" [showDot]="false" />
+                          }
                           <app-status-chip
                             [value]="row.overridden ? 'override' : 'default'"
                             [label]="row.overridden ? t('platform.features.sourceOverride') : t('platform.features.sourceDefault')"
-                            [toneOverride]="'neutral'"
+                            toneOverride="neutral"
+                            [showDot]="false"
                           />
                           @if (row.changed) {
-                            <app-status-chip value="unsaved" [label]="t('platform.features.unsaved')" [toneOverride]="'warning'" />
+                            <app-status-chip value="unsaved" [label]="t('platform.features.unsaved')" toneOverride="warning" />
                           }
                         </span>
-                      </td>
-                      <td>
-                        <app-checkbox
-                          [inputId]="'flag-' + row.key"
-                          [name]="row.key"
-                          [label]="row.enabled ? t('platform.features.on') : t('platform.features.off')"
-                          [checked]="row.enabled"
-                          [disabled]="saving()"
-                          (checkedChange)="onToggle(row.key, $event)"
-                        />
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr>
-                      <td colspan="4">
-                        <app-empty-state compact icon="search" [message]="t('ui.table.noMatches')" />
-                      </td>
-                    </tr>
+                      </div>
+                      <app-platform-switch
+                        [inputId]="'flag-' + row.key"
+                        [name]="row.key"
+                        [label]="row.name"
+                        [hideLabel]="true"
+                        [describedBy]="'flag-' + row.key + '-desc'"
+                        [checked]="row.enabled"
+                        [disabled]="saving()"
+                        (checkedChange)="onToggle(row.key, $event)"
+                      />
+                    </li>
                   }
-                </tbody>
-              </table>
-            </div>
-          </fieldset>
-        </form>
+                </ul>
+              } @else {
+                <app-empty-state compact icon="search" [message]="t('ui.table.noMatches')" />
+              }
+            </fieldset>
+          </form>
+        </div>
       }
-    </app-page-stack>
+    </div>
 
     @if (confirmOpen()) {
       <app-dialog [title]="t('platform.features.confirmTitle')" icon="alert" size="sm" (closed)="confirmOpen.set(false)">
@@ -202,7 +210,7 @@ const FORM_ID = 'platform-feature-flags-form';
           </ul>
         </div>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="confirmOpen.set(false)">
+          <button type="button" class="btn btn--ghost" (click)="confirmOpen.set(false)">
             {{ t('common.cancel') }}
           </button>
           <button type="button" class="btn btn--danger" [disabled]="saving()" (click)="confirmSave()">
@@ -221,6 +229,7 @@ export class PlatformFeatureFlags {
 
   protected readonly tenantId = this.route.snapshot.paramMap.get('tenantId') ?? '';
   protected readonly formId = FORM_ID;
+  protected readonly icon = featureIcon;
   protected readonly view = signal<TenantFeaturesView | null>(null);
   /** Local edits keyed by flag key; cleared on load and after a successful save. */
   protected readonly overrides = signal<Record<string, boolean>>({});
@@ -283,35 +292,16 @@ export class PlatformFeatureFlags {
     });
   });
 
-  protected readonly activeCount = computed(
-    () =>
-      (this.query().trim() ? 1 : 0) +
-      (this.stateFilter() !== 'all' ? 1 : 0) +
-      (this.changedOnly() ? 1 : 0),
-  );
-
-  protected readonly summary = computed<SummaryItem[]>(() => {
-    const dirty = this.dirtyCount();
+  /** State pills with counts over the whole catalog (the pending values, not the saved ones). */
+  protected readonly stateChips = computed(() => {
+    const rows = this.rows();
+    const on = rows.filter((row) => row.enabled).length;
     return [
-      { label: this.t('platform.features.total'), value: this.rows().length },
-      {
-        label: this.t('platform.features.filterOn'),
-        value: this.rows().filter((row) => row.enabled).length,
-      },
-      {
-        label: this.t('platform.features.unsavedCount'),
-        value: dirty,
-        hint: dirty > 0 ? this.t('platform.features.unsavedHint') : this.t('platform.features.allSaved'),
-        tone: dirty > 0 ? 'warning' : 'default',
-      },
+      { id: 'all' as const, label: this.t('common.all'), count: rows.length },
+      { id: 'on' as const, label: this.t('platform.features.filterOn'), count: on },
+      { id: 'off' as const, label: this.t('platform.features.filterOff'), count: rows.length - on },
     ];
   });
-
-  protected readonly stateOptions = computed<TabOption[]>(() => [
-    { id: 'all', label: this.t('common.all') },
-    { id: 'on', label: this.t('platform.features.filterOn') },
-    { id: 'off', label: this.t('platform.features.filterOff') },
-  ]);
 
   protected readonly menuItems = computed<MenuItem[]>(() => [
     { id: MENU_DISCARD, label: this.t('platform.features.discard'), disabled: this.dirtyCount() === 0 },
@@ -328,18 +318,8 @@ export class PlatformFeatureFlags {
     this.overrides.update((current) => ({ ...current, [key]: enabled }));
   }
 
-  protected onChangedOnly(event: Event): void {
-    this.changedOnly.set((event.target as HTMLInputElement).checked);
-  }
-
-  protected onStateFilter(id: string): void {
-    this.stateFilter.set(id === 'on' || id === 'off' ? id : 'all');
-  }
-
-  protected resetFilters(): void {
-    this.query.set('');
-    this.stateFilter.set('all');
-    this.changedOnly.set(false);
+  protected onQuery(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
   }
 
   protected onMenu(id: string): void {

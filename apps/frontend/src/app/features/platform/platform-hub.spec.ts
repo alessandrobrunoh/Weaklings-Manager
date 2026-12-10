@@ -44,27 +44,40 @@ describe('PlatformHub', () => {
     fixture.destroy();
   });
 
-  it('shows the platform counts in the summary band', () => {
+  it('shows the platform counts as stat cards', () => {
     const compiled = fixture.nativeElement as HTMLElement;
-    const band = compiled.querySelector('[role="group"]');
-    expect(band?.getAttribute('aria-label')).toBe('platform.hub.summary');
-    const stats = Array.from(compiled.querySelectorAll('app-stat')).map((stat) => stat.textContent);
-    expect(stats).toHaveLength(2);
-    expect(stats[0]).toContain('nav.platform.tenants');
-    expect(stats[0]).toContain('2');
-    expect(stats[1]).toContain('nav.platform.admins');
-    expect(stats[1]).toContain('1');
+    const group = compiled.querySelector('.pf-stats[role="group"]');
+    expect(group?.getAttribute('aria-label')).toBe('platform.hub.summary');
+    const stat = (id: string) => compiled.querySelector(`[data-stat="${id}"]`)?.textContent ?? '';
+    expect(compiled.querySelectorAll('[data-stat]')).toHaveLength(4);
+    expect(stat('tenants')).toContain('nav.platform.tenants');
+    expect(stat('tenants')).toContain('2');
+    // The stub tenants have no status, so none counts as active or suspended.
+    expect(stat('active')).toContain('0');
+    expect(stat('suspended')).toContain('0');
+    expect(stat('admins')).toContain('nav.platform.admins');
+    expect(stat('admins')).toContain('1');
   });
 
   it('groups the entries under Tenants, Access and Configuration', () => {
     const compiled = fixture.nativeElement as HTMLElement;
-    const headings = Array.from(compiled.querySelectorAll('section h2')).map((h) => h.textContent?.trim());
+    const headings = Array.from(compiled.querySelectorAll('[data-hub-group] h2')).map((h) =>
+      h.textContent?.trim(),
+    );
     expect(headings).toEqual([
       'platform.hub.groupTenants',
       'platform.hub.groupAccess',
       'platform.hub.groupConfig',
     ]);
-    expect(compiled.querySelectorAll('section ul > li')).toHaveLength(4);
+    expect(compiled.querySelectorAll('[data-hub-group] ul > li')).toHaveLength(4);
+  });
+
+  it('keeps the seasonal decorations panel outside the navigation groups', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const panel = compiled.querySelector('app-platform-christmas');
+    expect(panel).toBeTruthy();
+    expect(panel?.closest('[data-hub-group]')).toBeNull();
+    expect(panel?.querySelector('h2')?.textContent).toContain('platform.christmas.title');
   });
 
   it('links each entry to its existing route, with a description', () => {
