@@ -249,6 +249,7 @@ dependencies = [
  "backend-albion-data",
  "backend-bank",
  "backend-battles",
+ "backend-buffs",
  "backend-combat",
  "backend-community",
  "backend-comps",
@@ -347,6 +348,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "backend-buffs"
+version = "0.0.3"
+dependencies = [
+ "axum",
+ "backend-core",
+ "backend-entities",
+ "backend-identity",
+ "backend-migration",
+ "chrono",
+ "rust_decimal",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tokio",
+ "utoipa",
+]
+
+[[package]]
 name = "backend-combat"
 version = "0.0.3"
 dependencies = [
@@ -370,6 +389,7 @@ name = "backend-community"
 version = "0.0.3"
 dependencies = [
  "axum",
+ "backend-buffs",
  "backend-core",
  "backend-entities",
  "backend-identity",
@@ -569,6 +589,7 @@ name = "backend-progression"
 version = "0.0.3"
 dependencies = [
  "axum",
+ "backend-buffs",
  "backend-core",
  "backend-entities",
  "backend-identity",
@@ -579,6 +600,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "utoipa",
  "uuid",
 ]
@@ -589,11 +611,13 @@ version = "0.0.3"
 dependencies = [
  "axum",
  "backend-albion-data",
+ "backend-buffs",
  "backend-core",
  "backend-entities",
  "backend-identity",
  "backend-migration",
  "chrono",
+ "rust_decimal",
  "sea-orm",
  "serde",
  "serde_json",
@@ -655,6 +679,7 @@ version = "0.0.3"
 dependencies = [
  "axum",
  "backend-bank",
+ "backend-buffs",
  "backend-core",
  "backend-entities",
  "backend-identity",

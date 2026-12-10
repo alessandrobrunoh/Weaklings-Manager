@@ -45,6 +45,30 @@ const SPLIT = {
   })),
 } as unknown as SplitDetail;
 
+/** Four participants: the caller with Caller's Cut, one with a buff and a debuff, two without. */
+const BUFFS: Array<{ effective: string; share: string; delta: string | null; buffs: Array<{ name: string; percent: string; source: string }> }> = [
+  { effective: '1.03', share: '9937362.75', delta: '289437.75', buffs: [{ name: "Caller's Cut", percent: '3', source: 'rule' }] },
+  {
+    effective: '0.97',
+    share: '9358487.25',
+    delta: '-289437.75',
+    buffs: [{ name: 'Veteran', percent: '2', source: 'guild_rank' }, { name: 'Late arrival', percent: '-5', source: 'manual' }],
+  },
+  { effective: '1', share: '9647925.00', delta: '0.00', buffs: [] },
+  { effective: '1', share: '9647925.00', delta: '0.00', buffs: [] },
+];
+const BUFFED = {
+  ...SPLIT,
+  participant_count: BUFFS.length,
+  participants: SPLIT.participants.slice(0, BUFFS.length).map((p, i) => ({
+    ...p,
+    effective_weight: BUFFS[i].effective,
+    share_amount: BUFFS[i].share,
+    buff_delta: BUFFS[i].delta,
+    buffs: BUFFS[i].buffs.map((buff) => ({ ...buff, icon: null })),
+  })),
+} as unknown as SplitDetail;
+
 const ISLANDS: SplitIsland[] = [
   { id: 1, name: 'Wolf Den', city: 'martlock', tabs: [{ id: 5, name: 'Loot', sort_order: 0 }, { id: 6, name: 'Bags', sort_order: 1 }] },
 ];
@@ -64,6 +88,8 @@ for (const locale of LOCALES) {
       participantsId: 'v1:split:participants:118',
     }));
     assertGolden(import.meta.url, name('participants'), participantsView(ui, SPLIT, true));
+    assertGolden(import.meta.url, name('forum-buffs'), splitForumPost(ui, BUFFED));
+    assertGolden(import.meta.url, name('participants-buffs'), participantsView(ui, BUFFED, false));
     assertGolden(import.meta.url, name('list'), listView(ui, {
       items: [SPLIT as unknown as SplitSummary, { ...SPLIT, id: 117, status: 'completed', event_title: null, participant_count: 4 } as unknown as SplitSummary],
       total: 12,

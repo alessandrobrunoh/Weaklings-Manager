@@ -35,6 +35,7 @@ import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { WeaponRoster } from '../../shared/components/weapon-roster/weapon-roster';
+import { ProfileAchievements } from '../../shared/components/profile-achievements/profile-achievements';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
@@ -46,6 +47,7 @@ import { Select, type SelectOption } from '../../shared/components/select/select
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { UserBuffChips } from '../../shared/components/buff-chips/user-buff-chips';
 
 type ProfileTab = 'overview' | 'weapons' | 'ledgers' | 'battles' | 'settings';
 
@@ -121,6 +123,7 @@ function emptyPaginatedBattles(): PaginatedData<BattleSummary> {
     DataTable,
     DataTableCell,
     WeaponRoster,
+    ProfileAchievements,
     Dialog,
     ErrorState,
     Icon,
@@ -134,6 +137,7 @@ function emptyPaginatedBattles(): PaginatedData<BattleSummary> {
     Stat,
     SummaryBand,
     Tabs,
+    UserBuffChips,
   ],
   template: `
     <app-page-header [title]="t('nav.profile')" [subtitle]="t('profile.subtitle')">
@@ -214,7 +218,14 @@ function emptyPaginatedBattles(): PaginatedData<BattleSummary> {
                   ></div>
                 </div>
               </div>
+              @if (profile()?.user_id; as buffUserId) {
+                <app-user-buff-chips class="mt-4 block" [userId]="buffUserId" />
+              }
             </section>
+          }
+
+          @if (profile()?.user_id; as ownUserId) {
+            <app-profile-achievements [userId]="ownUserId" />
           }
 
           <section class="grid gap-4 md:grid-cols-3">

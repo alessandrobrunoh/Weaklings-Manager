@@ -5,7 +5,7 @@ import type {
   LeaderboardEntry as BoardEntry,
   PaginatedData,
   ProgressionLeaderboardEntry,
-  ProgressionMeView,
+  ProgressionPassView,
   ProgressionSeasonView,
   ReportLeaderboards,
   ReportOperations,
@@ -30,6 +30,7 @@ import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import type { TranslationKey } from '../../i18n/en';
+import { SeasonPassPanel } from './season-pass-panel';
 
 /** Identifier matching every supported Intel leaderboard. */
 type IntelLeaderboardKey =
@@ -97,8 +98,9 @@ interface RankedRow {
 }
 
 /**
- * Season overview: the active season's timeline, season totals, the caller's
- * standing, and category rankings across guild activity.
+ * Season overview: the active season's timeline, the caller's Guild Pass
+ * (rank, level, next rank with ETA, the pass track and how XP is earned), and
+ * category rankings across guild activity with the season totals.
  *
  * Intel boards and the report are scoped to the active season's window. When
  * no season is known the backend default (the last 30 days) applies, and the
@@ -116,6 +118,7 @@ interface RankedRow {
     Loading,
     PageHeader,
     PageStack,
+    SeasonPassPanel,
     Stat,
     StatusChip,
     SummaryBand,
@@ -198,6 +201,23 @@ interface RankedRow {
         } @else {
           <p class="hint">{{ t('season.hero.noActiveDesc') }}</p>
         }
+      </section>
+
+      @if (passState() === 'loading') {
+        <app-loading variant="detail" [label]="t('common.loading')" />
+      } @else if (passState() === 'error') {
+        <app-error-state
+          [message]="t('season.pass.loadError')"
+          [retryLabel]="t('common.retry')"
+          (retry)="reloadPass()"
+        />
+      } @else if (pass(); as p) {
+        <app-season-pass-panel [pass]="p" />
+      }
+
+      <section class="rankings" aria-labelledby="rankings-heading">
+        <h2 id="rankings-heading" class="section-title">{{ t('season.rankings.title') }}</h2>
+        <p class="hint">{{ t('season.rankings.subtitle') }}</p>
 
         @if (summaryLoading()) {
           <app-loading variant="summary" [label]="t('common.loading')" />
@@ -210,43 +230,6 @@ interface RankedRow {
           </app-summary-band>
           <p class="hint">{{ t('season.period.showing', { period: periodText() }) }}</p>
         }
-
-        @if (myStanding(); as standing) {
-          <section class="season-standing" [attr.aria-label]="t('season.hero.myStanding')">
-            <div class="season-standing__body">
-              <p class="season-standing__title">{{ t('season.hero.myStanding') }}</p>
-              <p class="season-standing__meta">
-                @if (standing.rank) {
-                  <span class="font-semibold">{{ t('season.hero.myRank', { rank: standing.rank }) }}</span>
-                } @else {
-                  <span>{{ t('season.hero.unranked') }}</span>
-                }
-                <span aria-hidden="true">·</span>
-                <span>{{ t('season.hero.myLevel', { level: standing.level }) }}</span>
-                @if (progressionMe()?.guild_rank; as guildRank) {
-                  <span aria-hidden="true">·</span>
-                  <span>{{ t('season.hero.guildRank', { rank: guildRank.name }) }}</span>
-                }
-              </p>
-              <p class="hint">
-                @if (standing.xpToNext > 0) {
-                  {{ t('season.hero.myNextLevel', { xp: formatValue(standing.xpToNext), next: standing.level + 1 }) }}
-                } @else {
-                  {{ formatValue(standing.xp) }} XP
-                }
-              </p>
-            </div>
-            <div class="season-standing__lifetime">
-              <span class="hint">{{ t('season.hero.lifetimeXp') }}</span>
-              <span class="num font-semibold">{{ formatValue(standing.lifetimeXp) }} XP</span>
-            </div>
-          </section>
-        }
-      </section>
-
-      <section class="rankings" aria-labelledby="rankings-heading">
-        <h2 id="rankings-heading" class="section-title">{{ t('season.rankings.title') }}</h2>
-        <p class="hint">{{ t('season.rankings.subtitle') }}</p>
 
         <app-tabs
           [options]="tabOptions()"
@@ -360,38 +343,6 @@ interface RankedRow {
           transition: none;
         }
       }
-
-      .season-standing {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 1rem 1.25rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-      }
-
-      .season-standing__title {
-        margin: 0;
-        font-size: var(--ui-text-md);
-        font-weight: 600;
-      }
-
-      .season-standing__meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem 0.5rem;
-        margin: 0.25rem 0 0;
-        font-size: var(--ui-text-sm);
-      }
-
-      .season-standing__lifetime {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 0.125rem;
-      }
     `,
   ],
 })
@@ -404,8 +355,11 @@ export class SeasonOverview {
   /** Active season retrieved from backend. */
   protected readonly activeSeason = signal<ProgressionSeasonView | null>(null);
 
-  /** Current member's progression profile snapshot. */
-  protected readonly progressionMe = signal<ProgressionMeView | null>(null);
+  /** The caller's Guild Pass: season, track, rates and their place on it. */
+  protected readonly pass = signal<ProgressionPassView | null>(null);
+
+  /** Load state of the pass, independent of the leaderboard tabs. */
+  protected readonly passState = signal<'loading' | 'error' | 'ready'>('loading');
 
   /** Overview combat data from guild report if accessible. */
   protected readonly reportOverview = signal<ReportOverview | null>(null);
@@ -586,9 +540,9 @@ export class SeasonOverview {
     };
   });
 
-  /** Multiplier value from current member progression snapshot. */
+  /** The caller's live XP multiplier, from the pass. */
   protected readonly multiplierValue = computed<number>(() => {
-    const me = this.progressionMe();
+    const me = this.pass()?.me;
     if (!me || me.multiplier === undefined || me.multiplier === null) {
       return 1.0;
     }
@@ -650,23 +604,6 @@ export class SeasonOverview {
   protected readonly summaryLoading = computed<boolean>(
     () => this.stateByTab().season.isLoading || this.stateByTab().kills.isLoading,
   );
-
-  /** User's personal season standing. */
-  protected readonly myStanding = computed(() => {
-    const me = this.progressionMe();
-    if (!me) {
-      return null;
-    }
-    return {
-      level: me.level,
-      xp: me.xp,
-      xpToNext: me.xp_to_next,
-      nextLevelAt: me.next_level_at,
-      rank: me.rank,
-      multiplier: me.multiplier,
-      lifetimeXp: me.lifetime_xp,
-    };
-  });
 
   protected readonly rankedRows = computed<RankedRow[]>(() =>
     this.activeEntries().map((entry, index) => ({
@@ -747,6 +684,12 @@ export class SeasonOverview {
       .finally(() => this.refreshing.set(false));
   }
 
+  /** Retries a failed pass load; the season board shares the request batch. */
+  protected reloadPass(): void {
+    this.passState.set('loading');
+    void this.loadSeason({ force: true });
+  }
+
   protected reloadActive(): void {
     if (this.activeTab() === 'season') {
       void this.loadSeason({ force: true });
@@ -780,10 +723,14 @@ export class SeasonOverview {
     }
     const generation = ++this.seasonGeneration;
     this.patchState('season', LOADING_STATE);
+    // Keep the loaded pass on screen during a refresh; only a first load shows the skeleton.
+    if (!this.pass()) {
+      this.passState.set('loading');
+    }
     try {
-      const [seasonsRes, meRes, leaderboardRes] = await Promise.allSettled([
+      const [seasonsRes, passRes, leaderboardRes] = await Promise.allSettled([
         firstValueFrom(this.api.get<ProgressionSeasonView[]>('api/progression/seasons')),
-        firstValueFrom(this.api.get<ProgressionMeView>('api/progression/me')),
+        firstValueFrom(this.api.get<ProgressionPassView>('api/progression/pass')),
         firstValueFrom(
           this.api.get<PaginatedData<ProgressionLeaderboardEntry>>('api/progression/leaderboard', {
             page: 1,
@@ -802,12 +749,15 @@ export class SeasonOverview {
         this.activeSeason.set(active);
       }
 
-      if (meRes.status === 'fulfilled') {
-        const me = meRes.value;
-        this.progressionMe.set(me);
-        if (!this.activeSeason() && me?.season) {
-          this.activeSeason.set(me.season);
+      if (passRes.status === 'fulfilled' && passRes.value) {
+        const pass = passRes.value;
+        this.pass.set(pass);
+        this.passState.set('ready');
+        if (!this.activeSeason() && pass.season) {
+          this.activeSeason.set(pass.season);
         }
+      } else {
+        this.passState.set('error');
       }
 
       if (leaderboardRes.status === 'fulfilled') {
@@ -831,6 +781,7 @@ export class SeasonOverview {
         return;
       }
       this.patchState('season', ERROR_STATE);
+      this.passState.set('error');
       this.loadedSeason.set(false);
     }
   }

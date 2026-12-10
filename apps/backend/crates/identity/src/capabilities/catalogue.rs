@@ -616,7 +616,14 @@ pub const MODULES: &[ModuleDef] = &[
             slash("rank", perm(&[Permission::ProgressionView])),
             slash("leaderboard", perm(&[Permission::ProgressionView])),
         ],
-        grants: &[],
+        grants: &[
+            ("deliver", Permission::ProgressionRewardsDeliver),
+            ("buffs_view", Permission::BuffsView),
+            ("buffs_assign", Permission::BuffsAssign),
+            ("buffs_manage", Permission::BuffsManage),
+            ("achievements_grant", Permission::AchievementsGrant),
+            ("achievements_manage", Permission::AchievementsManage),
+        ],
         nav_group: "overview",
     },
     ModuleDef {

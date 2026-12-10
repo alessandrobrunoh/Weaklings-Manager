@@ -43,12 +43,31 @@ pub struct ProgressionMeView {
     pub lifetime_xp: i64,
     /// Configured progression tier for the current season XP (never a permission).
     pub guild_rank: Option<GuildRankView>,
+    /// The next guild rank still ahead, if any.
+    pub next_guild_rank: Option<GuildRankView>,
+    /// The next Guild Pass reward still ahead in the current season, if any.
+    pub next_reward: Option<NextRewardView>,
+}
+
+/// The next Guild Pass reward, as the bot's `/rank` shows it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct NextRewardView {
+    pub level: i32,
+    pub title: String,
+    pub kind: String,
 }
 
 /// A configured progression tier; the optional Discord ID is display-only metadata.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
 pub struct GuildRankView {
     pub name: String,
+    /// Season level that grants the rank; the first rank is always level 1. `0` on input means
+    /// "derive it from `min_xp`" (ranks saved before ranks were anchored to levels).
+    #[serde(default)]
+    pub min_level: i32,
+    /// Season XP of `min_level` under the current curve. Derived on output, so changing the curve
+    /// moves ranks and levels together; read on input only when `min_level` is missing.
+    #[serde(default)]
     pub min_xp: i64,
     pub discord_role_id: Option<String>,
 }
@@ -86,6 +105,10 @@ pub enum AwardOutcome {
     NoActiveSeason,
     /// The source's configured rate is 0 (or a non-positive override).
     SkippedRate,
+    /// The recipient left the guild or is blocked; inactive members earn no XP.
+    Ineligible,
+    /// A message award arrived inside the recipient's message cooldown.
+    Cooldown,
 }
 
 /// One row of the admin curve preview table.
@@ -111,9 +134,9 @@ pub struct ProgressionSettingsView {
     pub xp_message: i32,
     /// XP for creating an event.
     pub xp_event_create: i32,
-    /// XP for joining an event.
-    pub xp_event_join: i32,
-    /// XP for still being on the roster at event stop.
+    /// XP for verified attendance in the event's linked battles.
+    pub xp_fight_attendance: i32,
+    /// XP for being on the roster at stop (attendance required when battle data exists).
     pub xp_event_complete: i32,
     /// XP for a claimed VOD.
     pub xp_vod: i32,
@@ -131,6 +154,8 @@ pub struct ProgressionSettingsView {
     pub level_preview: Vec<LevelThresholdView>,
     /// Ordered progression tiers. Discord mappings never trigger role mutations.
     pub guild_ranks: Vec<GuildRankView>,
+    /// Discord channel where rare achievement unlocks are announced.
+    pub discord_achievements_channel_id: Option<String>,
 }
 
 /// Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged.
@@ -146,8 +171,8 @@ pub struct UpdateProgressionSettingsRequest {
     pub xp_message: Option<i32>,
     /// Event-create XP rate. Must be ≥ 0.
     pub xp_event_create: Option<i32>,
-    /// Event-join XP rate. Must be ≥ 0.
-    pub xp_event_join: Option<i32>,
+    /// Verified-attendance XP rate. Must be ≥ 0.
+    pub xp_fight_attendance: Option<i32>,
     /// Event-complete XP rate. Must be ≥ 0.
     pub xp_event_complete: Option<i32>,
     /// VOD XP rate. Must be ≥ 0.
@@ -164,6 +189,8 @@ pub struct UpdateProgressionSettingsRequest {
     pub message_channel_deny_list: Option<Vec<String>>,
     /// Replace the ordered guild rank configuration.
     pub guild_ranks: Option<Vec<GuildRankView>>,
+    /// Achievement announcement channel id. Empty string clears.
+    pub discord_achievements_channel_id: Option<String>,
 }
 
 /// Body to open a new season.
@@ -199,6 +226,10 @@ pub struct AwardMessageRequest {
     pub message_id: String,
     /// Channel the message was posted in (deny-list check).
     pub channel_id: String,
+    /// Parent channel when the message was posted in a thread or forum post. Denying a channel
+    /// also denies its threads.
+    #[serde(default)]
+    pub parent_channel_id: Option<String>,
     /// Character length of the message body.
     pub length: i32,
 }

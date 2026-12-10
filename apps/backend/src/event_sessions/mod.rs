@@ -39,6 +39,9 @@ const TICK_INTERVAL: Duration = Duration::from_secs(30);
 /// How often the worker prunes expired `action_log` rows (shared-actions §3.5).
 const ACTION_LOG_PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
 
+/// How often the worker evaluates automatic achievements for the tenant.
+const ACHIEVEMENT_EVALUATION_INTERVAL: Duration = Duration::from_secs(600);
+
 /// Spawns the event-sessions worker on the current runtime. Returns immediately;
 /// the task runs until the process exits.
 ///
@@ -57,6 +60,7 @@ pub fn spawn(
     tokio::spawn(async move {
         let mut ticker = interval(TICK_INTERVAL);
         let mut last_prune: Option<std::time::Instant> = None;
+        let mut last_achievements: Option<std::time::Instant> = None;
         loop {
             ticker.tick().await;
             if stop.load(Ordering::Relaxed) {
@@ -75,7 +79,20 @@ pub fn spawn(
                 }
                 last_prune = Some(std::time::Instant::now());
             }
-            match prepare_cycle(&control, &tenant_id).await {
+            let plan = prepare_cycle(&control, &tenant_id).await;
+            if matches!(plan, Ok(CyclePlan::WithoutAlbion | CyclePlan::Albion(_)))
+                && last_achievements
+                    .is_none_or(|at| at.elapsed() >= ACHIEVEMENT_EVALUATION_INTERVAL)
+            {
+                match backend_progression::achievements::evaluate(&db).await {
+                    Ok(summary) => tracing::debug!(tenant_id, ?summary, "achievements evaluated"),
+                    Err(error) => {
+                        tracing::warn!(tenant_id, error = %error, "achievement evaluation failed");
+                    }
+                }
+                last_achievements = Some(std::time::Instant::now());
+            }
+            match plan {
                 Ok(CyclePlan::Skip) => {}
                 Ok(_) if stop.load(Ordering::Relaxed) => {
                     tracing::info!(tenant_id, "event-sessions worker stopped");

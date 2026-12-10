@@ -47,6 +47,10 @@ import { publicLocale, translator } from "../copy/index.js";
 import { createKit, type Kit } from "../ui/kit.js";
 import { applicationsPanelMessage, applicationsStatusMessage } from "../modules/applications/index.js";
 import { giveawayCardMessage, giveawayWinnerMessage } from "../modules/giveaways/index.js";
+import {
+  achievementAnnouncement,
+  type PendingAchievementAnnouncements,
+} from "../modules/progression/index.js";
 import { config } from "../config.js";
 import type { SettingsService } from "./settings.js";
 import {
@@ -163,6 +167,11 @@ interface PollerState {
   /** Giveaway messages sent to Discord whose backend `discord-message` PUT has not been acknowledged yet. */
   unackedGiveawayMessages: Record<string, { message_id: string; channel_id: string }>;
   /**
+   * Achievement announcements already posted whose backend ack has not gone through yet, so a
+   * failed ack is retried without posting the unlock a second time.
+   */
+  unackedAchievementIds: number[];
+  /**
    * False until the checkpoints below have been seeded from the live API.
    *
    * Without this, a guild with no checkpoint file starts every cursor at zero
@@ -265,6 +274,7 @@ function createDefaultState(): PollerState {
     postedGiveawayIds: [],
     announcedGiveawayDraws: [],
     unackedGiveawayMessages: {},
+    unackedAchievementIds: [],
     initialized: false,
     unseededModules: [],
   };
@@ -372,6 +382,7 @@ function normalizeState(parsedState: Partial<PollerState>): PollerState {
     postedGiveawayIds: parsedState.postedGiveawayIds ?? [],
     announcedGiveawayDraws: parsedState.announcedGiveawayDraws ?? [],
     unackedGiveawayMessages: parsedState.unackedGiveawayMessages ?? {},
+    unackedAchievementIds: parsedState.unackedAchievementIds ?? [],
     // A file written before this flag existed already holds real checkpoints,
     // so it is initialized. Treating it as fresh would re-seed the cursors to
     // "now" and silently swallow anything created while the bot was down.
@@ -706,6 +717,7 @@ export class Poller {
     await step("calendars", () => this.updateEventCalendars());
     await step("new-giveaways", () => this.checkNewGiveaways());
     await step("giveaway-results", () => this.checkGiveawayResults());
+    await step("achievements", () => this.checkAchievementAnnouncements());
     await step("lifecycle", () => this.checkEventLifecycle());
     await step("voice-sweep", () => this.sweepOrphanEventVoiceChannels());
     await Promise.allSettled([
@@ -2715,6 +2727,58 @@ export class Poller {
           continue;
         }
         console.warn(`[Poller] Could not update giveaway #${giveawayId}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Posts the rare achievement unlocks the backend queued, one message each, then acks them.
+   *
+   * Nothing happens without a configured channel or with an empty queue. A failed post is not
+   * acked, so the backend keeps it pending for the next tick; the rest wait behind it, in order.
+   * A posted unlock is remembered until its ack goes through, so a failed ack never posts twice.
+   */
+  private async checkAchievementAnnouncements(): Promise<void> {
+    let pending: PendingAchievementAnnouncements;
+    try {
+      pending = await this.api.get<PendingAchievementAnnouncements>(
+        "api/progression/achievements/announcements/pending",
+      );
+    } catch (error) {
+      // A tenant without the progression module has no queue to read.
+      if (isModuleRefusal(error)) return;
+      throw error;
+    }
+    const items = pending?.items ?? [];
+    const queued = new Set(items.map((item) => item.id));
+    // Forget posted ids the backend no longer lists (acked elsewhere, or revoked).
+    const unacked = this.state.unackedAchievementIds.filter((id) => queued.has(id));
+    if (unacked.length !== this.state.unackedAchievementIds.length) {
+      this.state.unackedAchievementIds = unacked;
+      this.save();
+    }
+    if (!pending?.channel_id || items.length === 0) return;
+
+    let channel: TextChannel | null = null;
+    for (const item of items) {
+      if (!this.state.unackedAchievementIds.includes(item.id)) {
+        channel ??= await this.getTextChannel(pending.channel_id);
+        if (!channel) return;
+        try {
+          await channel.send(achievementAnnouncement(this.publicKit(), item));
+        } catch (error) {
+          console.warn(`[Poller] Could not post achievement announcement #${item.id}; will retry:`, error);
+          return;
+        }
+        this.state.unackedAchievementIds.push(item.id);
+        this.save();
+      }
+      try {
+        await this.api.post<boolean>(`api/progression/achievements/announcements/${item.id}/ack`, {});
+        this.state.unackedAchievementIds = this.state.unackedAchievementIds.filter((id) => id !== item.id);
+        this.save();
+      } catch (error) {
+        console.warn(`[Poller] Could not ack achievement announcement #${item.id}; will retry:`, error);
       }
     }
   }

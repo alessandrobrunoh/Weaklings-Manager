@@ -12,11 +12,22 @@ const DISCORD_ID = /^\d{17,20}$/;
 /** Room for the participant line; the rest of the post stays well under Discord's 4000. */
 export const PARTICIPANTS_MAX_CHARS = 1500;
 
+/** A split-weight buff on a participant: a percent added to their weight, negative for debuffs. */
+export interface ParticipantBuff {
+  name: string;
+  percent: DecimalLike;
+}
+
 export interface ForumParticipant {
   username: string;
   discord_id?: string | null;
   weight: DecimalLike;
+  /** `weight × (1 + Σbuffs)`; absent on payloads older than buffs. */
+  effective_weight?: DecimalLike;
   share_amount?: DecimalLike;
+  buffs?: readonly ParticipantBuff[] | null;
+  /** Share minus the share with no buffs on anyone; `null` without buffs or before the net is known. */
+  buff_delta?: DecimalLike;
 }
 
 /** What the post shows: the backend's `SplitDetail`, as the sync endpoint returns it. */
@@ -104,6 +115,46 @@ export function namesLine(t: Translator, labels: readonly string[], maxChars = P
   return { line: `${line} ${t('split.forum.more', { count: labels.length - shown })}`.trim(), shown };
 }
 
+/** Buffs named per participant; the rest read as "+2 more". */
+const MAX_BUFFS_PER_PARTICIPANT = 3;
+/** Buffed participants listed on the forum post; the rest are on the website. */
+const MAX_FORUM_BUFF_LINES = 10;
+
+/** `+3` / `−5`, with the typographic minus the other money lines use. */
+function signed(value: number, format: (abs: number) => string): string {
+  return `${value < 0 ? '−' : '+'}${format(Math.abs(value))}`;
+}
+
+/**
+ * A participant's buffs and what they change, compact: `Caller's Cut +3% · +14,229 from buffs`.
+ * The silver delta shows when it is not zero (it is negative for those funding others' buffs).
+ * Empty without buffs and delta.
+ */
+export function buffNote(ui: Pick<Kit, 't' | 'num' | 'silver' | 'plain'>, participant: ForumParticipant): string {
+  const { t } = ui;
+  const parts: string[] = [];
+  const buffs = (participant.buffs ?? []).filter((buff) => decimal(buff.percent) !== 0);
+  if (buffs.length > 0) {
+    const named = buffs
+      .slice(0, MAX_BUFFS_PER_PARTICIPANT)
+      .map((buff) => t('split.buffs.item', { name: ui.plain(buff.name, 30), percent: signed(decimal(buff.percent), (v) => ui.num(v)) }));
+    if (buffs.length > MAX_BUFFS_PER_PARTICIPANT) named.push(t('split.buffs.more', { count: buffs.length - MAX_BUFFS_PER_PARTICIPANT }));
+    parts.push(named.join(', '));
+  }
+  const delta = decimal(participant.buff_delta);
+  if (Math.round(delta) !== 0) parts.push(t('split.buffs.delta', { amount: signed(delta, (v) => ui.silver(v)) }));
+  return parts.join(' · ');
+}
+
+/** The forum post's buff lines: only the participants with a buff, at most ten. */
+function buffLines(ui: Kit, participants: readonly ForumParticipant[]): string[] {
+  const buffed = participants.filter((p) => (p.buffs ?? []).some((buff) => decimal(buff.percent) !== 0));
+  const lines = buffed.slice(0, MAX_FORUM_BUFF_LINES).map((p) => `${participantLabel(ui, p)} · ${buffNote(ui, p)}`);
+  const hidden = buffed.length - MAX_FORUM_BUFF_LINES;
+  if (hidden > 0) lines.push(`-# ${ui.t('split.forum.more', { count: hidden })}`);
+  return lines;
+}
+
 /** The money line: total, guild fee and market tax, then each participant's share or the pool. */
 export function moneyLines(ui: Kit, split: ForumSplit): string[] {
   const { t } = ui;
@@ -154,13 +205,17 @@ export function splitForumPost(ui: Kit, split: ForumSplit): UiMessage {
     }
   }
 
+  const blocks = [ui.text(`${t('split.forum.participants')}\n${roster}`)];
+  const buffs = buffLines(ui, split.participants);
+  if (buffs.length > 0) blocks.push(ui.text(`${t('split.buffs.title')}\n${buffs.join('\n')}`));
+
   return ui.card({
     tone: statusTone(split.status),
     area: t('split.name', { id: split.id }),
     headerExtra: [statusLabel(t, split.status)],
     title: ui.plain(splitContext(t, split), 120),
     body: lines.join('\n'),
-    blocks: [ui.text(`${t('split.forum.participants')}\n${roster}`)],
+    blocks,
     actions: [ui.row(ui.openOnSite(`/splits/${split.id}`))],
     // The post pings who took part when it is created, as the old one did; edits never ping.
     mentions: { users: shownIds },

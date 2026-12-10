@@ -56,6 +56,13 @@ import {
   upgradeLegacyUnitShares,
 } from './splits';
 import { canActOnSplit } from './split-access';
+import { BuffChips } from '../../shared/components/buff-chips/buff-chips';
+import {
+  type BuffChipItem,
+  formatSignedAmount,
+  splitBuffChips,
+} from '../../shared/components/buff-chips/buff-format';
+import { buffFactors, estimateBuffDelta, redistributedTotal, splitHasBuffs } from './split-buffs';
 
 type DetailMode = 'view' | 'edit';
 type StatusTone = 'warning' | 'success' | 'neutral' | 'error';
@@ -74,10 +81,16 @@ interface ParticipantRow {
   readonly user_id: number;
   readonly username: string;
   readonly weight: number;
-  /** Weight as a percentage of the total weight of every participant. */
+  /** `weight × (1 + Σ split buffs)`; equal to `weight` without buffs. */
+  readonly effectiveWeight: number;
+  /** Effective weight as a percentage of the total effective weight: the real cut of the net. */
   readonly poolPct: number;
   readonly amount: number;
   readonly payout: PayoutKind;
+  /** Split buffs and debuffs on this participant. */
+  readonly buffs: readonly BuffChipItem[];
+  /** Silver gained (positive) or given up (negative) because of buffs; `null` when no buff applies. */
+  readonly buffDelta: number | null;
 }
 
 /** Money flow from loot value to the amount shared out, all in silver. */
@@ -204,6 +217,7 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
   selector: 'app-split-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BuffChips,
     Dialog,
     EmptyState,
     ErrorState,
@@ -423,25 +437,51 @@ export class SplitDetailPage {
     if (!detail) {
       return [];
     }
-    const participants = this.normalizeParticipants(detail.participants ?? []);
+    const raw = detail.participants ?? [];
+    const participants = this.normalizeParticipants(raw);
     const net = this.netOf(detail);
     const totalWeight = this.participantsTotalWeight(participants);
     const payouts = this.payoutByUser();
-    return participants.map((participant) => {
+    // Buff factors come from the API rows, so a client-side rescale of legacy weights keeps them.
+    const factors = buffFactors(raw);
+    const hasBuffs = splitHasBuffs(raw);
+    const effective = participants.map(
+      (participant) => this.toNumber(participant.weight) * (factors.get(participant.user_id) ?? 1),
+    );
+    const totalEffective = effective.reduce((sum, weight) => sum + weight, 0);
+    return participants.map((participant, index) => {
       const weight = this.toNumber(participant.weight);
+      const effectiveWeight = effective[index];
+      const serverDelta =
+        participant.buff_delta !== null && participant.buff_delta !== undefined
+          ? this.toNumber(participant.buff_delta)
+          : null;
       return {
         user_id: participant.user_id,
         username: participant.username,
         weight,
-        poolPct: totalWeight > 0 ? (weight / totalWeight) * 100 : 0,
+        effectiveWeight,
+        poolPct: totalEffective > 0 ? (effectiveWeight / totalEffective) * 100 : 0,
         amount:
           participant.share_amount !== null && participant.share_amount !== undefined
             ? this.toNumber(participant.share_amount)
-            : this.estimatedShare(net, weight, totalWeight),
+            : this.estimatedShare(net, effectiveWeight, totalEffective),
         payout: payouts.get(participant.user_id) ?? 'none',
+        buffs: splitBuffChips(participant.buffs),
+        buffDelta: hasBuffs
+          ? (serverDelta ?? estimateBuffDelta(net, weight, totalWeight, effectiveWeight, totalEffective))
+          : null,
       };
     });
   });
+
+  /** Whether any participant has a split buff; adds the buff columns and the explainer. */
+  protected readonly hasSplitBuffs = computed(() => splitHasBuffs(this.split()?.participants ?? []));
+
+  /** Silver moved from the other participants to the buffed ones. */
+  protected readonly buffRedistributed = computed(() =>
+    redistributedTotal(this.participantRows().map((row) => row.buffDelta)),
+  );
 
   protected readonly sortedParticipantRows = computed<ParticipantRow[]>(() => {
     const rows = [...this.participantRows()];
@@ -464,6 +504,7 @@ export class SplitDetailPage {
     const rows = this.participantRows();
     return {
       weight: rows.reduce((sum, row) => sum + row.weight, 0),
+      effectiveWeight: rows.reduce((sum, row) => sum + row.effectiveWeight, 0),
       amount: rows.reduce((sum, row) => sum + row.amount, 0),
       paid: rows.filter((row) => row.payout === 'paid' || row.payout === 'donated').length,
       count: rows.length,
@@ -730,6 +771,11 @@ export class SplitDetailPage {
     return Number.isFinite(amount)
       ? new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 0 }).format(amount)
       : '—';
+  }
+
+  /** A buff delta in silver with its sign (`+14,229`, `−749`). */
+  protected formatBuffDelta(value: number | null): string {
+    return value === null ? '—' : formatSignedAmount(value, this.translate.locale());
   }
 
   /** Amount with an explicit sign, so additions and deductions never rely on colour alone. */

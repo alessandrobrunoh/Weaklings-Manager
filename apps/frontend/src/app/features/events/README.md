@@ -11,6 +11,7 @@ This directory contains the events list and an event detail page with Overview, 
 - **Parties** has a manager-only "Assign players" / "Structure" switch. Structure (`detail/event-party-structure.ts`) is one card per party (label, comp, role counts, its extra roles, move up/down, Remove with a confirm, never the last party) plus an "Add party" card; each write sends the roster version, then the page reloads, and a comp change or removal toasts how many members went back to the waiting list.
 - Every event party has its own comp, and a comp over 20 seats spans several board parties: headings read "Brawl 1/2". Seat keys are `party:{party_id}:build:{build_id}:{n}`; the UI treats them as opaque. The signup dialog offers the union of the parties' builds, grouped per party using `GET /api/events/{id}/signup-options`.
 - **Battles** shows the performance and intel cards above the linked battles.
+- **Caller**: the event strip shows who calls the event; that member gets Caller's Cut (+3%) on the event's split. It is the creator unless an officer picks another member in the edit dialog's "Caller" select (the creator first, then every signed-up member; a caller who left the roster stays listed). "Reset to the creator" sends `caller_user_id: 0`; the field is only sent when it changes. The pure helpers live in `detail/event-caller.ts`.
 - `detail/roster-lobby.ts` holds the pure seat grouping (by role, then build), role colours/labels, and the party heading / reorder helpers shared by the views.
 
 ## New event dialog

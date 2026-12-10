@@ -4376,6 +4376,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progression/achievements/announcements/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pending achievement announcements
+         * @description Requires the configured X-Bot-Secret.
+         */
+        get: operations["list_pending_achievement_announcements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/achievements/announcements/{id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge an achievement announcement
+         * @description Requires the configured X-Bot-Secret. Returns false when it was not pending.
+         */
+        post: operations["ack_achievement_announcement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/achievements/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List achievement definitions
+         * @description With holders and rarity. Hidden and retired definitions are listed only for holders of `achievements.grant` or `achievements.manage`.
+         */
+        get: operations["list_achievement_definitions"];
+        put?: never;
+        /**
+         * Create an achievement definition
+         * @description Requires `achievements.manage`.
+         */
+        post: operations["create_achievement_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/achievements/definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update an achievement definition
+         * @description Partial update; only the catalog decides XP. Requires `achievements.manage`.
+         */
+        patch: operations["update_achievement_definition"];
+        trace?: never;
+    };
+    "/api/progression/achievements/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate automatic achievements now
+         * @description The worker runs this every few minutes; admins can trigger it after a catalog change. Requires `achievements.manage`.
+         */
+        post: operations["evaluate_achievements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/achievements/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant an achievement
+         * @description Pays the catalog XP; nobody can grant to themselves. Requires `achievements.grant`.
+         */
+        post: operations["grant_achievement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/achievements/grants/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an achievement
+         * @description Takes its XP back while the season is running; a revoked automatic unlock is never granted again. Requires `achievements.grant`.
+         */
+        post: operations["revoke_achievement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/achievements/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a member's achievements
+         * @description Unlocks, the three rarest as a showcase, and progress toward the next tier of each automatic family. Any member can read any profile.
+         */
+        get: operations["get_user_achievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/progression/award/message": {
         parameters: {
             query?: never;
@@ -4390,6 +4554,154 @@ export interface paths {
          * @description Authenticated with `X-Bot-Secret`. Does not require `X-Discord-Id`. Unlinked authors return `{ awarded: false, reason: "unlinked" }` rather than 401.
          */
         post: operations["award_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/buffs/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List buff assignments
+         * @description Newest first. Requires `buffs.view`, `buffs.assign` or `buffs.manage`.
+         */
+        get: operations["list_buff_assignments"];
+        put?: never;
+        /**
+         * Assign a buff
+         * @description Nobody can buff themselves. With `buffs.assign` only officer-assignable definitions up to their limit; `buffs.manage` lifts both limits.
+         */
+        post: operations["assign_buff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/buffs/assignments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a buff assignment
+         * @description Extend, shorten or re-value a live assignment. Rule-driven ones need `buffs.manage`.
+         */
+        patch: operations["update_buff_assignment"];
+        trace?: never;
+    };
+    "/api/progression/buffs/assignments/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a buff assignment
+         * @description Ends it now; the row stays for the audit trail. A reason is required.
+         */
+        post: operations["revoke_buff_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/buffs/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List buff definitions
+         * @description The catalog of buffs and debuffs with how many members hold each right now. Requires `buffs.view`, `buffs.assign` or `buffs.manage`.
+         */
+        get: operations["list_buff_definitions"];
+        put?: never;
+        /**
+         * Create a buff definition
+         * @description A negative `value_percent` makes it a debuff. Requires `buffs.manage`.
+         */
+        post: operations["create_buff_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/buffs/definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a buff definition
+         * @description Partial update; `archived: true` retires it. Existing assignments keep running until they expire. Requires `buffs.manage`.
+         */
+        patch: operations["update_buff_definition"];
+        trace?: never;
+    };
+    "/api/progression/buffs/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a member's active buffs
+         * @description Live buffs and the resolved total per target. Members can read any profile's buffs, the same way they see guild ranks.
+         */
+        get: operations["get_user_buffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/forecast/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get member activity for the XP forecast
+         * @description Action counts per member and source over a window (admin adjustments excluded), achievement XP on its own, and each member's effective multiplier. The admin page prices the actions with draft settings. Requires `progression.settings.edit`.
+         */
+        get: operations["get_forecast_activity"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4432,6 +4744,87 @@ export interface paths {
         get: operations["get_progression_me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the caller's Guild Pass
+         * @description One track of levels carrying the guild ranks and this season's rewards (with the caller's state for each), the XP each source pays, and the caller's place and pace. Exposes no channel ids or deny-lists.
+         */
+        get: operations["get_progression_pass"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/rewards/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Guild Pass rewards to deliver
+         * @description Every unlocked manual reward without a delivery decision, lowest level first. Requires `progression.rewards.deliver`.
+         */
+        get: operations["get_pass_delivery_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/rewards/{reward_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a Guild Pass reward */
+        put: operations["update_pass_reward"];
+        post?: never;
+        /**
+         * Delete a Guild Pass reward
+         * @description Deletes the reward and its delivery records. Requires `progression.settings.edit`.
+         */
+        delete: operations["delete_pass_reward"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/rewards/{reward_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a Guild Pass delivery
+         * @description Idempotent per reward and member; a second call replaces the decision. Requires `progression.rewards.deliver`.
+         */
+        post: operations["record_pass_delivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4504,6 +4897,47 @@ export interface paths {
          */
         put: operations["activate_season"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/rewards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a season's Guild Pass rewards */
+        get: operations["list_pass_rewards"];
+        put?: never;
+        /**
+         * Create a Guild Pass reward
+         * @description `buff` and `achievement` rewards are granted automatically when a member reaches the level; every other kind goes to the officer delivery queue. Requires `progression.settings.edit`.
+         */
+        post: operations["create_pass_reward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/rewards/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Guild Pass rewards from another season
+         * @description Skips rewards already present (same level and title) and clamps levels to the current cap. Requires `progression.settings.edit`.
+         */
+        post: operations["copy_pass_rewards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5899,6 +6333,77 @@ export interface components {
              */
             user_id?: number | null;
         };
+        /** @description One rare unlock the bot still has to post. */
+        AchievementAnnouncementView: {
+            description?: string | null;
+            discord_id?: string | null;
+            icon?: string | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: double */
+            rarity_percent: number;
+            scope: string;
+            /** Format: int32 */
+            tier?: number | null;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+            /** Format: int64 */
+            xp_awarded: number;
+        };
+        /** @description A catalog entry. */
+        AchievementDefinitionView: {
+            announce: boolean;
+            archived_at?: string | null;
+            category: string;
+            description?: string | null;
+            hidden: boolean;
+            /**
+             * Format: int64
+             * @description Members holding it (this season for seasonal ones).
+             */
+            holders: number;
+            icon?: string | null;
+            /** Format: int64 */
+            id: number;
+            key: string;
+            /** @description `auto` or `manual`. */
+            kind: string;
+            metric?: string | null;
+            name: string;
+            /**
+             * Format: double
+             * @description `holders` as a share of active members, in percent.
+             */
+            rarity_percent: number;
+            repeatable: boolean;
+            /** @description `seasonal` or `permanent`. */
+            scope: string;
+            /** Format: int64 */
+            threshold?: number | null;
+            /** Format: int32 */
+            tier?: number | null;
+            /** Format: int32 */
+            xp_reward: number;
+        };
+        /** @description Progress toward the next tier of an automatic family. */
+        AchievementProgressView: {
+            category: string;
+            /** Format: int64 */
+            current: number;
+            /** Format: int64 */
+            definition_id: number;
+            description?: string | null;
+            icon?: string | null;
+            key: string;
+            name: string;
+            scope: string;
+            /** Format: int64 */
+            threshold: number;
+            /** Format: int32 */
+            tier?: number | null;
+        };
         /** @description One action evaluated for one entity and one actor. */
         ActionDescriptor: {
             /** @description True when the action can run now. */
@@ -5960,6 +6465,36 @@ export interface components {
             /** @description Status before and after. */
             state: components["schemas"]["StateChange"];
             sync?: null | components["schemas"]["SyncInfo"];
+        };
+        /** @description One active buff on one member, already filtered by time and revocation. */
+        ActiveBuff: {
+            /**
+             * Format: int64
+             * @description Assignment row; `None` for rules computed on the fly (Caller's Cut).
+             */
+            assignment_id?: number | null;
+            /**
+             * Format: int64
+             * @description Catalog entry.
+             */
+            definition_id: number;
+            /** @description When it ends, RFC 3339; `None` until revoked. */
+            expires_at?: string | null;
+            /** @description Icon name. */
+            icon?: string | null;
+            /** @description Display name. */
+            name: string;
+            /** @description `manual`, `guild_rank`, `pass_reward`, `warn`, `rule` or `legacy`. */
+            source: string;
+            /** @description How it combines with other assignments of the same definition. */
+            stacking: components["schemas"]["Stacking"];
+            /** @description What it changes. */
+            target: components["schemas"]["Target"];
+            /**
+             * @description Percent; negative for debuffs.
+             * @example 3
+             */
+            value_percent: string;
         };
         /**
          * @description Request body to add a build to a comp.
@@ -7663,6 +8198,50 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_AchievementDefinitionView: {
+            /** @description A catalog entry. */
+            data: {
+                announce: boolean;
+                archived_at?: string | null;
+                category: string;
+                description?: string | null;
+                hidden: boolean;
+                /**
+                 * Format: int64
+                 * @description Members holding it (this season for seasonal ones).
+                 */
+                holders: number;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                key: string;
+                /** @description `auto` or `manual`. */
+                kind: string;
+                metric?: string | null;
+                name: string;
+                /**
+                 * Format: double
+                 * @description `holders` as a share of active members, in percent.
+                 */
+                rarity_percent: number;
+                repeatable: boolean;
+                /** @description `seasonal` or `permanent`. */
+                scope: string;
+                /** Format: int64 */
+                threshold?: number | null;
+                /** Format: int32 */
+                tier?: number | null;
+                /** Format: int32 */
+                xp_reward: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_AlbionSearchResult: {
             /**
              * @description Combined result of `GET /albion/search`: every matching guild and every matching player,
@@ -7818,6 +8397,90 @@ export interface components {
                 secondary?: string | null;
                 /** @description Third accent, final stop of the accent gradients. */
                 tertiary?: string | null;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_BuffAssignmentView: {
+            /** @description One assignment, with its definition's display data. */
+            data: {
+                /** @description Not revoked, started, and not expired. */
+                active: boolean;
+                assigned_by?: string | null;
+                /** Format: int64 */
+                assigned_by_user_id?: number | null;
+                created_at: string;
+                /** Format: int64 */
+                definition_id: number;
+                expires_at?: string | null;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                kind: string;
+                name: string;
+                reason: string;
+                revoke_reason?: string | null;
+                revoked_at?: string | null;
+                /** Format: int64 */
+                revoked_by_user_id?: number | null;
+                source: string;
+                source_ref?: string | null;
+                starts_at: string;
+                target: components["schemas"]["Target"];
+                /** Format: int64 */
+                user_id: number;
+                username: string;
+                /** @example 5 */
+                value_percent: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_BuffDefinitionView: {
+            /** @description A catalog entry. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Members holding it right now.
+                 */
+                active_count: number;
+                archived_at?: string | null;
+                /** Format: int32 */
+                default_duration_days?: number | null;
+                description?: string | null;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                /** @description Stable key of a system definition (`callers_cut`, `warn_xp_penalty`, ...). */
+                key?: string | null;
+                /** @description `buff` or `debuff`. */
+                kind: string;
+                /**
+                 * @description Largest magnitude an officer may assign.
+                 * @example 10
+                 */
+                max_percent?: string | null;
+                name: string;
+                officer_assignable: boolean;
+                stacking: components["schemas"]["Stacking"];
+                /** @description System definitions are driven by rules and cannot be assigned by hand. */
+                system: boolean;
+                target: components["schemas"]["Target"];
+                /**
+                 * @description Default percent; negative for debuffs.
+                 * @example 5
+                 */
+                value_percent: string;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -8026,6 +8689,24 @@ export interface components {
                 recipients: components["schemas"]["DistributionRecipientStatus"][];
                 /** @description `processing`, `failed`, or `complete`. */
                 state: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_EvaluationSummary: {
+            /** @description Summary of one evaluator run. */
+            data: {
+                /** Format: int64 */
+                backfilled: number;
+                /** Format: int64 */
+                unlocked: number;
+                /** Format: int64 */
+                xp_awarded: number;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -8252,6 +8933,38 @@ export interface components {
                 previous_30_days: components["schemas"]["FightTrendPeriod"];
                 /** @description Canonical fights beginning on each UTC date in the recent window, including days with zero fights. */
                 rolling_daily_fight_counts: components["schemas"]["FightTrendDay"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_ForecastActivityView: {
+            /** @description `GET /api/progression/forecast/activity`. */
+            data: {
+                /**
+                 * Format: double
+                 * @description Days already elapsed in the season.
+                 */
+                elapsed_days: number;
+                /** @description Every active member with an account in the season, active or not in the window. */
+                members: components["schemas"]["ForecastMemberActivity"][];
+                season: components["schemas"]["SeasonView"];
+                /**
+                 * Format: double
+                 * @description Total length of the season in days.
+                 */
+                season_days: number;
+                /**
+                 * Format: double
+                 * @description Days actually covered by the window.
+                 */
+                window_days: number;
+                /** @description RFC 3339 start of the window (never before the season start). */
+                window_start: string;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -8839,6 +9552,83 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_PassDeliveryView: {
+            /** @description A recorded delivery. */
+            data: {
+                /** Format: int64 */
+                actor_user_id?: number | null;
+                created_at: string;
+                /** Format: int64 */
+                id: number;
+                note?: string | null;
+                /** Format: int64 */
+                reward_id: number;
+                status: string;
+                /** Format: int64 */
+                user_id: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_PassRewardView: {
+            /** @description One reward on the track. */
+            data: {
+                /** Format: int64 */
+                achievement_definition_id?: number | null;
+                achievement_name?: string | null;
+                /** @description Granted by the system when the level is reached. */
+                automatic: boolean;
+                /** Format: int64 */
+                buff_definition_id?: number | null;
+                /** Format: int32 */
+                buff_duration_days?: number | null;
+                buff_name?: string | null;
+                description?: string | null;
+                /** @description Display only; roles are never assigned automatically. */
+                discord_role_id?: string | null;
+                /** Format: int64 */
+                id: number;
+                /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
+                kind: string;
+                /** Format: int32 */
+                level: number;
+                /** Format: int64 */
+                season_id: number;
+                /**
+                 * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
+                 *     `None` in the admin list.
+                 */
+                state?: string | null;
+                title: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_PendingAchievementAnnouncements: {
+            /** @description `GET /api/progression/achievements/announcements/pending`. */
+            data: {
+                /** @description Where to post; `None` means nothing is posted (and the queue is left untouched). */
+                channel_id?: string | null;
+                items: components["schemas"]["AchievementAnnouncementView"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_PermissionMatrix: {
             /** @description The whole authorization matrix, plus the full set of assignable keys. */
             data: {
@@ -8923,9 +9713,65 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_ProfileAchievementsView: {
+            /** @description A member's achievements. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Visible catalog size, for "12 / 48".
+                 */
+                catalog_size: number;
+                earned: components["schemas"]["UserAchievementView"][];
+                progress: components["schemas"]["AchievementProgressView"][];
+                /** @description The three rarest unlocks. */
+                showcase: components["schemas"]["UserAchievementView"][];
+                /** Format: int64 */
+                user_id: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_ProgressionPassView: {
+            /** @description `GET /api/progression/pass`. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Whole days until the season ends.
+                 */
+                days_left?: number | null;
+                /** @description Every level from 1 to `max_level` with its cumulative XP. */
+                levels: components["schemas"]["LevelThresholdView"][];
+                /** Format: int32 */
+                max_level: number;
+                me: components["schemas"]["PassMeView"];
+                ranks: components["schemas"]["GuildRankView"][];
+                rates: components["schemas"]["PassRatesView"];
+                rewards: components["schemas"]["PassRewardView"][];
+                season?: null | components["schemas"]["SeasonView"];
+                /**
+                 * Format: double
+                 * @description Share of the season already elapsed, `0..=1`.
+                 */
+                season_progress?: number | null;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_ProgressionSettingsView: {
             /** @description Guild-wide progression knobs plus a short curve preview. */
             data: {
+                /** @description Discord channel where rare achievement unlocks are announced. */
+                discord_achievements_channel_id?: string | null;
                 /** @description Ordered progression tiers. Discord mappings never trigger role mutations. */
                 guild_ranks: components["schemas"]["GuildRankView"][];
                 /** @description First 20 (or `max_level`) thresholds for the admin preview table. */
@@ -8961,7 +9807,7 @@ export interface components {
                 xp_base: number;
                 /**
                  * Format: int32
-                 * @description XP for still being on the roster at event stop.
+                 * @description XP for being on the roster at stop (attendance required when battle data exists).
                  */
                 xp_event_complete: number;
                 /**
@@ -8970,15 +9816,15 @@ export interface components {
                  */
                 xp_event_create: number;
                 /**
-                 * Format: int32
-                 * @description XP for joining an event.
-                 */
-                xp_event_join: number;
-                /**
                  * @description Curve exponent.
                  * @example 1.5
                  */
                 xp_exponent: string;
+                /**
+                 * Format: int32
+                 * @description XP for verified attendance in the event's linked battles.
+                 */
+                xp_fight_attendance: number;
                 /**
                  * Format: int32
                  * @description XP per eligible Discord message.
@@ -9324,6 +10170,59 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_UserAchievementView: {
+            /** @description One unlock on a profile. */
+            data: {
+                category: string;
+                /** Format: int64 */
+                definition_id: number;
+                description?: string | null;
+                earned_at: string;
+                granted_by?: string | null;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                key: string;
+                kind: string;
+                name: string;
+                /** Format: double */
+                rarity_percent: number;
+                reason?: string | null;
+                scope: string;
+                /** Format: int64 */
+                season_id?: number | null;
+                season_name?: string | null;
+                /** @description `auto`, `manual`, `backfill` or `pass_reward`. */
+                source: string;
+                /** Format: int32 */
+                tier?: number | null;
+                /** Format: int64 */
+                xp_awarded: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_UserBuffsView: {
+            /** @description A member's active buffs and what they add up to per target. */
+            data: {
+                buffs: components["schemas"]["ActiveBuff"][];
+                totals: components["schemas"]["Resolved"][];
+                /** Format: int64 */
+                user_id: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_UserRolesView: {
             /** @description Member role assignments as seen by the user detail page. */
             data: {
@@ -9334,6 +10233,49 @@ export interface components {
                 /** @description Every gestionale role, with hold/assignable flags. */
                 roles: components["schemas"]["UserRoleAssignmentView"][];
             };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_AchievementDefinitionView: {
+            data: {
+                announce: boolean;
+                archived_at?: string | null;
+                category: string;
+                description?: string | null;
+                hidden: boolean;
+                /**
+                 * Format: int64
+                 * @description Members holding it (this season for seasonal ones).
+                 */
+                holders: number;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                key: string;
+                /** @description `auto` or `manual`. */
+                kind: string;
+                metric?: string | null;
+                name: string;
+                /**
+                 * Format: double
+                 * @description `holders` as a share of active members, in percent.
+                 */
+                rarity_percent: number;
+                repeatable: boolean;
+                /** @description `seasonal` or `permanent`. */
+                scope: string;
+                /** Format: int64 */
+                threshold?: number | null;
+                /** Format: int32 */
+                tier?: number | null;
+                /** Format: int32 */
+                xp_reward: number;
+            }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
         };
@@ -9371,6 +10313,88 @@ export interface components {
                 id: string;
                 /** @description Display name. */
                 name: string;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_BuffAssignmentView: {
+            data: {
+                /** @description Not revoked, started, and not expired. */
+                active: boolean;
+                assigned_by?: string | null;
+                /** Format: int64 */
+                assigned_by_user_id?: number | null;
+                created_at: string;
+                /** Format: int64 */
+                definition_id: number;
+                expires_at?: string | null;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                kind: string;
+                name: string;
+                reason: string;
+                revoke_reason?: string | null;
+                revoked_at?: string | null;
+                /** Format: int64 */
+                revoked_by_user_id?: number | null;
+                source: string;
+                source_ref?: string | null;
+                starts_at: string;
+                target: components["schemas"]["Target"];
+                /** Format: int64 */
+                user_id: number;
+                username: string;
+                /** @example 5 */
+                value_percent: string;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_BuffDefinitionView: {
+            data: {
+                /**
+                 * Format: int64
+                 * @description Members holding it right now.
+                 */
+                active_count: number;
+                archived_at?: string | null;
+                /** Format: int32 */
+                default_duration_days?: number | null;
+                description?: string | null;
+                icon?: string | null;
+                /** Format: int64 */
+                id: number;
+                /** @description Stable key of a system definition (`callers_cut`, `warn_xp_penalty`, ...). */
+                key?: string | null;
+                /** @description `buff` or `debuff`. */
+                kind: string;
+                /**
+                 * @description Largest magnitude an officer may assign.
+                 * @example 10
+                 */
+                max_percent?: string | null;
+                name: string;
+                officer_assignable: boolean;
+                stacking: components["schemas"]["Stacking"];
+                /** @description System definitions are driven by rules and cannot be assigned by hand. */
+                system: boolean;
+                target: components["schemas"]["Target"];
+                /**
+                 * @description Default percent; negative for debuffs.
+                 * @example 5
+                 */
+                value_percent: string;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -9515,6 +10539,13 @@ export interface components {
                 auto_stop_deadline?: string | null;
                 /** @description Whether this event is a priority call-to-arms announcement. */
                 call_to_arms: boolean;
+                /**
+                 * Format: int64
+                 * @description Member who calls the event; Caller's Cut on the linked split follows it. Defaults to the
+                 *     creator.
+                 * @example 1
+                 */
+                caller_user_id: number;
                 /**
                  * Format: int64
                  * @description The base composition ID, or `None` for flash masses.
@@ -9669,6 +10700,69 @@ export interface components {
                 display_name: string;
                 /** @description Stable key (`regolamento`, `splits.paid`). */
                 key: string;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_PassDeliveryQueueItem: {
+            data: {
+                discord_role_id?: string | null;
+                kind: string;
+                /** Format: int32 */
+                level: number;
+                /** Format: int64 */
+                reward_id: number;
+                /** Format: int64 */
+                season_id: number;
+                title: string;
+                /** Format: int64 */
+                user_id: number;
+                /** Format: int32 */
+                user_level: number;
+                username: string;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_PassRewardView: {
+            data: {
+                /** Format: int64 */
+                achievement_definition_id?: number | null;
+                achievement_name?: string | null;
+                /** @description Granted by the system when the level is reached. */
+                automatic: boolean;
+                /** Format: int64 */
+                buff_definition_id?: number | null;
+                /** Format: int32 */
+                buff_duration_days?: number | null;
+                buff_name?: string | null;
+                description?: string | null;
+                /** @description Display only; roles are never assigned automatically. */
+                discord_role_id?: string | null;
+                /** Format: int64 */
+                id: number;
+                /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
+                kind: string;
+                /** Format: int32 */
+                level: number;
+                /** Format: int64 */
+                season_id: number;
+                /**
+                 * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
+                 *     `None` in the admin list.
+                 */
+                state?: string | null;
+                title: string;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -9990,6 +11084,24 @@ export interface components {
             /** @description Discord snowflake to grant `SuperAdmin`. */
             discord_id: string;
         };
+        /** @description Body to assign a buff. */
+        AssignBuffRequest: {
+            /** Format: int64 */
+            definition_id: number;
+            /** @description RFC 3339; defaults to now + the definition's duration. */
+            expires_at?: string | null;
+            /** @description Ignore the definition's default duration and keep it until revoked. */
+            permanent?: boolean;
+            /** @description Required. */
+            reason: string;
+            /** Format: int64 */
+            user_id: number;
+            /**
+             * Format: double
+             * @description Overrides the definition's default, within its limit.
+             */
+            value_percent?: number | null;
+        };
         /** @description Request body to add a gestionale role to a member. */
         AssignUserRoleRequest: {
             /** @description Internal gestionale role id to add. */
@@ -10114,6 +11226,11 @@ export interface components {
             length: number;
             /** @description Discord message id (idempotency key `msg:{message_id}`). */
             message_id: string;
+            /**
+             * @description Parent channel when the message was posted in a thread or forum post. Denying a channel
+             *     also denies its threads.
+             */
+            parent_channel_id?: string | null;
         };
         /** @description Result of a message XP attempt. Unlinked users are a silent no-op, not 401. */
         AwardMessageView: {
@@ -11040,6 +12157,72 @@ export interface components {
              */
             recipient_count: number;
         };
+        /** @description One assignment, with its definition's display data. */
+        BuffAssignmentView: {
+            /** @description Not revoked, started, and not expired. */
+            active: boolean;
+            assigned_by?: string | null;
+            /** Format: int64 */
+            assigned_by_user_id?: number | null;
+            created_at: string;
+            /** Format: int64 */
+            definition_id: number;
+            expires_at?: string | null;
+            icon?: string | null;
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            name: string;
+            reason: string;
+            revoke_reason?: string | null;
+            revoked_at?: string | null;
+            /** Format: int64 */
+            revoked_by_user_id?: number | null;
+            source: string;
+            source_ref?: string | null;
+            starts_at: string;
+            target: components["schemas"]["Target"];
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+            /** @example 5 */
+            value_percent: string;
+        };
+        /** @description A catalog entry. */
+        BuffDefinitionView: {
+            /**
+             * Format: int64
+             * @description Members holding it right now.
+             */
+            active_count: number;
+            archived_at?: string | null;
+            /** Format: int32 */
+            default_duration_days?: number | null;
+            description?: string | null;
+            icon?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @description Stable key of a system definition (`callers_cut`, `warn_xp_penalty`, ...). */
+            key?: string | null;
+            /** @description `buff` or `debuff`. */
+            kind: string;
+            /**
+             * @description Largest magnitude an officer may assign.
+             * @example 10
+             */
+            max_percent?: string | null;
+            name: string;
+            officer_assignable: boolean;
+            stacking: components["schemas"]["Stacking"];
+            /** @description System definitions are driven by rules and cannot be assigned by hand. */
+            system: boolean;
+            target: components["schemas"]["Target"];
+            /**
+             * @description Default percent; negative for debuffs.
+             * @example 5
+             */
+            value_percent: string;
+        };
         /**
          * @description Battle numbers attributed to the players who actually ran one build version.
          *
@@ -11922,6 +13105,11 @@ export interface components {
             /** @description Key of the dialog title. */
             title_key: string;
         };
+        /** @description Body to copy rewards between seasons. */
+        CopyPassRewardsRequest: {
+            /** Format: int64 */
+            from_season_id: number;
+        };
         /** @description A recommended counter to a scouted composition. */
         CounterSuggestion: {
             /**
@@ -11959,6 +13147,26 @@ export interface components {
              */
             wins: number;
         };
+        /** @description Body to create a definition. */
+        CreateAchievementDefinitionRequest: {
+            announce?: boolean;
+            category: string;
+            description?: string | null;
+            hidden?: boolean;
+            icon?: string | null;
+            key: string;
+            kind: string;
+            metric?: string | null;
+            name: string;
+            repeatable?: boolean;
+            scope: string;
+            /** Format: int64 */
+            threshold?: number | null;
+            /** Format: int32 */
+            tier?: number | null;
+            /** Format: int32 */
+            xp_reward: number;
+        };
         /** @description `POST /api/alliance/shares` body. */
         CreateAllianceShareRequest: {
             /**
@@ -11968,6 +13176,24 @@ export interface components {
             id: number;
             /** @description Artifact kind (`build`, `comp`, or `split`). */
             type: components["schemas"]["ArtifactType"];
+        };
+        /** @description Body to create a definition. */
+        CreateBuffDefinitionRequest: {
+            /** Format: int32 */
+            default_duration_days?: number | null;
+            description?: string | null;
+            icon?: string | null;
+            /** Format: double */
+            max_percent?: number | null;
+            name: string;
+            officer_assignable?: boolean | null;
+            stacking: components["schemas"]["Stacking"];
+            target: components["schemas"]["Target"];
+            /**
+             * Format: double
+             * @description Default percent; negative makes it a debuff.
+             */
+            value_percent: number;
         };
         /**
          * @description Request body to create a build category.
@@ -13297,6 +14523,15 @@ export interface components {
             /** @description The origin of the row. */
             source: components["schemas"]["SiphonedEntrySource"];
         };
+        /** @description Summary of one evaluator run. */
+        EvaluationSummary: {
+            /** Format: int64 */
+            backfilled: number;
+            /** Format: int64 */
+            unlocked: number;
+            /** Format: int64 */
+            xp_awarded: number;
+        };
         /** @description A battle linked to an event session. */
         EventBattleView: {
             /** @description `AlbionBB` opaque battle id. */
@@ -13971,6 +15206,13 @@ export interface components {
             auto_stop_deadline?: string | null;
             /** @description Whether this event is a priority call-to-arms announcement. */
             call_to_arms: boolean;
+            /**
+             * Format: int64
+             * @description Member who calls the event; Caller's Cut on the linked split follows it. Defaults to the
+             *     creator.
+             * @example 1
+             */
+            caller_user_id: number;
             /**
              * Format: int64
              * @description The base composition ID, or `None` for flash masses.
@@ -14824,6 +16066,54 @@ export interface components {
          * @enum {string}
          */
         FitStrategy: "greedy" | "best_fit";
+        /** @description `GET /api/progression/forecast/activity`. */
+        ForecastActivityView: {
+            /**
+             * Format: double
+             * @description Days already elapsed in the season.
+             */
+            elapsed_days: number;
+            /** @description Every active member with an account in the season, active or not in the window. */
+            members: components["schemas"]["ForecastMemberActivity"][];
+            season: components["schemas"]["SeasonView"];
+            /**
+             * Format: double
+             * @description Total length of the season in days.
+             */
+            season_days: number;
+            /**
+             * Format: double
+             * @description Days actually covered by the window.
+             */
+            window_days: number;
+            /** @description RFC 3339 start of the window (never before the season start). */
+            window_start: string;
+        };
+        /** @description One member's activity in the window. */
+        ForecastMemberActivity: {
+            /**
+             * Format: int64
+             * @description XP from achievement unlocks in the window.
+             */
+            achievement_xp: number;
+            /** @description Source key → number of awards in the window (`admin_adjust` and `achievement` excluded). */
+            actions: {
+                [key: string]: number;
+            };
+            /** Format: int32 */
+            current_level: number;
+            /** Format: int64 */
+            current_xp: number;
+            /**
+             * Format: double
+             * @description Applied ÷ base XP over the window: captures personal buffs and event multipliers. `1.0`
+             *     without data.
+             */
+            effective_multiplier: number;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
         /** @description Detail view including every participant. */
         GiveawayDetailView: components["schemas"]["GiveawayView"] & {
             /** @description Current entries, oldest first. */
@@ -14946,6 +16236,15 @@ export interface components {
             /** @description Winner display name, once drawn. */
             winner_username?: string | null;
         };
+        /** @description Body to grant an achievement by hand. */
+        GrantAchievementRequest: {
+            /** Format: int64 */
+            definition_id: number;
+            /** @description Required. */
+            reason: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         /** @description One member guild's contribution to an alliance [`BalanceSummary`]. */
         GuildBalanceBreakdown: {
             /** @description Display name of the member guild. */
@@ -15008,8 +16307,18 @@ export interface components {
         /** @description A configured progression tier; the optional Discord ID is display-only metadata. */
         GuildRankView: {
             discord_role_id?: string | null;
-            /** Format: int64 */
-            min_xp: number;
+            /**
+             * Format: int32
+             * @description Season level that grants the rank; the first rank is always level 1. `0` on input means
+             *     "derive it from `min_xp`" (ranks saved before ranks were anchored to levels).
+             */
+            min_level?: number;
+            /**
+             * Format: int64
+             * @description Season XP of `min_level` under the current curve. Derived on output, so changing the curve
+             *     moves ranks and levels together; read on input only when `min_level` is missing.
+             */
+            min_xp?: number;
             name: string;
         };
         /** @description The whole aggregate. */
@@ -15867,6 +17176,13 @@ export interface components {
             module: string;
             /** @description Shown to the actor. */
             visible: boolean;
+        };
+        /** @description The next Guild Pass reward, as the bot's `/rank` shows it. */
+        NextRewardView: {
+            kind: string;
+            /** Format: int32 */
+            level: number;
+            title: string;
         };
         /**
          * @description Kind of in-app notification. Stored as the `snake_case` string.
@@ -17058,6 +18374,133 @@ export interface components {
             /** @description Control-plane tenant id of the guild. */
             tenant_id: string;
         };
+        /** @description One unlocked reward waiting for an officer. */
+        PassDeliveryQueueItem: {
+            discord_role_id?: string | null;
+            kind: string;
+            /** Format: int32 */
+            level: number;
+            /** Format: int64 */
+            reward_id: number;
+            /** Format: int64 */
+            season_id: number;
+            title: string;
+            /** Format: int64 */
+            user_id: number;
+            /** Format: int32 */
+            user_level: number;
+            username: string;
+        };
+        /** @description A recorded delivery. */
+        PassDeliveryView: {
+            /** Format: int64 */
+            actor_user_id?: number | null;
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            note?: string | null;
+            /** Format: int64 */
+            reward_id: number;
+            status: string;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /** @description The caller's place on the track. */
+        PassMeView: {
+            /** @description Whether the caller has a linked Albion character (needed for fight XP). */
+            albion_linked: boolean;
+            guild_rank?: null | components["schemas"]["GuildRankView"];
+            /** Format: int32 */
+            level: number;
+            /**
+             * Format: int64
+             * @description XP of the current level's threshold, for the progress bar.
+             */
+            level_floor_xp: number;
+            /** Format: int64 */
+            lifetime_xp: number;
+            /**
+             * @description Live XP multiplier from buffs.
+             * @example 1.0
+             */
+            multiplier: string;
+            next_guild_rank?: null | components["schemas"]["GuildRankView"];
+            /**
+             * Format: int64
+             * @description Cumulative threshold of the next level (`0` at cap).
+             */
+            next_level_at: number;
+            /**
+             * Format: double
+             * @description Days the pace was measured over.
+             */
+            pace_window_days: number;
+            /**
+             * Format: double
+             * @description Average XP per day over the last 14 days, admin adjustments excluded. `None` with fewer
+             *     than 3 days of data.
+             */
+            pace_xp_per_day?: number | null;
+            /**
+             * Format: int64
+             * @description 1-based rank in the season, `None` without a season.
+             */
+            rank?: number | null;
+            /** Format: int64 */
+            xp: number;
+            /**
+             * Format: int64
+             * @description XP still needed for the next level (`0` at cap).
+             */
+            xp_to_next: number;
+        };
+        /** @description XP each source pays, as members need to know it. */
+        PassRatesView: {
+            /** Format: int32 */
+            event_complete: number;
+            /** Format: int32 */
+            event_create: number;
+            /** Format: int32 */
+            fight_attendance: number;
+            /** Format: int32 */
+            message: number;
+            /** Format: int32 */
+            message_cooldown_secs: number;
+            /** Format: int32 */
+            message_min_chars: number;
+            /** Format: int32 */
+            vod: number;
+        };
+        /** @description One reward on the track. */
+        PassRewardView: {
+            /** Format: int64 */
+            achievement_definition_id?: number | null;
+            achievement_name?: string | null;
+            /** @description Granted by the system when the level is reached. */
+            automatic: boolean;
+            /** Format: int64 */
+            buff_definition_id?: number | null;
+            /** Format: int32 */
+            buff_duration_days?: number | null;
+            buff_name?: string | null;
+            description?: string | null;
+            /** @description Display only; roles are never assigned automatically. */
+            discord_role_id?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
+            kind: string;
+            /** Format: int32 */
+            level: number;
+            /** Format: int64 */
+            season_id: number;
+            /**
+             * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
+             *     `None` in the admin list.
+             */
+            state?: string | null;
+            title: string;
+        };
         /** @description Body for `PATCH /api/alliances/{alliance_id}/members/{guild_id}`. */
         PatchAllianceMemberRequest: {
             /** @description Discord role snowflake on the alliance hub, or empty to clear. */
@@ -17095,6 +18538,12 @@ export interface components {
             rank_id?: string | null;
             /** @description Set to `active` or `suspended`. */
             status?: string | null;
+        };
+        /** @description `GET /api/progression/achievements/announcements/pending`. */
+        PendingAchievementAnnouncements: {
+            /** @description Where to post; `None` means nothing is posted (and the queue is left untouched). */
+            channel_id?: string | null;
+            items: components["schemas"]["AchievementAnnouncementView"][];
         };
         /**
          * @description Combat totals over a set of fights.
@@ -17458,6 +18907,20 @@ export interface components {
             /** @description A URI reference that identifies the problem type. */
             type: string;
         };
+        /** @description A member's achievements. */
+        ProfileAchievementsView: {
+            /**
+             * Format: int64
+             * @description Visible catalog size, for "12 / 48".
+             */
+            catalog_size: number;
+            earned: components["schemas"]["UserAchievementView"][];
+            progress: components["schemas"]["AchievementProgressView"][];
+            /** @description The three rarest unlocks. */
+            showcase: components["schemas"]["UserAchievementView"][];
+            /** Format: int64 */
+            user_id: number;
+        };
         /** @description The caller's (or a target user's) season XP snapshot. */
         ProgressionMeView: {
             guild_rank?: null | components["schemas"]["GuildRankView"];
@@ -17476,11 +18939,13 @@ export interface components {
              * @example 1.0
              */
             multiplier: string;
+            next_guild_rank?: null | components["schemas"]["GuildRankView"];
             /**
              * Format: int64
              * @description Cumulative threshold of the next level (`0` at cap).
              */
             next_level_at: number;
+            next_reward?: null | components["schemas"]["NextRewardView"];
             /**
              * Format: int64
              * @description 1-based rank in the season by XP, `None` if no season.
@@ -17498,8 +18963,32 @@ export interface components {
              */
             xp_to_next: number;
         };
+        /** @description `GET /api/progression/pass`. */
+        ProgressionPassView: {
+            /**
+             * Format: int64
+             * @description Whole days until the season ends.
+             */
+            days_left?: number | null;
+            /** @description Every level from 1 to `max_level` with its cumulative XP. */
+            levels: components["schemas"]["LevelThresholdView"][];
+            /** Format: int32 */
+            max_level: number;
+            me: components["schemas"]["PassMeView"];
+            ranks: components["schemas"]["GuildRankView"][];
+            rates: components["schemas"]["PassRatesView"];
+            rewards: components["schemas"]["PassRewardView"][];
+            season?: null | components["schemas"]["SeasonView"];
+            /**
+             * Format: double
+             * @description Share of the season already elapsed, `0..=1`.
+             */
+            season_progress?: number | null;
+        };
         /** @description Guild-wide progression knobs plus a short curve preview. */
         ProgressionSettingsView: {
+            /** @description Discord channel where rare achievement unlocks are announced. */
+            discord_achievements_channel_id?: string | null;
             /** @description Ordered progression tiers. Discord mappings never trigger role mutations. */
             guild_ranks: components["schemas"]["GuildRankView"][];
             /** @description First 20 (or `max_level`) thresholds for the admin preview table. */
@@ -17535,7 +19024,7 @@ export interface components {
             xp_base: number;
             /**
              * Format: int32
-             * @description XP for still being on the roster at event stop.
+             * @description XP for being on the roster at stop (attendance required when battle data exists).
              */
             xp_event_complete: number;
             /**
@@ -17544,15 +19033,15 @@ export interface components {
              */
             xp_event_create: number;
             /**
-             * Format: int32
-             * @description XP for joining an event.
-             */
-            xp_event_join: number;
-            /**
              * @description Curve exponent.
              * @example 1.5
              */
             xp_exponent: string;
+            /**
+             * Format: int32
+             * @description XP for verified attendance in the event's linked battles.
+             */
+            xp_fight_attendance: number;
             /**
              * Format: int32
              * @description XP per eligible Discord message.
@@ -17581,6 +19070,14 @@ export interface components {
              * @description How many rows flipped from unread to read.
              */
             updated: number;
+        };
+        /** @description Body to record a delivery decision. */
+        RecordPassDeliveryRequest: {
+            note?: string | null;
+            /** @description `delivered` or `skipped`. */
+            status: string;
+            /** Format: int64 */
+            user_id: number;
         };
         RecordVodForumPostRequest: {
             /** @description Discord thread snowflake created for the VOD post. */
@@ -17985,6 +19482,20 @@ export interface components {
             wins: number;
             worst_fight?: null | components["schemas"]["FightSummary"];
         };
+        /** @description The outcome for one target. */
+        Resolved: {
+            /** @description Whether the caps cut the raw sum. */
+            capped: boolean;
+            /** @description The buffs that counted, in a stable order. */
+            counted: components["schemas"]["ActiveBuff"][];
+            /** @description Target resolved. */
+            target: components["schemas"]["Target"];
+            /**
+             * @description Sum of the counted buffs after the target's caps.
+             * @example 3
+             */
+            total_percent: string;
+        };
         /** @description One resolved damage or healing line, after every multiplier. */
         ResolvedAttributeChange: {
             attribute: string;
@@ -18054,6 +19565,16 @@ export interface components {
         RetryVodForumPostRequest: {
             /** @description Operator confirmed that all bot workers are stopped and no post exists. */
             confirm_no_post: boolean;
+        };
+        /** @description Body to revoke an unlock. */
+        RevokeAchievementRequest: {
+            /** @description Required. */
+            reason: string;
+        };
+        /** @description Body to revoke an assignment. */
+        RevokeBuffRequest: {
+            /** @description Required. */
+            reason: string;
         };
         /** @description One role and the permissions currently granted to it. */
         RolePermissionsView: {
@@ -18597,6 +20118,18 @@ export interface components {
          * @enum {string}
          */
         SpecSource: "max" | "fixed";
+        /** @description One buff on a split participant, as the split page and the bot show it. */
+        SplitBuffView: {
+            icon?: string | null;
+            name: string;
+            /**
+             * @description Percent added to the participant's weight; negative for debuffs.
+             * @example 3
+             */
+            percent: string;
+            /** @description `rule` (Caller's Cut), `manual`, `pass_reward`, `guild_rank`, ... */
+            source: string;
+        };
         /** @description A split's full detail, including participants. */
         SplitDetail: components["schemas"]["SplitSummary"] & {
             /**
@@ -18717,9 +20250,22 @@ export interface components {
         };
         /** @description A participant's weight-based share within a split. */
         SplitParticipantView: {
+            /**
+             * @description Share minus the share with no buffs on anyone; negative for participants funding others'
+             *     buffs. `None` without buffs in the split or before the net is known.
+             * @example 14229.00
+             */
+            buff_delta?: string | null;
+            /** @description Split-weight buffs on this participant (live while open, frozen once paid). */
+            buffs: components["schemas"]["SplitBuffView"][];
             credit_status?: null | components["schemas"]["TransactionStatus"];
             /** @description The participant's Discord snowflake, when the account is linked. */
             discord_id?: string | null;
+            /**
+             * @description `weight × (1 + Σbuffs)`: the weight the net is actually divided by.
+             * @example 12.70
+             */
+            effective_weight: string;
             /**
              * @description The computed share amount. Populated once the split is completed.
              * @example 16.66
@@ -18853,6 +20399,11 @@ export interface components {
             /** @description Monotonic change timestamp used by incremental bot synchronization. */
             updated_at: string;
         };
+        /**
+         * @description How several assignments of the same definition combine.
+         * @enum {string}
+         */
+        Stacking: "stack" | "max" | "unique";
         /** @description Status change of an executed action. */
         StateChange: {
             /** @description Status before the action. */
@@ -18916,6 +20467,11 @@ export interface components {
          * @enum {string}
          */
         SyncKind: "event" | "split";
+        /**
+         * @description What a buff changes.
+         * @enum {string}
+         */
+        Target: "split_weight" | "xp_multiplier" | "regear_credits" | "regear_coverage";
         /** @description Target state exposed to event owners and administrators. */
         TargetStatus: {
             /**
@@ -19336,10 +20892,52 @@ export interface components {
              */
             count: number;
         };
+        /** @description Partial update of a definition. Key, scope, kind and metric are fixed once created. */
+        UpdateAchievementDefinitionRequest: {
+            announce?: boolean | null;
+            /** @description `true` retires it (existing unlocks stay on profiles), `false` restores it. */
+            archived?: boolean | null;
+            category?: string | null;
+            description?: string | null;
+            hidden?: boolean | null;
+            icon?: string | null;
+            name?: string | null;
+            repeatable?: boolean | null;
+            /** Format: int64 */
+            threshold?: number | null;
+            /** Format: int32 */
+            tier?: number | null;
+            /** Format: int32 */
+            xp_reward?: number | null;
+        };
         /** @description Request body for the `AutoRole` configuration endpoint. */
         UpdateAutoRoleRequest: {
             /** @description Discord role snowflake; an empty string disables `AutoRole`. */
             discord_auto_role_id: string;
+        };
+        /** @description Partial update of an active assignment. */
+        UpdateBuffAssignmentRequest: {
+            /** @description RFC 3339; an empty string removes the expiry. */
+            expires_at?: string | null;
+            reason?: string | null;
+            /** Format: double */
+            value_percent?: number | null;
+        };
+        /** @description Partial update of a definition. `max_percent`/`default_duration_days` set to 0 clear them. */
+        UpdateBuffDefinitionRequest: {
+            /** @description `true` retires the definition, `false` restores it. */
+            archived?: boolean | null;
+            /** Format: int32 */
+            default_duration_days?: number | null;
+            description?: string | null;
+            icon?: string | null;
+            /** Format: double */
+            max_percent?: number | null;
+            name?: string | null;
+            officer_assignable?: boolean | null;
+            stacking?: null | components["schemas"]["Stacking"];
+            /** Format: double */
+            value_percent?: number | null;
         };
         /**
          * @description Request body to update a build category.
@@ -19486,6 +21084,11 @@ export interface components {
             alliance_discord_message_id?: string | null;
             /** @description Whether this event should be treated as a call-to-arms announcement. */
             call_to_arms?: boolean | null;
+            /**
+             * Format: int64
+             * @description Member who calls the event (Caller's Cut on the linked split). `0` resets to the creator.
+             */
+            caller_user_id?: number | null;
             /**
              * Format: int64
              * @description The new base composition ID.
@@ -19667,6 +21270,8 @@ export interface components {
         };
         /** @description Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged. */
         UpdateProgressionSettingsRequest: {
+            /** @description Achievement announcement channel id. Empty string clears. */
+            discord_achievements_channel_id?: string | null;
             /** @description Replace the ordered guild rank configuration. */
             guild_ranks?: components["schemas"]["GuildRankView"][] | null;
             /**
@@ -19709,15 +21314,15 @@ export interface components {
              */
             xp_event_create?: number | null;
             /**
-             * Format: int32
-             * @description Event-join XP rate. Must be ≥ 0.
-             */
-            xp_event_join?: number | null;
-            /**
              * Format: double
              * @description New curve exponent. Must be ≥ 1.
              */
             xp_exponent?: number | null;
+            /**
+             * Format: int32
+             * @description Verified-attendance XP rate. Must be ≥ 0.
+             */
+            xp_fight_attendance?: number | null;
             /**
              * Format: int32
              * @description Message XP rate. Must be ≥ 0.
@@ -19992,6 +21597,49 @@ export interface components {
              */
             weight: string;
         };
+        /** @description Body to create or replace a reward. */
+        UpsertPassRewardRequest: {
+            /** Format: int64 */
+            achievement_definition_id?: number | null;
+            /** Format: int64 */
+            buff_definition_id?: number | null;
+            /** Format: int32 */
+            buff_duration_days?: number | null;
+            description?: string | null;
+            discord_role_id?: string | null;
+            kind: string;
+            /** Format: int32 */
+            level: number;
+            title: string;
+        };
+        /** @description One unlock on a profile. */
+        UserAchievementView: {
+            category: string;
+            /** Format: int64 */
+            definition_id: number;
+            description?: string | null;
+            earned_at: string;
+            granted_by?: string | null;
+            icon?: string | null;
+            /** Format: int64 */
+            id: number;
+            key: string;
+            kind: string;
+            name: string;
+            /** Format: double */
+            rarity_percent: number;
+            reason?: string | null;
+            scope: string;
+            /** Format: int64 */
+            season_id?: number | null;
+            season_name?: string | null;
+            /** @description `auto`, `manual`, `backfill` or `pass_reward`. */
+            source: string;
+            /** Format: int32 */
+            tier?: number | null;
+            /** Format: int64 */
+            xp_awarded: number;
+        };
         /** @description The user block, present on `GET /api/me/capabilities` only. */
         UserBlock: {
             /** @description Owner of the tenant. */
@@ -20004,6 +21652,13 @@ export interface components {
              * Format: int64
              * @description Local `users.id`.
              */
+            user_id: number;
+        };
+        /** @description A member's active buffs and what they add up to per target. */
+        UserBuffsView: {
+            buffs: components["schemas"]["ActiveBuff"][];
+            totals: components["schemas"]["Resolved"][];
+            /** Format: int64 */
             user_id: number;
         };
         /** @description Filters that can be applied when listing users. */
@@ -20444,7 +22099,7 @@ export interface components {
          * @description Why a ledger row was written.
          * @enum {string}
          */
-        XpSource: "message" | "event_create" | "event_join" | "event_complete" | "vod" | "admin_adjust";
+        XpSource: "message" | "event_create" | "fight_attendance" | "event_complete" | "vod" | "admin_adjust" | "achievement";
     };
     responses: never;
     parameters: never;
@@ -32340,6 +33995,352 @@ export interface operations {
             };
         };
     };
+    list_pending_achievement_announcements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending announcements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PendingAchievementAnnouncements"];
+                };
+            };
+        };
+    };
+    ack_achievement_announcement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Unlock id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acknowledged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_bool"];
+                };
+            };
+        };
+    };
+    list_achievement_definitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Include retired definitions (admins only). */
+                include_archived: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_AchievementDefinitionView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_achievement_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAchievementDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AchievementDefinitionView"];
+                };
+            };
+            /** @description Invalid definition */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Key already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_achievement_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAchievementDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AchievementDefinitionView"];
+                };
+            };
+            /** @description Invalid update */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    evaluate_achievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_EvaluationSummary"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    grant_achievement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantAchievementRequest"];
+            };
+        };
+        responses: {
+            /** @description Granted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_UserAchievementView"];
+                };
+            };
+            /** @description Invalid grant */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already held */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revoke_achievement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Unlock id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeAchievementRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_bool"];
+                };
+            };
+            /** @description Already revoked */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_user_achievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Achievements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProfileAchievementsView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     award_message: {
         parameters: {
             query?: never;
@@ -32364,6 +34365,402 @@ export interface operations {
             };
             /** @description Invalid or missing bot secret */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_buff_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Only this member. */
+                user_id: number | null;
+                /** @description Only live assignments (default `true`). */
+                active_only: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assignments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_BuffAssignmentView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    assign_buff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignBuffRequest"];
+            };
+        };
+        responses: {
+            /** @description Assigned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BuffAssignmentView"];
+                };
+            };
+            /** @description Invalid assignment */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_buff_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Assignment id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBuffAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BuffAssignmentView"];
+                };
+            };
+            /** @description Invalid update */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revoke_buff_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Assignment id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeBuffRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BuffAssignmentView"];
+                };
+            };
+            /** @description Already revoked */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_buff_definitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Include retired definitions. */
+                include_archived: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_BuffDefinitionView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_buff_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBuffDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BuffDefinitionView"];
+                };
+            };
+            /** @description Invalid definition */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_buff_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBuffDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BuffDefinitionView"];
+                };
+            };
+            /** @description Invalid update */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_user_buffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Buffs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_UserBuffsView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_forecast_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season to measure. Defaults to the covering season, else the latest. */
+                season_id: number | null;
+                /** @description Days of activity to look back over (7-60, default 14). */
+                window_days: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ForecastActivityView"];
+                };
+            };
+            /** @description No season */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32456,6 +34853,225 @@ export interface operations {
             };
             /** @description Forbidden - lacks progression.view */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_progression_pass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pass */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProgressionPassView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_pass_delivery_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season to read. Defaults to the covering season. */
+                season_id: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_PassDeliveryQueueItem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_pass_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertPassRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PassRewardView"];
+                };
+            };
+            /** @description Invalid reward */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_pass_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_bool"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    record_pass_delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPassDeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PassDeliveryView"];
+                };
+            };
+            /** @description Not unlocked or automatic */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32658,6 +35274,146 @@ export interface operations {
             };
             /** @description Season not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_pass_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_PassRewardView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Season not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_pass_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertPassRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PassRewardView"];
+                };
+            };
+            /** @description Invalid reward */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Season not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    copy_pass_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyPassRewardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Rewards of the target season */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_PassRewardView"];
+                };
+            };
+            /** @description Invalid copy */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

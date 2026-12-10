@@ -42,6 +42,18 @@ export const progression: Copy['progression'] = {
     multiplier: 'moltiplicatore ×{multiplier}',
     toNext: '{xp} XP al livello {level}',
     maxLevel: 'Hai raggiunto il livello massimo',
+    nextRank: 'Prossimo grado **{rank}** al livello {level} · mancano {xp} XP',
+    nextRankAt: 'Prossimo grado **{rank}** al livello {level}',
+    nextReward: 'Prossima ricompensa **{title}** al livello {level} · {kind}',
+    rewardKind: {
+      title: 'titolo',
+      discord_role: 'ruolo Discord',
+      silver: 'argento',
+      item: 'oggetto',
+      buff: 'buff',
+      achievement: 'traguardo',
+      other: 'ricompensa',
+    },
     noSeasonTitle: 'Nessuna stagione attiva',
     noSeasonBody: 'Quando gli admin aprono una stagione, qui compaiono XP e livelli.',
   },
@@ -75,5 +87,11 @@ export const progression: Copy['progression'] = {
   notMember: {
     title: '{user} non è in questo server',
     body: 'Solo i membri di questo server hanno XP stagionali.',
+  },
+  achievement: {
+    area: 'Traguardo',
+    earned: '{user} ha ottenuto questo traguardo.',
+    tier: 'Tier {tier}',
+    rarity: 'posseduto da {percent}% dei membri',
   },
 };

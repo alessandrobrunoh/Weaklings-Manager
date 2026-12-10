@@ -172,8 +172,14 @@ export interface SplitParticipant {
   username: string;
   discord_id?: string | null;
   weight: number;
+  /** `weight × (1 + Σbuffs)`; absent on payloads older than buffs. */
+  effective_weight?: DecimalValue;
   share_amount: DecimalValue | null;
   credit_status?: SplitParticipantCreditStatus | null;
+  /** Split-weight buffs on this participant (live while open, frozen once paid). */
+  buffs?: Array<{ name: string; icon?: string | null; percent: DecimalValue; source: string }>;
+  /** Share minus the share with no buffs on anyone; `null` without buffs or before the net is known. */
+  buff_delta?: DecimalValue | null;
 }
 
 export interface SplitDetail {
@@ -654,6 +660,8 @@ export interface ProgressionMeView {
   rank?: number | null;
   multiplier: string | number;
   lifetime_xp: number;
+  next_guild_rank?: { name: string; min_level?: number; min_xp?: number; discord_role_id?: string | null } | null;
+  next_reward?: { level: number; title: string; kind: string } | null;
 }
 
 export interface ProgressionLeaderboardEntry {
@@ -668,6 +676,8 @@ export interface AwardMessageRequest {
   discord_id: string;
   message_id: string;
   channel_id: string;
+  /** Parent channel of a thread or forum post, so denying a channel also denies its threads. */
+  parent_channel_id?: string | null;
   length: number;
 }
 

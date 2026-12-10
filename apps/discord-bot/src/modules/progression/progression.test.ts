@@ -90,6 +90,43 @@ test('/rank shows the caller, with the bar and the position out of the ranked me
   assert.match(text, /1580 XP al livello 15/);
 });
 
+test('/rank shows the next guild rank with the XP still missing and the next pass reward', async () => {
+  const api = new FakeActorApi()
+    .on('GET', 'api/progression/me', snapshot({
+      level: 14,
+      xp: 8420,
+      next_level_at: 10000,
+      xp_to_next: 1580,
+      next_guild_rank: { name: 'Veteran', min_level: 16, min_xp: 12000, discord_role_id: null },
+      next_reward: { level: 15, title: 'Swift mount', kind: 'item' },
+    }))
+    .on('GET', 'api/progression/leaderboard', { items: [], total_items: 84, total_pages: 84, current_page: 1, limit: 1 });
+  const { router } = testRouter({ api, caps: { permissions: ['progression.view'] } });
+  const interaction = fakeCommand({ name: 'rank' }) as Fake;
+  await router.dispatch(interaction);
+  const text = textOf(interaction.of('editReply')[0]);
+  assert.match(text, /Next rank \*\*Veteran\*\* at level 16 · 3,580 XP to go/);
+  assert.match(text, /Next reward \*\*Swift mount\*\* at level 15 · item/);
+
+  const it = fakeCommand({ name: 'rank', locale: 'it' }) as Fake;
+  await router.dispatch(it);
+  const itText = textOf(it.of('editReply')[0]);
+  assert.match(itText, /Prossimo grado \*\*Veteran\*\* al livello 16 · mancano 3580 XP/);
+  assert.match(itText, /Prossima ricompensa \*\*Swift mount\*\* al livello 15 · oggetto/);
+});
+
+test('/rank leaves the rank and reward lines out at the top rank and with no reward ahead', async () => {
+  const api = new FakeActorApi()
+    .on('GET', 'api/progression/me', snapshot({ next_guild_rank: null, next_reward: null }))
+    .on('GET', 'api/progression/leaderboard', { items: [], total_items: 30, total_pages: 30, current_page: 1, limit: 1 });
+  const { router } = testRouter({ api, caps: { permissions: ['progression.view'] } });
+  const interaction = fakeCommand({ name: 'rank' }) as Fake;
+  await router.dispatch(interaction);
+  const text = textOf(interaction.of('editReply')[0]);
+  assert.doesNotMatch(text, /Next rank/);
+  assert.doesNotMatch(text, /Next reward/);
+});
+
 test("/rank member: needs progression.adjust or warns.view, checked before the member row is touched", async () => {
   const api = new FakeActorApi()
     .on('POST', 'api/members/ensure', { user_id: 41, created: false, active: true })

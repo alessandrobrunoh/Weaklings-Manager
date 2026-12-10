@@ -682,6 +682,7 @@ async fn editing_the_event_comp_changes_the_first_party() {
                 description: None,
                 call_to_arms: None,
                 regear: None,
+                caller_user_id: None,
                 comp_id: Some(new),
                 event_date_utc: None,
                 mass_time_utc: None,

@@ -31,6 +31,8 @@ pub fn router() -> Router {
         .route("/users/{id}", get(get_user))
         .route("/users/{id}/ledger", get(get_user_ledger))
         .route("/users/{id}/adjust", post(adjust_user))
+        .merge(super::routes::router())
+        .nest("/buffs", backend_buffs::router())
 }
 
 /// Query for `GET /api/progression/leaderboard`.

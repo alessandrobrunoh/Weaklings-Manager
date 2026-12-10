@@ -50,6 +50,11 @@ export const ADMIN_ACCESS_PERMISSIONS = [
   'bank.withdraw.accept',
   'banklog.view',
   'giveaways.view',
+  'achievements.grant',
+  'achievements.manage',
+  'buffs.view',
+  'buffs.assign',
+  'buffs.manage',
 ] as const;
 
 /**
@@ -310,6 +315,24 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
     labelKey: 'nav.admin.progression',
     hintKey: 'admin.hub.progressionHint',
     permissions: ['progression.settings.manage'],
+    featureKey: 'progression',
+    hiddenForAlliance: true,
+  },
+  {
+    path: '/admin/achievements',
+    icon: 'sparkles',
+    labelKey: 'nav.admin.achievements',
+    hintKey: 'admin.hub.achievementsHint',
+    permissions: ['achievements.grant', 'achievements.manage'],
+    featureKey: 'progression',
+    hiddenForAlliance: true,
+  },
+  {
+    path: '/admin/buffs',
+    icon: 'zap',
+    labelKey: 'nav.admin.buffs',
+    hintKey: 'admin.hub.buffsHint',
+    permissions: ['buffs.view', 'buffs.assign', 'buffs.manage'],
     featureKey: 'progression',
     hiddenForAlliance: true,
   },

@@ -75,6 +75,231 @@
         },
         "type": "object"
       },
+      "AchievementAnnouncementView": {
+        "description": "One rare unlock the bot still has to post.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rarity_percent": {
+            "format": "double",
+            "type": "number"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "tier": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "xp_awarded": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "username",
+          "name",
+          "scope",
+          "rarity_percent",
+          "xp_awarded"
+        ],
+        "type": "object"
+      },
+      "AchievementDefinitionView": {
+        "description": "A catalog entry.",
+        "properties": {
+          "announce": {
+            "type": "boolean"
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "holders": {
+            "description": "Members holding it (this season for seasonal ones).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "`auto` or `manual`.",
+            "type": "string"
+          },
+          "metric": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "rarity_percent": {
+            "description": "`holders` as a share of active members, in percent.",
+            "format": "double",
+            "type": "number"
+          },
+          "repeatable": {
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "`seasonal` or `permanent`.",
+            "type": "string"
+          },
+          "threshold": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tier": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "xp_reward": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "category",
+          "scope",
+          "kind",
+          "xp_reward",
+          "hidden",
+          "repeatable",
+          "announce",
+          "holders",
+          "rarity_percent"
+        ],
+        "type": "object"
+      },
+      "AchievementProgressView": {
+        "description": "Progress toward the next tier of an automatic family.",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "current": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "definition_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "threshold": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tier": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "definition_id",
+          "key",
+          "name",
+          "category",
+          "scope",
+          "current",
+          "threshold"
+        ],
+        "type": "object"
+      },
       "ActionDescriptor": {
         "description": "One action evaluated for one entity and one actor.",
         "properties": {
@@ -269,6 +494,68 @@
           "entity",
           "actions",
           "effects"
+        ],
+        "type": "object"
+      },
+      "ActiveBuff": {
+        "description": "One active buff on one member, already filtered by time and revocation.",
+        "properties": {
+          "assignment_id": {
+            "description": "Assignment row; `None` for rules computed on the fly (Caller's Cut).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "definition_id": {
+            "description": "Catalog entry.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "When it ends, RFC 3339; `None` until revoked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "description": "Icon name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Display name.",
+            "type": "string"
+          },
+          "source": {
+            "description": "`manual`, `guild_rank`, `pass_reward`, `warn`, `rule` or `legacy`.",
+            "type": "string"
+          },
+          "stacking": {
+            "$ref": "#/components/schemas/Stacking",
+            "description": "How it combines with other assignments of the same definition."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target",
+            "description": "What it changes."
+          },
+          "value_percent": {
+            "description": "Percent; negative for debuffs.",
+            "example": "3",
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition_id",
+          "name",
+          "target",
+          "stacking",
+          "value_percent",
+          "source"
         ],
         "type": "object"
       },
@@ -3547,6 +3834,122 @@
         ],
         "type": "object"
       },
+      "ApiResponse_AchievementDefinitionView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "A catalog entry.",
+            "properties": {
+              "announce": {
+                "type": "boolean"
+              },
+              "archived_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "holders": {
+                "description": "Members holding it (this season for seasonal ones).",
+                "format": "int64",
+                "type": "integer"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "description": "`auto` or `manual`.",
+                "type": "string"
+              },
+              "metric": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rarity_percent": {
+                "description": "`holders` as a share of active members, in percent.",
+                "format": "double",
+                "type": "number"
+              },
+              "repeatable": {
+                "type": "boolean"
+              },
+              "scope": {
+                "description": "`seasonal` or `permanent`.",
+                "type": "string"
+              },
+              "threshold": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "tier": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "xp_reward": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "key",
+              "name",
+              "category",
+              "scope",
+              "kind",
+              "xp_reward",
+              "hidden",
+              "repeatable",
+              "announce",
+              "holders",
+              "rarity_percent"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_AlbionSearchResult": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -3869,6 +4272,240 @@
                 ]
               }
             },
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_BuffAssignmentView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "One assignment, with its definition's display data.",
+            "properties": {
+              "active": {
+                "description": "Not revoked, started, and not expired.",
+                "type": "boolean"
+              },
+              "assigned_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "assigned_by_user_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "revoke_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revoked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revoked_by_user_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": "string"
+              },
+              "source_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "starts_at": {
+                "type": "string"
+              },
+              "target": {
+                "$ref": "#/components/schemas/Target"
+              },
+              "user_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "username": {
+                "type": "string"
+              },
+              "value_percent": {
+                "example": "5",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "user_id",
+              "username",
+              "definition_id",
+              "name",
+              "kind",
+              "target",
+              "value_percent",
+              "starts_at",
+              "source",
+              "reason",
+              "created_at",
+              "active"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_BuffDefinitionView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "A catalog entry.",
+            "properties": {
+              "active_count": {
+                "description": "Members holding it right now.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "archived_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "default_duration_days": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "key": {
+                "description": "Stable key of a system definition (`callers_cut`, `warn_xp_penalty`, ...).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "`buff` or `debuff`.",
+                "type": "string"
+              },
+              "max_percent": {
+                "description": "Largest magnitude an officer may assign.",
+                "example": "10",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "officer_assignable": {
+                "type": "boolean"
+              },
+              "stacking": {
+                "$ref": "#/components/schemas/Stacking"
+              },
+              "system": {
+                "description": "System definitions are driven by rules and cannot be assigned by hand.",
+                "type": "boolean"
+              },
+              "target": {
+                "$ref": "#/components/schemas/Target"
+              },
+              "value_percent": {
+                "description": "Default percent; negative for debuffs.",
+                "example": "5",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "target",
+              "value_percent",
+              "stacking",
+              "officer_assignable",
+              "system",
+              "active_count"
+            ],
             "type": "object"
           },
           "status": {
@@ -4270,6 +4907,43 @@
         ],
         "type": "object"
       },
+      "ApiResponse_EvaluationSummary": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Summary of one evaluator run.",
+            "properties": {
+              "backfilled": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "unlocked": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "xp_awarded": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "unlocked",
+              "backfilled",
+              "xp_awarded"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_EventRosterRoleView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -4654,6 +5328,63 @@
               "fight_id",
               "deleted_fight_ids",
               "battle_ids"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ForecastActivityView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/progression/forecast/activity`.",
+            "properties": {
+              "elapsed_days": {
+                "description": "Days already elapsed in the season.",
+                "format": "double",
+                "type": "number"
+              },
+              "members": {
+                "description": "Every active member with an account in the season, active or not in the window.",
+                "items": {
+                  "$ref": "#/components/schemas/ForecastMemberActivity"
+                },
+                "type": "array"
+              },
+              "season": {
+                "$ref": "#/components/schemas/SeasonView"
+              },
+              "season_days": {
+                "description": "Total length of the season in days.",
+                "format": "double",
+                "type": "number"
+              },
+              "window_days": {
+                "description": "Days actually covered by the window.",
+                "format": "double",
+                "type": "number"
+              },
+              "window_start": {
+                "description": "RFC 3339 start of the window (never before the season start).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "season",
+              "window_start",
+              "window_days",
+              "season_days",
+              "elapsed_days",
+              "members"
             ],
             "type": "object"
           },
@@ -6067,6 +6798,204 @@
         ],
         "type": "object"
       },
+      "ApiResponse_PassDeliveryView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "A recorded delivery.",
+            "properties": {
+              "actor_user_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reward_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "user_id": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "reward_id",
+              "user_id",
+              "status",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_PassRewardView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "One reward on the track.",
+            "properties": {
+              "achievement_definition_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "achievement_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "automatic": {
+                "description": "Granted by the system when the level is reached.",
+                "type": "boolean"
+              },
+              "buff_definition_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "buff_duration_days": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "buff_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "discord_role_id": {
+                "description": "Display only; roles are never assigned automatically.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kind": {
+                "description": "`title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.",
+                "type": "string"
+              },
+              "level": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "season_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "description": "For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.\n`None` in the admin list.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "season_id",
+              "level",
+              "title",
+              "kind",
+              "automatic"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_PendingAchievementAnnouncements": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/progression/achievements/announcements/pending`.",
+            "properties": {
+              "channel_id": {
+                "description": "Where to post; `None` means nothing is posted (and the queue is left untouched).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/AchievementAnnouncementView"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_PermissionMatrix": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -6233,12 +7162,158 @@
         ],
         "type": "object"
       },
+      "ApiResponse_ProfileAchievementsView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "A member's achievements.",
+            "properties": {
+              "catalog_size": {
+                "description": "Visible catalog size, for \"12 / 48\".",
+                "format": "int64",
+                "type": "integer"
+              },
+              "earned": {
+                "items": {
+                  "$ref": "#/components/schemas/UserAchievementView"
+                },
+                "type": "array"
+              },
+              "progress": {
+                "items": {
+                  "$ref": "#/components/schemas/AchievementProgressView"
+                },
+                "type": "array"
+              },
+              "showcase": {
+                "description": "The three rarest unlocks.",
+                "items": {
+                  "$ref": "#/components/schemas/UserAchievementView"
+                },
+                "type": "array"
+              },
+              "user_id": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "user_id",
+              "earned",
+              "showcase",
+              "progress",
+              "catalog_size"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ProgressionPassView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/progression/pass`.",
+            "properties": {
+              "days_left": {
+                "description": "Whole days until the season ends.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "levels": {
+                "description": "Every level from 1 to `max_level` with its cumulative XP.",
+                "items": {
+                  "$ref": "#/components/schemas/LevelThresholdView"
+                },
+                "type": "array"
+              },
+              "max_level": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "me": {
+                "$ref": "#/components/schemas/PassMeView"
+              },
+              "ranks": {
+                "items": {
+                  "$ref": "#/components/schemas/GuildRankView"
+                },
+                "type": "array"
+              },
+              "rates": {
+                "$ref": "#/components/schemas/PassRatesView"
+              },
+              "rewards": {
+                "items": {
+                  "$ref": "#/components/schemas/PassRewardView"
+                },
+                "type": "array"
+              },
+              "season": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SeasonView",
+                    "description": "Season covering now, if any."
+                  }
+                ]
+              },
+              "season_progress": {
+                "description": "Share of the season already elapsed, `0..=1`.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "max_level",
+              "levels",
+              "ranks",
+              "rates",
+              "rewards",
+              "me"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_ProgressionSettingsView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
           "data": {
             "description": "Guild-wide progression knobs plus a short curve preview.",
             "properties": {
+              "discord_achievements_channel_id": {
+                "description": "Discord channel where rare achievement unlocks are announced.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "guild_ranks": {
                 "description": "Ordered progression tiers. Discord mappings never trigger role mutations.",
                 "items": {
@@ -6293,7 +7368,7 @@
                 "type": "integer"
               },
               "xp_event_complete": {
-                "description": "XP for still being on the roster at event stop.",
+                "description": "XP for being on the roster at stop (attendance required when battle data exists).",
                 "format": "int32",
                 "type": "integer"
               },
@@ -6302,15 +7377,15 @@
                 "format": "int32",
                 "type": "integer"
               },
-              "xp_event_join": {
-                "description": "XP for joining an event.",
-                "format": "int32",
-                "type": "integer"
-              },
               "xp_exponent": {
                 "description": "Curve exponent.",
                 "example": "1.5",
                 "type": "string"
+              },
+              "xp_fight_attendance": {
+                "description": "XP for verified attendance in the event's linked battles.",
+                "format": "int32",
+                "type": "integer"
               },
               "xp_message": {
                 "description": "XP per eligible Discord message.",
@@ -6329,7 +7404,7 @@
               "max_level",
               "xp_message",
               "xp_event_create",
-              "xp_event_join",
+              "xp_fight_attendance",
               "xp_event_complete",
               "xp_vod",
               "message_cooldown_secs",
@@ -7135,6 +8210,162 @@
         ],
         "type": "object"
       },
+      "ApiResponse_UserAchievementView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "One unlock on a profile.",
+            "properties": {
+              "category": {
+                "type": "string"
+              },
+              "definition_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "earned_at": {
+                "type": "string"
+              },
+              "granted_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "rarity_percent": {
+                "format": "double",
+                "type": "number"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope": {
+                "type": "string"
+              },
+              "season_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "season_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "description": "`auto`, `manual`, `backfill` or `pass_reward`.",
+                "type": "string"
+              },
+              "tier": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "xp_awarded": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "definition_id",
+              "key",
+              "name",
+              "category",
+              "scope",
+              "kind",
+              "earned_at",
+              "source",
+              "xp_awarded",
+              "rarity_percent"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_UserBuffsView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "A member's active buffs and what they add up to per target.",
+            "properties": {
+              "buffs": {
+                "items": {
+                  "$ref": "#/components/schemas/ActiveBuff"
+                },
+                "type": "array"
+              },
+              "totals": {
+                "items": {
+                  "$ref": "#/components/schemas/Resolved"
+                },
+                "type": "array"
+              },
+              "user_id": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "user_id",
+              "buffs",
+              "totals"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_UserRolesView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -7165,6 +8396,125 @@
               "roles"
             ],
             "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_AchievementDefinitionView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A catalog entry.",
+              "properties": {
+                "announce": {
+                  "type": "boolean"
+                },
+                "archived_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "category": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hidden": {
+                  "type": "boolean"
+                },
+                "holders": {
+                  "description": "Members holding it (this season for seasonal ones).",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "icon": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "`auto` or `manual`.",
+                  "type": "string"
+                },
+                "metric": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rarity_percent": {
+                  "description": "`holders` as a share of active members, in percent.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "repeatable": {
+                  "type": "boolean"
+                },
+                "scope": {
+                  "description": "`seasonal` or `permanent`.",
+                  "type": "string"
+                },
+                "threshold": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "tier": {
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "xp_reward": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "key",
+                "name",
+                "category",
+                "scope",
+                "kind",
+                "xp_reward",
+                "hidden",
+                "repeatable",
+                "announce",
+                "holders",
+                "rarity_percent"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
@@ -7257,6 +8607,246 @@
               "required": [
                 "id",
                 "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_BuffAssignmentView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One assignment, with its definition's display data.",
+              "properties": {
+                "active": {
+                  "description": "Not revoked, started, and not expired.",
+                  "type": "boolean"
+                },
+                "assigned_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "assigned_by_user_id": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "definition_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "icon": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "revoke_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "revoked_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "revoked_by_user_id": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "string"
+                },
+                "source_ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "starts_at": {
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/components/schemas/Target"
+                },
+                "user_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "username": {
+                  "type": "string"
+                },
+                "value_percent": {
+                  "example": "5",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "user_id",
+                "username",
+                "definition_id",
+                "name",
+                "kind",
+                "target",
+                "value_percent",
+                "starts_at",
+                "source",
+                "reason",
+                "created_at",
+                "active"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_BuffDefinitionView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A catalog entry.",
+              "properties": {
+                "active_count": {
+                  "description": "Members holding it right now.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "archived_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default_duration_days": {
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "icon": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "key": {
+                  "description": "Stable key of a system definition (`callers_cut`, `warn_xp_penalty`, ...).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "`buff` or `debuff`.",
+                  "type": "string"
+                },
+                "max_percent": {
+                  "description": "Largest magnitude an officer may assign.",
+                  "example": "10",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "officer_assignable": {
+                  "type": "boolean"
+                },
+                "stacking": {
+                  "$ref": "#/components/schemas/Stacking"
+                },
+                "system": {
+                  "description": "System definitions are driven by rules and cannot be assigned by hand.",
+                  "type": "boolean"
+                },
+                "target": {
+                  "$ref": "#/components/schemas/Target"
+                },
+                "value_percent": {
+                  "description": "Default percent; negative for debuffs.",
+                  "example": "5",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "kind",
+                "target",
+                "value_percent",
+                "stacking",
+                "officer_assignable",
+                "system",
+                "active_count"
               ],
               "type": "object"
             },
@@ -7564,6 +9154,12 @@
                   "description": "Whether this event is a priority call-to-arms announcement.",
                   "type": "boolean"
                 },
+                "caller_user_id": {
+                  "description": "Member who calls the event; Caller's Cut on the linked split follows it. Defaults to the\ncreator.",
+                  "example": 1,
+                  "format": "int64",
+                  "type": "integer"
+                },
                 "comp_id": {
                   "description": "The base composition ID, or `None` for flash masses.",
                   "example": 10,
@@ -7770,6 +9366,7 @@
                 "regear",
                 "created_by",
                 "created_by_username",
+                "caller_user_id",
                 "event_date_utc",
                 "mass_time_utc",
                 "start_time_utc",
@@ -7896,6 +9493,181 @@
               "required": [
                 "key",
                 "display_name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_PassDeliveryQueueItem": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One unlocked reward waiting for an officer.",
+              "properties": {
+                "discord_role_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "level": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "reward_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "season_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "user_level": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "username": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reward_id",
+                "season_id",
+                "level",
+                "title",
+                "kind",
+                "user_id",
+                "username",
+                "user_level"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_PassRewardView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One reward on the track.",
+              "properties": {
+                "achievement_definition_id": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "achievement_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "automatic": {
+                  "description": "Granted by the system when the level is reached.",
+                  "type": "boolean"
+                },
+                "buff_definition_id": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "buff_duration_days": {
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "buff_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "discord_role_id": {
+                  "description": "Display only; roles are never assigned automatically.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "kind": {
+                  "description": "`title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.",
+                  "type": "string"
+                },
+                "level": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "season_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "state": {
+                  "description": "For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.\n`None` in the admin list.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "season_id",
+                "level",
+                "title",
+                "kind",
+                "automatic"
               ],
               "type": "object"
             },
@@ -8641,6 +10413,48 @@
         ],
         "type": "object"
       },
+      "AssignBuffRequest": {
+        "description": "Body to assign a buff.",
+        "properties": {
+          "definition_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "RFC 3339; defaults to now + the definition's duration.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permanent": {
+            "description": "Ignore the definition's default duration and keep it until revoked.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Required.",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value_percent": {
+            "description": "Overrides the definition's default, within its limit.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "user_id",
+          "definition_id",
+          "reason"
+        ],
+        "type": "object"
+      },
       "AssignUserRoleRequest": {
         "description": "Request body to add a gestionale role to a member.",
         "properties": {
@@ -8884,6 +10698,13 @@
           "message_id": {
             "description": "Discord message id (idempotency key `msg:{message_id}`).",
             "type": "string"
+          },
+          "parent_channel_id": {
+            "description": "Parent channel when the message was posted in a thread or forum post. Denying a channel\nalso denies its threads.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10757,6 +12578,212 @@
         ],
         "type": "object"
       },
+      "BuffAssignmentView": {
+        "description": "One assignment, with its definition's display data.",
+        "properties": {
+          "active": {
+            "description": "Not revoked, started, and not expired.",
+            "type": "boolean"
+          },
+          "assigned_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigned_by_user_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "definition_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revoke_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_by_user_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "value_percent": {
+            "example": "5",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "username",
+          "definition_id",
+          "name",
+          "kind",
+          "target",
+          "value_percent",
+          "starts_at",
+          "source",
+          "reason",
+          "created_at",
+          "active"
+        ],
+        "type": "object"
+      },
+      "BuffDefinitionView": {
+        "description": "A catalog entry.",
+        "properties": {
+          "active_count": {
+            "description": "Members holding it right now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "Stable key of a system definition (`callers_cut`, `warn_xp_penalty`, ...).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`buff` or `debuff`.",
+            "type": "string"
+          },
+          "max_percent": {
+            "description": "Largest magnitude an officer may assign.",
+            "example": "10",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "officer_assignable": {
+            "type": "boolean"
+          },
+          "stacking": {
+            "$ref": "#/components/schemas/Stacking"
+          },
+          "system": {
+            "description": "System definitions are driven by rules and cannot be assigned by hand.",
+            "type": "boolean"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          },
+          "value_percent": {
+            "description": "Default percent; negative for debuffs.",
+            "example": "5",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "target",
+          "value_percent",
+          "stacking",
+          "officer_assignable",
+          "system",
+          "active_count"
+        ],
+        "type": "object"
+      },
       "BuildBattleStats": {
         "description": "Battle numbers attributed to the players who actually ran one build version.\n\nThese are per-player figures pulled out of the stored battle snapshots, not event totals, so two\nbuilds in the same fight get different numbers.",
         "example": {
@@ -12500,6 +14527,19 @@
         ],
         "type": "object"
       },
+      "CopyPassRewardsRequest": {
+        "description": "Body to copy rewards between seasons.",
+        "properties": {
+          "from_season_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_season_id"
+        ],
+        "type": "object"
+      },
       "CounterSuggestion": {
         "description": "A recommended counter to a scouted composition.",
         "properties": {
@@ -12554,6 +14594,80 @@
         ],
         "type": "object"
       },
+      "CreateAchievementDefinitionRequest": {
+        "description": "Body to create a definition.",
+        "properties": {
+          "announce": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "metric": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "repeatable": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "threshold": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tier": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "xp_reward": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "category",
+          "scope",
+          "kind",
+          "xp_reward"
+        ],
+        "type": "object"
+      },
       "CreateAllianceShareRequest": {
         "description": "`POST /api/alliance/shares` body.",
         "properties": {
@@ -12570,6 +14684,64 @@
         "required": [
           "type",
           "id"
+        ],
+        "type": "object"
+      },
+      "CreateBuffDefinitionRequest": {
+        "description": "Body to create a definition.",
+        "properties": {
+          "default_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_percent": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "officer_assignable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "stacking": {
+            "$ref": "#/components/schemas/Stacking"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          },
+          "value_percent": {
+            "description": "Default percent; negative makes it a debuff.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "target",
+          "value_percent",
+          "stacking"
         ],
         "type": "object"
       },
@@ -15053,6 +17225,29 @@
         ],
         "type": "object"
       },
+      "EvaluationSummary": {
+        "description": "Summary of one evaluator run.",
+        "properties": {
+          "backfilled": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unlocked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "xp_awarded": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unlocked",
+          "backfilled",
+          "xp_awarded"
+        ],
+        "type": "object"
+      },
       "EventBattleView": {
         "description": "A battle linked to an event session.",
         "properties": {
@@ -16236,6 +18431,12 @@
             "description": "Whether this event is a priority call-to-arms announcement.",
             "type": "boolean"
           },
+          "caller_user_id": {
+            "description": "Member who calls the event; Caller's Cut on the linked split follows it. Defaults to the\ncreator.",
+            "example": 1,
+            "format": "int64",
+            "type": "integer"
+          },
           "comp_id": {
             "description": "The base composition ID, or `None` for flash masses.",
             "example": 10,
@@ -16442,6 +18643,7 @@
           "regear",
           "created_by",
           "created_by_username",
+          "caller_user_id",
           "event_date_utc",
           "mass_time_utc",
           "start_time_utc",
@@ -17833,6 +20035,100 @@
         ],
         "type": "string"
       },
+      "ForecastActivityView": {
+        "description": "`GET /api/progression/forecast/activity`.",
+        "properties": {
+          "elapsed_days": {
+            "description": "Days already elapsed in the season.",
+            "format": "double",
+            "type": "number"
+          },
+          "members": {
+            "description": "Every active member with an account in the season, active or not in the window.",
+            "items": {
+              "$ref": "#/components/schemas/ForecastMemberActivity"
+            },
+            "type": "array"
+          },
+          "season": {
+            "$ref": "#/components/schemas/SeasonView"
+          },
+          "season_days": {
+            "description": "Total length of the season in days.",
+            "format": "double",
+            "type": "number"
+          },
+          "window_days": {
+            "description": "Days actually covered by the window.",
+            "format": "double",
+            "type": "number"
+          },
+          "window_start": {
+            "description": "RFC 3339 start of the window (never before the season start).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "season",
+          "window_start",
+          "window_days",
+          "season_days",
+          "elapsed_days",
+          "members"
+        ],
+        "type": "object"
+      },
+      "ForecastMemberActivity": {
+        "description": "One member's activity in the window.",
+        "properties": {
+          "achievement_xp": {
+            "description": "XP from achievement unlocks in the window.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "actions": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Source key → number of awards in the window (`admin_adjust` and `achievement` excluded).",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "current_level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "current_xp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "effective_multiplier": {
+            "description": "Applied ÷ base XP over the window: captures personal buffs and event multipliers. `1.0`\nwithout data.",
+            "format": "double",
+            "type": "number"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "current_xp",
+          "current_level",
+          "actions",
+          "achievement_xp",
+          "effective_multiplier"
+        ],
+        "type": "object"
+      },
       "GatheringFame": {
         "description": "Gathering fame by resource.",
         "properties": {
@@ -18134,6 +20430,29 @@
         ],
         "type": "object"
       },
+      "GrantAchievementRequest": {
+        "description": "Body to grant an achievement by hand.",
+        "properties": {
+          "definition_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Required.",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "definition_id",
+          "reason"
+        ],
+        "type": "object"
+      },
       "GroupRecord": {
         "description": "Fights and results of a group of fights.",
         "properties": {
@@ -18294,7 +20613,13 @@
               "null"
             ]
           },
+          "min_level": {
+            "description": "Season level that grants the rank; the first rank is always level 1. `0` on input means\n\"derive it from `min_xp`\" (ranks saved before ranks were anchored to levels).",
+            "format": "int32",
+            "type": "integer"
+          },
           "min_xp": {
+            "description": "Season XP of `min_level` under the current curve. Derived on output, so changing the curve\nmoves ranks and levels together; read on input only when `min_level` is missing.",
             "format": "int64",
             "type": "integer"
           },
@@ -18303,8 +20628,7 @@
           }
         },
         "required": [
-          "name",
-          "min_xp"
+          "name"
         ],
         "type": "object"
       },
@@ -20630,6 +22954,27 @@
         ],
         "type": "object"
       },
+      "NextRewardView": {
+        "description": "The next Guild Pass reward, as the bot's `/rank` shows it.",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "title",
+          "kind"
+        ],
+        "type": "object"
+      },
       "NotificationKind": {
         "description": "Kind of in-app notification. Stored as the `snake_case` string.",
         "enum": [
@@ -22673,6 +25018,328 @@
         ],
         "type": "object"
       },
+      "PassDeliveryQueueItem": {
+        "description": "One unlocked reward waiting for an officer.",
+        "properties": {
+          "discord_role_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reward_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "season_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reward_id",
+          "season_id",
+          "level",
+          "title",
+          "kind",
+          "user_id",
+          "username",
+          "user_level"
+        ],
+        "type": "object"
+      },
+      "PassDeliveryView": {
+        "description": "A recorded delivery.",
+        "properties": {
+          "actor_user_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reward_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "reward_id",
+          "user_id",
+          "status",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "PassMeView": {
+        "description": "The caller's place on the track.",
+        "properties": {
+          "albion_linked": {
+            "description": "Whether the caller has a linked Albion character (needed for fight XP).",
+            "type": "boolean"
+          },
+          "guild_rank": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuildRankView"
+              }
+            ]
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "level_floor_xp": {
+            "description": "XP of the current level's threshold, for the progress bar.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lifetime_xp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "multiplier": {
+            "description": "Live XP multiplier from buffs.",
+            "example": "1.0",
+            "type": "string"
+          },
+          "next_guild_rank": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuildRankView"
+              }
+            ]
+          },
+          "next_level_at": {
+            "description": "Cumulative threshold of the next level (`0` at cap).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pace_window_days": {
+            "description": "Days the pace was measured over.",
+            "format": "double",
+            "type": "number"
+          },
+          "pace_xp_per_day": {
+            "description": "Average XP per day over the last 14 days, admin adjustments excluded. `None` with fewer\nthan 3 days of data.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rank": {
+            "description": "1-based rank in the season, `None` without a season.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "xp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "xp_to_next": {
+            "description": "XP still needed for the next level (`0` at cap).",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level",
+          "xp",
+          "level_floor_xp",
+          "next_level_at",
+          "xp_to_next",
+          "multiplier",
+          "pace_window_days",
+          "albion_linked",
+          "lifetime_xp"
+        ],
+        "type": "object"
+      },
+      "PassRatesView": {
+        "description": "XP each source pays, as members need to know it.",
+        "properties": {
+          "event_complete": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "event_create": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "fight_attendance": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "message": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "message_cooldown_secs": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "message_min_chars": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "vod": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message",
+          "message_cooldown_secs",
+          "message_min_chars",
+          "event_create",
+          "fight_attendance",
+          "event_complete",
+          "vod"
+        ],
+        "type": "object"
+      },
+      "PassRewardView": {
+        "description": "One reward on the track.",
+        "properties": {
+          "achievement_definition_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "achievement_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "automatic": {
+            "description": "Granted by the system when the level is reached.",
+            "type": "boolean"
+          },
+          "buff_definition_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_role_id": {
+            "description": "Display only; roles are never assigned automatically.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "`title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.",
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "season_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.\n`None` in the admin list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "season_id",
+          "level",
+          "title",
+          "kind",
+          "automatic"
+        ],
+        "type": "object"
+      },
       "PatchAllianceMemberRequest": {
         "description": "Body for `PATCH /api/alliances/{alliance_id}/members/{guild_id}`.",
         "properties": {
@@ -22780,6 +25447,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "PendingAchievementAnnouncements": {
+        "description": "`GET /api/progression/achievements/announcements/pending`.",
+        "properties": {
+          "channel_id": {
+            "description": "Where to post; `None` means nothing is posted (and the queue is left untouched).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AchievementAnnouncementView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
         "type": "object"
       },
       "PeriodTotals": {
@@ -23596,6 +26285,47 @@
         ],
         "type": "object"
       },
+      "ProfileAchievementsView": {
+        "description": "A member's achievements.",
+        "properties": {
+          "catalog_size": {
+            "description": "Visible catalog size, for \"12 / 48\".",
+            "format": "int64",
+            "type": "integer"
+          },
+          "earned": {
+            "items": {
+              "$ref": "#/components/schemas/UserAchievementView"
+            },
+            "type": "array"
+          },
+          "progress": {
+            "items": {
+              "$ref": "#/components/schemas/AchievementProgressView"
+            },
+            "type": "array"
+          },
+          "showcase": {
+            "description": "The three rarest unlocks.",
+            "items": {
+              "$ref": "#/components/schemas/UserAchievementView"
+            },
+            "type": "array"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "earned",
+          "showcase",
+          "progress",
+          "catalog_size"
+        ],
+        "type": "object"
+      },
       "ProgressionMeView": {
         "description": "The caller's (or a target user's) season XP snapshot.",
         "properties": {
@@ -23625,10 +26355,32 @@
             "example": "1.0",
             "type": "string"
           },
+          "next_guild_rank": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuildRankView",
+                "description": "The next guild rank still ahead, if any."
+              }
+            ]
+          },
           "next_level_at": {
             "description": "Cumulative threshold of the next level (`0` at cap).",
             "format": "int64",
             "type": "integer"
+          },
+          "next_reward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NextRewardView",
+                "description": "The next Guild Pass reward still ahead in the current season, if any."
+              }
+            ]
           },
           "rank": {
             "description": "1-based rank in the season by XP, `None` if no season.",
@@ -23670,9 +26422,86 @@
         ],
         "type": "object"
       },
+      "ProgressionPassView": {
+        "description": "`GET /api/progression/pass`.",
+        "properties": {
+          "days_left": {
+            "description": "Whole days until the season ends.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "levels": {
+            "description": "Every level from 1 to `max_level` with its cumulative XP.",
+            "items": {
+              "$ref": "#/components/schemas/LevelThresholdView"
+            },
+            "type": "array"
+          },
+          "max_level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "me": {
+            "$ref": "#/components/schemas/PassMeView"
+          },
+          "ranks": {
+            "items": {
+              "$ref": "#/components/schemas/GuildRankView"
+            },
+            "type": "array"
+          },
+          "rates": {
+            "$ref": "#/components/schemas/PassRatesView"
+          },
+          "rewards": {
+            "items": {
+              "$ref": "#/components/schemas/PassRewardView"
+            },
+            "type": "array"
+          },
+          "season": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeasonView",
+                "description": "Season covering now, if any."
+              }
+            ]
+          },
+          "season_progress": {
+            "description": "Share of the season already elapsed, `0..=1`.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "max_level",
+          "levels",
+          "ranks",
+          "rates",
+          "rewards",
+          "me"
+        ],
+        "type": "object"
+      },
       "ProgressionSettingsView": {
         "description": "Guild-wide progression knobs plus a short curve preview.",
         "properties": {
+          "discord_achievements_channel_id": {
+            "description": "Discord channel where rare achievement unlocks are announced.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "guild_ranks": {
             "description": "Ordered progression tiers. Discord mappings never trigger role mutations.",
             "items": {
@@ -23727,7 +26556,7 @@
             "type": "integer"
           },
           "xp_event_complete": {
-            "description": "XP for still being on the roster at event stop.",
+            "description": "XP for being on the roster at stop (attendance required when battle data exists).",
             "format": "int32",
             "type": "integer"
           },
@@ -23736,15 +26565,15 @@
             "format": "int32",
             "type": "integer"
           },
-          "xp_event_join": {
-            "description": "XP for joining an event.",
-            "format": "int32",
-            "type": "integer"
-          },
           "xp_exponent": {
             "description": "Curve exponent.",
             "example": "1.5",
             "type": "string"
+          },
+          "xp_fight_attendance": {
+            "description": "XP for verified attendance in the event's linked battles.",
+            "format": "int32",
+            "type": "integer"
           },
           "xp_message": {
             "description": "XP per eligible Discord message.",
@@ -23763,7 +26592,7 @@
           "max_level",
           "xp_message",
           "xp_event_create",
-          "xp_event_join",
+          "xp_fight_attendance",
           "xp_event_complete",
           "xp_vod",
           "message_cooldown_secs",
@@ -23862,6 +26691,30 @@
         },
         "required": [
           "updated"
+        ],
+        "type": "object"
+      },
+      "RecordPassDeliveryRequest": {
+        "description": "Body to record a delivery decision.",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`delivered` or `skipped`.",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "status"
         ],
         "type": "object"
       },
@@ -24673,6 +27526,38 @@
         ],
         "type": "object"
       },
+      "Resolved": {
+        "description": "The outcome for one target.",
+        "properties": {
+          "capped": {
+            "description": "Whether the caps cut the raw sum.",
+            "type": "boolean"
+          },
+          "counted": {
+            "description": "The buffs that counted, in a stable order.",
+            "items": {
+              "$ref": "#/components/schemas/ActiveBuff"
+            },
+            "type": "array"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target",
+            "description": "Target resolved."
+          },
+          "total_percent": {
+            "description": "Sum of the counted buffs after the target's caps.",
+            "example": "3",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "total_percent",
+          "capped",
+          "counted"
+        ],
+        "type": "object"
+      },
       "ResolvedAttributeChange": {
         "description": "One resolved damage or healing line, after every multiplier.",
         "properties": {
@@ -24810,6 +27695,32 @@
         },
         "required": [
           "confirm_no_post"
+        ],
+        "type": "object"
+      },
+      "RevokeAchievementRequest": {
+        "description": "Body to revoke an unlock.",
+        "properties": {
+          "reason": {
+            "description": "Required.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RevokeBuffRequest": {
+        "description": "Body to revoke an assignment.",
+        "properties": {
+          "reason": {
+            "description": "Required.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -26266,6 +29177,35 @@
         ],
         "type": "string"
       },
+      "SplitBuffView": {
+        "description": "One buff on a split participant, as the split page and the bot show it.",
+        "properties": {
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "description": "Percent added to the participant's weight; negative for debuffs.",
+            "example": "3",
+            "type": "string"
+          },
+          "source": {
+            "description": "`rule` (Caller's Cut), `manual`, `pass_reward`, `guild_rank`, ...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "percent",
+          "source"
+        ],
+        "type": "object"
+      },
       "SplitDetail": {
         "allOf": [
           {
@@ -26522,6 +29462,21 @@
       "SplitParticipantView": {
         "description": "A participant's weight-based share within a split.",
         "properties": {
+          "buff_delta": {
+            "description": "Share minus the share with no buffs on anyone; negative for participants funding others'\nbuffs. `None` without buffs in the split or before the net is known.",
+            "example": "14229.00",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buffs": {
+            "description": "Split-weight buffs on this participant (live while open, frozen once paid).",
+            "items": {
+              "$ref": "#/components/schemas/SplitBuffView"
+            },
+            "type": "array"
+          },
           "credit_status": {
             "oneOf": [
               {
@@ -26539,6 +29494,11 @@
               "string",
               "null"
             ]
+          },
+          "effective_weight": {
+            "description": "`weight × (1 + Σbuffs)`: the weight the net is actually divided by.",
+            "example": "12.70",
+            "type": "string"
           },
           "share_amount": {
             "description": "The computed share amount. Populated once the split is completed.",
@@ -26568,7 +29528,9 @@
         "required": [
           "user_id",
           "username",
-          "weight"
+          "weight",
+          "effective_weight",
+          "buffs"
         ],
         "type": "object"
       },
@@ -26752,6 +29714,15 @@
         ],
         "type": "object"
       },
+      "Stacking": {
+        "description": "How several assignments of the same definition combine.",
+        "enum": [
+          "stack",
+          "max",
+          "unique"
+        ],
+        "type": "string"
+      },
       "StateChange": {
         "description": "Status change of an executed action.",
         "properties": {
@@ -26896,6 +29867,16 @@
         "enum": [
           "event",
           "split"
+        ],
+        "type": "string"
+      },
+      "Target": {
+        "description": "What a buff changes.",
+        "enum": [
+          "split_weight",
+          "xp_multiplier",
+          "regear_credits",
+          "regear_coverage"
         ],
         "type": "string"
       },
@@ -27811,6 +30792,82 @@
         ],
         "type": "object"
       },
+      "UpdateAchievementDefinitionRequest": {
+        "description": "Partial update of a definition. Key, scope, kind and metric are fixed once created.",
+        "properties": {
+          "announce": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "archived": {
+            "description": "`true` retires it (existing unlocks stay on profiles), `false` restores it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repeatable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "threshold": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tier": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "xp_reward": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "UpdateAutoRoleRequest": {
         "description": "Request body for the `AutoRole` configuration endpoint.",
         "properties": {
@@ -27822,6 +30879,100 @@
         "required": [
           "discord_auto_role_id"
         ],
+        "type": "object"
+      },
+      "UpdateBuffAssignmentRequest": {
+        "description": "Partial update of an active assignment.",
+        "properties": {
+          "expires_at": {
+            "description": "RFC 3339; an empty string removes the expiry.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value_percent": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "UpdateBuffDefinitionRequest": {
+        "description": "Partial update of a definition. `max_percent`/`default_duration_days` set to 0 clear them.",
+        "properties": {
+          "archived": {
+            "description": "`true` retires the definition, `false` restores it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "default_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_percent": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "officer_assignable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "stacking": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Stacking"
+              }
+            ]
+          },
+          "value_percent": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "UpdateBuildCategoryRequest": {
@@ -28048,6 +31199,14 @@
             "description": "Whether this event should be treated as a call-to-arms announcement.",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "caller_user_id": {
+            "description": "Member who calls the event (Caller's Cut on the linked split). `0` resets to the creator.",
+            "format": "int64",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -28624,6 +31783,13 @@
       "UpdateProgressionSettingsRequest": {
         "description": "Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged.",
         "properties": {
+          "discord_achievements_channel_id": {
+            "description": "Achievement announcement channel id. Empty string clears.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "guild_ranks": {
             "description": "Replace the ordered guild rank configuration.",
             "items": {
@@ -28707,19 +31873,19 @@
               "null"
             ]
           },
-          "xp_event_join": {
-            "description": "Event-join XP rate. Must be ≥ 0.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "xp_exponent": {
             "description": "New curve exponent. Must be ≥ 1.",
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "xp_fight_attendance": {
+            "description": "Verified-attendance XP rate. Must be ≥ 0.",
+            "format": "int32",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -29213,6 +32379,161 @@
         ],
         "type": "object"
       },
+      "UpsertPassRewardRequest": {
+        "description": "Body to create or replace a reward.",
+        "properties": {
+          "achievement_definition_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_definition_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_role_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "title",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "UserAchievementView": {
+        "description": "One unlock on a profile.",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "definition_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "earned_at": {
+            "type": "string"
+          },
+          "granted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rarity_percent": {
+            "format": "double",
+            "type": "number"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "season_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "season_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "`auto`, `manual`, `backfill` or `pass_reward`.",
+            "type": "string"
+          },
+          "tier": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "xp_awarded": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "definition_id",
+          "key",
+          "name",
+          "category",
+          "scope",
+          "kind",
+          "earned_at",
+          "source",
+          "xp_awarded",
+          "rarity_percent"
+        ],
+        "type": "object"
+      },
       "UserBlock": {
         "description": "The user block, present on `GET /api/me/capabilities` only.",
         "properties": {
@@ -29242,6 +32563,33 @@
           "is_owner",
           "is_platform_admin",
           "permissions"
+        ],
+        "type": "object"
+      },
+      "UserBuffsView": {
+        "description": "A member's active buffs and what they add up to per target.",
+        "properties": {
+          "buffs": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveBuff"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/Resolved"
+            },
+            "type": "array"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "buffs",
+          "totals"
         ],
         "type": "object"
       },
@@ -30241,10 +33589,11 @@
         "enum": [
           "message",
           "event_create",
-          "event_join",
+          "fight_attendance",
           "event_complete",
           "vod",
-          "admin_adjust"
+          "admin_adjust",
+          "achievement"
         ],
         "type": "string"
       }
@@ -48093,6 +51442,503 @@
         ]
       }
     },
+    "/api/progression/achievements/announcements/pending": {
+      "get": {
+        "description": "Requires the configured X-Bot-Secret.",
+        "operationId": "list_pending_achievement_announcements",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PendingAchievementAnnouncements"
+                }
+              }
+            },
+            "description": "Pending announcements"
+          }
+        },
+        "summary": "List pending achievement announcements",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/announcements/{id}/ack": {
+      "post": {
+        "description": "Requires the configured X-Bot-Secret. Returns false when it was not pending.",
+        "operationId": "ack_achievement_announcement",
+        "parameters": [
+          {
+            "description": "Unlock id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_bool"
+                }
+              }
+            },
+            "description": "Acknowledged"
+          }
+        },
+        "summary": "Acknowledge an achievement announcement",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/definitions": {
+      "get": {
+        "description": "With holders and rarity. Hidden and retired definitions are listed only for holders of `achievements.grant` or `achievements.manage`.",
+        "operationId": "list_achievement_definitions",
+        "parameters": [
+          {
+            "description": "Include retired definitions (admins only).",
+            "in": "path",
+            "name": "include_archived",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_AchievementDefinitionView"
+                }
+              }
+            },
+            "description": "Catalog"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "List achievement definitions",
+        "tags": [
+          "achievements"
+        ]
+      },
+      "post": {
+        "description": "Requires `achievements.manage`.",
+        "operationId": "create_achievement_definition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAchievementDefinitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AchievementDefinitionView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid definition"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Key already used"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "achievements.manage"
+            ]
+          }
+        ],
+        "summary": "Create an achievement definition",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/definitions/{id}": {
+      "patch": {
+        "description": "Partial update; only the catalog decides XP. Requires `achievements.manage`.",
+        "operationId": "update_achievement_definition",
+        "parameters": [
+          {
+            "description": "Definition id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAchievementDefinitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AchievementDefinitionView"
+                }
+              }
+            },
+            "description": "Updated"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid update"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "achievements.manage"
+            ]
+          }
+        ],
+        "summary": "Update an achievement definition",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/evaluate": {
+      "post": {
+        "description": "The worker runs this every few minutes; admins can trigger it after a catalog change. Requires `achievements.manage`.",
+        "operationId": "evaluate_achievements",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_EvaluationSummary"
+                }
+              }
+            },
+            "description": "Summary"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "achievements.manage"
+            ]
+          }
+        ],
+        "summary": "Evaluate automatic achievements now",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/grants": {
+      "post": {
+        "description": "Pays the catalog XP; nobody can grant to themselves. Requires `achievements.grant`.",
+        "operationId": "grant_achievement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAchievementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_UserAchievementView"
+                }
+              }
+            },
+            "description": "Granted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid grant"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already held"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "achievements.grant"
+            ]
+          }
+        ],
+        "summary": "Grant an achievement",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/grants/{id}/revoke": {
+      "post": {
+        "description": "Takes its XP back while the season is running; a revoked automatic unlock is never granted again. Requires `achievements.grant`.",
+        "operationId": "revoke_achievement",
+        "parameters": [
+          {
+            "description": "Unlock id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeAchievementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_bool"
+                }
+              }
+            },
+            "description": "Revoked"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already revoked"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "achievements.grant"
+            ]
+          }
+        ],
+        "summary": "Revoke an achievement",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/api/progression/achievements/users/{id}": {
+      "get": {
+        "description": "Unlocks, the three rarest as a showcase, and progress toward the next tier of each automatic family. Any member can read any profile.",
+        "operationId": "get_user_achievements",
+        "parameters": [
+          {
+            "description": "User id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProfileAchievementsView"
+                }
+              }
+            },
+            "description": "Achievements"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Get a member's achievements",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
     "/api/progression/award/message": {
       "post": {
         "description": "Authenticated with `X-Bot-Secret`. Does not require `X-Discord-Id`. Unlinked authors return `{ awarded: false, reason: \"unlinked\" }` rather than 401.",
@@ -48130,6 +51976,620 @@
           }
         },
         "summary": "Award XP for a Discord message (bot only)",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/buffs/assignments": {
+      "get": {
+        "description": "Newest first. Requires `buffs.view`, `buffs.assign` or `buffs.manage`.",
+        "operationId": "list_buff_assignments",
+        "parameters": [
+          {
+            "description": "Only this member.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only live assignments (default `true`).",
+            "in": "path",
+            "name": "active_only",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_BuffAssignmentView"
+                }
+              }
+            },
+            "description": "Assignments"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.view"
+            ]
+          }
+        ],
+        "summary": "List buff assignments",
+        "tags": [
+          "buffs"
+        ]
+      },
+      "post": {
+        "description": "Nobody can buff themselves. With `buffs.assign` only officer-assignable definitions up to their limit; `buffs.manage` lifts both limits.",
+        "operationId": "assign_buff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignBuffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_BuffAssignmentView"
+                }
+              }
+            },
+            "description": "Assigned"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid assignment"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.assign"
+            ]
+          }
+        ],
+        "summary": "Assign a buff",
+        "tags": [
+          "buffs"
+        ]
+      }
+    },
+    "/api/progression/buffs/assignments/{id}": {
+      "patch": {
+        "description": "Extend, shorten or re-value a live assignment. Rule-driven ones need `buffs.manage`.",
+        "operationId": "update_buff_assignment",
+        "parameters": [
+          {
+            "description": "Assignment id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBuffAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_BuffAssignmentView"
+                }
+              }
+            },
+            "description": "Updated"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid update"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.assign"
+            ]
+          }
+        ],
+        "summary": "Update a buff assignment",
+        "tags": [
+          "buffs"
+        ]
+      }
+    },
+    "/api/progression/buffs/assignments/{id}/revoke": {
+      "post": {
+        "description": "Ends it now; the row stays for the audit trail. A reason is required.",
+        "operationId": "revoke_buff_assignment",
+        "parameters": [
+          {
+            "description": "Assignment id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeBuffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_BuffAssignmentView"
+                }
+              }
+            },
+            "description": "Revoked"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already revoked"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.assign"
+            ]
+          }
+        ],
+        "summary": "Revoke a buff assignment",
+        "tags": [
+          "buffs"
+        ]
+      }
+    },
+    "/api/progression/buffs/definitions": {
+      "get": {
+        "description": "The catalog of buffs and debuffs with how many members hold each right now. Requires `buffs.view`, `buffs.assign` or `buffs.manage`.",
+        "operationId": "list_buff_definitions",
+        "parameters": [
+          {
+            "description": "Include retired definitions.",
+            "in": "path",
+            "name": "include_archived",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_BuffDefinitionView"
+                }
+              }
+            },
+            "description": "Catalog"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.view"
+            ]
+          }
+        ],
+        "summary": "List buff definitions",
+        "tags": [
+          "buffs"
+        ]
+      },
+      "post": {
+        "description": "A negative `value_percent` makes it a debuff. Requires `buffs.manage`.",
+        "operationId": "create_buff_definition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBuffDefinitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_BuffDefinitionView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid definition"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.manage"
+            ]
+          }
+        ],
+        "summary": "Create a buff definition",
+        "tags": [
+          "buffs"
+        ]
+      }
+    },
+    "/api/progression/buffs/definitions/{id}": {
+      "patch": {
+        "description": "Partial update; `archived: true` retires it. Existing assignments keep running until they expire. Requires `buffs.manage`.",
+        "operationId": "update_buff_definition",
+        "parameters": [
+          {
+            "description": "Definition id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBuffDefinitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_BuffDefinitionView"
+                }
+              }
+            },
+            "description": "Updated"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid update"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "buffs.manage"
+            ]
+          }
+        ],
+        "summary": "Update a buff definition",
+        "tags": [
+          "buffs"
+        ]
+      }
+    },
+    "/api/progression/buffs/users/{id}": {
+      "get": {
+        "description": "Live buffs and the resolved total per target. Members can read any profile's buffs, the same way they see guild ranks.",
+        "operationId": "get_user_buffs",
+        "parameters": [
+          {
+            "description": "User id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_UserBuffsView"
+                }
+              }
+            },
+            "description": "Buffs"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Get a member's active buffs",
+        "tags": [
+          "buffs"
+        ]
+      }
+    },
+    "/api/progression/forecast/activity": {
+      "get": {
+        "description": "Action counts per member and source over a window (admin adjustments excluded), achievement XP on its own, and each member's effective multiplier. The admin page prices the actions with draft settings. Requires `progression.settings.edit`.",
+        "operationId": "get_forecast_activity",
+        "parameters": [
+          {
+            "description": "Season to measure. Defaults to the covering season, else the latest.",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Days of activity to look back over (7-60, default 14).",
+            "in": "path",
+            "name": "window_days",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ForecastActivityView"
+                }
+              }
+            },
+            "description": "Activity"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No season"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Get member activity for the XP forecast",
         "tags": [
           "progression"
         ]
@@ -48281,6 +52741,329 @@
           }
         ],
         "summary": "Get the caller's season XP, level, and rank",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/pass": {
+      "get": {
+        "description": "One track of levels carrying the guild ranks and this season's rewards (with the caller's state for each), the XP each source pays, and the caller's place and pace. Exposes no channel ids or deny-lists.",
+        "operationId": "get_progression_pass",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProgressionPassView"
+                }
+              }
+            },
+            "description": "Pass"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Get the caller's Guild Pass",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/rewards/queue": {
+      "get": {
+        "description": "Every unlocked manual reward without a delivery decision, lowest level first. Requires `progression.rewards.deliver`.",
+        "operationId": "get_pass_delivery_queue",
+        "parameters": [
+          {
+            "description": "Season to read. Defaults to the covering season.",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_PassDeliveryQueueItem"
+                }
+              }
+            },
+            "description": "Queue"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.rewards.deliver"
+            ]
+          }
+        ],
+        "summary": "List Guild Pass rewards to deliver",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/rewards/{reward_id}": {
+      "delete": {
+        "description": "Deletes the reward and its delivery records. Requires `progression.settings.edit`.",
+        "operationId": "delete_pass_reward",
+        "parameters": [
+          {
+            "description": "Reward id",
+            "in": "path",
+            "name": "reward_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_bool"
+                }
+              }
+            },
+            "description": "Deleted"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Delete a Guild Pass reward",
+        "tags": [
+          "progression"
+        ]
+      },
+      "put": {
+        "operationId": "update_pass_reward",
+        "parameters": [
+          {
+            "description": "Reward id",
+            "in": "path",
+            "name": "reward_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertPassRewardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PassRewardView"
+                }
+              }
+            },
+            "description": "Updated"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid reward"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Update a Guild Pass reward",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/rewards/{reward_id}/deliveries": {
+      "post": {
+        "description": "Idempotent per reward and member; a second call replaces the decision. Requires `progression.rewards.deliver`.",
+        "operationId": "record_pass_delivery",
+        "parameters": [
+          {
+            "description": "Reward id",
+            "in": "path",
+            "name": "reward_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPassDeliveryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PassDeliveryView"
+                }
+              }
+            },
+            "description": "Recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not unlocked or automatic"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.rewards.deliver"
+            ]
+          }
+        ],
+        "summary": "Record a Guild Pass delivery",
         "tags": [
           "progression"
         ]
@@ -48559,6 +53342,216 @@
           }
         ],
         "summary": "Activate a season (deactivates the others)",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/seasons/{season_id}/rewards": {
+      "get": {
+        "operationId": "list_pass_rewards",
+        "parameters": [
+          {
+            "description": "Season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_PassRewardView"
+                }
+              }
+            },
+            "description": "Rewards"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Season not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "List a season's Guild Pass rewards",
+        "tags": [
+          "progression"
+        ]
+      },
+      "post": {
+        "description": "`buff` and `achievement` rewards are granted automatically when a member reaches the level; every other kind goes to the officer delivery queue. Requires `progression.settings.edit`.",
+        "operationId": "create_pass_reward",
+        "parameters": [
+          {
+            "description": "Season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertPassRewardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PassRewardView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid reward"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Season not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Create a Guild Pass reward",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/seasons/{season_id}/rewards/copy": {
+      "post": {
+        "description": "Skips rewards already present (same level and title) and clamps levels to the current cap. Requires `progression.settings.edit`.",
+        "operationId": "copy_pass_rewards",
+        "parameters": [
+          {
+            "description": "Target season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyPassRewardsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_PassRewardView"
+                }
+              }
+            },
+            "description": "Rewards of the target season"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid copy"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Copy Guild Pass rewards from another season",
         "tags": [
           "progression"
         ]
@@ -54345,6 +59338,14 @@
     {
       "description": "Season-scoped XP and levels: members earn XP from Discord and guild actions; admins model the season dates and curve.",
       "name": "progression"
+    },
+    {
+      "description": "Buffs and debuffs on members: officers assign catalogue effects (split weight, XP multiplier, regear) with an expiry; split buffs are zero-sum inside the split, never paid by the guild.",
+      "name": "buffs"
+    },
+    {
+      "description": "Profile achievements: seasonal and permanent unlocks, evaluated automatically or granted by officers, paying XP into the active season; rare unlocks are announced on Discord.",
+      "name": "achievements"
     },
     {
       "description": "VOD review claims: one XP grant per normalized URL per covering season, posted in the configured Discord forum.",
