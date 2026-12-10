@@ -647,6 +647,7 @@ use utoipa::OpenApi;
             backend_events::events::models::UpdateEventRequest,
             backend_events::events::models::SetEventVoiceChannelRequest,
             backend_events::events::models::ParticipateEventRequest,
+            backend_events::events::models::ParticipateEventChoicesRequest,
             backend_events::events::models::AddEventMemberRequest,
             backend_events::events::models::SetParticipantRequest,
             backend_events::events::models::UpdateEventBattlesRequest,

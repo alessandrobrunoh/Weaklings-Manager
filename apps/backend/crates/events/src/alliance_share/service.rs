@@ -514,6 +514,13 @@ async fn mirror_member_island_tab(
         .one(guild_db)
         .await?
         .ok_or_else(not_found)?;
+    // The create dialog lists only the member guild's free tabs; loot already in the tab means
+    // the event's split cannot go there.
+    if tab.occupied {
+        return Err(AppError::Conflict(format!(
+            "island tab {source_tab_id} is occupied in the origin guild; pick a free tab"
+        )));
+    }
     split_island::Entity::find_by_id(tab.island_id)
         .one(guild_db)
         .await?
@@ -2880,6 +2887,25 @@ mod tests {
             1,
             "a rejected locator must not mirror anything"
         );
+    }
+
+    #[tokio::test]
+    async fn occupied_member_island_tab_is_refused() {
+        let guild = seed_sqlite().await;
+        let alliance = seed_sqlite().await;
+        let guild_island = seed_island(&guild, "Guild HQ", "lymhurst", &["Loot"]).await;
+        let tab_id = guild_island.tabs[0].id;
+        split_tab::Entity::update_many()
+            .filter(TabColumn::Id.eq(tab_id))
+            .col_expr(TabColumn::Occupied, sea_orm::sea_query::Expr::value(true))
+            .exec(&guild)
+            .await
+            .expect("occupy tab");
+
+        let err = mirror_member_island_tab(&guild, &alliance, tab_id)
+            .await
+            .expect_err("loot already sits in the tab");
+        assert!(matches!(err, AppError::Conflict(_)), "got {err:?}");
     }
 
     #[tokio::test]

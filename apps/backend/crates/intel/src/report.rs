@@ -2261,6 +2261,7 @@ mod tests {
             user_id: 42,
             primary_build_id: Some(1),
             secondary_build_id: None,
+            tertiary_build_id: None,
             created_at: ts("2026-08-01T00:00:00Z"),
             updated_at: ts("2026-08-01T00:00:00Z"),
         });
