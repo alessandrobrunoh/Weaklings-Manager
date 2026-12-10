@@ -9,9 +9,8 @@ import type { TranslationKey } from '../../i18n/en';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SummaryBand } from '../../shared/components/summary-band/summary-band';
 import { PlatformChristmas } from './platform-christmas';
+import { PLATFORM_STYLES } from './platform.styles';
 
 /** One place an operator can go from the hub. */
 interface HubEntry {
@@ -30,70 +29,75 @@ interface HubGroup {
   readonly entries: readonly HubEntry[];
 }
 
+/** One stat card; `value` is null when the count could not be loaded. */
+interface HubStat {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number | null;
+  readonly hint: string;
+  readonly tone: 'default' | 'warning';
+}
+
 /**
- * Control-plane landing page: what the platform operator can run, grouped by purpose.
+ * Control-plane landing page, laid out like the admin overview (nsGmS): stat cards, then groups of
+ * link tiles, then the platform-wide seasonal settings.
  *
- * The summary band only shows counts this page already fetches. Routes and guards are unchanged:
- * the whole `/platform` tree sits behind `platformGuard`.
+ * The stat cards only show counts derived from the two lists this page already fetches. Routes and
+ * guards are unchanged: the whole `/platform` tree sits behind `platformGuard`.
  */
 @Component({
   selector: 'app-platform-hub',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Loading, PageHeader, PageStack, RouterLink, SummaryBand, PlatformChristmas],
+  imports: [Icon, Loading, PageHeader, RouterLink, PlatformChristmas],
+  styles: [PLATFORM_STYLES],
   template: `
     <app-page-header [title]="t('platform.title')" [subtitle]="t('platform.hub.subtitle')" />
 
-    <app-page-stack>
-      <app-platform-christmas />
+    <div class="pf-stack">
       @if (loaded()) {
-        <app-summary-band [ariaLabel]="t('platform.hub.summary')" [items]="summary()" />
+        <div class="pf-stats" role="group" [attr.aria-label]="t('platform.hub.summary')">
+          @for (stat of stats(); track stat.id) {
+            <div class="pf-stat" [attr.data-stat]="stat.id">
+              <span class="pf-stat__label">{{ stat.label }}</span>
+              <span
+                class="pf-stat__value"
+                [class.pf-stat__value--warning]="stat.tone === 'warning'"
+              >{{ stat.value ?? '—' }}</span>
+              @if (stat.hint) {
+                <span class="pf-stat__hint">{{ stat.hint }}</span>
+              }
+            </div>
+          }
+        </div>
       } @else {
         <app-loading variant="summary" [label]="t('common.loading')" />
       }
 
       @for (group of groups; track group.id) {
-        <section class="space-y-2" [attr.aria-labelledby]="'platform-hub-' + group.id">
+        <section class="pf-group" data-hub-group [attr.aria-labelledby]="'platform-hub-' + group.id">
           <div>
-            <h2 class="section-title section-title--sm" [id]="'platform-hub-' + group.id">
-              {{ t(group.titleKey) }}
-            </h2>
-            <p class="hint">{{ t(group.hintKey) }}</p>
+            <h2 class="pf-group__title" [id]="'platform-hub-' + group.id">{{ t(group.titleKey) }}</h2>
+            <p class="pf-group__hint">{{ t(group.hintKey) }}</p>
           </div>
 
-          <ul class="card divide-y p-0" style="border-color: var(--color-border)">
+          <ul class="pf-tiles">
             @for (entry of group.entries; track entry.path + entry.labelKey) {
               <li>
-                <a
-                  [routerLink]="entry.path"
-                  class="flex items-center gap-3 px-4 py-3 no-underline hover:bg-[var(--color-surface-2)]"
-                  style="color: var(--color-text)"
-                >
-                  <span
-                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
-                    style="background: var(--color-surface-2); color: var(--color-primary)"
-                    aria-hidden="true"
-                  >
-                    <app-icon [name]="entry.icon" size="1.125rem" />
+                <a class="pf-tile" [routerLink]="entry.path">
+                  <span class="pf-icon-box" aria-hidden="true">
+                    <app-icon [name]="entry.icon" size="1.1875rem" />
                   </span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block text-sm font-semibold">{{ t(entry.labelKey) }}</span>
-                    <span class="block text-sm" style="color: var(--color-text-secondary)">
-                      {{ t(entry.hintKey) }}
-                    </span>
-                  </span>
-                  <app-icon
-                    name="chevron-right"
-                    size="1rem"
-                    class="shrink-0"
-                    style="color: var(--color-text-tertiary)"
-                  />
+                  <span class="pf-tile__title">{{ t(entry.labelKey) }}</span>
+                  <span class="pf-tile__hint">{{ t(entry.hintKey) }}</span>
                 </a>
               </li>
             }
           </ul>
         </section>
       }
-    </app-page-stack>
+
+      <app-platform-christmas />
+    </div>
   `,
 })
 export class PlatformHub {
@@ -150,17 +154,56 @@ export class PlatformHub {
     },
   ];
 
-  protected readonly tenantCount = signal<number | null>(null);
+  /** Null until loaded, or when the request failed. */
+  protected readonly tenants = signal<readonly PlatformTenant[] | null>(null);
   protected readonly adminCount = signal<number | null>(null);
-  /** False until both counts have settled, so the band shows a skeleton rather than dashes. */
+  /** False until both lists have settled, so the cards show a skeleton rather than dashes. */
   protected readonly loaded = signal(false);
 
-  protected readonly summary = computed(() => [
-    { label: this.t('nav.platform.tenants'), value: this.tenantCount() },
-    { label: this.t('nav.platform.admins'), value: this.adminCount() },
-  ]);
+  protected readonly stats = computed<readonly HubStat[]>(() => {
+    const tenants = this.tenants();
+    const count = (predicate: (row: PlatformTenant) => boolean): number | null =>
+      tenants ? tenants.filter(predicate).length : null;
+    const guilds = count((row) => row.kind !== 'alliance');
+    const alliances = count((row) => row.kind === 'alliance');
+    const suspended = count((row) => row.status === 'suspended');
+    return [
+      {
+        id: 'tenants',
+        label: this.t('nav.platform.tenants'),
+        value: tenants?.length ?? null,
+        hint:
+          guilds === null || alliances === null
+            ? ''
+            : this.t('platform.hub.statTenantsHint', { guilds, alliances }),
+        tone: 'default',
+      },
+      {
+        id: 'active',
+        label: this.t('platform.tenants.status.active'),
+        value: count((row) => row.status === 'active'),
+        hint: this.t('platform.hub.statActiveHint'),
+        tone: 'default',
+      },
+      {
+        id: 'suspended',
+        label: this.t('platform.tenants.status.suspended'),
+        value: suspended,
+        hint: this.t('platform.tenants.summary.suspendedHint'),
+        tone: suspended ? 'warning' : 'default',
+      },
+      {
+        id: 'admins',
+        label: this.t('nav.platform.admins'),
+        value: this.adminCount(),
+        hint: this.t('platform.hub.statAdminsHint'),
+        tone: 'default',
+      },
+    ];
+  });
 
-  protected t = (key: TranslationKey) => this.translate.t(key);
+  protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
+    this.translate.t(key, params);
 
   constructor() {
     void this.load();
@@ -169,8 +212,8 @@ export class PlatformHub {
   private async load(): Promise<void> {
     await Promise.allSettled([
       firstValueFrom(this.api.get<PlatformTenant[]>('api/platform/tenants'))
-        .then((rows) => this.tenantCount.set(rows.length))
-        .catch(() => this.tenantCount.set(null)),
+        .then((rows) => this.tenants.set(rows))
+        .catch(() => this.tenants.set(null)),
       firstValueFrom(this.api.get<PlatformAdminView[]>('api/platform/admins'))
         .then((rows) => this.adminCount.set(rows.length))
         .catch(() => this.adminCount.set(null)),

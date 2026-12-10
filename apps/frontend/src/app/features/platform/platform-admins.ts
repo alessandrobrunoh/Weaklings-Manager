@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -11,41 +10,58 @@ import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { StatusChip } from '../../shared/components/status-chip/status-chip';
+import { PLATFORM_STYLES } from './platform.styles';
 
-/** The explainer lists sit flush with the paragraph, not indented by the browser default. */
+/** One thing platform admin access allows, shown as a small tile under the table. */
+interface Allowance {
+  readonly icon: IconName;
+  readonly key: TranslationKey;
+}
+
 const ALLOWS_STYLES = `
-  :host .pa-allows ul {
-    margin: 0.5rem 0 0;
-    padding-inline-start: 1.25rem;
+  .pa-allows {
     display: grid;
-    gap: 0.25rem;
-    font-size: 0.875rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pa-allows li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    font-size: var(--ui-text-md);
+    font-weight: 500;
+    color: var(--color-text);
   }
 `;
 
 /**
- * Platform admins: control-plane SuperAdmin accounts.
+ * Platform admins: control-plane SuperAdmin accounts, in the admin table layout (RmQh0).
  *
  * Grants go through a dialog opened from the page header. Each row has an overflow menu whose
- * remove entry asks for confirmation before the access is revoked. The page ends with a short
- * explanation of what the role can do, because it reaches across every tenant.
+ * remove entry asks for confirmation before the access is revoked. The page ends with a panel on
+ * what the role can do, because it reaches across every tenant.
  */
 @Component({
   selector: 'app-platform-admins',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES, ALLOWS_STYLES],
-  imports: [DataTable, DataTableCell, Dialog, Menu, PageHeader, PageStack],
+  styles: [PLATFORM_STYLES, ALLOWS_STYLES],
+  imports: [DataTable, DataTableCell, Dialog, Icon, Menu, PageHeader, StatusChip],
   template: `
     <app-page-header [title]="t('platform.admins.title')" [subtitle]="t('platform.admins.subtitle')">
-      <button type="button" class="btn btn--primary" (click)="openAssign()">
+      <button type="button" class="btn btn--primary inline-flex items-center gap-2" (click)="openAssign()">
+        <app-icon name="plus" size="1rem" />
         {{ t('platform.admins.assign') }}
       </button>
     </app-page-header>
 
-    <app-page-stack>
+    <div class="pf-stack">
       <app-data-table
         [columns]="columns()"
         [rows]="admins()"
@@ -55,14 +71,20 @@ const ALLOWS_STYLES = `
         [trackBy]="trackById"
         [emptyLabel]="'platform.admins.empty'"
         emptyIcon="shield"
+        mobileLayout="stack"
         [pageSize]="25"
         [ariaLabel]="t('platform.admins.title')"
       >
         <ng-template dataTableCell="discord_id" let-row>
-          <span class="num">{{ row.discord_id }}</span>
-          @if (row.discord_id === selfId) {
-            <span class="chip chip--neutral ml-2">{{ t('platform.admins.you') }}</span>
-          }
+          <span class="inline-flex flex-wrap items-center gap-2">
+            <span class="pf-cell-title num">{{ row.discord_id }}</span>
+            @if (row.discord_id === selfId) {
+              <span class="pf-tag">{{ t('platform.admins.you') }}</span>
+            }
+          </span>
+        </ng-template>
+        <ng-template dataTableCell="role_name" let-row>
+          <app-status-chip [value]="row.role_name" [label]="row.role_name" [showDot]="false" />
         </ng-template>
         <ng-template dataTableCell="actions" let-row>
           <div class="flex justify-end">
@@ -75,20 +97,24 @@ const ALLOWS_STYLES = `
         </ng-template>
       </app-data-table>
 
-      <section class="card p-4 pa-allows" aria-labelledby="platform-admins-allows-title">
-        <h2 id="platform-admins-allows-title" class="section-title">
-          {{ t('platform.admins.allowsTitle') }}
-        </h2>
-        <p class="hint">{{ t('platform.admins.allowsLead') }}</p>
-        <ul>
-          <li>{{ t('platform.admins.allowsTenants') }}</li>
-          <li>{{ t('platform.admins.allowsFeatures') }}</li>
-          <li>{{ t('platform.admins.allowsRanks') }}</li>
-          <li>{{ t('platform.admins.allowsAdmins') }}</li>
+      <section class="pf-panel" aria-labelledby="platform-admins-allows-title">
+        <div class="grid gap-1">
+          <h2 id="platform-admins-allows-title" class="pf-panel__title">
+            {{ t('platform.admins.allowsTitle') }}
+          </h2>
+          <p class="pf-panel__hint">{{ t('platform.admins.allowsLead') }}</p>
+        </div>
+        <ul class="pa-allows">
+          @for (item of allowances; track item.key) {
+            <li>
+              <span class="pf-icon-box" aria-hidden="true"><app-icon [name]="item.icon" size="1.125rem" /></span>
+              <span class="pt-2.5">{{ t(item.key) }}</span>
+            </li>
+          }
         </ul>
-        <p class="hint mt-3">{{ t('platform.admins.allowsNote') }}</p>
+        <p class="pf-panel__hint">{{ t('platform.admins.allowsNote') }}</p>
       </section>
-    </app-page-stack>
+    </div>
 
     @if (assignOpen()) {
       <app-dialog
@@ -126,7 +152,7 @@ const ALLOWS_STYLES = `
           }
         </form>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="closeAssign()">
+          <button type="button" class="btn btn--ghost" (click)="closeAssign()">
             {{ t('common.cancel') }}
           </button>
           <button
@@ -150,7 +176,7 @@ const ALLOWS_STYLES = `
       >
         <p class="text-sm">{{ t('platform.admins.removeBody') }}</p>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="pendingRemoval.set(null)">
+          <button type="button" class="btn btn--ghost" (click)="pendingRemoval.set(null)">
             {{ t('common.cancel') }}
           </button>
           <button
@@ -203,6 +229,13 @@ export class PlatformAdmins {
     },
     { key: 'actions', label: 'common.actions', align: 'right' },
   ]);
+
+  protected readonly allowances: readonly Allowance[] = [
+    { icon: 'dashboard', key: 'platform.admins.allowsTenants' },
+    { icon: 'settings', key: 'platform.admins.allowsFeatures' },
+    { icon: 'trophy', key: 'platform.admins.allowsRanks' },
+    { icon: 'shield', key: 'platform.admins.allowsAdmins' },
+  ];
 
   protected readonly removeMenuItems = computed<readonly MenuItem[]>(() => [
     { id: 'remove', label: this.t('platform.admins.remove'), danger: true },

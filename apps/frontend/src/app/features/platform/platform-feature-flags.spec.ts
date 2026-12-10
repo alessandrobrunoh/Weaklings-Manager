@@ -99,17 +99,33 @@ describe('PlatformFeatureFlags', () => {
     fixture.destroy();
   });
 
-  it('loads the catalog into a table with rank and source columns', () => {
+  it('loads the catalog into module cards with rank and source chips and a switch each', () => {
     expect(api.get).toHaveBeenCalledWith('api/platform/tenants/111/features');
     expect(page().textContent).toContain('Rules');
     expect(page().textContent).toContain('Paid splits');
     expect(page().textContent).toContain('regolamento');
     expect(page().textContent).toContain('platform.features.rankAllows');
     expect(page().textContent).toContain('platform.features.sourceOverride');
-    expect(page().querySelector('table')).not.toBeNull();
+    expect(page().querySelectorAll('[data-flag-row]')).toHaveLength(2);
 
-    expect((page().querySelector(RULES) as HTMLInputElement).checked).toBe(true);
+    const rules = page().querySelector(RULES) as HTMLInputElement;
+    expect(rules.getAttribute('role')).toBe('switch');
+    expect(rules.checked).toBe(true);
     expect((page().querySelector(SPLITS) as HTMLInputElement).checked).toBe(false);
+    // A disabled feature is dimmed, but its state is still carried by the switch.
+    expect(page().querySelectorAll('.pf-module--off')).toHaveLength(1);
+  });
+
+  it('filters by the enabled and disabled pills', () => {
+    const pill = (text: string) =>
+      Array.from(page().querySelectorAll<HTMLButtonElement>('.pf-chip')).find((button) =>
+        button.textContent?.includes(text),
+      ) as HTMLButtonElement;
+    pill('platform.features.filterOff').click();
+    fixture.detectChanges();
+    expect(page().querySelector(RULES)).toBeNull();
+    expect(page().querySelector(SPLITS)).not.toBeNull();
+    expect(pill('platform.features.filterOff').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps save disabled until a flag changes', () => {
