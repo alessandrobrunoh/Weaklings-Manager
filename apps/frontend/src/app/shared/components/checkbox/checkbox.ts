@@ -11,15 +11,46 @@ import { type AbstractControl, type ControlValueAccessor, NG_VALIDATORS, NG_VALU
   styles: `
     :host { display: block; }
     label { display: inline-flex; align-items: flex-start; gap: 0.5rem; min-height: var(--control-h); padding-block: 0.4375rem; font-size: var(--ui-text-md); line-height: 1.25rem; cursor: pointer; }
-    input { flex: none; margin-top: 0.125rem; accent-color: var(--color-primary); }
+    input {
+      appearance: none;
+      flex: none;
+      display: inline-grid;
+      place-content: center;
+      width: 1rem;
+      height: 1rem;
+      margin: 0.125rem 0 0;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-checkboxes);
+      background: var(--color-surface-1);
+      cursor: pointer;
+      transition: background-color var(--motion-fast), border-color var(--motion-fast);
+    }
+    input::before {
+      content: '';
+      width: 0.625rem;
+      height: 0.625rem;
+      background: var(--color-on-primary);
+      clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+      transform: scale(0);
+      transition: transform var(--motion-fast);
+    }
+    input:hover:not(:disabled) { border-color: var(--checkbox-accent, var(--color-primary)); }
+    input:checked,
+    input:indeterminate { background: var(--checkbox-accent, var(--color-primary)); border-color: var(--checkbox-accent, var(--color-primary)); }
+    input:checked::before { transform: scale(1); }
+    input:indeterminate::before { height: 0.125rem; clip-path: none; transform: scale(1); }
+    @media (prefers-reduced-motion: reduce) { input, input::before { transition: none; } }
     input:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
-    input:disabled { cursor: not-allowed; }
+    input:disabled { cursor: not-allowed; opacity: 0.6; }
     input:disabled + span { opacity: 0.6; }
     .hint { display: block; margin-top: 0.125rem; font-size: var(--ui-text-xs); line-height: 1rem; color: var(--color-text-secondary); }
     .required { color: var(--color-error); }
+    label.bare { min-height: 0; padding-block: 0; gap: 0; }
+    label.bare input { margin-top: 0; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   `,
   template: `
-    <label>
+    <label [class.bare]="labelHidden()">
       <input
         class="checkbox"
         type="checkbox"
@@ -31,11 +62,11 @@ import { type AbstractControl, type ControlValueAccessor, NG_VALIDATORS, NG_VALU
         [attr.name]="name()"
         [value]="value()"
         [attr.aria-labelledby]="inputId() + '-label'"
-        [attr.aria-describedby]="hint() ? inputId() + '-hint' : null"
+        [attr.aria-describedby]="describedBy()"
         (change)="onChange($event)"
         (blur)="onTouched()"
       />
-      <span>
+      <span [class.visually-hidden]="labelHidden()">
         <span [id]="inputId() + '-label'">{{ label() }}</span>
         @if (required()) { <span class="required" aria-hidden="true">*</span> }
         @if (hint()) { <span class="hint" [id]="inputId() + '-hint'">{{ hint() }}</span> }
@@ -47,6 +78,10 @@ export class Checkbox implements ControlValueAccessor, Validator, OnChanges {
   readonly inputId = input.required<string>();
   readonly label = input.required<string>();
   readonly hint = input('');
+  /** Extra ids describing the box (for example a hint rendered outside the component). */
+  readonly ariaDescribedBy = input('');
+  /** Keeps the label for assistive technology but hides it visually (table cells, matrices). */
+  readonly labelHidden = input(false);
   readonly checked = input(false);
   readonly checkedChange = output<boolean>();
   readonly indeterminate = model(false);
@@ -59,6 +94,9 @@ export class Checkbox implements ControlValueAccessor, Validator, OnChanges {
   protected readonly formBound = signal(false);
   private readonly formValue = signal(false);
   protected readonly displayChecked = computed(() => this.formBound() ? this.formValue() : this.checked());
+  protected readonly describedBy = computed(
+    () => [this.hint() ? `${this.inputId()}-hint` : '', this.ariaDescribedBy()].filter(Boolean).join(' ') || null,
+  );
 
   private propagateChange: (value: boolean) => void = () => {};
   private validatorChange: () => void = () => {};
