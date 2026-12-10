@@ -53,6 +53,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/splits/splits').then((m) => m.Splits),
       },
       {
+        path: 'tabs',
+        loadComponent: () => import('./features/splits/split-tabs').then((m) => m.SplitTabs),
+      },
+      {
         path: 'splits/:splitId',
         loadComponent: () =>
           import('./features/splits/split-detail').then((m) => m.SplitDetailPage),

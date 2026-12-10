@@ -53,7 +53,13 @@ import {
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
-import { actionablePendingSplits, canActOnSplit } from './split-access';
+import { actionablePendingSplits, canActOnSplit, needsTab } from './split-access';
+import {
+  locationFee,
+  locationKind,
+  locationLabel as islandLocationLabel,
+  locationPlace,
+} from './split-location';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 
 const SORT_WHITELIST = new Set(['created_at', 'status', 'note']);
@@ -341,7 +347,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
           <select class="select select--sm" [value]="islandFilter()" (change)="onIslandChange($event)">
             <option value="">{{ t('splits.all_islands') }}</option>
             @for (island of islands(); track island.id) {
-              <option [value]="island.id">{{ cityLabel(island.city) }} &middot; {{ island.name }}</option>
+              <option [value]="island.id">{{ islandLabel(island) }}</option>
             }
           </select>
         </label>
@@ -384,7 +390,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
       >
         <ng-template dataTableCell="note" let-row>
           <div class="split-name">
-            @if (canActOn(row) && row.status === 'pending' && !row.archived_at) {
+            @if (canActOn(row) && row.status === 'pending' && !row.archived_at && row.island_tab_id) {
               <input
                 class="checkbox split-name__check"
                 type="checkbox"
@@ -409,8 +415,11 @@ function newSplitBag(amount = 0): SplitBagDraft {
                   <span>{{ t('splits.no_event') }}</span>
                 }
               </span>
-              @if (row.origin_read_only || row.archived_at) {
+              @if (row.origin_read_only || row.archived_at || needsTab(row)) {
                 <span class="split-name__tags">
+                  @if (needsTab(row)) {
+                    <span class="chip chip--warning">{{ t('splits.needs_tab') }}</span>
+                  }
                   @if (row.origin_read_only) {
                     <span class="chip chip--neutral">{{ t('splits.readOnlyCopy') }}</span>
                   }
@@ -516,18 +525,16 @@ function newSplitBag(amount = 0): SplitBagDraft {
 
                 <div class="grid gap-2 sm:grid-cols-2">
                   <label class="block">
-                    <span class="label">{{ t('splits.island') }} *</span>
+                    <span class="label">{{ t('splits.island') }}</span>
                     <select class="select text-xs" [value]="draftIslandId()" (change)="onDraftIslandChange($event)">
                       <option value="">{{ t('splits.pick_island') }}</option>
                       @for (island of islands(); track island.id) {
-                        <option [value]="island.id">
-                          {{ cityLabel(island.city) }} &middot; {{ island.name }}
-                        </option>
+                        <option [value]="island.id">{{ islandLabel(island) }}</option>
                       }
                     </select>
                   </label>
                   <label class="block">
-                    <span class="label">{{ t('splits.tab') }} *</span>
+                    <span class="label">{{ t('splits.tab') }}</span>
                     <select
                       class="select text-xs"
                       [value]="draftTabId()"
@@ -536,11 +543,14 @@ function newSplitBag(amount = 0): SplitBagDraft {
                     >
                       <option value="">{{ t('splits.pick_tab') }}</option>
                       @for (tab of draftIslandTabs(); track tab.id) {
-                        <option [value]="tab.id">{{ tab.name }}</option>
+                        <option [value]="tab.id">
+                          {{ tab.name }}{{ tab.occupied ? ' · ' + t('tabs.occupied') : '' }}
+                        </option>
                       }
                     </select>
                   </label>
                 </div>
+                <p class="hint">{{ t('splits.tab_optional_hint') }}</p>
                 @if (islands().length === 0) {
                   <p class="hint text-[var(--color-warning)]">{{ t('splits.catalog.empty') }}</p>
                 }
@@ -798,7 +808,6 @@ function newSplitBag(amount = 0): SplitBagDraft {
               saving() ||
               participants().length === 0 ||
               !draftTitle().trim() ||
-              !draftTabId() ||
               !draftFeeValid() ||
               !draftWeightsAreValid()
             "
@@ -1157,7 +1166,11 @@ export class Splits {
     for (const split of this.splits()) {
       const items: MenuItem[] = [];
       if (this.canActOn(split) && split.status === 'pending' && !split.archived_at) {
-        items.push({ id: 'complete', label: this.t('splits.payout_complete'), icon: 'check' });
+        items.push(
+          split.island_tab_id
+            ? { id: 'complete', label: this.t('splits.payout_complete'), icon: 'check' }
+            : { id: 'assign-tab', label: this.t('splits.assign_tab'), icon: 'package' },
+        );
       }
       if (this.canDeleteOn(split)) {
         items.push(
@@ -1247,6 +1260,9 @@ export class Splits {
       case 'complete':
         this.openSingleAccept(row);
         break;
+      case 'assign-tab':
+        this.openSplit(row);
+        break;
       case 'archive':
         this.askArchive(row);
         break;
@@ -1322,15 +1338,14 @@ export class Splits {
   }
 
   protected locationLabel(split: SplitSummary): string {
-    if (
-      !split.island_tab_id ||
-      !split.island_name ||
-      !split.island_city ||
-      !split.island_tab_name
-    ) {
+    if (!split.island_tab_id || !split.island_name || !split.island_tab_name) {
       return this.t('splits.no_location');
     }
-    return `${this.cityLabel(split.island_city as SplitIslandCity)} · ${split.island_name} · ${split.island_tab_name}`;
+    const place = locationPlace(this.t, {
+      kind: split.island_kind,
+      city: split.island_city,
+    });
+    return `${place} · ${split.island_name} · ${split.island_tab_name}`;
   }
 
   protected netOf(split: SplitSummary): number {
@@ -1477,6 +1492,20 @@ export class Splits {
   }
   protected onDraftTabChange(event: Event): void {
     this.draftTabId.set((event.target as HTMLSelectElement).value);
+    // A split stored in a tab pays the guild fee of its location, unless the fee was typed.
+    const island = this.islands().find((item) => item.id === Number(this.draftIslandId()));
+    const fee = island && this.draftTabId() ? locationFee(this.kpi(), locationKind(island)) : null;
+    if (!this.feeEdited && fee !== null) {
+      this.draftFeeInput.set(fee);
+    }
+  }
+
+  protected islandLabel(island: SplitIsland): string {
+    return islandLocationLabel(this.t, island);
+  }
+
+  protected needsTab(split: SplitSummary): boolean {
+    return needsTab(split);
   }
 
   protected onWeightChange(userId: number, event: Event): void {
@@ -1713,6 +1742,10 @@ export class Splits {
     if (!this.canActOn(row) || row.status !== 'pending' || row.archived_at) {
       return;
     }
+    if (!row.island_tab_id) {
+      this.toasts.error(this.t('splits.complete_needs_tab'));
+      return;
+    }
     this.selectedIds.set(new Set([row.id]));
     this.showBatchConfirmDialog.set(true);
   }
@@ -1872,7 +1905,7 @@ export class Splits {
     const title = this.draftTitle().trim();
     const finalParticipants = this.participants();
     const fee = parsePercentageInput(this.draftFeeInput());
-    if (!title || finalParticipants.length === 0 || !this.draftTabId()) {
+    if (!title || finalParticipants.length === 0) {
       this.toasts.error(this.t('validation.required'));
       return;
     }
@@ -1902,7 +1935,7 @@ export class Splits {
           .map((bag) => bag.amount)
           .filter((amount) => amount > 0),
         event_id: this.draftEventId() ? Number(this.draftEventId()) : undefined,
-        island_tab_id: Number(this.draftTabId()),
+        island_tab_id: this.draftTabId() ? Number(this.draftTabId()) : undefined,
         participants: finalParticipants.map((participant) => ({
           user_id: participant.user_id,
           weight: participant.weight,

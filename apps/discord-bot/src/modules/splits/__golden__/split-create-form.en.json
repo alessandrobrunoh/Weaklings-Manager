@@ -5,6 +5,7 @@
     {
       "type": 18,
       "label": "Island and tab of the loot",
+      "description": "Optional: needed only to complete the split",
       "component": {
         "type": 3,
         "custom_id": "tab",
@@ -18,7 +19,9 @@
             "label": "Wolf Den · Bags",
             "value": "6"
           }
-        ]
+        ],
+        "min_values": 0,
+        "required": false
       }
     },
     {

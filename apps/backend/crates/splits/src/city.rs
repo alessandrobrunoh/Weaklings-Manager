@@ -65,9 +65,55 @@ impl FromStr for SplitIslandCity {
     }
 }
 
+/// Where a loot location sits: an island in a royal city, or a hideout. Picks the guild fee of
+/// the splits stored there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitLocationKind {
+    /// A guild island in a royal city.
+    #[default]
+    City,
+    /// A guild hideout.
+    Hideout,
+}
+
+impl SplitLocationKind {
+    /// Stable lowercase key stored in `split_islands.kind`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::City => "city",
+            Self::Hideout => "hideout",
+        }
+    }
+
+    /// Reads a stored key; anything unknown is a city, the only kind before hideouts existed.
+    #[must_use]
+    pub fn from_stored(raw: &str) -> Self {
+        if raw == "hideout" {
+            Self::Hideout
+        } else {
+            Self::City
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn location_kind_reads_unknown_as_city() {
+        assert_eq!(
+            SplitLocationKind::from_stored("hideout"),
+            SplitLocationKind::Hideout
+        );
+        assert_eq!(
+            SplitLocationKind::from_stored("city"),
+            SplitLocationKind::City
+        );
+        assert_eq!(SplitLocationKind::from_stored(""), SplitLocationKind::City);
+    }
 
     #[test]
     fn roundtrip_every_city() {

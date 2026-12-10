@@ -182,6 +182,9 @@ pub mod m20261201_000001_event_attendance_xp;
 pub mod m20261201_000002_create_progression_pass;
 pub mod m20261201_000003_create_buffs;
 pub mod m20261201_000004_create_achievements;
+pub mod m20261209_000001_split_tab_locations;
+pub mod m20261209_000002_build_identity_includes_role;
+pub mod m20261209_000003_create_split_photos;
 pub mod m20261209_000001_battle_kill_credited_killer;
 pub mod m20261209_000002_create_albion_member_stats;
 #[cfg(any(test, feature = "test-support"))]
@@ -362,6 +365,9 @@ impl MigratorTrait for Migrator {
             Box::new(m20261201_000002_create_progression_pass::Migration),
             Box::new(m20261201_000003_create_buffs::Migration),
             Box::new(m20261201_000004_create_achievements::Migration),
+            Box::new(m20261209_000001_split_tab_locations::Migration),
+            Box::new(m20261209_000002_build_identity_includes_role::Migration),
+            Box::new(m20261209_000003_create_split_photos::Migration),
             Box::new(m20261209_000001_battle_kill_credited_killer::Migration),
             Box::new(m20261209_000002_create_albion_member_stats::Migration),
         ]

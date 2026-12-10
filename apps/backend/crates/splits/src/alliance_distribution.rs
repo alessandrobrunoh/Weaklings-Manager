@@ -639,7 +639,9 @@ mod tests {
                 db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -658,7 +660,7 @@ mod tests {
                     bags: Vec::new(),
                     note: None,
                     event_id: None,
-                    island_tab_id: island.tabs[0].id,
+                    island_tab_id: Some(island.tabs[0].id),
                     participants: vec![UpsertParticipantRequest {
                         user_id: user,
                         weight: sea_orm::prelude::Decimal::ONE,

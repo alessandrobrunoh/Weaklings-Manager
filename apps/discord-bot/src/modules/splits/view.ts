@@ -198,8 +198,18 @@ export function tabOptions(t: Translator, islands: readonly SplitIsland[]): Arra
 /** The minimal creation form: where the loot is, its value, repairs, an event and a note. */
 export function createFormView(ui: Kit, input: { customId: string; islands: readonly SplitIsland[] }): APIModalInteractionResponseCallbackData {
   const { t } = ui;
+  const tabs = tabOptions(t, input.islands);
   return ui.modal(input.customId, t('split.create.formTitle'), [
-    ui.selectField(t('split.create.tab'), { customId: CREATE_FIELDS.tab, placeholder: t('split.create.tab'), options: tabOptions(t, input.islands) }),
+    // The tab is optional: a split can wait for one, it only blocks completion.
+    ...(tabs.length > 0
+      ? [
+          ui.selectField(
+            t('split.create.tab'),
+            { customId: CREATE_FIELDS.tab, placeholder: t('split.create.tab'), options: tabs, minValues: 0, required: false },
+            t('split.create.tabHint'),
+          ),
+        ]
+      : []),
     ui.textField({ customId: CREATE_FIELDS.value, label: t('split.create.value'), placeholder: t('split.create.valueHint'), maxLength: 20 }),
     ui.textField({ customId: CREATE_FIELDS.repairs, label: t('split.create.repairs'), placeholder: t('split.create.repairsHint'), maxLength: 20, required: false }),
     ui.textField({ customId: CREATE_FIELDS.event, label: t('split.create.event'), placeholder: t('split.create.eventHint'), maxLength: 12, required: false }),

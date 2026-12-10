@@ -31,6 +31,12 @@ function hasJoinButton(payload: unknown, eventId: number): boolean {
   return JSON.stringify(payload).includes(`"v1:ev:join:${eventId}"`);
 }
 
+/** An organized event's card: no Join, the roster button and the website signup link. */
+function isWebsiteSignupCard(payload: unknown, eventId: number): boolean {
+  const json = JSON.stringify(payload);
+  return !hasJoinButton(payload, eventId) && json.includes(`"v1:ev:roster:${eventId}"`) && json.includes(`/events/${eventId}"`);
+}
+
 function emptyPage() {
   return { items: [], total_items: 0, total_pages: 0, current_page: 1, limit: 50 };
 }
@@ -502,15 +508,17 @@ test("new events announce text-only in the parent channel and put signup control
     const poller = new Poller(client, api, settings, 60_000, directory);
     await poller.pollNow();
 
-    // The announcement pings and names the event; Join, Leave and Manage live on the thread card.
+    // The announcement pings, names the event and links to the website signup; the thread card
+    // keeps the roster with the website link, and neither carries Join/Leave.
     assert.equal(parentSends.length, 1);
     assert.match(textOf(parentSends[0]), /Castle Fight/);
     assert.match(textOf(parentSends[0]), /<@&111111111111111111>/);
     assert.deepEqual((parentSends[0]?.allowedMentions as { roles: string[] }).roles, ["111111111111111111"]);
     assert.equal(hasJoinButton(parentSends[0], 41), false);
+    assert.match(JSON.stringify(parentSends[0]), /\/events\/41"/);
 
     assert.equal(threadSends.length, 1);
-    assert.equal(hasJoinButton(threadSends[0], 41), true);
+    assert.equal(isWebsiteSignupCard(threadSends[0], 41), true);
     assert.deepEqual((threadSends[0]?.allowedMentions as { roles: string[] }).roles, [], "the card does not ping again");
 
     const saved = JSON.parse(
@@ -1091,7 +1099,7 @@ test("poller rewrites the event signup card when the website roster changes", as
     assert.equal(edits.length, 1);
     // The card groups the roster by the build each member was assigned, and keeps its buttons.
     assert.match(textOf(edits[0]), /\*\*Holy Healer\*\* 1\/1 · Moved/);
-    assert.equal(hasJoinButton(edits[0], 41), true);
+    assert.equal(isWebsiteSignupCard(edits[0], 41), true);
     assert.equal(announcementEdits.length, 1, "content-only updated_at changes refresh the forum/channel announcement");
     assert.match(textOf(announcementEdits[0]), /Castle Fight/);
     assert.equal(thread.name, "Event: Castle Fight", "a message thread keeps its `Event:` name");
@@ -2606,7 +2614,7 @@ test("forum delivery opens the post with the signup card and retries a failed ca
     assert.equal(creates, 1);
     assert.equal(cardAttempts, 0);
     assert.match(created[0]!.name, /^Forum event · /);
-    assert.equal(hasJoinButton(created[0]!.message, 99), true);
+    assert.equal(isWebsiteSignupCard(created[0]!.message, 99), true);
     assert.deepEqual((created[0]!.message as { allowedMentions: { roles: string[] } }).allowedMentions.roles, ["111111111111111111"]);
 
     // A post that already exists (an earlier attempt, or one opened before the migration) is
@@ -2615,7 +2623,7 @@ test("forum delivery opens the post with the signup card and retries a failed ca
     assert.equal(await post(), true);
     assert.equal(creates, 1);
     assert.equal(cardAttempts, 2);
-    assert.ok(cardPayloads.every((payload) => hasJoinButton(payload, 99)));
+    assert.ok(cardPayloads.every((payload) => isWebsiteSignupCard(payload, 99)));
     assert.equal((cardPayloads[1] as { content: unknown }).content, null, "the old text is cleared");
     const saved = JSON.parse(
       readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),

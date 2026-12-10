@@ -70,7 +70,16 @@ const BUFFED = {
 } as unknown as SplitDetail;
 
 const ISLANDS: SplitIsland[] = [
-  { id: 1, name: 'Wolf Den', city: 'martlock', tabs: [{ id: 5, name: 'Loot', sort_order: 0 }, { id: 6, name: 'Bags', sort_order: 1 }] },
+  {
+    id: 1,
+    name: 'Wolf Den',
+    kind: 'city',
+    city: 'martlock',
+    tabs: [
+      { id: 5, name: 'Loot', sort_order: 0, occupied: true, open_splits: [] },
+      { id: 6, name: 'Bags', sort_order: 1, occupied: false, open_splits: [] },
+    ],
+  },
 ];
 
 for (const locale of LOCALES) {

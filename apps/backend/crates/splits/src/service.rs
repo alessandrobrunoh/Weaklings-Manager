@@ -35,12 +35,12 @@ use backend_identity::audit::service::AuditService;
 use backend_runtime::sync::{LegacyLinks, assert_split_writable};
 
 use super::alliance_distribution::distribution_batch_exists;
-use super::city::SplitIslandCity;
+use super::city::{SplitIslandCity, SplitLocationKind};
 use super::models::{
     BatchFailure, CompleteSplitsBatchResult, CreateIslandRequest, CreateIslandTabRequest,
     CreateSplitRequest, MatchedParticipant, SplitDetail, SplitFilters, SplitIslandTabView,
-    SplitIslandView, SplitKpiSummary, SplitParticipantView, SplitSummary, UpdateIslandRequest,
-    UpdateIslandTabRequest, UpdateSplitRequest, UpsertParticipantRequest,
+    SplitIslandView, SplitKpiSummary, SplitParticipantView, SplitSummary, SplitTabOpenSplit,
+    UpdateIslandRequest, UpdateIslandTabRequest, UpdateSplitRequest, UpsertParticipantRequest,
 };
 use backend_entities::splits::split::{
     ActiveModel as SplitActiveModel, Column as SplitColumn, Entity as SplitEntity,
@@ -514,6 +514,86 @@ pub async fn guild_split_defaults<C: ConnectionTrait>(
     ))
 }
 
+/// The guild's `(city, hideout)` fee percentages, falling back to the default fee.
+///
+/// # Errors
+///
+/// Returns `AppError::Database` if the settings lookup fails.
+pub async fn guild_location_fees<C: ConnectionTrait>(
+    db: &C,
+) -> Result<(Decimal, Decimal), AppError> {
+    let settings = GuildSettingsEntity::find_by_id(1).one(db).await?;
+    Ok(settings.map_or_else(
+        || (default_split_fee(), default_split_fee()),
+        |settings| (settings.city_split_fee, settings.hideout_split_fee),
+    ))
+}
+
+/// The guild fee of a split stored in `tab`: the fee of its location kind.
+async fn fee_for_tab<C: ConnectionTrait>(db: &C, tab: &TabModel) -> Result<Decimal, AppError> {
+    let kind = IslandEntity::find_by_id(tab.island_id)
+        .one(db)
+        .await?
+        .map_or(SplitLocationKind::City, |island| {
+            SplitLocationKind::from_stored(&island.kind)
+        });
+    let (city_fee, hideout_fee) = guild_location_fees(db).await?;
+    Ok(match kind {
+        SplitLocationKind::City => city_fee,
+        SplitLocationKind::Hideout => hideout_fee,
+    })
+}
+
+/// Statuses whose loot is still waiting in its tab.
+fn open_statuses() -> [String; 2] {
+    [
+        SplitStatus::Pending.to_string(),
+        SplitStatus::AwaitingEvent.to_string(),
+    ]
+}
+
+/// Marks a tab occupied because a split was stored in it. No-op when it already is.
+async fn occupy_tab<C: ConnectionTrait>(db: &C, tab_id: i64) -> Result<(), AppError> {
+    TabEntity::update_many()
+        .filter(TabColumn::Id.eq(tab_id))
+        .filter(TabColumn::Occupied.eq(false))
+        .set(TabActiveModel {
+            occupied: Set(true),
+            status_changed_at: Set(Some(chrono::Utc::now().into())),
+            status_changed_by: Set(None),
+            ..Default::default()
+        })
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// Frees a tab once no open split is stored in it any more. A tab occupied by hand with no split
+/// in it is freed too: the split that just left was the last thing known to be there.
+async fn release_tab_if_idle<C: ConnectionTrait>(db: &C, tab_id: i64) -> Result<(), AppError> {
+    let still_open = SplitEntity::find()
+        .filter(SplitColumn::IslandTabId.eq(tab_id))
+        .filter(SplitColumn::Status.is_in(open_statuses()))
+        .filter(SplitColumn::ArchivedAt.is_null())
+        .count(db)
+        .await?;
+    if still_open > 0 {
+        return Ok(());
+    }
+    TabEntity::update_many()
+        .filter(TabColumn::Id.eq(tab_id))
+        .filter(TabColumn::Occupied.eq(true))
+        .set(TabActiveModel {
+            occupied: Set(false),
+            status_changed_at: Set(Some(chrono::Utc::now().into())),
+            status_changed_by: Set(None),
+            ..Default::default()
+        })
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
 fn validate_market_tax(market_tax: Decimal) -> Result<(), AppError> {
     if !(Decimal::ZERO..=Decimal::from(100)).contains(&market_tax) {
         return Err(AppError::Validation(
@@ -688,18 +768,21 @@ struct SplitLocation {
     island_id: Option<i64>,
     island_name: Option<String>,
     island_city: Option<String>,
+    island_kind: Option<SplitLocationKind>,
     island_tab_id: Option<i64>,
     island_tab_name: Option<String>,
 }
 
 fn empty_location(island_tab_id: Option<i64>) -> SplitLocation {
     SplitLocation {
-        island_id: None,
-        island_name: None,
-        island_city: None,
         island_tab_id,
-        island_tab_name: None,
+        ..SplitLocation::default()
     }
+}
+
+/// The stored city of a location, `None` for a hideout (stored as an empty string).
+fn stored_city(island: &IslandModel) -> Option<String> {
+    (!island.city.is_empty()).then(|| island.city.clone())
 }
 
 async fn event_titles_by_id(
@@ -750,7 +833,8 @@ async fn split_locations_by_tab_id(
                 SplitLocation {
                     island_id: Some(tab.island_id),
                     island_name: island.map(|island| island.name.clone()),
-                    island_city: island.map(|island| island.city.clone()),
+                    island_city: island.and_then(stored_city),
+                    island_kind: island.map(|island| SplitLocationKind::from_stored(&island.kind)),
                     island_tab_id: Some(tab.id),
                     island_tab_name: Some(tab.name),
                 },
@@ -783,6 +867,7 @@ fn assemble_summary(
         island_id: location.island_id,
         island_name: location.island_name,
         island_city: location.island_city,
+        island_kind: location.island_kind,
         island_tab_id: location.island_tab_id,
         island_tab_name: location.island_tab_name,
         created_at: split.created_at.to_rfc3339(),
@@ -796,6 +881,38 @@ fn assemble_summary(
 
 fn parse_city(raw: &str) -> Result<SplitIslandCity, AppError> {
     SplitIslandCity::from_str(raw.trim()).map_err(AppError::Validation)
+}
+
+/// The stored `(city, zone)` of a location: a city island needs a known city and has no zone; a
+/// hideout stores an empty city and an optional trimmed zone.
+fn resolve_location(
+    kind: SplitLocationKind,
+    city: Option<&str>,
+    zone: Option<&str>,
+) -> Result<(String, Option<String>), AppError> {
+    match kind {
+        SplitLocationKind::City => {
+            let raw = city
+                .filter(|city| !city.trim().is_empty())
+                .ok_or_else(|| AppError::Validation("a city island needs a city".to_string()))?;
+            Ok((parse_city(raw)?.to_string(), None))
+        }
+        SplitLocationKind::Hideout => {
+            let zone = zone
+                .map(str::trim)
+                .filter(|zone| !zone.is_empty())
+                .map(|zone| zone.chars().take(80).collect());
+            Ok((String::new(), zone))
+        }
+    }
+}
+
+fn location_taken_message(name: &str, city: &str) -> String {
+    if city.is_empty() {
+        format!("hideout {name} already exists")
+    } else {
+        format!("island {name} already exists in {city}")
+    }
 }
 
 fn trim_required_name(raw: &str, field: &str) -> Result<String, AppError> {
@@ -859,8 +976,74 @@ async fn tab_is_referenced(db: &DatabaseConnection, tab_id: i64) -> Result<bool,
         > 0)
 }
 
-fn to_island_view(island: IslandModel, tabs: Vec<TabModel>) -> SplitIslandView {
-    let city = SplitIslandCity::from_str(&island.city).unwrap_or(SplitIslandCity::Lymhurst);
+/// What the Tabs page shows next to each tab: its open splits and who flipped it by hand.
+#[derive(Default)]
+struct TabExtras {
+    open_splits: HashMap<i64, Vec<SplitTabOpenSplit>>,
+    usernames: HashMap<i64, String>,
+}
+
+async fn load_tab_extras(
+    db: &DatabaseConnection,
+    tabs: &[TabModel],
+) -> Result<TabExtras, AppError> {
+    if tabs.is_empty() {
+        return Ok(TabExtras::default());
+    }
+    let tab_ids: Vec<i64> = tabs.iter().map(|tab| tab.id).collect();
+    let splits = SplitEntity::find()
+        .filter(SplitColumn::IslandTabId.is_in(tab_ids))
+        .filter(SplitColumn::Status.is_in(open_statuses()))
+        .filter(SplitColumn::ArchivedAt.is_null())
+        .order_by_asc(SplitColumn::CreatedAt)
+        .all(db)
+        .await?;
+    let titles = event_titles_by_id(
+        db,
+        splits.iter().filter_map(|split| split.event_id).collect(),
+    )
+    .await?;
+    let mut open_splits: HashMap<i64, Vec<SplitTabOpenSplit>> = HashMap::new();
+    for split in splits {
+        let Some(tab_id) = split.island_tab_id else {
+            continue;
+        };
+        open_splits
+            .entry(tab_id)
+            .or_default()
+            .push(SplitTabOpenSplit {
+                id: split.id,
+                note: split.note,
+                event_title: split.event_id.and_then(|id| titles.get(&id).cloned()),
+                estimated_market_value: split.estimated_market_value,
+            });
+    }
+    let user_ids: Vec<i64> = tabs
+        .iter()
+        .filter_map(|tab| tab.status_changed_by)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let usernames = if user_ids.is_empty() {
+        HashMap::new()
+    } else {
+        UserEntity::find()
+            .filter(UserColumn::Id.is_in(user_ids))
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|user| (user.id, user.username))
+            .collect()
+    };
+    Ok(TabExtras {
+        open_splits,
+        usernames,
+    })
+}
+
+fn to_island_view(island: IslandModel, tabs: Vec<TabModel>, extras: &TabExtras) -> SplitIslandView {
+    let kind = SplitLocationKind::from_stored(&island.kind);
+    let city = stored_city(&island).and_then(|city| SplitIslandCity::from_str(&city).ok());
     let mut tabs = tabs;
     tabs.sort_by(|a, b| {
         a.sort_order
@@ -870,13 +1053,21 @@ fn to_island_view(island: IslandModel, tabs: Vec<TabModel>) -> SplitIslandView {
     SplitIslandView {
         id: island.id,
         name: island.name,
+        kind,
         city,
+        zone: island.zone,
         source_guild_tenant_id: None,
         source_guild_name: None,
         tabs: tabs
             .into_iter()
             .map(|tab| SplitIslandTabView {
                 id: tab.id,
+                open_splits: extras.open_splits.get(&tab.id).cloned().unwrap_or_default(),
+                status_changed_by_username: tab
+                    .status_changed_by
+                    .and_then(|id| extras.usernames.get(&id).cloned()),
+                status_changed_at: tab.status_changed_at.map(|at| at.to_rfc3339()),
+                occupied: tab.occupied,
                 name: tab.name,
                 sort_order: tab.sort_order,
             })
@@ -892,7 +1083,8 @@ async fn load_island_view(
         .filter(TabColumn::IslandId.eq(island.id))
         .all(db)
         .await?;
-    Ok(to_island_view(island, tabs))
+    let extras = load_tab_extras(db, &tabs).await?;
+    Ok(to_island_view(island, tabs, &extras))
 }
 
 /// Result of the best-effort split roster sync that runs when an event stops.
@@ -1242,12 +1434,21 @@ impl SplitService {
                 "a split must be requested with at least one participant".to_string(),
             ));
         }
+        let tab = match req.island_tab_id {
+            Some(tab_id) => Some(require_island_tab(db, tab_id).await?),
+            None => None,
+        };
         let (fee, market_tax) = match (req.fee, req.market_tax) {
             (Some(fee), Some(market_tax)) => (fee, market_tax),
             (fee, market_tax) => {
                 let (default_fee, default_tax) = guild_split_defaults(db).await?;
+                // A split stored in a tab pays the fee of the tab's location kind.
+                let location_fee = match &tab {
+                    Some(tab) if fee.is_none() => fee_for_tab(db, tab).await?,
+                    _ => default_fee,
+                };
                 (
-                    fee.unwrap_or(default_fee),
+                    fee.unwrap_or(location_fee),
                     market_tax.unwrap_or(default_tax),
                 )
             }
@@ -1274,8 +1475,6 @@ impl SplitService {
                 "participants must not contain duplicate user ids".to_string(),
             ));
         }
-
-        require_island_tab(db, req.island_tab_id).await?;
 
         let event_status = if let Some(event_id) = req.event_id {
             Some(
@@ -1305,11 +1504,14 @@ impl SplitService {
             net_value: Set(None),
             note: Set(req.note),
             event_id: Set(req.event_id),
-            island_tab_id: Set(Some(req.island_tab_id)),
+            island_tab_id: Set(req.island_tab_id),
             ..Default::default()
         };
         let inserted = active.insert(&txn).await?;
         replace_bags(&txn, inserted.id, &bags).await?;
+        if let Some(tab_id) = req.island_tab_id {
+            occupy_tab(&txn, tab_id).await?;
+        }
 
         for participant in &participants {
             let active = ParticipantActiveModel {
@@ -1400,6 +1602,9 @@ impl SplitService {
             .one(&txn)
             .await?
             .ok_or_else(|| AppError::Internal("closed split disappeared".to_string()))?;
+        if let Some(tab_id) = updated.island_tab_id {
+            release_tab_if_idle(&txn, tab_id).await?;
+        }
         let audit = split_audit_in(&txn, audit_action, split_id, actor_user_id, None).await?;
 
         txn.commit().await?;
@@ -1565,12 +1770,27 @@ impl SplitService {
             validate_event_link(db, Some(event_id)).await?;
         }
 
-        if let Some(tab_id) = req.island_tab_id {
-            require_island_tab(db, tab_id).await?;
+        let previous_tab_id = split.island_tab_id;
+        let moved_tab_id = req
+            .island_tab_id
+            .filter(|tab_id| previous_tab_id != Some(*tab_id));
+        if let Some(tab_id) = moved_tab_id {
+            let tab = require_island_tab(db, tab_id).await?;
             active.island_tab_id = Set(Some(tab_id));
+            // The fee follows the new location unless this request sets it, and never changes on
+            // a completed split, whose payout is already computed from it.
+            if req.fee.is_none() && !completed {
+                active.fee = Set(fee_for_tab(db, &tab).await?);
+            }
         }
 
         let txn = db.begin().await?;
+
+        if let Some(tab_id) = moved_tab_id
+            && !completed
+        {
+            occupy_tab(&txn, tab_id).await?;
+        }
 
         if let Some(amounts) = &next_bags {
             replace_bags(&txn, split_id, amounts).await?;
@@ -1598,6 +1818,12 @@ impl SplitService {
             linked.status = Set(status_for_event(&event_status).to_string());
             linked.updated_at = Set(chrono::Utc::now().into());
             updated = linked.update(&txn).await?;
+        }
+
+        if moved_tab_id.is_some()
+            && let Some(previous) = previous_tab_id
+        {
+            release_tab_if_idle(&txn, previous).await?;
         }
 
         if completed {
@@ -1887,10 +2113,22 @@ impl SplitService {
         self.deny_mutation(&split).await?;
         let now: chrono::DateTime<chrono::FixedOffset> = chrono::Utc::now().into();
         let txn = db.begin().await?;
+        let tab_id = split.island_tab_id;
+        let open = matches!(
+            parse_status(&split)?,
+            SplitStatus::Pending | SplitStatus::AwaitingEvent
+        );
         let mut active: SplitActiveModel = split.into();
         active.archived_at = Set(archived.then_some(now));
         active.updated_at = Set(now);
         active.update(&txn).await?;
+        if let Some(tab_id) = tab_id {
+            if archived {
+                release_tab_if_idle(&txn, tab_id).await?;
+            } else if open {
+                occupy_tab(&txn, tab_id).await?;
+            }
+        }
         let audit_action = if archived {
             "SPLIT_ARCHIVED"
         } else {
@@ -1945,6 +2183,7 @@ impl SplitService {
             .await?
             .len() as u64;
         let (default_split_fee, default_market_tax) = guild_split_defaults(db).await?;
+        let (city_split_fee, hideout_split_fee) = guild_location_fees(db).await?;
         Ok(SplitKpiSummary {
             pending_count,
             completed_count,
@@ -1953,6 +2192,8 @@ impl SplitService {
             total_participants,
             default_split_fee,
             default_market_tax,
+            city_split_fee,
+            hideout_split_fee,
         })
     }
 
@@ -2113,12 +2354,14 @@ impl SplitService {
         // One tabs read for the whole list instead of one per island.
         let island_ids: Vec<i64> = islands.iter().map(|island| island.id).collect();
         let mut tabs_by_island: HashMap<i64, Vec<TabModel>> = HashMap::new();
+        let mut extras = TabExtras::default();
         if !island_ids.is_empty() {
             let tabs = TabEntity::find()
                 .filter(TabColumn::IslandId.is_in(island_ids))
                 .order_by_asc(TabColumn::Id)
                 .all(db)
                 .await?;
+            extras = load_tab_extras(db, &tabs).await?;
             for tab in tabs {
                 tabs_by_island.entry(tab.island_id).or_default().push(tab);
             }
@@ -2127,9 +2370,49 @@ impl SplitService {
             .into_iter()
             .map(|island| {
                 let tabs = tabs_by_island.remove(&island.id).unwrap_or_default();
-                to_island_view(island, tabs)
+                to_island_view(island, tabs, &extras)
             })
             .collect())
+    }
+
+    /// Marks a tab free or occupied by hand and returns its location.
+    ///
+    /// A free tab can still hold open splits (the loot was sold and the payout is pending): they
+    /// stay where they are, and the tab is occupied again only when a split is stored in it.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` if the location or tab is missing; `Forbidden` on an alliance catalog.
+    pub async fn set_tab_occupancy(
+        &self,
+        db: &DatabaseConnection,
+        island_id: i64,
+        tab_id: i64,
+        occupied: bool,
+        actor_user_id: i64,
+    ) -> Result<SplitIslandView, AppError> {
+        self.ensure_island_catalog_mutable()?;
+        let island = IslandEntity::find_by_id(island_id)
+            .one(db)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("island {island_id} not found")))?;
+        let tab = TabEntity::find_by_id(tab_id)
+            .one(db)
+            .await?
+            .filter(|tab| tab.island_id == island.id)
+            .ok_or_else(|| {
+                AppError::NotFound(format!(
+                    "island tab {tab_id} not found on island {island_id}"
+                ))
+            })?;
+        if tab.occupied != occupied {
+            let mut active: TabActiveModel = tab.into();
+            active.occupied = Set(occupied);
+            active.status_changed_at = Set(Some(chrono::Utc::now().into()));
+            active.status_changed_by = Set(Some(actor_user_id));
+            active.update(db).await?;
+        }
+        load_island_view(db, island).await
     }
 
     fn ensure_island_catalog_mutable(&self) -> Result<(), AppError> {
@@ -2153,7 +2436,7 @@ impl SplitService {
     ) -> Result<SplitIslandView, AppError> {
         self.ensure_island_catalog_mutable()?;
         let name = trim_required_name(&req.name, "name")?;
-        let city = parse_city(&req.city)?;
+        let (city, zone) = resolve_location(req.kind, req.city.as_deref(), req.zone.as_deref())?;
         let mut tab_names = Vec::new();
         for raw in &req.tabs {
             let tab_name = trim_required_name(raw, "tab name")?;
@@ -2172,17 +2455,16 @@ impl SplitService {
                 "an island must be created with at least one tab".to_string(),
             ));
         }
-        if island_name_taken(db, city.as_str(), &name, None).await? {
-            return Err(AppError::Validation(format!(
-                "island {name} already exists in {}",
-                city.as_str()
-            )));
+        if island_name_taken(db, &city, &name, None).await? {
+            return Err(AppError::Validation(location_taken_message(&name, &city)));
         }
 
         let txn = db.begin().await?;
         let island = IslandActiveModel {
             name: Set(name),
-            city: Set(city.to_string()),
+            city: Set(city),
+            kind: Set(req.kind.as_str().to_owned()),
+            zone: Set(zone),
             ..Default::default()
         }
         .insert(&txn)
@@ -2226,26 +2508,29 @@ impl SplitService {
         } else {
             None
         };
-        let next_city = if let Some(city) = req.city {
-            Some(parse_city(&city)?)
-        } else {
-            None
-        };
+        let kind = req
+            .kind
+            .unwrap_or_else(|| SplitLocationKind::from_stored(&island.kind));
+        let city_input = req.city.as_deref().or_else(|| {
+            (kind == SplitLocationKind::City && !island.city.is_empty())
+                .then_some(island.city.as_str())
+        });
+        let zone_input = req.zone.as_deref().or(island.zone.as_deref());
+        let (next_city, next_zone) = resolve_location(kind, city_input, zone_input)?;
 
         let check_name = next_name.as_deref().unwrap_or(&island.name);
-        let check_city = next_city.map_or_else(|| island.city.clone(), |city| city.to_string());
-        if island_name_taken(db, &check_city, check_name, Some(island.id)).await? {
-            return Err(AppError::Validation(format!(
-                "island {check_name} already exists in {check_city}"
+        if island_name_taken(db, &next_city, check_name, Some(island.id)).await? {
+            return Err(AppError::Validation(location_taken_message(
+                check_name, &next_city,
             )));
         }
 
         if let Some(name) = next_name {
             active.name = Set(name);
         }
-        if let Some(city) = next_city {
-            active.city = Set(city.to_string());
-        }
+        active.kind = Set(kind.as_str().to_owned());
+        active.city = Set(next_city);
+        active.zone = Set(next_zone);
         let updated = active.update(db).await?;
         load_island_view(db, updated).await
     }
@@ -2599,6 +2884,12 @@ impl SplitService {
             }
         }
 
+        let Some(tab_id) = split.island_tab_id else {
+            return Err(AppError::Validation(
+                "store the split in a tab before completing it".to_string(),
+            ));
+        };
+
         let participants = ParticipantEntity::find()
             .filter(ParticipantColumn::SplitId.eq(split_id))
             .all(db)
@@ -2664,6 +2955,7 @@ impl SplitService {
             )));
         }
         crate::buffs::snapshot(&txn, split_id, &buffs).await?;
+        release_tab_if_idle(&txn, tab_id).await?;
 
         let mut audit_rows = Vec::with_capacity(shares.len() + 1);
         for (user_id, share) in shares {
@@ -2901,13 +3193,13 @@ mod tests {
             bags: Vec::new(),
             note: None,
             event_id: None,
-            island_tab_id: 0,
+            island_tab_id: None,
             participants,
         }
     }
 
     fn located(mut req: CreateSplitRequest, island_tab_id: i64) -> CreateSplitRequest {
-        req.island_tab_id = island_tab_id;
+        req.island_tab_id = Some(island_tab_id);
         req
     }
 
@@ -2917,13 +3209,28 @@ mod tests {
                 db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
             .await
             .expect("island");
         island.tabs[0].id
+    }
+
+    /// Stores an existing split in a fresh tab so it can be completed.
+    async fn store_in_tab(db: &DatabaseConnection, split_id: i64) {
+        let tab_id = seed_tab(db).await;
+        let mut split: SplitActiveModel = SplitEntity::find_by_id(split_id)
+            .one(db)
+            .await
+            .unwrap()
+            .expect("split row")
+            .into();
+        split.island_tab_id = Set(Some(tab_id));
+        split.update(db).await.unwrap();
     }
 
     async fn roster_locked(db: &DatabaseConnection, split_id: i64) -> bool {
@@ -3416,6 +3723,232 @@ mod tests {
             .unwrap();
 
         assert_eq!(updated.summary.fee, "12.50".parse().unwrap());
+    }
+
+    fn move_to_tab(tab_id: i64) -> UpdateSplitRequest {
+        UpdateSplitRequest {
+            estimated_market_value: None,
+            fee: None,
+            market_tax: None,
+            repair_value: None,
+            bags_value: None,
+            bags: None,
+            note: None,
+            event_id: None,
+            island_tab_id: Some(tab_id),
+            participants: None,
+        }
+    }
+
+    async fn tab_occupied(db: &DatabaseConnection, tab_id: i64) -> bool {
+        TabEntity::find_by_id(tab_id)
+            .one(db)
+            .await
+            .unwrap()
+            .expect("tab row")
+            .occupied
+    }
+
+    async fn seed_hideout_tab(db: &DatabaseConnection) -> i64 {
+        let hideout = SplitService::new()
+            .create_island(
+                db,
+                CreateIslandRequest {
+                    name: "Nest".to_string(),
+                    kind: SplitLocationKind::Hideout,
+                    city: Some("lymhurst".to_string()),
+                    zone: Some("  Deepwood Gorge ".to_string()),
+                    tabs: vec!["Loot".to_string()],
+                },
+            )
+            .await
+            .expect("hideout");
+        assert_eq!(hideout.kind, SplitLocationKind::Hideout);
+        assert_eq!(hideout.city, None, "a hideout has no city");
+        assert_eq!(hideout.zone.as_deref(), Some("Deepwood Gorge"));
+        hideout.tabs[0].id
+    }
+
+    async fn set_location_fees(db: &DatabaseConnection, city: &str, hideout: &str) {
+        db.execute_unprepared(&format!(
+            "UPDATE guild_settings SET city_split_fee = {city}, hideout_split_fee = {hideout} \
+             WHERE id = 1"
+        ))
+        .await
+        .unwrap();
+    }
+
+    fn one_participant(user_id: i64) -> Vec<UpsertParticipantRequest> {
+        vec![UpsertParticipantRequest {
+            user_id,
+            weight: Decimal::ONE,
+        }]
+    }
+
+    #[tokio::test]
+    async fn a_split_without_a_tab_can_be_requested_but_not_completed() {
+        let db = seed_db().await;
+        let admin = insert_user(&db, "admin", "admin@example.com").await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let tab_id = seed_tab(&db).await;
+        let service = SplitService::new();
+
+        let split = service
+            .create_split(
+                &db,
+                admin,
+                request("100.00", "0.00", "0.00", one_participant(alice)),
+            )
+            .await
+            .expect("a tab is optional when requesting");
+        assert_eq!(split.summary.island_tab_id, None);
+
+        let refused = service.complete_split(&db, split.summary.id, admin).await;
+        assert!(matches!(refused, Err(AppError::Validation(_))));
+
+        service
+            .update_split(&db, split.summary.id, move_to_tab(tab_id))
+            .await
+            .unwrap();
+        let completed = service
+            .complete_split(&db, split.summary.id, admin)
+            .await
+            .expect("completes once stored in a tab");
+        assert_eq!(completed.summary.status, SplitStatus::Completed);
+    }
+
+    #[tokio::test]
+    async fn a_tab_is_occupied_while_it_holds_an_open_split() {
+        let db = seed_db().await;
+        let admin = insert_user(&db, "admin", "admin@example.com").await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let tab_id = seed_tab(&db).await;
+        let other_tab = seed_hideout_tab(&db).await;
+        let service = SplitService::new();
+        assert!(!tab_occupied(&db, tab_id).await);
+
+        let first = service
+            .create_split(
+                &db,
+                admin,
+                located(
+                    request("100.00", "0.00", "0.00", one_participant(alice)),
+                    tab_id,
+                ),
+            )
+            .await
+            .unwrap();
+        let second = service
+            .create_split(
+                &db,
+                admin,
+                located(
+                    request("50.00", "0.00", "0.00", one_participant(alice)),
+                    tab_id,
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(tab_occupied(&db, tab_id).await);
+
+        service
+            .complete_split(&db, first.summary.id, admin)
+            .await
+            .unwrap();
+        assert!(
+            tab_occupied(&db, tab_id).await,
+            "the second split is still there"
+        );
+
+        service
+            .update_split(&db, second.summary.id, move_to_tab(other_tab))
+            .await
+            .unwrap();
+        assert!(
+            !tab_occupied(&db, tab_id).await,
+            "its last split moved away"
+        );
+        assert!(tab_occupied(&db, other_tab).await);
+
+        service
+            .mark_lost(&db, second.summary.id, admin)
+            .await
+            .unwrap();
+        assert!(!tab_occupied(&db, other_tab).await);
+    }
+
+    #[tokio::test]
+    async fn a_tab_can_be_freed_and_occupied_by_hand() {
+        let db = seed_db().await;
+        let admin = insert_user(&db, "admin", "admin@example.com").await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let tab_id = seed_tab(&db).await;
+        let service = SplitService::new();
+        let split = service
+            .create_split(
+                &db,
+                admin,
+                located(
+                    request("100.00", "0.00", "0.00", one_participant(alice)),
+                    tab_id,
+                ),
+            )
+            .await
+            .unwrap();
+        let island_id = split.summary.island_id.expect("located");
+
+        let freed = service
+            .set_tab_occupancy(&db, island_id, tab_id, false, admin)
+            .await
+            .unwrap();
+        let tab = &freed.tabs[0];
+        assert!(!tab.occupied);
+        assert_eq!(tab.status_changed_by_username.as_deref(), Some("admin"));
+        assert_eq!(
+            tab.open_splits.len(),
+            1,
+            "freeing keeps the split where it is"
+        );
+
+        let occupied = service
+            .set_tab_occupancy(&db, island_id, tab_id, true, admin)
+            .await
+            .unwrap();
+        assert!(occupied.tabs[0].occupied);
+    }
+
+    #[tokio::test]
+    async fn the_fee_follows_the_location_kind_of_the_tab() {
+        let db = seed_db().await;
+        let admin = insert_user(&db, "admin", "admin@example.com").await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let city_tab = seed_tab(&db).await;
+        let hideout_tab = seed_hideout_tab(&db).await;
+        set_location_fees(&db, "15", "8").await;
+        let service = SplitService::new();
+
+        let mut in_hideout = located(
+            request("100.00", "0.00", "0.00", one_participant(alice)),
+            hideout_tab,
+        );
+        in_hideout.fee = None;
+        let split = service.create_split(&db, admin, in_hideout).await.unwrap();
+        assert_eq!(split.summary.fee, Decimal::from(8));
+        assert_eq!(split.summary.island_kind, Some(SplitLocationKind::Hideout));
+
+        let moved = service
+            .update_split(&db, split.summary.id, move_to_tab(city_tab))
+            .await
+            .unwrap();
+        assert_eq!(moved.summary.fee, Decimal::from(15));
+
+        let mut explicit = move_to_tab(hideout_tab);
+        explicit.fee = Some(Decimal::from(20));
+        let kept = service
+            .update_split(&db, split.summary.id, explicit)
+            .await
+            .unwrap();
+        assert_eq!(kept.summary.fee, Decimal::from(20), "an explicit fee wins");
     }
 
     #[tokio::test]
@@ -3922,7 +4455,9 @@ mod tests {
                         &db,
                         CreateIslandRequest {
                             name: format!("island {created}"),
-                            city: cities[created % cities.len()].to_string(),
+                            kind: Default::default(),
+                            city: Some(cities[created % cities.len()].to_string()),
+                            zone: None,
                             tabs: vec!["Loot".to_string(), "Silver".to_string()],
                         },
                     )
@@ -3952,7 +4487,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string(), "Silver".to_string()],
                 },
             )
@@ -3960,7 +4497,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(island.name, "x");
-        assert_eq!(island.city, SplitIslandCity::Lymhurst);
+        assert_eq!(island.city, Some(SplitIslandCity::Lymhurst));
         assert_eq!(island.tabs.len(), 2);
         assert_eq!(island.tabs[0].name, "Loot");
         assert_eq!(island.tabs[1].name, "Silver");
@@ -3978,7 +4515,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "narnia".to_string(),
+                    kind: Default::default(),
+                    city: Some("narnia".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -3995,7 +4534,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec![],
                 },
             )
@@ -4010,7 +4551,9 @@ mod tests {
         let service = SplitService::new();
         let req = CreateIslandRequest {
             name: "x".to_string(),
-            city: "lymhurst".to_string(),
+            kind: Default::default(),
+            city: Some("lymhurst".to_string()),
+            zone: None,
             tabs: vec!["Loot".to_string()],
         };
         service.create_island(&db, req.clone()).await.unwrap();
@@ -4027,7 +4570,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -4056,7 +4601,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -4143,7 +4690,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "alpha".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -4154,7 +4703,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "beta".to_string(),
-                    city: "bridgewatch".to_string(),
+                    kind: Default::default(),
+                    city: Some("bridgewatch".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -4222,7 +4773,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "kpi".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -4426,7 +4979,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string(), "Silver".to_string()],
                 },
             )
@@ -4485,7 +5040,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string(), "Silver".to_string()],
                 },
             )
@@ -4554,7 +5111,9 @@ mod tests {
                 &db,
                 CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string(), "Silver".to_string()],
                 },
             )
@@ -4647,7 +5206,7 @@ mod tests {
                         bags: Vec::new(),
                         note: None,
                         event_id: Some(event.id),
-                        island_tab_id: tab_id,
+                        island_tab_id: Some(tab_id),
                         participants: vec![],
                     },
                     tab_id,
@@ -4972,6 +5531,7 @@ mod tests {
         .insert(&db)
         .await
         .unwrap();
+        store_in_tab(&db, split.id).await;
 
         let completed = SplitService::new()
             .complete_split(&db, split.id, creator)
@@ -5413,6 +5973,7 @@ mod tests {
         let creator = insert_user(&db, "creator", "creator@example.com").await;
         let first = insert_user(&db, "first", "first@example.com").await;
         let split = linked_split(&db, creator, None, SplitStatus::Pending, &[first]).await;
+        store_in_tab(&db, split).await;
         let service = SplitService::new();
 
         service.archive_split(&db, split, creator).await.unwrap();
@@ -5521,6 +6082,7 @@ mod tests {
         let first = insert_user(&db, "first", "first@example.com").await;
         let event = event_with_signup(&db, creator, "cancelled", "cancelled", first).await;
         let split = linked_split(&db, creator, Some(event), SplitStatus::Pending, &[first]).await;
+        store_in_tab(&db, split).await;
 
         let completed = SplitService::new()
             .complete_split(&db, split, creator)

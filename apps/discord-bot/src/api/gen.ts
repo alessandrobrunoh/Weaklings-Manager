@@ -3229,6 +3229,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fight-analytics/{fight_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one fight's minute-by-minute momentum
+         * @description Buckets the stored kill feed of every battle in the fight per minute, from our side (allies included): kills and fame taken and given, the running fame and kill difference, phases of who led, and a summary naming the fight's shape (dominant, comeback, back and forth, collapse, outclassed...). Kills between two other sides are left out.
+         */
+        get: operations["get_fight_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fights": {
         parameters: {
             query?: never;
@@ -3287,26 +3307,6 @@ export interface paths {
         put?: never;
         /** Manually merge fights */
         post: operations["merge_fights"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/fights/trends": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get fight trends
-         * @description Compares the latest 30 days with the preceding 30 days. Combat totals use persisted canonical-fight snapshots; roster build and comp selections use linked event participants.
-         */
-        get: operations["get_fight_trends"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3548,6 +3548,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intel/alliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weight of each guild of our side
+         * @description Per friendly guild over the period's fights: fights present, our record in them, average players, kills, deaths, fame, and its share of our side's players and kills. Also our record when one guild fought alone versus two or more together. A fight's segments are merged per guild (largest player count, summed kills).
+         */
+        get: operations["alliance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intel/comps": {
         parameters: {
             query?: never;
@@ -3588,7 +3608,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/intel/fights": {
+    "/api/intel/killers": {
         parameters: {
             query?: never;
             header?: never;
@@ -3596,10 +3616,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Our fights for a period
-         * @description Canonical fights from our side: outcome (as stored on the fight), opponent guild, comp, friendly and enemy player counts, kills, deaths, fame and item power. Filter by outcome, opponent name, comp and friendly player count; sort by start time, players, kills, deaths, kill fame or K/D. `summary` covers every fight matching the filters, and `opponents`/`comps` list the filter options for the whole period. Rows link to the fight detail page by `fight_id`.
+         * Who kills us and whom we kill
+         * @description Both directions of the kill ledger over the period's fights: the credited killers (top damage dealer of the killing side, else the last hit), their weapons, and the guilds involved. Allies count as us. Read from the stored kills of each battle.
          */
-        get: operations["our_fights"];
+        get: operations["killers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3888,6 +3908,26 @@ export interface paths {
          * @description Scores every other scout against this one. The blend is 55% role shape and 45% weapon mix, scaled down by roster-size mismatch. `full_weapon_coverage` is false when either side's weapons came from a partial kill feed, which understates the score.
          */
         get: operations["similar_scouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intel/weapon-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weapon role table
+         * @description The static table that assigns a ZvZ role to every main-hand weapon in battle analytics, sorted by role then weapon. Weapons missing from it fall back to their weapon family, or to `unknown`; the guild's own curated builds take precedence over it.
+         */
+        get: operations["weapon_roles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5510,6 +5550,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/splits/discord-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the photos of a split forum message (bot only)
+         * @description The bot reports the image attachments of a message posted in a split's Forum post. Only Discord references are stored. A thread that is not a split post answers `split_id: null`. Requires `X-Bot-Secret`.
+         */
+        post: operations["record_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splits/discord-photos/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget the photos of a deleted Discord message (bot only)
+         * @description Called when a message in a split's Forum post is deleted. Requires `X-Bot-Secret`.
+         */
+        delete: operations["delete_message_photos"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/splits/islands": {
         parameters: {
             query?: never;
@@ -5579,6 +5659,26 @@ export interface paths {
         head?: never;
         /** Update an island tab */
         patch: operations["update_island_tab"];
+        trace?: never;
+    };
+    "/api/splits/islands/{id}/tabs/{tab_id}/occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an island tab free or occupied
+         * @description Tabs become occupied when a split is stored in them and free when their last open split closes; this overrides that by hand (e.g. the loot was sold before the payout). Requires `splits.tabs.manage` or `splits.islands.manage`.
+         */
+        put: operations["set_tab_occupancy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/splits/match-participants": {
@@ -5801,6 +5901,26 @@ export interface paths {
          * @description Only works while the split is `pending`. No request body. Idempotent in effect (removing a user who isn't a participant just leaves the roster unchanged and still returns `200`) — it does not 404 if `user_id` wasn't present. Requires the Admin or Officer role.
          */
         delete: operations["remove_split_participant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splits/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photos posted in the split's Discord post
+         * @description Images members posted in the split's Discord Forum post, oldest first. URLs about to expire are refreshed through Discord first; when Discord cannot be reached the stored URLs are returned.
+         */
+        get: operations["list_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7079,6 +7199,33 @@ export interface components {
             /** @description This guild's membership status (`pending` / `active`) when `kind=guild`. */
             membership_status?: string | null;
         };
+        /** @description One guild of our side over the period. */
+        AllianceGuild: components["schemas"]["GroupRecord"] & {
+            /**
+             * Format: double
+             * @description Average players it brought to those fights.
+             */
+            avg_players: number;
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /**
+             * Format: double
+             * @description Percent of our side's kills over the period. `None` without kills.
+             */
+            kill_share?: number | null;
+            /** Format: int64 */
+            kills: number;
+            name: string;
+            /** @description The tenant's own guild (never true for an alliance tenant). */
+            own: boolean;
+            /**
+             * Format: double
+             * @description Percent of our side's players over the period. `None` without players.
+             */
+            player_share?: number | null;
+        };
         /** @description One guild membership row on an alliance tenant. */
         AllianceMemberView: {
             /** @description RFC3339 accept timestamp, if accepted. */
@@ -7475,6 +7622,19 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper for the delete result. */
+        ApiResponseDeletedSplitPhotos: {
+            /**
+             * Format: int64
+             * @description How many photos were removed.
+             */
+            data: number;
+            /**
+             * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for `DiscordUserProfile` response. */
         ApiResponseDiscordUserProfile: {
             /** @description The Discord user profile data payload. */
@@ -7659,6 +7819,16 @@ export interface components {
         ApiResponseFightEconomy: {
             /** @description Fight economy view. */
             data: components["schemas"]["FightEconomyView"];
+            /**
+             * @description Indicates the outcome of the request, always "success".
+             * @example success
+             */
+            status: string;
+        };
+        /** @description `OpenAPI` schema wrapper for one fight's momentum timeline. */
+        ApiResponseFightTimeline: {
+            /** @description Fight timeline. */
+            data: components["schemas"]["FightTimeline"];
             /**
              * @description Indicates the outcome of the request, always "success".
              * @example success
@@ -7997,6 +8167,16 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper for the record result. */
+        ApiResponseRecordSplitPhotosResult: {
+            /** @description What was recorded. */
+            data: components["schemas"]["RecordSplitPhotosResult"];
+            /**
+             * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for a roster-suggestions response. */
         ApiResponseRosterSuggestions: {
             /** @description The proposed assignment. */
@@ -8083,6 +8263,16 @@ export interface components {
             data: components["schemas"]["SplitKpiSummary"];
             /**
              * @description Indicates the outcome of the request, always "success".
+             * @example success
+             */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper for the gallery. */
+        ApiResponseSplitPhotoList: {
+            /** @description The photos, oldest first. */
+            data: components["schemas"]["SplitPhoto"][];
+            /**
+             * @description Always "success".
              * @example success
              */
             status: string;
@@ -8852,6 +9042,11 @@ export interface components {
                 guilds: components["schemas"]["BattleGuildSummary"][];
                 /** Format: int64 */
                 id: number;
+                /**
+                 * @description Every kill of the Fight in time order, with the killer credited by
+                 *     damage rather than by last hit.
+                 */
+                kills: components["schemas"]["FightKillView"][];
                 needs_review: boolean;
                 /**
                  * @description Friendly players observed in persisted battle snapshots. Empty when no snapshot records a
@@ -8868,7 +9063,10 @@ export interface components {
                  *     is not linked to an event.
                  */
                 planned_participants: components["schemas"]["PlannedFightParticipantView"][];
-                /** @description Player performance aggregated across persisted segments. */
+                /**
+                 * @description Player performance aggregated across persisted segments, each stamped
+                 *     with its weapon role.
+                 */
                 players: components["schemas"]["BattlePlayer"][];
                 /**
                  * Format: int64
@@ -8877,6 +9075,11 @@ export interface components {
                 segment_count: number;
                 /** @description Persisted segment summaries in the fight's configured sequence. */
                 segments: components["schemas"]["FightSegmentSummary"][];
+                /**
+                 * @description Friendly, enemy and third-party sides with totals and composition.
+                 *     A side with no guilds is omitted.
+                 */
+                sides: components["schemas"]["FightSideView"][];
                 started_at: string;
                 /** Format: int64 */
                 total_fame: number;
@@ -8913,26 +9116,6 @@ export interface components {
                  * @description The surviving, destination, or newly created Fight ID.
                  */
                 fight_id: number;
-            };
-            /** @description Indicates the outcome of the request, always "success" for this envelope. */
-            status: string;
-        };
-        /**
-         * @description The standard success wrapper envelope (`JSend` style) for generics.
-         *
-         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
-         */
-        ApiResponse_FightTrendView: {
-            /** @description Explicit limits and results of roster-to-snapshot matching. */
-            data: {
-                /** @description UTC time at which the rolling windows were evaluated. */
-                generated_at: string;
-                /** @description Metrics for the most recent 30 complete days. */
-                last_30_days: components["schemas"]["FightTrendPeriod"];
-                /** @description Metrics for the 30 days immediately preceding `last_30_days`. */
-                previous_30_days: components["schemas"]["FightTrendPeriod"];
-                /** @description Canonical fights beginning on each UTC date in the recent window, including days with zero fights. */
-                rolling_daily_fight_counts: components["schemas"]["FightTrendDay"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -9022,6 +9205,11 @@ export interface components {
                 bank_log_reminder_error?: string | null;
                 /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
                 bank_log_seller_accounts: string;
+                /**
+                 * @description Guild fee percentage for splits whose loot sits in a tab on a city island.
+                 * @example 15.00
+                 */
+                city_split_fee: string;
                 /**
                  * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
                  *
@@ -9146,6 +9334,11 @@ export interface components {
                 /** @description Channel that receives transaction (bank ledger) activity. */
                 discord_transaction_spam_channel_id?: string | null;
                 /**
+                 * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
+                 * @example 10.00
+                 */
+                hideout_split_fee: string;
+                /**
                  * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
                  * @example 6.00
                  */
@@ -9166,9 +9359,35 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_IntelAlliance: {
+            /** @description The alliance page: each guild's weight, and our record alone or together. */
+            data: {
+                /** @description Fights where a single guild of ours fought. */
+                alone: components["schemas"]["GroupRecord"];
+                /**
+                 * Format: int64
+                 * @description Fights with at least one guild of ours on record.
+                 */
+                fights: number;
+                /** @description Our side's guilds, heaviest first. */
+                guilds: components["schemas"]["AllianceGuild"][];
+                period: components["schemas"]["PeriodView"];
+                /** @description Fights where two or more guilds of ours fought side by side. */
+                together: components["schemas"]["GroupRecord"];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_IntelComps: {
             /** @description `GET /api/intel/comps`. */
             data: {
+                /** @description How the comps were built across every fight of the period, event or not. */
+                analysis: components["schemas"]["CompAnalysis"];
                 comps: components["schemas"]["CompUsage"][];
                 period: components["schemas"]["PeriodView"];
                 /**
@@ -9190,25 +9409,14 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
-        ApiResponse_IntelFightList: {
-            /** @description `GET /api/intel/fights`: a page of fights plus what the filters were applied to. */
+        ApiResponse_IntelKillers: {
+            /** @description `GET /api/intel/killers`. */
             data: {
-                /** @description Comps fielded in the period (before filtering). */
-                comps: components["schemas"]["CompOption"][];
-                /** Format: int64 */
-                current_page: number;
-                items: components["schemas"]["IntelFightRow"][];
-                /** Format: int64 */
-                limit: number;
-                /** @description Enemy guilds met in the period (before filtering), most frequent first. */
-                opponents: string[];
+                /** @description Kills of our players (and allies). */
+                against_us: components["schemas"]["KillLedger"];
+                /** @description Kills credited to our players (and allies). */
+                by_us: components["schemas"]["KillLedger"];
                 period: components["schemas"]["PeriodView"];
-                /** @description Totals over every fight matching the filters, not just this page. */
-                summary: components["schemas"]["PeriodTotals"];
-                /** Format: int64 */
-                total_items: number;
-                /** Format: int64 */
-                total_pages: number;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -9227,10 +9435,21 @@ export interface components {
                 previous?: null | components["schemas"]["PeriodTotals"];
                 /** @description The newest fights in the period. */
                 recent_fights: components["schemas"]["IntelFightRow"][];
+                /** @description When we fight: one cell per weekday and UTC hour that saw a fight. */
+                rhythm: components["schemas"]["RhythmCell"][];
+                /**
+                 * Format: int64
+                 * @description Every session in the period, not just the listed ones.
+                 */
+                session_count: number;
+                /** @description Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`]. */
+                sessions: components["schemas"]["SessionView"][];
                 /** @description The enemy guilds we met most often. */
                 top_opponents: components["schemas"]["OpponentRecord"][];
                 /** @description One bucket per calendar week, oldest first, quiet weeks included. */
                 weekly: components["schemas"]["WeekBucket"][];
+                /** @description What our wins and our defeats looked like on average. */
+                win_factors: components["schemas"]["WinFactor"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -9245,13 +9464,18 @@ export interface components {
             data: {
                 builds: components["schemas"]["BuildUse"][];
                 comps: components["schemas"]["PlayerCompUse"][];
+                /** @description Who killed the member in the fights they attended, and with what. */
+                deaths: components["schemas"]["MemberDeaths"];
                 /** @description Newest first, capped. */
                 fights: components["schemas"]["PlayerFightRow"][];
+                guild_lifetime?: null | components["schemas"]["LifetimeMedians"];
                 member: components["schemas"]["RosterMember"];
                 period: components["schemas"]["PeriodView"];
                 roles: components["schemas"]["RoleShare"][];
                 /** Format: int64 */
                 total_fights: number;
+                /** @description Record per weapon, most-played first. */
+                weapon_stats: components["schemas"]["WeaponPerformance"][];
                 weapons: components["schemas"]["WeaponShare"][];
                 /** @description One bucket per week, oldest first, quiet weeks included. */
                 weekly: components["schemas"]["PlayerWeek"][];
@@ -10022,16 +10246,17 @@ export interface components {
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
         ApiResponse_SplitIslandView: {
-            /** @description An island in the catalog, with its tabs. */
+            /** @description A loot location in the catalog (an island in a city, or a hideout), with its tabs. */
             data: {
-                /** @description Albion city that hosts the island. */
-                city: components["schemas"]["SplitIslandCity"];
+                city?: null | components["schemas"]["SplitIslandCity"];
                 /**
                  * Format: int64
                  * @description Island id.
                  * @example 1
                  */
                 id: number;
+                /** @description City island or hideout. */
+                kind: components["schemas"]["SplitLocationKind"];
                 /** @description Island name (e.g. "x"). */
                 name: string;
                 /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -10040,6 +10265,8 @@ export interface components {
                 source_guild_tenant_id?: string | null;
                 /** @description Named tabs available on this island. */
                 tabs: components["schemas"]["SplitIslandTabView"][];
+                /** @description Zone of a hideout. `None` for a city island. */
+                zone?: string | null;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10950,14 +11177,15 @@ export interface components {
          */
         ApiResponse_Vec_SplitIslandView: {
             data: {
-                /** @description Albion city that hosts the island. */
-                city: components["schemas"]["SplitIslandCity"];
+                city?: null | components["schemas"]["SplitIslandCity"];
                 /**
                  * Format: int64
                  * @description Island id.
                  * @example 1
                  */
                 id: number;
+                /** @description City island or hideout. */
+                kind: components["schemas"]["SplitLocationKind"];
                 /** @description Island name (e.g. "x"). */
                 name: string;
                 /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -10966,6 +11194,8 @@ export interface components {
                 source_guild_tenant_id?: string | null;
                 /** @description Named tabs available on this island. */
                 tabs: components["schemas"]["SplitIslandTabView"][];
+                /** @description Zone of a hideout. `None` for a city island. */
+                zone?: string | null;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -11060,6 +11290,25 @@ export interface components {
                 status: string;
                 /** @description RFC3339 suspended timestamp, if present. */
                 suspended_at?: string | null;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_WeaponRoleRow: {
+            data: {
+                /** @description What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise. */
+                kind: string;
+                /** @description `tank`, `healer`, `support` or `dps`. */
+                role: string;
+                /** @description `false` for new or ambiguous weapons whose role should be double-checked. */
+                sure: boolean;
+                /** @description Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`). */
+                weapon: string;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -12006,6 +12255,16 @@ export interface components {
             alliance_name?: string | null;
             /**
              * Format: int64
+             * @description Kills the player took part in without landing the final blow.
+             */
+            assists?: number;
+            /**
+             * Format: double
+             * @description Damage dealt toward kills, summed from the kill feed's participants.
+             */
+            damage_done?: number;
+            /**
+             * Format: int64
              * @description Death fame.
              */
             death_fame: number;
@@ -12018,6 +12277,11 @@ export interface components {
             guild_id: string;
             /** @description Guild name. */
             guild_name: string;
+            /**
+             * Format: double
+             * @description Healing done toward kills, summed from the kill feed's participants.
+             */
+            healing_done?: number;
             /** @description Player id. */
             id: string;
             /**
@@ -12040,8 +12304,18 @@ export interface components {
              * @description Kills.
              */
             kills: number;
+            /** @description Main-hand item type last seen on the player (for example `T8_2H_BOW@2`). */
+            main_weapon?: string | null;
             /** @description Player name. */
             name: string;
+            /**
+             * @description ZvZ role of `main_weapon` (`tank`, `healer`, `support`, `dps`,
+             *     `battle_mount`, `brawler` or `unknown`).
+             *
+             *     Stamped by the backend role table on read and never persisted, so
+             *     clients render it instead of guessing from the weapon name.
+             */
+            role?: string | null;
         };
         /** @description A battle summary for list views. */
         BattleSummary: {
@@ -12305,12 +12579,47 @@ export interface components {
             /** @description A URL-friendly slug for the build category. */
             slug: string;
         };
+        /** @description How often a member fought with the weapon of the build they signed up with. */
+        BuildCompliance: {
+            /**
+             * Format: int64
+             * @description Attended fights of an event the member signed up for with a build that has a weapon.
+             */
+            checked: number;
+            /**
+             * Format: int64
+             * @description Fights fought with the primary build's weapon.
+             */
+            matched: number;
+            /**
+             * Format: int64
+             * @description Fights fought with neither build's weapon.
+             */
+            mismatched: number;
+            /**
+             * Format: double
+             * @description `(matched + secondary) / (matched + secondary + mismatched)` as a percentage; fights with
+             *     an unobserved weapon are left out. `None` when no fight could be judged.
+             */
+            rate?: number | null;
+            /**
+             * Format: int64
+             * @description Fights fought with the secondary build's weapon instead.
+             */
+            secondary: number;
+            /**
+             * Format: int64
+             * @description Fights where the kill feed never showed the member's weapon.
+             */
+            unobserved: number;
+        };
         /** @description A build's full detail, including items. */
         BuildDetail: components["schemas"]["BuildSummary"] & {
             /** @description The list of items in the build. */
             items: components["schemas"]["BuildItemView"][];
             /**
-             * @description Every version sharing this build's `(name, category)` identity, in version order —
+             * @description Every version sharing this build's `(creator, name, category, role)` identity, in version
+             *     order —
              *     including this one, so the switcher can render the whole group from one response.
              */
             versions?: components["schemas"]["BuildVersionRef"][];
@@ -12577,7 +12886,7 @@ export interface components {
             updated_at: string;
             /**
              * Format: int32
-             * @description The version of this build within its `(name, category)` group. Starts at 1.
+             * @description The version of this build within its `(creator, name, category, role)` group. Starts at 1.
              * @example 1
              */
             version: number;
@@ -12603,6 +12912,11 @@ export interface components {
             role: string;
         };
         /**
+         * @description Whether a member's weapon in one fight matched the build they signed up with.
+         * @enum {string}
+         */
+        BuildVerdict: "match" | "secondary" | "mismatch" | "unobserved";
+        /**
          * @description One sibling version of a build, for the version switcher.
          * @example {
          *       "id": 12,
@@ -12618,7 +12932,7 @@ export interface components {
             id: number;
             /**
              * Format: int32
-             * @description Version number within the `(name, category)` group. Starts at 1.
+             * @description Version number within the `(creator, name, category, role)` group. Starts at 1.
              * @example 2
              */
             version: number;
@@ -12808,6 +13122,22 @@ export interface components {
             /** @description Subcommands, empty for a plain command. */
             subcommands: components["schemas"]["SubcommandEntry"][];
         };
+        /** @description Everything the comps page reads about how comps are built. */
+        CompAnalysis: {
+            by_size: components["schemas"]["SizeMix"][];
+            /** @description The opponents' weapons, most appearances first; the record is ours in those fights. */
+            enemy_weapons: components["schemas"]["WeaponRecord"][];
+            /**
+             * Format: int64
+             * @description Fights with at least one of our players recorded.
+             */
+            fights: number;
+            healer_share: components["schemas"]["HealerShareBucket"][];
+            /** @description Our weapons, most appearances first. */
+            our_weapons: components["schemas"]["WeaponRecord"][];
+            role_deaths: components["schemas"]["RoleDeaths"][];
+            role_mix: components["schemas"]["SidesRoleMix"];
+        };
         /** @description One build's contribution to a comp's total market price. */
         CompBuildPriceRow: {
             /**
@@ -12879,7 +13209,7 @@ export interface components {
             /** @description The list of builds in the comp. */
             builds: components["schemas"]["CompBuildView"][];
             /**
-             * @description Every version sharing this comp's `(name, category)` identity, in version order —
+             * @description Every version sharing this comp's `(creator, name, category)` identity, in version order —
              *     including this one, so the switcher can render the whole group from one response.
              */
             versions?: components["schemas"]["BuildVersionRef"][];
@@ -12914,12 +13244,6 @@ export interface components {
             search?: string | null;
             /** @description Sort column. Allowed: `name`, `created_at` (default), `category`. */
             sort?: string | null;
-        };
-        /** @description A comp offered as a filter option. */
-        CompOption: {
-            /** Format: int64 */
-            comp_id: number;
-            name: string;
         };
         /** @description Historical performance of a comp across linked event sessions. */
         CompPerformanceView: {
@@ -13045,7 +13369,7 @@ export interface components {
             total_quantity: number;
             /**
              * Format: int32
-             * @description The version of this comp within its `(name, category)` group. Starts at 1.
+             * @description The version of this comp within its `(creator, name, category)` group. Starts at 1.
              * @example 1
              */
             version: number;
@@ -13529,12 +13853,16 @@ export interface components {
          *     }
          */
         CreateIslandRequest: {
-            /** @description Albion city key (`snake_case`). */
-            city: string;
-            /** @description Island name. */
+            /** @description Albion city key (`snake_case`). Required for a city island, ignored for a hideout. */
+            city?: string | null;
+            /** @description `city` (default) or `hideout`. */
+            kind?: components["schemas"]["SplitLocationKind"];
+            /** @description Island or hideout name. */
             name: string;
             /** @description At least one tab name. */
             tabs: string[];
+            /** @description Zone of a hideout. Ignored for a city island. */
+            zone?: string | null;
         };
         /** @description Request body to add a tab to an existing island. */
         CreateIslandTabRequest: {
@@ -13669,10 +13997,12 @@ export interface components {
             fee?: string | null;
             /**
              * Format: int64
-             * @description Required island tab where the loot was deposited.
+             * @description Tab where the loot was deposited. Optional when requesting; a split cannot be completed
+             *     until it has one. When set and `fee` is omitted, the fee is the guild fee of the tab's
+             *     location kind (city or hideout).
              * @example 10
              */
-            island_tab_id: number;
+            island_tab_id?: number | null;
             /**
              * @description Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.
              * @example 6.00
@@ -15475,6 +15805,11 @@ export interface components {
             guilds: components["schemas"]["BattleGuildSummary"][];
             /** Format: int64 */
             id: number;
+            /**
+             * @description Every kill of the Fight in time order, with the killer credited by
+             *     damage rather than by last hit.
+             */
+            kills: components["schemas"]["FightKillView"][];
             needs_review: boolean;
             /**
              * @description Friendly players observed in persisted battle snapshots. Empty when no snapshot records a
@@ -15491,7 +15826,10 @@ export interface components {
              *     is not linked to an event.
              */
             planned_participants: components["schemas"]["PlannedFightParticipantView"][];
-            /** @description Player performance aggregated across persisted segments. */
+            /**
+             * @description Player performance aggregated across persisted segments, each stamped
+             *     with its weapon role.
+             */
             players: components["schemas"]["BattlePlayer"][];
             /**
              * Format: int64
@@ -15500,6 +15838,11 @@ export interface components {
             segment_count: number;
             /** @description Persisted segment summaries in the fight's configured sequence. */
             segments: components["schemas"]["FightSegmentSummary"][];
+            /**
+             * @description Friendly, enemy and third-party sides with totals and composition.
+             *     A side with no guilds is omitted.
+             */
+            sides: components["schemas"]["FightSideView"][];
             started_at: string;
             /** Format: int64 */
             total_fame: number;
@@ -15596,6 +15939,58 @@ export interface components {
              *     comparison, not a profit figure.**
              */
             trade_net: number;
+        };
+        /** @description One side of a resolved kill. */
+        FightKillParticipantView: {
+            /** @description Alliance name, when known. */
+            alliance_name?: string | null;
+            /** @description Guild name, when known. */
+            guild_name?: string | null;
+            /** @description Player name. */
+            name: string;
+            /** @description Role of that weapon; see [`FightRoleCount::role`]. */
+            role: string;
+            /** @description The side this participant fought on. */
+            side: components["schemas"]["FightSide"];
+            /** @description Main-hand item id at the time of the kill, when the payload had it. */
+            weapon?: string | null;
+        };
+        /** @description One kill of the Fight with the killer credited by damage. */
+        FightKillView: {
+            /**
+             * Format: int64
+             * @description Battle segment the kill belongs to.
+             */
+            battle_id: number;
+            /**
+             * Format: int64
+             * @description Upstream kill event id.
+             */
+            event_id: number;
+            /**
+             * @description The credited killer: the top damage dealer of the killing side, or the
+             *     last hit when nobody on that side dealt damage.
+             */
+            killer: components["schemas"]["FightKillParticipantView"];
+            /**
+             * @description Name of the player who landed the last hit, when that is not the
+             *     credited killer.
+             */
+            last_hit?: string | null;
+            /** @description ISO 8601 kill time. */
+            time: string;
+            /**
+             * Format: int64
+             * @description Fame awarded for the kill.
+             */
+            total_kill_fame: number;
+            /** @description The victim. */
+            victim: components["schemas"]["FightKillParticipantView"];
+            /**
+             * Format: double
+             * @description Victim average item power.
+             */
+            victim_item_power: number;
         };
         FightListItem: {
             /** @description When the latest known segment ended (RFC3339). */
@@ -15733,6 +16128,20 @@ export interface components {
             /** @description Composition display name, when the persisted comp is still available. */
             name?: string | null;
         };
+        /** @description How many players of one side played one role. */
+        FightRoleCount: {
+            /**
+             * Format: int64
+             * @description Players on that role.
+             */
+            players: number;
+            /**
+             * @description Role key: a build role (`tank`, `healer`, `support`, `dps`,
+             *     `battle_mount`, `brawler`) or `unknown` when the weapon was never seen
+             *     or is not in the role table.
+             */
+            role: string;
+        };
         /** @description Persisted summary metadata for one ordered battle segment of a fight. */
         FightSegmentSummary: {
             /**
@@ -15764,6 +16173,42 @@ export interface components {
              * @description Players reported by the upstream battle summary for this segment.
              */
             total_players: number;
+        };
+        /**
+         * @description Which side of a Fight a guild fought on.
+         * @enum {string}
+         */
+        FightSide: "friendly" | "enemy" | "third";
+        /** @description One side of a Fight with its totals and composition. */
+        FightSideView: {
+            /**
+             * Format: int64
+             * @description Deaths of this side.
+             */
+            deaths: number;
+            /** @description Groups (alliance, or guild without alliance) on this side, largest first. */
+            groups: string[];
+            /** @description Guild names on this side, for mapping guild and player rows to a side. */
+            guild_names: string[];
+            /**
+             * Format: int64
+             * @description Kill fame earned by this side.
+             */
+            kill_fame: number;
+            /**
+             * Format: int64
+             * @description Kills by this side.
+             */
+            kills: number;
+            /**
+             * Format: int64
+             * @description Distinct players seen on this side.
+             */
+            players: number;
+            /** @description Composition by role, largest first. */
+            roles: components["schemas"]["FightRoleCount"][];
+            /** @description The side. */
+            side: components["schemas"]["FightSide"];
         };
         /** @description One fight's `fight_stats` rollup, verbatim. */
         FightStatsView: {
@@ -15834,101 +16279,14 @@ export interface components {
             score: number;
             started_at: string;
         };
-        FightTrendCoverage: {
+        /** @description `GET /api/fight-analytics/{fight_id}/timeline`. */
+        FightTimeline: {
             /** Format: int64 */
-            fights_with_snapshots: number;
-            /** Format: int64 */
-            fights_with_winner_data: number;
-            /** Format: int64 */
-            linked_event_fights: number;
-            /** Format: int64 */
-            linked_events: number;
-            /** Format: int64 */
-            persisted_segments: number;
-            /** Format: int64 */
-            total_segments: number;
-        };
-        FightTrendDay: {
-            /** @description UTC calendar date (`YYYY-MM-DD`). */
-            date: string;
-            /** Format: int64 */
-            fights: number;
-        };
-        /**
-         * @description One comparable 30-day fight-trend period. Combat values only include fights with a persisted
-         *     snapshot; `coverage` describes precisely how much canonical fight data that excludes.
-         */
-        FightTrendPeriod: {
-            /**
-             * Format: int64
-             * @description Fights with at least one persisted segment snapshot, used for kills, deaths and fame.
-             */
-            combat_sample_size: number;
-            coverage: components["schemas"]["FightTrendCoverage"];
-            /** Format: int64 */
-            deaths: number;
-            /**
-             * Format: int64
-             * @description All canonical fights that started in this period.
-             */
-            fight_sample_size: number;
-            /** Format: double */
-            kd_ratio?: number | null;
-            /** Format: int64 */
-            kill_fame: number;
-            /** Format: int64 */
-            kills: number;
-            /** Format: int64 */
-            losses: number;
-            /**
-             * @description Planned roster selections counted once per linked canonical fight. A repeated event linked
-             *     to multiple fights intentionally contributes to each fight's participation sample.
-             */
-            planned_participation: components["schemas"]["FightTrendPlannedParticipation"];
-            /**
-             * Format: double
-             * @description Win percentage in the `0..=100` range, the same scale as every other `win_rate` in the
-             *     API. `None` when no fight has winner data.
-             */
-            win_rate?: number | null;
-            /**
-             * Format: int64
-             * @description Fights with a friendly guild summary that can establish a win or loss.
-             */
-            win_sample_size: number;
-            window_ended_at: string;
-            window_started_at: string;
-            /** Format: int64 */
-            wins: number;
-        };
-        FightTrendPlannedParticipation: {
-            comp_assignments: components["schemas"]["FightTrendSelectionCount"][];
-            /** Format: int64 */
-            linked_events: number;
-            /** Format: int64 */
-            linked_fights: number;
-            /** Format: int64 */
-            planned_participant_assignments: number;
-            primary_build_assignments: components["schemas"]["FightTrendSelectionCount"][];
-            secondary_build_assignments: components["schemas"]["FightTrendSelectionCount"][];
-        };
-        FightTrendSelectionCount: {
-            /** Format: int64 */
-            count: number;
-            /** Format: int64 */
-            id: number;
-            name?: string | null;
-        };
-        /** @description Explicit limits and results of roster-to-snapshot matching. */
-        FightTrendView: {
-            /** @description UTC time at which the rolling windows were evaluated. */
-            generated_at: string;
-            /** @description Metrics for the most recent 30 complete days. */
-            last_30_days: components["schemas"]["FightTrendPeriod"];
-            /** @description Metrics for the 30 days immediately preceding `last_30_days`. */
-            previous_30_days: components["schemas"]["FightTrendPeriod"];
-            /** @description Canonical fights beginning on each UTC date in the recent window, including days with zero fights. */
-            rolling_daily_fight_counts: components["schemas"]["FightTrendDay"][];
+            fight_id: number;
+            /** @description One entry per minute from the first to the last kill, quiet minutes included. */
+            minutes: components["schemas"]["TimelineMinute"][];
+            phases: components["schemas"]["MomentumPhase"][];
+            summary: components["schemas"]["MomentumSummary"];
         };
         /** @description Full detail view for `GET /api/fingerprints/{id}`. */
         FingerprintDetail: components["schemas"]["FingerprintRollup"] & {
@@ -16114,6 +16472,21 @@ export interface components {
             user_id: number;
             username: string;
         };
+        /** @description Gathering fame by resource. */
+        GatheringFame: {
+            /** Format: int64 */
+            fiber: number;
+            /** Format: int64 */
+            hide: number;
+            /** Format: int64 */
+            ore: number;
+            /** Format: int64 */
+            rock: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            wood: number;
+        };
         /** @description Detail view including every participant. */
         GiveawayDetailView: components["schemas"]["GiveawayView"] & {
             /** @description Current entries, oldest first. */
@@ -16245,6 +16618,20 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description Fights and results of a group of fights. */
+        GroupRecord: {
+            /**
+             * Format: int64
+             * @description Victories, defeats and draws: the win rate's denominator.
+             */
+            decided: number;
+            /** Format: int64 */
+            fights: number;
+            /** Format: double */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
+        };
         /** @description One member guild's contribution to an alliance [`BalanceSummary`]. */
         GuildBalanceBreakdown: {
             /** @description Display name of the member guild. */
@@ -16291,6 +16678,12 @@ export interface components {
              *     When non-empty the totals are incomplete. Absent on complete results.
              */
             unavailable_guilds?: components["schemas"]["UnavailableGuild"][];
+        };
+        /** @description A guild and how many kills it took part in on one side of the ledger. */
+        GuildKills: {
+            /** Format: int64 */
+            kills: number;
+            name: string;
         };
         /** @description Per-guild loss estimate for one battle. */
         GuildLossEstimate: {
@@ -16359,6 +16752,11 @@ export interface components {
             bank_log_reminder_error?: string | null;
             /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
             bank_log_seller_accounts: string;
+            /**
+             * @description Guild fee percentage for splits whose loot sits in a tab on a city island.
+             * @example 15.00
+             */
+            city_split_fee: string;
             /**
              * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
              *
@@ -16483,6 +16881,11 @@ export interface components {
             /** @description Channel that receives transaction (bank ledger) activity. */
             discord_transaction_spam_channel_id?: string | null;
             /**
+             * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
+             * @example 10.00
+             */
+            hideout_split_fee: string;
+            /**
              * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
              * @example 6.00
              */
@@ -16494,6 +16897,11 @@ export interface components {
             trial_duration_days?: number | null;
             /** @description Discord role added on top when an application is accepted as a Trial. */
             trial_role_id?: string | null;
+        };
+        /** @description Our results in fights with a given share of healers. */
+        HealerShareBucket: components["schemas"]["GroupRecord"] & {
+            /** @description `<10`, `10-15`, `15-20` or `20+` (percent of our players with a known role). */
+            bucket: string;
         };
         /** @description Activity in one UTC hour. */
         HourBucket: {
@@ -16530,8 +16938,25 @@ export interface components {
              */
             ingested_count: number;
         };
+        /** @description The alliance page: each guild's weight, and our record alone or together. */
+        IntelAlliance: {
+            /** @description Fights where a single guild of ours fought. */
+            alone: components["schemas"]["GroupRecord"];
+            /**
+             * Format: int64
+             * @description Fights with at least one guild of ours on record.
+             */
+            fights: number;
+            /** @description Our side's guilds, heaviest first. */
+            guilds: components["schemas"]["AllianceGuild"][];
+            period: components["schemas"]["PeriodView"];
+            /** @description Fights where two or more guilds of ours fought side by side. */
+            together: components["schemas"]["GroupRecord"];
+        };
         /** @description `GET /api/intel/comps`. */
         IntelComps: {
+            /** @description How the comps were built across every fight of the period, event or not. */
+            analysis: components["schemas"]["CompAnalysis"];
             comps: components["schemas"]["CompUsage"][];
             period: components["schemas"]["PeriodView"];
             /**
@@ -16544,25 +16969,6 @@ export interface components {
              * @description Fights not linked to an event, so counted in no comp row.
              */
             unattributed_fights: number;
-        };
-        /** @description `GET /api/intel/fights`: a page of fights plus what the filters were applied to. */
-        IntelFightList: {
-            /** @description Comps fielded in the period (before filtering). */
-            comps: components["schemas"]["CompOption"][];
-            /** Format: int64 */
-            current_page: number;
-            items: components["schemas"]["IntelFightRow"][];
-            /** Format: int64 */
-            limit: number;
-            /** @description Enemy guilds met in the period (before filtering), most frequent first. */
-            opponents: string[];
-            period: components["schemas"]["PeriodView"];
-            /** @description Totals over every fight matching the filters, not just this page. */
-            summary: components["schemas"]["PeriodTotals"];
-            /** Format: int64 */
-            total_items: number;
-            /** Format: int64 */
-            total_pages: number;
         };
         /** @description One fight, from our side. */
         IntelFightRow: {
@@ -16611,6 +17017,14 @@ export interface components {
             segments: number;
             started_at: string;
         };
+        /** @description `GET /api/intel/killers`. */
+        IntelKillers: {
+            /** @description Kills of our players (and allies). */
+            against_us: components["schemas"]["KillLedger"];
+            /** @description Kills credited to our players (and allies). */
+            by_us: components["schemas"]["KillLedger"];
+            period: components["schemas"]["PeriodView"];
+        };
         /** @description `GET /api/intel/overview`. */
         IntelOverview: {
             current: components["schemas"]["PeriodTotals"];
@@ -16619,22 +17033,38 @@ export interface components {
             previous?: null | components["schemas"]["PeriodTotals"];
             /** @description The newest fights in the period. */
             recent_fights: components["schemas"]["IntelFightRow"][];
+            /** @description When we fight: one cell per weekday and UTC hour that saw a fight. */
+            rhythm: components["schemas"]["RhythmCell"][];
+            /**
+             * Format: int64
+             * @description Every session in the period, not just the listed ones.
+             */
+            session_count: number;
+            /** @description Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`]. */
+            sessions: components["schemas"]["SessionView"][];
             /** @description The enemy guilds we met most often. */
             top_opponents: components["schemas"]["OpponentRecord"][];
             /** @description One bucket per calendar week, oldest first, quiet weeks included. */
             weekly: components["schemas"]["WeekBucket"][];
+            /** @description What our wins and our defeats looked like on average. */
+            win_factors: components["schemas"]["WinFactor"][];
         };
         /** @description `GET /api/intel/roster/{user_id}`. */
         IntelPlayer: {
             builds: components["schemas"]["BuildUse"][];
             comps: components["schemas"]["PlayerCompUse"][];
+            /** @description Who killed the member in the fights they attended, and with what. */
+            deaths: components["schemas"]["MemberDeaths"];
             /** @description Newest first, capped. */
             fights: components["schemas"]["PlayerFightRow"][];
+            guild_lifetime?: null | components["schemas"]["LifetimeMedians"];
             member: components["schemas"]["RosterMember"];
             period: components["schemas"]["PeriodView"];
             roles: components["schemas"]["RoleShare"][];
             /** Format: int64 */
             total_fights: number;
+            /** @description Record per weapon, most-played first. */
+            weapon_stats: components["schemas"]["WeaponPerformance"][];
             weapons: components["schemas"]["WeaponShare"][];
             /** @description One bucket per week, oldest first, quiet weeks included. */
             weekly: components["schemas"]["PlayerWeek"][];
@@ -16803,6 +17233,30 @@ export interface components {
              */
             unit_price: string;
         };
+        /** @description One direction of the ledger: who killed, with what, from which guilds. */
+        KillLedger: {
+            /** @description The killers' guilds when they kill us; the victims' guilds when we kill. */
+            guilds: components["schemas"]["GuildKills"][];
+            /** @description Credited killers, most kills first. */
+            killers: components["schemas"]["KillerShare"][];
+            /** Format: int64 */
+            kills: number;
+            weapons: components["schemas"]["WeaponShare"][];
+        };
+        /** @description A player who killed the member. */
+        KillerShare: {
+            guild_name?: string | null;
+            /** Format: int64 */
+            kills: number;
+            name: string;
+            /** @description The weapon they killed the member with most often (tier stripped). */
+            weapon?: string | null;
+        };
+        /**
+         * @description Who held the running lead over a stretch of minutes.
+         * @enum {string}
+         */
+        Lead: "ours" | "theirs" | "even";
         /** @description Members ranked on a single measure. */
         LeaderboardEntry: {
             /** Format: int64 */
@@ -16848,6 +17302,24 @@ export interface components {
              * @description Cumulative XP required to reach this level.
              */
             xp: number;
+        };
+        /** @description The guild's median member for each lifetime figure, to read one member against. */
+        LifetimeMedians: {
+            /** Format: int64 */
+            crafting: number;
+            /** Format: int64 */
+            farming: number;
+            /** Format: int64 */
+            fishing: number;
+            /** Format: int64 */
+            gathering: number;
+            /**
+             * Format: int64
+             * @description Members with stored statistics.
+             */
+            members: number;
+            /** Format: int64 */
+            pve: number;
         };
         /**
          * @description Request body for linking the current Discord account to an Albion player.
@@ -17028,6 +17500,35 @@ export interface components {
              */
             wins: number;
         };
+        /** @description Who killed a member in the period, and with what. */
+        MemberDeaths: {
+            /** @description Most frequent killers first, capped. */
+            killers: components["schemas"]["KillerShare"][];
+            /**
+             * Format: int64
+             * @description Stored kills of the member in the fights they attended.
+             */
+            total: number;
+            /** @description Weapons that killed the member, most frequent first, capped. */
+            weapons: components["schemas"]["WeaponShare"][];
+        };
+        /** @description A member's lifetime statistics as Albion reports them. */
+        MemberLifetime: {
+            /** Format: int64 */
+            crafting: number;
+            /** Format: int64 */
+            crystal_league: number;
+            /** Format: int64 */
+            farming: number;
+            /** @description When this app fetched them. */
+            fetched_at: string;
+            /** Format: int64 */
+            fishing: number;
+            gathering: components["schemas"]["GatheringFame"];
+            pve: components["schemas"]["PveFame"];
+            /** @description When Albion last updated the figures. */
+            stats_at?: string | null;
+        };
         /** @description One member's contribution over the window. */
         MemberRow: {
             albion_name?: string | null;
@@ -17153,6 +17654,69 @@ export interface components {
             /** @description `own`, or `aggregate` for alliances seeing member-guild data. */
             scope: string;
         };
+        /** @description A stretch of consecutive minutes with the same leader. */
+        MomentumPhase: {
+            /** Format: int64 */
+            end_minute: number;
+            /**
+             * Format: int64
+             * @description Fame swing within the phase (positive in our favour).
+             */
+            fame_swing: number;
+            lead: components["schemas"]["Lead"];
+            /** Format: int64 */
+            start_minute: number;
+        };
+        /** @description The fight's momentum in figures. */
+        MomentumSummary: {
+            /**
+             * Format: int64
+             * @description The minute with the best and the worst net fame for us.
+             */
+            best_minute?: number | null;
+            /** Format: int64 */
+            final_fame_diff: number;
+            /** Format: int64 */
+            final_kill_diff: number;
+            /**
+             * Format: int64
+             * @description How often the running lead passed from one side to the other.
+             */
+            lead_changes: number;
+            /**
+             * Format: double
+             * @description Share of minutes we led, as a percentage. `None` without minutes.
+             */
+            leading_share?: number | null;
+            /** Format: int64 */
+            minutes: number;
+            /** Format: int64 */
+            minutes_leading: number;
+            /** Format: int64 */
+            minutes_trailing: number;
+            /**
+             * Format: int64
+             * @description Worst running fame deficit as a negative number (0 if we never trailed).
+             */
+            peak_deficit: number;
+            /** Format: int64 */
+            peak_deficit_minute?: number | null;
+            /**
+             * Format: int64
+             * @description Best running fame lead (0 if we never led) and the minute it was reached.
+             */
+            peak_lead: number;
+            /** Format: int64 */
+            peak_lead_minute?: number | null;
+            verdict: components["schemas"]["MomentumVerdict"];
+            /** Format: int64 */
+            worst_minute?: number | null;
+        };
+        /**
+         * @description The shape of the fight in one word.
+         * @enum {string}
+         */
+        MomentumVerdict: "no_data" | "dominant" | "comeback" | "back_and_forth" | "ahead" | "even" | "behind" | "collapse" | "outclassed";
         /** @description Request to move one Battle segment from the fight in the path to another fight. */
         MoveBattleRequest: {
             /**
@@ -18760,11 +19324,16 @@ export interface components {
         };
         /** @description One fight a member took part in. */
         PlayerFightRow: {
+            /** Format: int64 */
+            assists: number;
             /** Format: double */
             avg_item_power?: number | null;
+            build_verdict?: null | components["schemas"]["BuildVerdict"];
             /** Format: int64 */
             comp_id?: number | null;
             comp_name?: string | null;
+            /** Format: double */
+            damage_done: number;
             /** Format: int64 */
             death_fame: number;
             /** Format: int64 */
@@ -18772,12 +19341,18 @@ export interface components {
             event_title?: string | null;
             /** Format: int64 */
             fight_id: number;
+            /** Format: double */
+            healing_done: number;
             /** Format: int64 */
             kill_fame: number;
             /** Format: int64 */
             kills: number;
             opponent?: string | null;
             outcome: components["schemas"]["BattleOutcome"];
+            /** @description The primary build the member signed up with for this fight's event. */
+            planned_build?: string | null;
+            /** @description That build's weapon (tier stripped), when it has one. */
+            planned_weapon?: string | null;
             role?: string | null;
             started_at: string;
             /** @description The weapon the member used most in this fight. */
@@ -19063,6 +19638,23 @@ export interface components {
             /** @description Desired flag states. Missing keys are left unchanged. */
             flags: components["schemas"]["TenantFeatureFlag"][];
         };
+        /** @description `PvE` fame by kind of content. */
+        PveFame: {
+            /** Format: int64 */
+            avalon: number;
+            /** Format: int64 */
+            corrupted_dungeon: number;
+            /** Format: int64 */
+            hellgate: number;
+            /** Format: int64 */
+            mists: number;
+            /** Format: int64 */
+            outlands: number;
+            /** Format: int64 */
+            royal: number;
+            /** Format: int64 */
+            total: number;
+        };
         /** @description Result of mark-all-read. */
         ReadAllResult: {
             /**
@@ -19078,6 +19670,29 @@ export interface components {
             status: string;
             /** Format: int64 */
             user_id: number;
+        };
+        /** @description The attachments of one message posted in a split's forum post. */
+        RecordSplitPhotosRequest: {
+            /** @description The message's attachments; non-images are ignored. */
+            attachments: components["schemas"]["SplitPhotoAttachment"][];
+            /** @description Discord id of the author. */
+            author_discord_id?: string | null;
+            /** @description The message id. */
+            message_id: string;
+            /** @description When the message was posted (RFC 3339). */
+            posted_at: string;
+            /** @description The forum post (thread) the message was posted in. */
+            thread_id: string;
+        };
+        /** @description What the backend recorded for a message. */
+        RecordSplitPhotosResult: {
+            /** @description How many images are now stored for the message. */
+            recorded: number;
+            /**
+             * Format: int64
+             * @description The split whose forum post holds the thread, or `None` when the thread is not a split post.
+             */
+            split_id?: number | null;
         };
         RecordVodForumPostRequest: {
             /** @description Discord thread snowflake created for the VOD post. */
@@ -19576,6 +20191,52 @@ export interface components {
             /** @description Required. */
             reason: string;
         };
+        /** @description Fights that started in one weekday × hour slot of the period. */
+        RhythmCell: {
+            /**
+             * Format: int64
+             * @description Fights with a decided outcome.
+             */
+            decided: number;
+            /** Format: int64 */
+            fights: number;
+            /**
+             * Format: int32
+             * @description Hour of day `0..=23`, UTC.
+             */
+            hour: number;
+            /**
+             * Format: int32
+             * @description ISO weekday, `0` = Monday … `6` = Sunday, in UTC (Albion server time).
+             */
+            weekday: number;
+            /**
+             * Format: double
+             * @description `wins / decided` as `0..=100`; `None` when nothing was decided.
+             */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
+        };
+        /** @description How many players of one role. */
+        RoleCount: {
+            /** Format: int64 */
+            count: number;
+            role: string;
+        };
+        /** @description How often one of our roles dies. */
+        RoleDeaths: {
+            /** Format: int64 */
+            appearances: number;
+            /** Format: int64 */
+            deaths: number;
+            /**
+             * Format: double
+             * @description `deaths / appearances`. `None` without appearances.
+             */
+            deaths_per_appearance?: number | null;
+            role: string;
+        };
         /** @description One role and the permissions currently granted to it. */
         RolePermissionsView: {
             /** @description Linked Discord guild role snowflake, if any. */
@@ -19611,12 +20272,24 @@ export interface components {
             /** @description The linked Albion character, when the member has linked one. */
             albion_name?: string | null;
             /**
+             * Format: int64
+             * @description Kills taken part in without the final blow.
+             */
+            assists: number;
+            /**
              * Format: double
              * @description `fights / fights with a computed rollup`, as a percentage. `None` when there were none.
              */
             attendance_rate?: number | null;
             /** Format: double */
             avg_item_power?: number | null;
+            /** @description Whether the member brought the weapon of the build they signed up with. */
+            build_compliance: components["schemas"]["BuildCompliance"];
+            /**
+             * Format: double
+             * @description Damage dealt toward kills, summed over the period.
+             */
+            damage_done: number;
             /** Format: int64 */
             death_fame: number;
             /** Format: int64 */
@@ -19628,6 +20301,11 @@ export interface components {
              * @description Fights the member took part in.
              */
             fights: number;
+            /**
+             * Format: double
+             * @description Healing done toward kills, summed over the period.
+             */
+            healing_done: number;
             is_officer: boolean;
             /** Format: double */
             kd_ratio?: number | null;
@@ -19638,12 +20316,18 @@ export interface components {
             last_fight_at?: string | null;
             /** Format: int64 */
             last_fight_id?: number | null;
+            lifetime?: null | components["schemas"]["MemberLifetime"];
             linked: boolean;
             /** Format: int64 */
             losses: number;
             /** @description Most-played role (`dps`, `healer`, ...), when any role was observed. */
             main_role?: string | null;
             role: string;
+            /**
+             * Format: double
+             * @description Share of attended fights the member survived without dying, as a percentage.
+             */
+            survival_rate?: number | null;
             /** Format: int64 */
             user_id: number;
             username: string;
@@ -19945,6 +20629,32 @@ export interface components {
             /** @description Name of the secondary build, when available. */
             secondary_build_name?: string | null;
         };
+        /** @description Consecutive fights less than [`SESSION_GAP_MINUTES`] apart, counted as one evening. */
+        SessionView: {
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            draws: number;
+            /** Format: int64 */
+            fights: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description Start of the last fight, RFC 3339. */
+            last_fight_at: string;
+            /** Format: int64 */
+            losses: number;
+            /**
+             * Format: int64
+             * @description Largest friendly turnout of any fight in the session. `None` without rollups.
+             */
+            peak_players?: number | null;
+            /** @description Start of the first fight, RFC 3339. */
+            started_at: string;
+            /** Format: int64 */
+            wins: number;
+        };
         /** @description Discord voice channel created by the bot for a live event. */
         SetEventVoiceChannelRequest: {
             /** @description Discord channel snowflake. */
@@ -19981,6 +20691,16 @@ export interface components {
              * @description The optional backup/secondary build ID to assign (must be in the active comp or extra roster roles).
              */
             secondary_build_id?: number | null;
+        };
+        /**
+         * @description Request body to mark a tab free or occupied.
+         * @example {
+         *       "occupied": false
+         *     }
+         */
+        SetTabOccupancyRequest: {
+            /** @description `true` marks the tab occupied, `false` frees it. */
+            occupied: boolean;
         };
         /** @description Request to obtain an officer-approved settlement quote for one debtor. */
         SettlementQuoteRequest: {
@@ -20025,6 +20745,11 @@ export interface components {
              * @description Total enemy force size. `>= 21` starts applying the zerg debuff to enemy casts.
              */
             enemy_count?: number;
+        };
+        /** @description Our side's and the opponents' roles, all fights pooled. */
+        SidesRoleMix: {
+            ours: components["schemas"]["RoleCount"][];
+            theirs: components["schemas"]["RoleCount"][];
         };
         /**
          * @description Whether a member's weapons allow them to pick a build for themselves.
@@ -20094,6 +20819,13 @@ export interface components {
          * @enum {string}
          */
         SiphonedEntrySource: "albion_export" | "manual";
+        /** @description Our role mix in fights of one size. */
+        SizeMix: components["schemas"]["GroupRecord"] & {
+            /** @description `1-10`, `11-20`, `21-30` or `31+` of our players. */
+            bucket: string;
+            /** @description Our players per role, summed over those fights. */
+            roles: components["schemas"]["RoleCount"][];
+        };
         /** @description One Destiny Board node's contribution to a single item's Item Power. */
         SpecContribution: {
             /**
@@ -20185,22 +20917,31 @@ export interface components {
             id: number;
             /** @description Free-text tab name (e.g. "Loot"). */
             name: string;
+            /** @description True while loot sits in the tab. */
+            occupied: boolean;
+            /** @description Open (pending or awaiting event, not archived) splits stored in this tab. */
+            open_splits: components["schemas"]["SplitTabOpenSplit"][];
             /**
              * Format: int32
              * @description Display order within the island, lower first.
              */
             sort_order: number;
+            /** @description When `occupied` last changed. */
+            status_changed_at?: string | null;
+            /** @description Who last flipped `occupied` by hand; `None` when a split changed it. */
+            status_changed_by_username?: string | null;
         };
-        /** @description An island in the catalog, with its tabs. */
+        /** @description A loot location in the catalog (an island in a city, or a hideout), with its tabs. */
         SplitIslandView: {
-            /** @description Albion city that hosts the island. */
-            city: components["schemas"]["SplitIslandCity"];
+            city?: null | components["schemas"]["SplitIslandCity"];
             /**
              * Format: int64
              * @description Island id.
              * @example 1
              */
             id: number;
+            /** @description City island or hideout. */
+            kind: components["schemas"]["SplitLocationKind"];
             /** @description Island name (e.g. "x"). */
             name: string;
             /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -20209,9 +20950,16 @@ export interface components {
             source_guild_tenant_id?: string | null;
             /** @description Named tabs available on this island. */
             tabs: components["schemas"]["SplitIslandTabView"][];
+            /** @description Zone of a hideout. `None` for a city island. */
+            zone?: string | null;
         };
         /** @description Guild-wide split totals for the list-page KPI cards. */
         SplitKpiSummary: {
+            /**
+             * @description Guild fee for a split stored in a city tab.
+             * @example 15.00
+             */
+            city_split_fee: string;
             /**
              * Format: int64
              * @description Splits that have been paid out.
@@ -20227,6 +20975,11 @@ export interface components {
              * @example 20.00
              */
             default_split_fee: string;
+            /**
+             * @description Guild fee for a split stored in a hideout tab.
+             * @example 10.00
+             */
+            hideout_split_fee: string;
             /**
              * Format: int64
              * @description Splits currently awaiting payout.
@@ -20248,6 +21001,12 @@ export interface components {
              */
             total_participants: number;
         };
+        /**
+         * @description Where a loot location sits: an island in a royal city, or a hideout. Picks the guild fee of
+         *     the splits stored there.
+         * @enum {string}
+         */
+        SplitLocationKind: "city" | "hideout";
         /** @description A participant's weight-based share within a split. */
         SplitParticipantView: {
             /**
@@ -20287,6 +21046,64 @@ export interface components {
              * @example 12.33
              */
             weight: string;
+        };
+        /** @description A photo of a split, for the gallery. */
+        SplitPhoto: {
+            /** @description Discord id of the member who posted it. */
+            author_discord_id?: string | null;
+            /** @description Username of the member who posted it, when their Discord account is linked. */
+            author_username?: string | null;
+            /** @description Original file name. */
+            filename: string;
+            /**
+             * Format: int32
+             * @description Pixel height.
+             */
+            height?: number | null;
+            /**
+             * Format: int64
+             * @description Photo id.
+             */
+            id: number;
+            /** @description Discord message the photo belongs to. */
+            message_id: string;
+            /** @description When it was posted (RFC 3339). */
+            posted_at: string;
+            /** @description Discord forum post (thread) of the split. */
+            thread_id: string;
+            /** @description Signed CDN URL, refreshed when it was about to expire. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixel width.
+             */
+            width?: number | null;
+        };
+        /** @description One image attachment of a Discord message, as the bot reports it. */
+        SplitPhotoAttachment: {
+            /** @description MIME type reported by Discord. */
+            content_type?: string | null;
+            /** @description Original file name. */
+            filename: string;
+            /**
+             * Format: int32
+             * @description Pixel height.
+             */
+            height?: number | null;
+            /** @description Discord attachment id. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Size in bytes.
+             */
+            size?: number | null;
+            /** @description Signed CDN URL of the attachment. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixel width.
+             */
+            width?: number | null;
         };
         /**
          * @description The lifecycle status of a loot split.
@@ -20349,13 +21166,14 @@ export interface components {
              * @example 1
              */
             id: number;
-            /** @description Albion city of the island. */
+            /** @description Albion city of the island. `None` for a hideout. */
             island_city?: string | null;
             /**
              * Format: int64
              * @description Island that owns the tab where this split's loot sits, if a location was set.
              */
             island_id?: number | null;
+            island_kind?: null | components["schemas"]["SplitLocationKind"];
             /** @description Island display name. */
             island_name?: string | null;
             /**
@@ -20398,6 +21216,23 @@ export interface components {
             status: components["schemas"]["SplitStatus"];
             /** @description Monotonic change timestamp used by incremental bot synchronization. */
             updated_at: string;
+        };
+        /** @description An open split stored in a tab, as listed on the Tabs page. */
+        SplitTabOpenSplit: {
+            /**
+             * @description Estimated market value of the loot.
+             * @example 1500000
+             */
+            estimated_market_value: string;
+            /** @description Linked event title, if any. */
+            event_title?: string | null;
+            /**
+             * Format: int64
+             * @description Split id.
+             */
+            id: number;
+            /** @description Split note, if any. */
+            note?: string | null;
         };
         /**
          * @description How several assignments of the same definition combine.
@@ -20625,6 +21460,40 @@ export interface components {
             /** @description `battle`, `event` or `scout`. */
             kind: string;
             title: string;
+        };
+        /** @description One minute of the fight. */
+        TimelineMinute: {
+            /** @description RFC 3339 start of the minute. */
+            at: string;
+            /**
+             * Format: int64
+             * @description Fame of our players the enemy killed this minute.
+             */
+            enemy_fame: number;
+            /**
+             * Format: int64
+             * @description Running `our fame - enemy fame` up to the end of this minute.
+             */
+            fame_diff: number;
+            /**
+             * Format: int64
+             * @description Running `our kills - our deaths` up to the end of this minute.
+             */
+            kill_diff: number;
+            /**
+             * Format: int64
+             * @description Minutes since the first kill, starting at 0.
+             */
+            minute: number;
+            /** Format: int64 */
+            our_deaths: number;
+            /**
+             * Format: int64
+             * @description Fame of the enemies we killed this minute.
+             */
+            our_fame: number;
+            /** Format: int64 */
+            our_kills: number;
         };
         /** @description Filters that can be applied when listing transactions. */
         TransactionFilters: {
@@ -21124,6 +21993,11 @@ export interface components {
             /** @description Comma-separated seller account names; empty clears them. */
             bank_log_seller_accounts?: string | null;
             /**
+             * @description New guild fee percentage for splits stored in a city tab. Must be between 0 and 100.
+             * @example 15.00
+             */
+            city_split_fee?: string | null;
+            /**
              * @description New default split fee percentage. Must be between 0 and 100.
              * @example 20.00
              */
@@ -21238,17 +22112,25 @@ export interface components {
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_transaction_spam_channel_id?: string | null;
             /**
+             * @description New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.
+             * @example 10.00
+             */
+            hideout_split_fee?: string | null;
+            /**
              * @description New Albion market tax percentage for new splits. Must be between 0 and 100.
              * @example 6.00
              */
             market_tax_percent?: string | null;
         };
-        /** @description Request body to rename an island or move it to another city. */
+        /** @description Request body to rename a location, move it to another city, or change its kind. */
         UpdateIslandRequest: {
             /** @description New city key. Omit to keep the current value. */
             city?: string | null;
+            kind?: null | components["schemas"]["SplitLocationKind"];
             /** @description New name. Omit to keep the current value. */
             name?: string | null;
+            /** @description New hideout zone. Empty clears it. Omit to keep the current value. */
+            zone?: string | null;
         };
         /** @description Request body to rename or reorder a tab. */
         UpdateIslandTabRequest: {
@@ -21474,7 +22356,8 @@ export interface components {
             fee?: string | null;
             /**
              * Format: int64
-             * @description Move a pending split to another catalog tab. Cannot be cleared.
+             * @description Store the split in a catalog tab, or move it to another one. Cannot be cleared. When the
+             *     tab changes and `fee` is omitted, the fee follows the new tab's location kind.
              * @example 10
              */
             island_tab_id?: number | null;
@@ -21989,11 +22872,75 @@ export interface components {
             /** @description Raw upstream item type id of the main-hand weapon. */
             main_hand_item_id: string;
         };
+        /** @description One member's record with one weapon. */
+        WeaponPerformance: {
+            /** Format: int64 */
+            assists: number;
+            /** Format: double */
+            avg_item_power?: number | null;
+            /** Format: double */
+            damage_done: number;
+            /** Format: int64 */
+            death_fame: number;
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            draws: number;
+            /**
+             * Format: int64
+             * @description Fights in which the member was seen with this weapon.
+             */
+            fights: number;
+            /** Format: double */
+            healing_done: number;
+            /** Format: double */
+            kd_ratio?: number | null;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** Format: int64 */
+            losses: number;
+            /**
+             * Format: double
+             * @description Share of those fights without a death, as a percentage.
+             */
+            survival_rate?: number | null;
+            /** @description Main-hand item id with the tier stripped (for example `2H_HOLYSTAFF`). */
+            weapon: string;
+            /** Format: double */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
+        };
         /**
          * @description How well a member says they play a weapon. The UI labels are Main and Base.
          * @enum {string}
          */
         WeaponProficiency: "main" | "basic";
+        /** @description A weapon on one side and the result of the fights it was in. */
+        WeaponRecord: components["schemas"]["GroupRecord"] & {
+            /**
+             * Format: int64
+             * @description Player appearances (one per player per fight).
+             */
+            appearances: number;
+            /** Format: int64 */
+            deaths: number;
+            role: string;
+            weapon: string;
+        };
+        /** @description One row of the weapon → role table the battle analytics classify players with. */
+        WeaponRoleRow: {
+            /** @description What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise. */
+            kind: string;
+            /** @description `tank`, `healer`, `support` or `dps`. */
+            role: string;
+            /** @description `false` for new or ambiguous weapons whose role should be double-checked. */
+            sure: boolean;
+            /** @description Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`). */
+            weapon: string;
+        };
         /** @description One weapon's share of a force. */
         WeaponShare: {
             /** Format: int64 */
@@ -22022,6 +22969,28 @@ export interface components {
             win_rate?: number | null;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description One measurable side of a fight, averaged separately over wins and defeats. */
+        WinFactor: {
+            /** @description `our_players`, `enemy_players` or `item_power_gap` (ours minus theirs). */
+            key: string;
+            /**
+             * Format: double
+             * @description Mean over defeats with a rollup; `None` when there were none.
+             */
+            losses_avg?: number | null;
+            /** Format: int64 */
+            losses_sample: number;
+            /**
+             * Format: double
+             * @description Mean over victories with a rollup; `None` when there were none.
+             */
+            wins_avg?: number | null;
+            /**
+             * Format: int64
+             * @description Fights behind each mean.
+             */
+            wins_sample: number;
         };
         /**
          * @description Request body to request withdrawal of one, several, or all of the caller's requestable
@@ -31283,6 +32252,56 @@ export interface operations {
             };
         };
     };
+    get_fight_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical fight id */
+                fight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fight timeline retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseFightTimeline"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing the fights.view permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No fight exists with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_fights: {
         parameters: {
             query?: never;
@@ -31432,35 +32451,6 @@ export interface operations {
             };
             /** @description Fights belong to different Events */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    get_fight_trends: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Fight trends */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_FightTrendView"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32170,6 +33160,51 @@ export interface operations {
             };
         };
     };
+    alliance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alliance computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelAlliance"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     our_comps: {
         parameters: {
             query?: never;
@@ -32258,7 +33293,7 @@ export interface operations {
             };
         };
     };
-    our_fights: {
+    killers: {
         parameters: {
             query?: never;
             header?: never;
@@ -32267,41 +33302,23 @@ export interface operations {
                 period: string | null;
                 /** @description Custom window start, RFC 3339. */
                 from: string | null;
-                /** @description Custom window end, RFC 3339. */
+                /** @description Custom window end, RFC 3339. Defaults to now. */
                 to: string | null;
-                /** @description `victory`, `defeat`, `draw` or `unknown`. */
-                outcome: string | null;
-                /** @description Case-insensitive substring of the opponent guild name. */
-                opponent: string | null;
-                /** @description Only fights planned with this comp. */
-                comp_id: number | null;
-                /** @description Minimum distinct friendly players. */
-                min_players: number | null;
-                /** @description Maximum distinct friendly players. */
-                max_players: number | null;
-                /** @description `started_at` (default), `players`, `kills`, `deaths`, `kill_fame` or `kd`. */
-                sort: string | null;
-                /** @description `asc` or `desc` (default). */
-                order: string | null;
-                /** @description Page number, 1-indexed. */
-                page: number | null;
-                /** @description Page size, defaults to 10. */
-                limit: number | null;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Fights listed */
+            /** @description Ledger computed */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_IntelFightList"];
+                    "application/json": components["schemas"]["ApiResponse_IntelKillers"];
                 };
             };
-            /** @description Invalid filter */
+            /** @description Invalid period */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32310,7 +33327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - lacks intel.view */
+            /** @description Forbidden - lacks intel.opponents.view */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33031,6 +34048,35 @@ export interface operations {
             };
             /** @description Scout not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    weapon_roles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Table */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_WeaponRoleRow"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36997,6 +38043,81 @@ export interface operations {
             };
         };
     };
+    record_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The message and its attachments. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSplitPhotosRequest"];
+            };
+        };
+        responses: {
+            /** @description Photos recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordSplitPhotosResult"];
+                };
+            };
+            /** @description Invalid timestamp or attachment URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_message_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord message id */
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number of photos removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeletedSplitPhotos"];
+                };
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_islands: {
         parameters: {
             query?: never;
@@ -37273,6 +38394,53 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateIslandTabRequest"];
+            };
+        };
+        responses: {
+            /** @description Tab updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SplitIslandView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    set_tab_occupancy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Island id */
+                id: number;
+                /** @description Tab id */
+                tab_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTabOccupancyRequest"];
             };
         };
         responses: {
@@ -37882,6 +39050,56 @@ export interface operations {
                 };
             };
             /** @description No split exists with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The split id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The split's photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSplitPhotoList"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing splits.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Split not found */
             404: {
                 headers: {
                     [name: string]: unknown;

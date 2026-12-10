@@ -31,6 +31,8 @@ export const split = {
     more: 'and {count} more',
     none: 'No participants yet.',
     location: 'Loot in **{island}** · tab **{tab}** ({city})',
+    hideout: 'Hideout',
+    noTab: 'Tab to assign: store the loot in a tab before completing the split.',
     note: 'Note: “{note}”',
   },
   buffs: {
@@ -116,6 +118,7 @@ export const split = {
     description: 'Create a split with the essentials (the rest on the website)',
     formTitle: 'New split',
     tab: 'Island and tab of the loot',
+    tabHint: 'Optional: needed only to complete the split',
     value: 'Market value',
     valueHint: 'For example 48m',
     repairs: 'Repairs',

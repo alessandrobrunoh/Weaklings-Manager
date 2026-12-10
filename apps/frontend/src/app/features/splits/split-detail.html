@@ -50,6 +50,17 @@
                 {{ t('splits.payout_complete') }}
               </button>
             }
+            @case ('assign-tab') {
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                data-sd-focus-return
+                (click)="assignTab()"
+              >
+                <app-icon name="package" size="0.875rem" />
+                {{ t('splits.assign_tab') }}
+              </button>
+            }
             @case ('unarchive') {
               <button
                 type="button"
@@ -226,7 +237,7 @@
                           [value]="island.id"
                           [selected]="isSelectedId(editIslandId(), island.id)"
                         >
-                          {{ cityLabel(island.city) }} &middot; {{ island.name }}
+                          {{ islandLabel(island) }}
                         </option>
                       }
                     </select>
@@ -242,7 +253,7 @@
                       <option value="" [selected]="!editTabId()">{{ t('splits.pick_tab') }}</option>
                       @for (tab of editIslandTabs(); track tab.id) {
                         <option [value]="tab.id" [selected]="isSelectedId(editTabId(), tab.id)">
-                          {{ tab.name }}
+                          {{ tab.name }}{{ occupiedByOthers(tab) ? ' · ' + t('tabs.occupied') : '' }}
                         </option>
                       }
                     </select>
@@ -592,6 +603,16 @@
                   <span [style.width.%]="(participantTotals().paid / participantTotals().count) * 100"></span>
                 </div>
               }
+              @if (readiness().length > 0) {
+                <ul class="sd-ready" [attr.aria-label]="t('splits.ready.title')">
+                  @for (item of readiness(); track item.key) {
+                    <li class="sd-ready__item" [class.sd-ready__item--done]="item.done">
+                      <app-icon [name]="item.done ? 'check' : 'alert'" size="0.875rem" />
+                      <span>{{ item.label }}</span>
+                    </li>
+                  }
+                </ul>
+              }
               @if (nextStep(detail); as step) {
                 <p class="sd-next">
                   <app-icon name="info" size="0.875rem" />
@@ -766,6 +787,15 @@
               </table>
             </div>
           }
+        </section>
+
+        <section class="sd-card" aria-labelledby="sd-photos-h">
+          <header class="sd-card__head">
+            <h2 id="sd-photos-h" class="sd-card__title">{{ t('splits.photos.title') }}</h2>
+          </header>
+          <div class="sd-card__body">
+            <app-split-photos [splitId]="detail.id" />
+          </div>
         </section>
 
         @if (canViewSplitTransactions()) {

@@ -5,6 +5,7 @@
     {
       "type": 18,
       "label": "Isola e scheda del bottino",
+      "description": "Facoltativa: serve solo per completare lo split",
       "component": {
         "type": 3,
         "custom_id": "tab",
@@ -18,7 +19,9 @@
             "label": "Wolf Den · Bags",
             "value": "6"
           }
-        ]
+        ],
+        "min_values": 0,
+        "required": false
       }
     },
     {

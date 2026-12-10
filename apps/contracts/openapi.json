@@ -2408,6 +2408,27 @@
         ],
         "type": "object"
       },
+      "ApiResponseDeletedSplitPhotos": {
+        "description": "`OpenAPI` wrapper for the delete result.",
+        "properties": {
+          "data": {
+            "description": "How many photos were removed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseDiscordUserProfile": {
         "description": "`OpenAPI` schema wrapper for `DiscordUserProfile` response.",
         "properties": {
@@ -3458,6 +3479,25 @@
         ],
         "type": "object"
       },
+      "ApiResponseRecordSplitPhotosResult": {
+        "description": "`OpenAPI` wrapper for the record result.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RecordSplitPhotosResult",
+            "description": "What was recorded."
+          },
+          "status": {
+            "description": "Always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseRosterSuggestions": {
         "description": "`OpenAPI` schema wrapper for a roster-suggestions response.",
         "properties": {
@@ -3625,6 +3665,28 @@
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponseSplitPhotoList": {
+        "description": "`OpenAPI` wrapper for the gallery.",
+        "properties": {
+          "data": {
+            "description": "The photos, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SplitPhoto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Always \"success\".",
             "example": "success",
             "type": "string"
           }
@@ -5532,6 +5594,11 @@
                 "description": "Comma-separated in-game names of the shared seller accounts whose deposits are loot sales.",
                 "type": "string"
               },
+              "city_split_fee": {
+                "description": "Guild fee percentage for splits whose loot sits in a tab on a city island.",
+                "example": "15.00",
+                "type": "string"
+              },
               "default_role_discord_id": {
                 "description": "Discord snowflake linked to the unique gestionale `is_default` role, if any.\n\nComputed from `roles` on read; not stored on `guild_settings`.",
                 "type": [
@@ -5875,6 +5942,11 @@
                   "null"
                 ]
               },
+              "hideout_split_fee": {
+                "description": "Guild fee percentage for splits whose loot sits in a tab in a hideout.",
+                "example": "10.00",
+                "type": "string"
+              },
               "market_tax_percent": {
                 "description": "Albion market tax percentage copied onto new splits; applies to the loot value only.",
                 "example": "6.00",
@@ -5929,6 +6001,8 @@
               "discord_tickets_closed_message",
               "default_split_fee",
               "market_tax_percent",
+              "city_split_fee",
+              "hideout_split_fee",
               "bank_log_seller_accounts"
             ],
             "type": "object"
@@ -7844,17 +7918,28 @@
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
           "data": {
-            "description": "An island in the catalog, with its tabs.",
+            "description": "A loot location in the catalog (an island in a city, or a hideout), with its tabs.",
             "properties": {
               "city": {
-                "$ref": "#/components/schemas/SplitIslandCity",
-                "description": "Albion city that hosts the island."
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SplitIslandCity",
+                    "description": "Albion city that hosts the island. `None` for a hideout."
+                  }
+                ]
               },
               "id": {
                 "description": "Island id.",
                 "example": 1,
                 "format": "int64",
                 "type": "integer"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/SplitLocationKind",
+                "description": "City island or hideout."
               },
               "name": {
                 "description": "Island name (e.g. \"x\").",
@@ -7880,12 +7965,19 @@
                   "$ref": "#/components/schemas/SplitIslandTabView"
                 },
                 "type": "array"
+              },
+              "zone": {
+                "description": "Zone of a hideout. `None` for a city island.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
               "id",
               "name",
-              "city",
+              "kind",
               "tabs"
             ],
             "type": "object"
@@ -10023,17 +10115,28 @@
         "properties": {
           "data": {
             "items": {
-              "description": "An island in the catalog, with its tabs.",
+              "description": "A loot location in the catalog (an island in a city, or a hideout), with its tabs.",
               "properties": {
                 "city": {
-                  "$ref": "#/components/schemas/SplitIslandCity",
-                  "description": "Albion city that hosts the island."
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SplitIslandCity",
+                      "description": "Albion city that hosts the island. `None` for a hideout."
+                    }
+                  ]
                 },
                 "id": {
                   "description": "Island id.",
                   "example": 1,
                   "format": "int64",
                   "type": "integer"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/SplitLocationKind",
+                  "description": "City island or hideout."
                 },
                 "name": {
                   "description": "Island name (e.g. \"x\").",
@@ -10059,12 +10162,19 @@
                     "$ref": "#/components/schemas/SplitIslandTabView"
                   },
                   "type": "array"
+                },
+                "zone": {
+                  "description": "Zone of a hideout. `None` for a city island.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
                 "id",
                 "name",
-                "city",
+                "kind",
                 "tabs"
               ],
               "type": "object"
@@ -12956,7 +13066,7 @@
                 "type": "array"
               },
               "versions": {
-                "description": "Every version sharing this build's `(name, category)` identity, in version order —\nincluding this one, so the switcher can render the whole group from one response.",
+                "description": "Every version sharing this build's `(creator, name, category, role)` identity, in version\norder —\nincluding this one, so the switcher can render the whole group from one response.",
                 "items": {
                   "$ref": "#/components/schemas/BuildVersionRef"
                 },
@@ -13395,7 +13505,7 @@
             "type": "string"
           },
           "version": {
-            "description": "The version of this build within its `(name, category)` group. Starts at 1.",
+            "description": "The version of this build within its `(creator, name, category, role)` group. Starts at 1.",
             "example": 1,
             "format": "int32",
             "type": "integer"
@@ -13480,7 +13590,7 @@
             "type": "integer"
           },
           "version": {
-            "description": "Version number within the `(name, category)` group. Starts at 1.",
+            "description": "Version number within the `(creator, name, category, role)` group. Starts at 1.",
             "example": 2,
             "format": "int32",
             "type": "integer"
@@ -14081,7 +14191,7 @@
                 "type": "array"
               },
               "versions": {
-                "description": "Every version sharing this comp's `(name, category)` identity, in version order —\nincluding this one, so the switcher can render the whole group from one response.",
+                "description": "Every version sharing this comp's `(creator, name, category)` identity, in version order —\nincluding this one, so the switcher can render the whole group from one response.",
                 "items": {
                   "$ref": "#/components/schemas/BuildVersionRef"
                 },
@@ -14375,7 +14485,7 @@
             "type": "integer"
           },
           "version": {
-            "description": "The version of this comp within its `(name, category)` group. Starts at 1.",
+            "description": "The version of this comp within its `(creator, name, category)` group. Starts at 1.",
             "example": 1,
             "format": "int32",
             "type": "integer"
@@ -15287,11 +15397,18 @@
         },
         "properties": {
           "city": {
-            "description": "Albion city key (`snake_case`).",
-            "type": "string"
+            "description": "Albion city key (`snake_case`). Required for a city island, ignored for a hideout.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitLocationKind",
+            "description": "`city` (default) or `hideout`."
           },
           "name": {
-            "description": "Island name.",
+            "description": "Island or hideout name.",
             "type": "string"
           },
           "tabs": {
@@ -15300,11 +15417,17 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "zone": {
+            "description": "Zone of a hideout. Ignored for a city island.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "name",
-          "city",
           "tabs"
         ],
         "type": "object"
@@ -15521,10 +15644,13 @@
             ]
           },
           "island_tab_id": {
-            "description": "Required island tab where the loot was deposited.",
+            "description": "Tab where the loot was deposited. Optional when requesting; a split cannot be completed\nuntil it has one. When set and `fee` is omitted, the fee is the guild fee of the tab's\nlocation kind (city or hideout).",
             "example": 10,
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "market_tax": {
             "description": "Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.",
@@ -15559,7 +15685,6 @@
           "estimated_market_value",
           "repair_value",
           "bags_value",
-          "island_tab_id",
           "participants"
         ],
         "type": "object"
@@ -20748,6 +20873,11 @@
             "description": "Comma-separated in-game names of the shared seller accounts whose deposits are loot sales.",
             "type": "string"
           },
+          "city_split_fee": {
+            "description": "Guild fee percentage for splits whose loot sits in a tab on a city island.",
+            "example": "15.00",
+            "type": "string"
+          },
           "default_role_discord_id": {
             "description": "Discord snowflake linked to the unique gestionale `is_default` role, if any.\n\nComputed from `roles` on read; not stored on `guild_settings`.",
             "type": [
@@ -21091,6 +21221,11 @@
               "null"
             ]
           },
+          "hideout_split_fee": {
+            "description": "Guild fee percentage for splits whose loot sits in a tab in a hideout.",
+            "example": "10.00",
+            "type": "string"
+          },
           "market_tax_percent": {
             "description": "Albion market tax percentage copied onto new splits; applies to the loot value only.",
             "example": "6.00",
@@ -21145,6 +21280,8 @@
           "discord_tickets_closed_message",
           "default_split_fee",
           "market_tax_percent",
+          "city_split_fee",
+          "hideout_split_fee",
           "bank_log_seller_accounts"
         ],
         "type": "object"
@@ -26718,6 +26855,66 @@
         ],
         "type": "object"
       },
+      "RecordSplitPhotosRequest": {
+        "description": "The attachments of one message posted in a split's forum post.",
+        "properties": {
+          "attachments": {
+            "description": "The message's attachments; non-images are ignored.",
+            "items": {
+              "$ref": "#/components/schemas/SplitPhotoAttachment"
+            },
+            "type": "array"
+          },
+          "author_discord_id": {
+            "description": "Discord id of the author.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_id": {
+            "description": "The message id.",
+            "type": "string"
+          },
+          "posted_at": {
+            "description": "When the message was posted (RFC 3339).",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "The forum post (thread) the message was posted in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "message_id",
+          "posted_at",
+          "attachments"
+        ],
+        "type": "object"
+      },
+      "RecordSplitPhotosResult": {
+        "description": "What the backend recorded for a message.",
+        "properties": {
+          "recorded": {
+            "description": "How many images are now stored for the message.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "split_id": {
+            "description": "The split whose forum post holds the thread, or `None` when the thread is not a split post.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "type": "object"
+      },
       "RecordVodForumPostRequest": {
         "properties": {
           "thread_id": {
@@ -28873,6 +29070,22 @@
         },
         "type": "object"
       },
+      "SetTabOccupancyRequest": {
+        "description": "Request body to mark a tab free or occupied.",
+        "example": {
+          "occupied": false
+        },
+        "properties": {
+          "occupied": {
+            "description": "`true` marks the tab occupied, `false` frees it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "occupied"
+        ],
+        "type": "object"
+      },
       "SettlementQuoteRequest": {
         "description": "Request to obtain an officer-approved settlement quote for one debtor.",
         "properties": {
@@ -29346,31 +29559,69 @@
             "description": "Free-text tab name (e.g. \"Loot\").",
             "type": "string"
           },
+          "occupied": {
+            "description": "True while loot sits in the tab.",
+            "type": "boolean"
+          },
+          "open_splits": {
+            "description": "Open (pending or awaiting event, not archived) splits stored in this tab.",
+            "items": {
+              "$ref": "#/components/schemas/SplitTabOpenSplit"
+            },
+            "type": "array"
+          },
           "sort_order": {
             "description": "Display order within the island, lower first.",
             "format": "int32",
             "type": "integer"
+          },
+          "status_changed_at": {
+            "description": "When `occupied` last changed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_changed_by_username": {
+            "description": "Who last flipped `occupied` by hand; `None` when a split changed it.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "id",
           "name",
-          "sort_order"
+          "sort_order",
+          "occupied",
+          "open_splits"
         ],
         "type": "object"
       },
       "SplitIslandView": {
-        "description": "An island in the catalog, with its tabs.",
+        "description": "A loot location in the catalog (an island in a city, or a hideout), with its tabs.",
         "properties": {
           "city": {
-            "$ref": "#/components/schemas/SplitIslandCity",
-            "description": "Albion city that hosts the island."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SplitIslandCity",
+                "description": "Albion city that hosts the island. `None` for a hideout."
+              }
+            ]
           },
           "id": {
             "description": "Island id.",
             "example": 1,
             "format": "int64",
             "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitLocationKind",
+            "description": "City island or hideout."
           },
           "name": {
             "description": "Island name (e.g. \"x\").",
@@ -29396,12 +29647,19 @@
               "$ref": "#/components/schemas/SplitIslandTabView"
             },
             "type": "array"
+          },
+          "zone": {
+            "description": "Zone of a hideout. `None` for a city island.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "id",
           "name",
-          "city",
+          "kind",
           "tabs"
         ],
         "type": "object"
@@ -29409,6 +29667,11 @@
       "SplitKpiSummary": {
         "description": "Guild-wide split totals for the list-page KPI cards.",
         "properties": {
+          "city_split_fee": {
+            "description": "Guild fee for a split stored in a city tab.",
+            "example": "15.00",
+            "type": "string"
+          },
           "completed_count": {
             "description": "Splits that have been paid out.",
             "format": "int64",
@@ -29423,6 +29686,11 @@
           "default_split_fee": {
             "description": "Default fee percentage for newly created splits.",
             "example": "20.00",
+            "type": "string"
+          },
+          "hideout_split_fee": {
+            "description": "Guild fee for a split stored in a hideout tab.",
+            "example": "10.00",
             "type": "string"
           },
           "pending_count": {
@@ -29455,9 +29723,19 @@
           "total_estimated_volume",
           "total_participants",
           "default_split_fee",
-          "default_market_tax"
+          "default_market_tax",
+          "city_split_fee",
+          "hideout_split_fee"
         ],
         "type": "object"
+      },
+      "SplitLocationKind": {
+        "description": "Where a loot location sits: an island in a royal city, or a hideout. Picks the guild fee of\nthe splits stored there.",
+        "enum": [
+          "city",
+          "hideout"
+        ],
+        "type": "string"
       },
       "SplitParticipantView": {
         "description": "A participant's weight-based share within a split.",
@@ -29531,6 +29809,129 @@
           "weight",
           "effective_weight",
           "buffs"
+        ],
+        "type": "object"
+      },
+      "SplitPhoto": {
+        "description": "A photo of a split, for the gallery.",
+        "properties": {
+          "author_discord_id": {
+            "description": "Discord id of the member who posted it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author_username": {
+            "description": "Username of the member who posted it, when their Discord account is linked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "Original file name.",
+            "type": "string"
+          },
+          "height": {
+            "description": "Pixel height.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Photo id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "message_id": {
+            "description": "Discord message the photo belongs to.",
+            "type": "string"
+          },
+          "posted_at": {
+            "description": "When it was posted (RFC 3339).",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "Discord forum post (thread) of the split.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Signed CDN URL, refreshed when it was about to expire.",
+            "type": "string"
+          },
+          "width": {
+            "description": "Pixel width.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "filename",
+          "posted_at",
+          "message_id",
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "SplitPhotoAttachment": {
+        "description": "One image attachment of a Discord message, as the bot reports it.",
+        "properties": {
+          "content_type": {
+            "description": "MIME type reported by Discord.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "Original file name.",
+            "type": "string"
+          },
+          "height": {
+            "description": "Pixel height.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Discord attachment id.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Size in bytes.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "Signed CDN URL of the attachment.",
+            "type": "string"
+          },
+          "width": {
+            "description": "Pixel width.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "filename"
         ],
         "type": "object"
       },
@@ -29615,7 +30016,7 @@
             "type": "integer"
           },
           "island_city": {
-            "description": "Albion city of the island.",
+            "description": "Albion city of the island. `None` for a hideout.",
             "type": [
               "string",
               "null"
@@ -29627,6 +30028,17 @@
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "island_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SplitLocationKind",
+                "description": "`city` or `hideout`, when a location is set."
+              }
             ]
           },
           "island_name": {
@@ -29711,6 +30123,40 @@
           "participant_count",
           "updated_at",
           "origin_read_only"
+        ],
+        "type": "object"
+      },
+      "SplitTabOpenSplit": {
+        "description": "An open split stored in a tab, as listed on the Tabs page.",
+        "properties": {
+          "estimated_market_value": {
+            "description": "Estimated market value of the loot.",
+            "example": "1500000",
+            "type": "string"
+          },
+          "event_title": {
+            "description": "Linked event title, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Split id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "Split note, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "estimated_market_value"
         ],
         "type": "object"
       },
@@ -31280,6 +31726,14 @@
               "null"
             ]
           },
+          "city_split_fee": {
+            "description": "New guild fee percentage for splits stored in a city tab. Must be between 0 and 100.",
+            "example": "15.00",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "default_split_fee": {
             "description": "New default split fee percentage. Must be between 0 and 100.",
             "example": "20.00",
@@ -31712,6 +32166,14 @@
               "null"
             ]
           },
+          "hideout_split_fee": {
+            "description": "New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.",
+            "example": "10.00",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "market_tax_percent": {
             "description": "New Albion market tax percentage for new splits. Must be between 0 and 100.",
             "example": "6.00",
@@ -31724,7 +32186,7 @@
         "type": "object"
       },
       "UpdateIslandRequest": {
-        "description": "Request body to rename an island or move it to another city.",
+        "description": "Request body to rename a location, move it to another city, or change its kind.",
         "properties": {
           "city": {
             "description": "New city key. Omit to keep the current value.",
@@ -31733,8 +32195,26 @@
               "null"
             ]
           },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SplitLocationKind",
+                "description": "New kind. Omit to keep the current value. Becoming a city needs a city."
+              }
+            ]
+          },
           "name": {
             "description": "New name. Omit to keep the current value.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zone": {
+            "description": "New hideout zone. Empty clears it. Omit to keep the current value.",
             "type": [
               "string",
               "null"
@@ -32169,7 +32649,7 @@
             ]
           },
           "island_tab_id": {
-            "description": "Move a pending split to another catalog tab. Cannot be cleared.",
+            "description": "Store the split in a catalog tab, or move it to another one. Cannot be cleared. When the\ntab changes and `fee` is omitted, the fee follows the new tab's location kind.",
             "example": 10,
             "format": "int64",
             "type": [
@@ -33613,7 +34093,7 @@
     }
   },
   "info": {
-    "description": "# Weaklings Gateway API\n\nBackend REST API for the Weaklings guild management app: Discord OAuth2 login, a database-backed Guild Bank ledger, loot splits, and Albion Online integrations. This description is the map — read it once before touching any endpoint below.\n\n## Base URL and routing\n\nEvery path documented here is already prefixed with `/api` (e.g. the `auth` tag's login endpoint is served at `/api/auth/discord/login`). The frontend should never need any other prefix.\n\n## Authentication: it's a cookie, not a bearer token\n\nThere is no `Authorization` header and no JWT. Login is a server-side Discord OAuth2 redirect flow:\n\n1. Send the browser to `GET /api/auth/discord/login`. It redirects to Discord, which redirects back to `GET /api/auth/discord/callback` on this server.\n2. The callback exchanges the code, resolves the user's Discord guild roles against the local `roles` table, upserts a local `users` row, and sets an **httponly** `session_user` cookie (7-day expiry) containing the serialized profile — the frontend never reads or parses this cookie directly.\n3. The server then redirects the browser to the frontend's `/dashboard`.\n4. From then on, the browser sends the cookie automatically on every same-site request. Call `GET /api/auth/me` on app load to check whether a session exists and to get the logged-in user's profile (id, username, avatar, roles). A `401` means \"not logged in\" — show the login button.\n5. `POST /api/auth/logout` revokes the session server-side and clears the cookie; `POST /api/auth/logout-all` revokes every session of the caller's account.\n\nEvery endpoint below other than the four `auth` ones requires this cookie to already be set; they are all annotated with the `session_cookie` security requirement. Because it's a cookie, `fetch()` calls from the frontend need `credentials: \"include\"` (or same-origin, if proxied).\n\n## Roles and authorization\n\nAuthorization is **permission-based**: each protected endpoint declares a fine-grained\n`Permission` (e.g. `bank.withdraw.accept`, `splits.manage`) via a `Require(...)` extractor,\nand the request is rejected with `403` if the caller's roles don't grant it.\n\nThe mapping **role → permission** lives in the `role_permissions` database table and is\nloaded into an in-memory cache at startup. To change who can do what:\n\n1. Create a gestionale role with `POST /api/admin/roles` and link it to a Discord snowflake.\n2. Grant or revoke keys on that role with `PUT /api/admin/roles/{id}/permissions` (applies immediately).\n3. `POST /api/admin/permissions/reload` still exists for out-of-band SQL edits.\n\nThe configured `super_admin_discord_id` (env) bypasses every permission check.\n\nCurrent permissions:\n\n| Permission               | Granted to        | Used by                                    |\n|--------------------------|-------------------|--------------------------------------------|\n| `bank.withdraw.accept`   | Admin, Officer    | `POST /bank/transactions/withdraw/accept`  |\n| `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |\n| `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |\n| `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |\n| `users.create`           | Admin             | `POST /users`, `GET /admin/discord/members` |\n| `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |\n| `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |\n| `comps.build_categories.manage` | Admin, Officer | build category CRUD endpoints |\n| `comps.comp_categories.manage` | Admin, Officer | comp category CRUD endpoints |\n| `comps.builds.manage`    | Admin, Officer    | edit/delete/archive/version any build (create/edit/delete alone: own builds only) |\n| `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |\n\nA `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't\ngrant the required permission. When a permission check refused it, the problem carries\n`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).\n\n## Bot authentication\n\nThe Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`\nfor the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member\nof the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the\nrequest runs as the superadmin `bot_system` context**, so the bot must send the actor on every\ncall a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.\n\n## Response envelope\n\nEvery successful (2xx) JSON response — except the two endpoints that stream a raw array or object directly (`openalbion` weapon stats/categories) — is wrapped JSend-style:\n\n```json\n{ \"status\": \"success\", \"data\": { /* the documented body schema */ } }\n```\n\nAlways read the payload from `.data`, not the top level.\n\n## Error format (RFC 7807)\n\nEvery non-2xx response is `application/problem+json`:\n\n```json\n{\n  \"type\": \"/errors/validation-error\",\n  \"title\": \"Validation Error\",\n  \"status\": 400,\n  \"detail\": \"human-readable explanation, safe to show the user\"\n}\n```\n\nCommon `status`/`type` pairs you'll see across this API: `400` validation-error, `401` unauthorized (no/invalid session), `403` forbidden (valid session, wrong role, or acting on someone else's resource), `404` not-found, `409` conflict (e.g. an Albion player already linked to another account), `502` upstream-service-error (a third-party API — Albion Online or OpenAlbion — failed or timed out).\n\n## The two-step Guild Bank withdrawal flow\n\nMoney owed to a member never gets marked paid in one step. `bank.TransactionStatus` moves strictly forward: `pending` (owed, untouched) -> `requested` (the member asked to withdraw it, via `POST /bank/transactions/withdraw`) -> `withdrawn` (an officer accepted and paid it, via `POST /bank/transactions/withdraw/accept`, which stamps that officer's user id onto the transaction's `from_user_id` as the recorded payer). `GET /bank/balance` reports `pending_total`/`pending_count` and `requested_total`/`requested_count` separately so the UI can distinguish \"owed\" from \"already asked for, awaiting payout\".\n\n## The loot split lifecycle\n\nA split is requested by any member together with its participants and their relative weights up front (`POST /splits` — there is no separate \"add participants later\" step required to make a split valid, though `POST /splits/{id}/participants` still exists for an officer to adjust the roster while it's pending). `splits.SplitStatus` starts at `pending` and an officer closes it out exactly once, into one of three terminal-ish states: `completed` (`POST /splits/{id}/complete` — computes `net_value = (estimated_market_value × (1 − market_tax%) − repair_value + bags_value) × (1 − fee%)` and generates one `pending` Guild Bank transaction per participant, split proportionally by weight with remainder correction so the sum is exact), `not_completed` (the split didn't happen; no transactions), or `lost` (`POST /splits/{id}/lost` — the loot itself was never recovered; no transactions). Only `pending` splits can be edited or closed; every closing action is a one-way door.\n\n## Albion Online vs. OpenAlbion — two unrelated third-party integrations\n\nDon't confuse these tags: `albion` calls Sandbox Interactive's own (unofficial, undocumented) `gameinfo` API — live player/guild data for the configured in-game guild, plus the Discord-account-to- Albion-character self-link feature. `openalbion` calls the separate, community-run OpenAlbion item database — static reference data (weapon catalog, categories, per-quality stats) used by the composition/loadout builder, with the full weapon list cached server-side for an hour. Neither requires or shares any credentials; both simply require a valid session cookie like everything else.\n",
+    "description": "# Weaklings Gateway API\n\nBackend REST API for the Weaklings guild management app: Discord OAuth2 login, a database-backed Guild Bank ledger, loot splits, and Albion Online integrations. This description is the map — read it once before touching any endpoint below.\n\n## Base URL and routing\n\nEvery path documented here is already prefixed with `/api` (e.g. the `auth` tag's login endpoint is served at `/api/auth/discord/login`). The frontend should never need any other prefix.\n\n## Authentication: it's a cookie, not a bearer token\n\nThere is no `Authorization` header and no JWT. Login is a server-side Discord OAuth2 redirect flow:\n\n1. Send the browser to `GET /api/auth/discord/login`. It redirects to Discord, which redirects back to `GET /api/auth/discord/callback` on this server.\n2. The callback exchanges the code, resolves the user's Discord guild roles against the local `roles` table, upserts a local `users` row, and sets an **httponly** `session_user` cookie (7-day expiry) containing the serialized profile — the frontend never reads or parses this cookie directly.\n3. The server then redirects the browser to the frontend's `/dashboard`.\n4. From then on, the browser sends the cookie automatically on every same-site request. Call `GET /api/auth/me` on app load to check whether a session exists and to get the logged-in user's profile (id, username, avatar, roles). A `401` means \"not logged in\" — show the login button.\n5. `POST /api/auth/logout` revokes the session server-side and clears the cookie; `POST /api/auth/logout-all` revokes every session of the caller's account.\n\nEvery endpoint below other than the four `auth` ones requires this cookie to already be set; they are all annotated with the `session_cookie` security requirement. Because it's a cookie, `fetch()` calls from the frontend need `credentials: \"include\"` (or same-origin, if proxied).\n\n## Roles and authorization\n\nAuthorization is **permission-based**: each protected endpoint declares a fine-grained\n`Permission` (e.g. `bank.withdraw.accept`, `splits.manage`) via a `Require(...)` extractor,\nand the request is rejected with `403` if the caller's roles don't grant it.\n\nThe mapping **role → permission** lives in the `role_permissions` database table and is\nloaded into an in-memory cache at startup. To change who can do what:\n\n1. Create a gestionale role with `POST /api/admin/roles` and link it to a Discord snowflake.\n2. Grant or revoke keys on that role with `PUT /api/admin/roles/{id}/permissions` (applies immediately).\n3. `POST /api/admin/permissions/reload` still exists for out-of-band SQL edits.\n\nThe configured `super_admin_discord_id` (env) bypasses every permission check.\n\nCurrent permissions:\n\n| Permission               | Granted to        | Used by                                    |\n|--------------------------|-------------------|--------------------------------------------|\n| `bank.withdraw.accept`   | Admin, Officer    | `POST /bank/transactions/withdraw/accept`  |\n| `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |\n| `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |\n| `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |\n| `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |\n| `users.create`           | Admin             | `POST /users`, `GET /admin/discord/members` |\n| `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |\n| `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |\n| `comps.build_categories.manage` | Admin, Officer | build category CRUD endpoints |\n| `comps.comp_categories.manage` | Admin, Officer | comp category CRUD endpoints |\n| `comps.builds.manage`    | Admin, Officer    | edit/delete/archive/version any build (create/edit/delete alone: own builds only) |\n| `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |\n\nA `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't\ngrant the required permission. When a permission check refused it, the problem carries\n`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).\n\n## Bot authentication\n\nThe Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`\nfor the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member\nof the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the\nrequest runs as the superadmin `bot_system` context**, so the bot must send the actor on every\ncall a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.\n\n## Response envelope\n\nEvery successful (2xx) JSON response — except the two endpoints that stream a raw array or object directly (`openalbion` weapon stats/categories) — is wrapped JSend-style:\n\n```json\n{ \"status\": \"success\", \"data\": { /* the documented body schema */ } }\n```\n\nAlways read the payload from `.data`, not the top level.\n\n## Error format (RFC 7807)\n\nEvery non-2xx response is `application/problem+json`:\n\n```json\n{\n  \"type\": \"/errors/validation-error\",\n  \"title\": \"Validation Error\",\n  \"status\": 400,\n  \"detail\": \"human-readable explanation, safe to show the user\"\n}\n```\n\nCommon `status`/`type` pairs you'll see across this API: `400` validation-error, `401` unauthorized (no/invalid session), `403` forbidden (valid session, wrong role, or acting on someone else's resource), `404` not-found, `409` conflict (e.g. an Albion player already linked to another account), `502` upstream-service-error (a third-party API — Albion Online or OpenAlbion — failed or timed out).\n\n## The two-step Guild Bank withdrawal flow\n\nMoney owed to a member never gets marked paid in one step. `bank.TransactionStatus` moves strictly forward: `pending` (owed, untouched) -> `requested` (the member asked to withdraw it, via `POST /bank/transactions/withdraw`) -> `withdrawn` (an officer accepted and paid it, via `POST /bank/transactions/withdraw/accept`, which stamps that officer's user id onto the transaction's `from_user_id` as the recorded payer). `GET /bank/balance` reports `pending_total`/`pending_count` and `requested_total`/`requested_count` separately so the UI can distinguish \"owed\" from \"already asked for, awaiting payout\".\n\n## The loot split lifecycle\n\nA split is requested by any member together with its participants and their relative weights up front (`POST /splits` — there is no separate \"add participants later\" step required to make a split valid, though `POST /splits/{id}/participants` still exists for an officer to adjust the roster while it's pending). `splits.SplitStatus` starts at `pending` and an officer closes it out exactly once, into one of three terminal-ish states: `completed` (`POST /splits/{id}/complete` — computes `net_value = (estimated_market_value × (1 − market_tax%) − repair_value + bags_value) × (1 − fee%)` and generates one `pending` Guild Bank transaction per participant, split proportionally by weight with remainder correction so the sum is exact), `not_completed` (the split didn't happen; no transactions), or `lost` (`POST /splits/{id}/lost` — the loot itself was never recovered; no transactions). Only `pending` splits can be edited or closed; every closing action is a one-way door.\n\n## Albion Online vs. OpenAlbion — two unrelated third-party integrations\n\nDon't confuse these tags: `albion` calls Sandbox Interactive's own (unofficial, undocumented) `gameinfo` API — live player/guild data for the configured in-game guild, plus the Discord-account-to- Albion-character self-link feature. `openalbion` calls the separate, community-run OpenAlbion item database — static reference data (weapon catalog, categories, per-quality stats) used by the composition/loadout builder, with the full weapon list cached server-side for an hour. Neither requires or shares any credentials; both simply require a valid session cookie like everything else.\n",
     "license": {
       "name": ""
     },
@@ -55922,6 +56402,112 @@
         ]
       }
     },
+    "/api/splits/discord-photos": {
+      "post": {
+        "description": "The bot reports the image attachments of a message posted in a split's Forum post. Only Discord references are stored. A thread that is not a split post answers `split_id: null`. Requires `X-Bot-Secret`.",
+        "operationId": "record_photos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSplitPhotosRequest"
+              }
+            }
+          },
+          "description": "The message and its attachments.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRecordSplitPhotosResult"
+                }
+              }
+            },
+            "description": "Photos recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid timestamp or attachment URL"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing or invalid bot secret"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": []
+          }
+        ],
+        "summary": "Record the photos of a split forum message (bot only)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/api/splits/discord-photos/messages/{message_id}": {
+      "delete": {
+        "description": "Called when a message in a split's Forum post is deleted. Requires `X-Bot-Secret`.",
+        "operationId": "delete_message_photos",
+        "parameters": [
+          {
+            "description": "Discord message id",
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDeletedSplitPhotos"
+                }
+              }
+            },
+            "description": "Number of photos removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing or invalid bot secret"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": []
+          }
+        ],
+        "summary": "Forget the photos of a deleted Discord message (bot only)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
     "/api/splits/islands": {
       "get": {
         "operationId": "list_islands",
@@ -56368,6 +56954,87 @@
           }
         ],
         "summary": "Update an island tab",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/api/splits/islands/{id}/tabs/{tab_id}/occupancy": {
+      "put": {
+        "description": "Tabs become occupied when a split is stored in them and free when their last open split closes; this overrides that by hand (e.g. the loot was sold before the payout). Requires `splits.tabs.manage` or `splits.islands.manage`.",
+        "operationId": "set_tab_occupancy",
+        "parameters": [
+          {
+            "description": "Island id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Tab id",
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTabOccupancyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SplitIslandView"
+                }
+              }
+            },
+            "description": "Tab updated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "splits.tabs.manage"
+            ]
+          }
+        ],
+        "summary": "Mark an island tab free or occupied",
         "tags": [
           "splits"
         ]
@@ -57210,6 +57877,77 @@
           }
         ],
         "summary": "Remove one participant from a pending split (Officer/Admin only)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/api/splits/{id}/photos": {
+      "get": {
+        "description": "Images members posted in the split's Discord Forum post, oldest first. URLs about to expire are refreshed through Discord first; when Discord cannot be reached the stored URLs are returned.",
+        "operationId": "list_photos",
+        "parameters": [
+          {
+            "description": "The split id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSplitPhotoList"
+                }
+              }
+            },
+            "description": "The split's photos"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing splits.view"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Split not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "splits.view"
+            ]
+          }
+        ],
+        "summary": "Photos posted in the split's Discord post",
         "tags": [
           "splits"
         ]

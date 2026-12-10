@@ -1,6 +1,13 @@
 import type { ApiClient } from '../api/client.js';
 import type { GuildSettingsView } from '../api/types.js';
 
+/** The tenant's brand colours as `#rrggbb`; `null` means the product default. */
+export interface BrandColors {
+  primary: string | null;
+  secondary: string | null;
+  tertiary: string | null;
+}
+
 /**
  * Fetches the guild's Discord integration settings from the backend instead of reading them from
  * this process's own env vars.
@@ -27,6 +34,8 @@ import type { GuildSettingsView } from '../api/types.js';
 export class SettingsService {
   private cached: GuildSettingsView | null = null;
   private lastFetchedAt = 0;
+  private brand: BrandColors | null = null;
+  private brandFetchedAt = 0;
 
   constructor(
     private readonly api: ApiClient,
@@ -49,6 +58,27 @@ export class SettingsService {
       console.warn('[Settings] Failed to refresh guild settings, using stale cache:', err);
     }
     return this.cached;
+  }
+
+  /**
+   * The tenant's brand colours (`GET api/admin/branding`), each `null` when it uses the product
+   * default. Cached like the settings; a failed refresh serves the last known colours, and a
+   * first failure answers "all defaults" because colours are decoration, never a reason to fail.
+   */
+  async brandColors(): Promise<BrandColors> {
+    const now = Date.now();
+    if (this.brand && now - this.brandFetchedAt < this.ttlMs) return this.brand;
+    try {
+      const view = await this.api.get<Partial<BrandColors> | null>('api/admin/branding');
+      this.brand = { primary: view?.primary ?? null, secondary: view?.secondary ?? null, tertiary: view?.tertiary ?? null };
+      this.brandFetchedAt = now;
+    } catch (err) {
+      console.warn('[Settings] Could not read the brand colours; using the last known ones or the defaults:', err);
+      this.brand ??= { primary: null, secondary: null, tertiary: null };
+      // Retry after a full TTL rather than on every message.
+      this.brandFetchedAt = now;
+    }
+    return this.brand;
   }
 
   async eventsChannelId(): Promise<string | null> {

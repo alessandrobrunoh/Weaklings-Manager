@@ -97,6 +97,9 @@ pub enum Permission {
     /// Create, rename, and delete the island/tab catalog used when locating a split. Admin-only.
     #[strum(serialize = "splits.islands.manage")]
     SplitsIslandsManage,
+    /// Mark a split tab as free or occupied. Officer+.
+    #[strum(serialize = "splits.tabs.manage")]
+    SplitsTabsManage,
     /// Create a user via the admin endpoint. Admin-only today.
     #[strum(serialize = "users.create")]
     UsersCreate,

@@ -23,8 +23,8 @@ use sea_orm::EntityTrait;
 use super::models::{
     CompleteSplitsBatchRequest, CompleteSplitsBatchResult, CreateIslandRequest,
     CreateIslandTabRequest, CreateSplitRequest, MatchParticipantsRequest, MatchedParticipant,
-    SplitDetail, SplitFilters, SplitIslandView, SplitKpiSummary, UpdateIslandRequest,
-    UpdateIslandTabRequest, UpdateSplitRequest, UpsertParticipantRequest,
+    SetTabOccupancyRequest, SplitDetail, SplitFilters, SplitIslandView, SplitKpiSummary,
+    UpdateIslandRequest, UpdateIslandTabRequest, UpdateSplitRequest, UpsertParticipantRequest,
 };
 use super::service::SplitService;
 
@@ -114,6 +114,10 @@ pub fn router() -> Router {
             "/islands/{id}/tabs/{tab_id}",
             axum::routing::patch(update_island_tab).delete(delete_island_tab),
         )
+        .route(
+            "/islands/{id}/tabs/{tab_id}/occupancy",
+            axum::routing::put(set_tab_occupancy),
+        )
         .route("/", get(list_splits).post(create_split))
         .route(
             "/{id}",
@@ -137,6 +141,7 @@ pub fn router() -> Router {
         .route("/{id}/lost", post(lost_split))
         .route("/match-participants", post(match_participants))
         .merge(super::discord_sync::router())
+        .merge(super::photos::router())
 }
 
 /// Guild-wide split KPI totals (not scoped to the current list page).
@@ -1069,6 +1074,49 @@ async fn update_island_tab(
         .await?;
     let island = SplitService::new()
         .update_island_tab(&db, id, tab_id, req)
+        .await?;
+    Ok(Json(ApiResponse::new(island)))
+}
+
+/// Marks a tab free or occupied by hand.
+#[utoipa::path(
+    put,
+    path = "/api/splits/islands/{id}/tabs/{tab_id}/occupancy",
+    tag = "splits",
+    summary = "Mark an island tab free or occupied",
+    description = "Tabs become occupied when a split is stored in them and free when their last \
+        open split closes; this overrides that by hand (e.g. the loot was sold before the payout). \
+        Requires `splits.tabs.manage` or `splits.islands.manage`.",
+    security(("session_cookie" = ["splits.tabs.manage"])),
+    params(
+        ("id" = i64, Path, description = "Island id"),
+        ("tab_id" = i64, Path, description = "Tab id")
+    ),
+    request_body = SetTabOccupancyRequest,
+    responses(
+        (status = 200, description = "Tab updated", body = ApiResponse<SplitIslandView>),
+        (status = 403, description = "Forbidden", body = ProblemDetails),
+        (status = 404, description = "Not found", body = ProblemDetails)
+    )
+)]
+pub async fn set_tab_occupancy(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Extension(kind): Extension<CurrentTenantKind>,
+    Extension(control): Extension<ControlDb>,
+    Extension(CurrentTenantId(tenant_id)): Extension<CurrentTenantId>,
+    Path((id, tab_id)): Path<(i64, i64)>,
+    Json(req): Json<SetTabOccupancyRequest>,
+) -> Result<Json<ApiResponse<SplitIslandView>>, AppError> {
+    if !user
+        .has_permission(&perms, Permission::SplitsIslandsManage)
+        .await
+    {
+        user.require(&perms, Permission::SplitsTabsManage).await?;
+    }
+    let island = split_service(&kind, &control, &tenant_id)
+        .set_tab_occupancy(&db, id, tab_id, req.occupied, user.user_id)
         .await?;
     Ok(Json(ApiResponse::new(island)))
 }

@@ -29,6 +29,7 @@ import type {
 import { albionTierLabel } from '../../shared/data/albion-item-enchantment';
 import { DEFAULT_ALBION_ITEM_QUALITY, normalizeAlbionItemQuality } from '../../shared/data/albion-item-quality';
 import { SLOT_LABEL_KEYS, SLOT_ORDER, itemsForLoadout } from './build-loadouts';
+import { sameBuildIdentity, type BuildIdentity } from './build-create-model';
 import { AlbionAbilitiesService } from '../../shared/services/albion-abilities.service';
 import { VersionSwitcher } from '../../shared/components/version-switcher/version-switcher';
 import { VersionDiffList } from '../../shared/components/version-diff-list/version-diff-list';
@@ -880,8 +881,8 @@ export class CompBuildDetailPage {
   protected readonly editDescription = signal('');
   protected readonly editCategoryId = signal('');
   protected readonly nameError = signal<string | null>(null);
-  /** Existing build names, fetched lazily so a rename can be checked for duplicates. */
-  protected readonly existingBuildNames = signal<string[]>([]);
+  /** Existing builds, fetched lazily so a rename or re-role can be checked for duplicates. */
+  private readonly existingBuilds = signal<readonly BuildIdentity[]>([]);
   protected readonly editRole = signal('');
 
   protected readonly t = (key: TranslationKey, params?: Record<string, string | number>) =>
@@ -1331,9 +1332,9 @@ export class CompBuildDetailPage {
           limit: 500,
         }),
       );
-      this.existingBuildNames.set(response.items.map((build) => build.name));
+      this.existingBuilds.set(response.items);
     } catch {
-      this.existingBuildNames.set([]);
+      this.existingBuilds.set([]);
     }
   }
 
@@ -1371,7 +1372,7 @@ export class CompBuildDetailPage {
   }
 
   /** The name rules, as translated messages: required, not too long, not already taken. */
-  private validateName(name: string, current: string): string | null {
+  private validateName(name: string, current: BuildDetail): string | null {
     const trimmed = name.trim();
     if (!trimmed) {
       return this.t('validation.required');
@@ -1379,11 +1380,17 @@ export class CompBuildDetailPage {
     if (trimmed.length > MAX_NAME_LENGTH) {
       return this.t('compDetail.validation.nameLong', { max: MAX_NAME_LENGTH });
     }
-    const lowered = trimmed.toLowerCase();
-    const taken = this.existingBuildNames().some((existing) => {
-      const normalized = existing.trim().toLowerCase();
-      return normalized === lowered && normalized !== current.trim().toLowerCase();
-    });
+    // Identity is (creator, name, category, role). The build's own versions share its current
+    // identity and move with it, so they never count as a clash.
+    const candidate: BuildIdentity = {
+      name: trimmed,
+      category_id: this.editCategoryId() ? Number(this.editCategoryId()) : current.category_id,
+      role: (this.editRole() || current.role) as BuildRole,
+      created_by_id: current.created_by_id,
+    };
+    const taken = this.existingBuilds().some(
+      (existing) => !sameBuildIdentity(existing, current) && sameBuildIdentity(existing, candidate),
+    );
     return taken ? this.t('buildDetail.validation.nameTaken') : null;
   }
 
@@ -1393,7 +1400,7 @@ export class CompBuildDetailPage {
     if (!build) {
       return;
     }
-    const error = this.validateName(this.editName(), build.name);
+    const error = this.validateName(this.editName(), build);
     this.nameError.set(error);
     if (error) {
       return;
