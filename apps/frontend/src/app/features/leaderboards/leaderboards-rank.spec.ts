@@ -153,30 +153,32 @@ describe('SeasonOverview', () => {
   it('shows the guild rank, guild position and next rank with a pace-based ETA', async () => {
     const { fixture } = await mount();
 
-    const panel = fixture.nativeElement.querySelector('app-season-pass-panel') as HTMLElement;
-    expect(panel.querySelector('.rank-badge')?.textContent).toContain('Veteran');
-    expect(panel.textContent).toContain('season.me.position|12');
-    expect(panel.textContent).toContain('season.me.nextRank|Core|12');
+    const hero = fixture.nativeElement.querySelector('app-season-hero') as HTMLElement;
+    expect(hero.querySelector('.rank-badge')?.textContent).toContain('Veteran');
+    expect(hero.textContent).toContain('season.me.position|12');
+    expect(hero.textContent).toContain('season.me.nextRank|Core|12');
     // 3,648 - 2,900 = 748 XP at 50 XP/day is 15 days, inside the 30 days left.
-    expect(panel.textContent).toContain('season.me.eta|15');
-    expect(panel.textContent).toContain('season.me.pace|50|14');
-    const bar = panel.querySelector('[role="progressbar"]') as HTMLElement;
+    expect(hero.textContent).toContain('season.me.eta|15');
+    expect(hero.textContent).toContain('season.hero.pace|50|14');
+    // 262 XP to level 11 at 50 XP/day is 6 days.
+    expect(hero.textContent).toContain('season.hero.nextLevelDays|11|6');
+    const bar = hero.querySelector('[role="progressbar"]') as HTMLElement;
     expect(bar.getAttribute('aria-valuenow')).toBe('43');
   }, 20_000);
 
   it('says there is no estimate when the member has no recent pace', async () => {
     const { fixture } = await mount({ pass: passFixture({ me: { pace_xp_per_day: null } }) });
 
-    const panel = fixture.nativeElement.querySelector('app-season-pass-panel') as HTMLElement;
-    expect(panel.textContent).toContain('season.me.noPace');
-    expect(panel.textContent).not.toContain('season.me.eta');
+    const hero = fixture.nativeElement.querySelector('app-season-hero') as HTMLElement;
+    expect(hero.textContent).toContain('season.hero.noPace');
+    expect(hero.textContent).not.toContain('season.me.eta');
   }, 20_000);
 
   it('flags an ETA that lands after the season ends', async () => {
     const { fixture } = await mount({ pass: passFixture({ me: { pace_xp_per_day: 10 } }) });
 
-    const panel = fixture.nativeElement.querySelector('app-season-pass-panel') as HTMLElement;
-    expect(panel.textContent).toContain('season.me.etaAfterEnd|75');
+    const hero = fixture.nativeElement.querySelector('app-season-hero') as HTMLElement;
+    expect(hero.textContent).toContain('season.me.etaAfterEnd|75');
   }, 20_000);
 
   it('centres the track on the current level and expands it on demand', async () => {
@@ -269,17 +271,23 @@ describe('SeasonOverview', () => {
     expect(fixture.nativeElement.querySelector('app-data-table')).toBeNull();
   }, 20_000);
 
-  it('renders the ranking table with no podium when entries exist', async () => {
+  it('puts the top three on a podium and lists the rest from fourth place', async () => {
     const { fixture } = await mount({
-      leaderboardItems: [
-        { user_id: 1, username: 'Alpha', xp: 900, level: 9, rank: 1 },
-        { user_id: 2, username: 'Bravo', xp: 500, level: 6, rank: 2 },
-      ],
+      leaderboardItems: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map((username, index) => ({
+        user_id: index + 1,
+        username,
+        xp: 1000 - index * 100,
+        level: 9 - index,
+        rank: index + 1,
+      })),
     });
+    const el = fixture.nativeElement as HTMLElement;
 
-    expect(fixture.nativeElement.querySelector('.podium')).toBeNull();
-    expect(fixture.nativeElement.querySelector('app-empty-state')).toBeNull();
-    expect(fixture.nativeElement.querySelector('app-data-table')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.rankings-tabs')).toBeNull();
+    expect(el.querySelector('app-empty-state')).toBeNull();
+    const podium = [...el.querySelectorAll('.podium__place')].map((node) => node.getAttribute('data-rank'));
+    expect(podium).toEqual(['1', '2', '3']);
+    const rows = [...el.querySelectorAll('.rows .row__name')].map((node) => node.textContent?.trim());
+    expect(rows).toEqual(['Delta', 'Echo']);
+    expect(el.querySelector('.rows')?.textContent).toContain('season.board.level|6');
   }, 20_000);
 });

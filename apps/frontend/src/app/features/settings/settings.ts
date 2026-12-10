@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,24 +6,12 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
   AlbionLinkStatus,
   AlbionPlayer,
   AlbionSearchResult,
-  BalanceSummary,
-  BattleSummary,
-  PaginatedData,
-  ProgressionMeView,
-  RegearBudgetSummary,
-  Role,
-  SiphonedEntryView,
-  SiphonedPlayerBalance,
-  TransactionView,
-  UserMetrics,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -32,491 +19,274 @@ import { ThemeService, type ThemePreference } from '../../core/services/theme.se
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService, type Language } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
-import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
-import { WeaponRoster } from '../../shared/components/weapon-roster/weapon-roster';
-import { ProfileAchievements } from '../../shared/components/profile-achievements/profile-achievements';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SearchableSelect, type SearchableSelectOption } from '../../shared/components/searchable-select/searchable-select';
-import { Select, type SelectOption } from '../../shared/components/select/select';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
-import { UserBuffChips } from '../../shared/components/buff-chips/user-buff-chips';
+import { ProfileHeader } from './profile-header';
 
-type ProfileTab = 'overview' | 'weapons' | 'ledgers' | 'battles' | 'settings';
-
-/** Debounce for the Albion player lookup while the officer types. */
+/** Debounce for the Albion player lookup while the member types. */
 const PLAYER_SEARCH_DELAY_MS = 300;
 
-function emptyPaginatedBattles(): PaginatedData<BattleSummary> {
-  return {
-    items: [],
-    total_items: 0,
-    total_pages: 0,
-    current_page: 1,
-    limit: 50,
-  };
+/** The device's time zone; event times are shown in it. */
+function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
 }
 
 /**
- * Personal profile and settings workspace.
- *
- * Overview shows season progression and activity; Weapons, Ledger and Battles hold the member's
- * records. Settings groups the account details (read only), the Albion character link, and the
- * device preferences (theme and language), each with its own heading and a note on where it is
- * saved.
+ * Settings (`/settings`): the member's account (Albion character, Discord, email, role, time
+ * zone), appearance and language, as label-and-control rows under eyebrow headings. Theme and
+ * language are saved on this device only.
  */
 @Component({
-  selector: 'app-profile',
+  selector: 'app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
-    COMPACT_FEATURE_STYLES,
     `
-      .settings-stack {
-        display: grid;
-        gap: 1rem;
-        max-width: 48rem;
-      }
-      .settings-list {
-        display: grid;
-        gap: 0.5rem 1rem;
+      p,
+      h2 {
         margin: 0;
       }
-      .settings-list__row {
-        display: grid;
-        gap: 0.125rem;
+
+      .set-group {
+        display: flex;
+        flex-direction: column;
       }
-      .settings-list__row dt {
-        font-size: var(--ui-text-xs);
+
+      .set-group__title {
+        margin-bottom: 0.5rem;
+        color: var(--color-text-tertiary);
+        font-size: var(--ui-text-sm);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .set-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1.25rem;
+        padding: 1.125rem 0;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .set-row__text {
+        display: flex;
+        flex: 1 1 14rem;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+      }
+
+      .set-row__label {
+        font-size: var(--ui-text-lg);
         font-weight: 600;
+        color: var(--color-text);
+      }
+
+      .set-row__hint {
+        font-size: var(--ui-text-md);
+        font-weight: 500;
         color: var(--color-text-secondary);
       }
-      .settings-list__row dd {
-        margin: 0;
-        font-size: var(--ui-text-sm);
-        color: var(--color-text);
+
+      .set-row__control {
+        display: flex;
+        flex: 0 1 auto;
+        justify-content: flex-end;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .set-row__value {
+        font-size: var(--ui-text-lg);
+        font-weight: 600;
         overflow-wrap: anywhere;
       }
-      @media (min-width: 40rem) {
-        .settings-list__row {
-          grid-template-columns: 10rem 1fr;
-          align-items: baseline;
+
+      @media (max-width: 40rem) {
+        .set-row__control {
+          flex-basis: 100%;
+          justify-content: flex-start;
+        }
+
+        .albion {
+          justify-content: flex-start;
         }
       }
+
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 2.25rem;
+        color: var(--color-text);
+      }
+
+      .settings {
+        display: flex;
+        flex-direction: column;
+        gap: 2.25rem;
+        width: 100%;
+        max-width: 47.5rem;
+      }
+
       .settings-field {
         display: grid;
         gap: 0.375rem;
       }
-      .settings-select {
-        max-width: 16rem;
+
+      .albion {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem 0.75rem;
+      }
+
+      .albion__name {
+        font-size: var(--ui-text-lg);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+
+      .discord {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: var(--ui-text-lg);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+
+      .discord app-icon {
+        color: var(--color-discord, var(--color-blurple));
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.375rem 0.75rem;
+        border-radius: var(--radius-pills);
+        font-size: var(--ui-text-sm);
+        font-weight: 700;
+      }
+
+      .pill--success {
+        background: var(--color-success-container);
+        color: var(--color-success);
+      }
+
+      .pill--warning {
+        background: var(--color-warning-container);
+        color: var(--color-warning);
       }
     `,
   ],
-  imports: [
-    DecimalPipe,
-    DataTable,
-    DataTableCell,
-    WeaponRoster,
-    ProfileAchievements,
-    Dialog,
-    ErrorState,
-    Icon,
-    Loading,
-    PageHeader,
-    PageStack,
-    RouterLink,
-    SearchableSelect,
-    Select,
-    StatusChip,
-    Stat,
-    SummaryBand,
-    Tabs,
-    UserBuffChips,
-  ],
+  imports: [Dialog, ErrorState, Icon, Loading, ProfileHeader, SearchableSelect, Tabs],
   template: `
-    <app-page-header [title]="t('nav.profile')" [subtitle]="t('profile.subtitle')">
-      <button type="button" class="btn btn--outline btn--sm" [disabled]="loading()" (click)="load()">
-        <app-icon name="sparkles" size="0.875rem" />
-        {{ t('common.refreshNow') }}
-      </button>
+    <app-profile-header active="settings" [compact]="true" />
 
-      <app-tabs
-        pageTabs
-        [options]="tabs()"
-        [active]="activeTab()"
-        (activeChange)="onTabChange($event)"
-      />
-    </app-page-header>
+    <h1 class="sr-only">{{ t('settings.title') }}</h1>
 
     @if (loading()) {
       <app-loading variant="detail" [label]="t('common.loading')" />
     } @else if (loadFailed()) {
-      <app-error-state
-        [message]="t('common.error')"
-        [retryLabel]="t('common.retry')"
-        (retry)="load()"
-      />
+      <app-error-state [message]="t('common.error')" [retryLabel]="t('common.retry')" (retry)="load()" />
     } @else {
-      <app-page-stack>
-        <!-- MY WEAPONS -->
-        @if (activeTab() === 'weapons') {
-          <app-weapon-roster mode="self" />
-        }
+      <div class="settings">
+        <!-- Account -->
+        <section class="set-group" aria-labelledby="settings-account-title">
+          <h2 class="set-group__title" id="settings-account-title">{{ t('settings.account.title') }}</h2>
 
-        <!-- OVERVIEW: season progression and activity -->
-        @if (activeTab() === 'overview') {
-          @if (progression(); as xp) {
-            <section class="card p-5" aria-labelledby="profile-xp-title">
-              <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 class="section-title" id="profile-xp-title">{{ t('profile.xp.title') }}</h2>
-                  <p class="hint mt-1">{{ xp.season?.name || t('profile.xp.noSeason') }}</p>
-                </div>
-                @if (showMultiplier(xp.multiplier)) {
-                  <span class="chip chip--warning num">
-                    {{ t('profile.xp.multiplier') }}: ×{{ formatMultiplier(xp.multiplier) }}
-                  </span>
-                }
-              </div>
-
-              <app-summary-band [ariaLabel]="t('profile.xp.title')">
-                <app-stat [label]="t('profile.xp.level')" [value]="xp.level" />
-                <app-stat [label]="t('profile.xp.xp')" [value]="formatAmount(xp.xp)" />
-                <app-stat
-                  [label]="t('profile.xp.rank')"
-                  [value]="xp.rank != null ? '#' + xp.rank : t('profile.xp.unranked')"
-                />
-                <app-stat [label]="t('profile.xp.lifetime')" [value]="formatAmount(xp.lifetime_xp)" />
-              </app-summary-band>
-
-              <div class="mt-4">
-                <div class="mb-1.5 flex items-center justify-between gap-2 text-xs">
-                  <span class="hint">{{ t('profile.xp.toNext') }}</span>
-                  <span class="num font-semibold" style="color: var(--color-text)">
-                    {{ formatAmount(xp.xp) }} / {{ formatAmount(xp.xp + xp.xp_to_next) }}
-                  </span>
-                </div>
-                <div
-                  class="h-2 overflow-hidden rounded-full"
-                  style="background: var(--color-surface-2)"
-                  role="progressbar"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="progressionBarPercent(xp)"
-                  [attr.aria-label]="t('profile.xp.toNext')"
-                >
-                  <div
-                    class="h-full rounded-full transition-all duration-300"
-                    style="background: var(--color-primary)"
-                    [style.width.%]="progressionBarPercent(xp)"
-                  ></div>
-                </div>
-              </div>
-              @if (profile()?.user_id; as buffUserId) {
-                <app-user-buff-chips class="mt-4 block" [userId]="buffUserId" />
-              }
-            </section>
-          }
-
-          @if (profile()?.user_id; as ownUserId) {
-            <app-profile-achievements [userId]="ownUserId" />
-          }
-
-          <section class="grid gap-4 md:grid-cols-3">
-            <!-- Attendance -->
-            <section class="card p-5" aria-labelledby="profile-attendance-title">
-              <h2 class="section-title section-title--sm mb-3" id="profile-attendance-title">
-                {{ t('settings.presence.title') }}
-              </h2>
-              @if (userMetrics(); as m) {
-                <div class="mb-2 flex items-baseline justify-between gap-2">
-                  <span class="num text-2xl font-semibold" style="color: var(--color-text)">
-                    {{ m.attendance_rate | number: '1.0-0' }}%
-                  </span>
-                  <span class="hint">
-                    {{ t('settings.presence.eventsCount', { attended: m.events_attended, total: m.events_total }) }}
-                  </span>
-                </div>
-                <div
-                  class="mb-3 h-1.5 overflow-hidden rounded-full"
-                  style="background: var(--color-surface-2)"
-                  role="progressbar"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="clampPercent(m.attendance_rate)"
-                  [attr.aria-label]="t('settings.presence.title')"
-                >
-                  <div
-                    class="h-full rounded-full"
-                    style="background: var(--color-primary)"
-                    [style.width.%]="clampPercent(m.attendance_rate)"
-                  ></div>
-                </div>
-                @if (m.attendance_streak > 0) {
-                  <p class="hint">{{ t('settings.presence.streak', { count: m.attendance_streak }) }}</p>
-                }
-                @if (m.next_event_title) {
-                  <p class="mt-2 text-xs" style="color: var(--color-primary)">
-                    {{ t('settings.presence.next', { title: m.next_event_title }) }}
-                  </p>
-                }
-              }
-            </section>
-
-            <!-- Regear -->
-            <section class="card p-5" aria-labelledby="profile-regear-title">
-              <h2 class="section-title section-title--sm mb-3" id="profile-regear-title">
-                {{ t('regears.title') }}
-              </h2>
-              @if (userMetrics(); as m) {
-                <div class="mb-1 flex items-baseline justify-between gap-2">
-                  <span class="num text-lg font-semibold" style="color: var(--color-text)">
-                    {{ budget()?.weekly_balance ?? 0 }} / {{ budget()?.weekly_cap ?? 0 }}
-                  </span>
-                  <span class="hint">{{ t('regears.budget.weekly') }}</span>
-                </div>
-                <div
-                  class="mb-3 h-1.5 overflow-hidden rounded-full"
-                  style="background: var(--color-surface-2)"
-                  role="progressbar"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="regearWeeklyPercent()"
-                  [attr.aria-label]="t('regears.budget.weekly')"
-                >
-                  <div
-                    class="h-full rounded-full"
-                    style="background: var(--color-warning)"
-                    [style.width.%]="regearWeeklyPercent()"
-                  ></div>
-                </div>
-                <div class="mb-1 flex items-baseline justify-between gap-2">
-                  <span class="num text-lg font-semibold" style="color: var(--color-text)">
-                    {{ budget()?.bonus_balance ?? 0 }} / {{ budget()?.bonus_cap ?? 0 }}
-                  </span>
-                  <span class="hint">{{ t('regears.budget.bonus') }}</span>
-                </div>
-                <div
-                  class="mb-3 h-1.5 overflow-hidden rounded-full"
-                  style="background: var(--color-surface-2)"
-                  role="progressbar"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="regearBonusPercent()"
-                  [attr.aria-label]="t('regears.budget.bonus')"
-                >
-                  <div
-                    class="h-full rounded-full"
-                    style="background: var(--color-success)"
-                    [style.width.%]="regearBonusPercent()"
-                  ></div>
-                </div>
-                <div class="hint grid grid-cols-2 gap-1">
-                  <span>{{ t('regears.status.approved') }}: <strong>{{ m.regears_approved }}</strong></span>
-                  <span>{{ t('regears.status.pending') }}: <strong>{{ m.regears_pending }}</strong></span>
-                  <span class="col-span-2 mt-1">
-                    {{ t('regears.stat.totalReimbursed') }}:
-                    <strong style="color: var(--color-success)">{{ formatAmount(m.regear_silver) }}</strong>
-                  </span>
-                </div>
-              }
-            </section>
-
-            <!-- Loot splits -->
-            <section class="card p-5" aria-labelledby="profile-splits-title">
-              <h2 class="section-title section-title--sm mb-3" id="profile-splits-title">
-                {{ t('splits.title') }}
-              </h2>
-              @if (userMetrics(); as m) {
-                <p class="hint">{{ t('intel.splitEarnings') }}</p>
-                <p class="num mb-3 text-2xl font-semibold" style="color: var(--color-success)">
-                  {{ formatAmount(m.split_earnings) }}
-                </p>
-                <div class="hint grid grid-cols-2 gap-1 border-t pt-3" style="border-color: var(--color-border)">
-                  <span>{{ t('splits.participants') }}: <strong>{{ m.splits_joined }}</strong></span>
-                  <span>{{ t('settings.splits.average') }}: <strong>{{ formatAmount(averageSplitShare()) }}</strong></span>
-                  <span class="col-span-2 mt-1">
-                    K/D: <strong>{{ m.kills }}K / {{ m.deaths }}D</strong> ({{ formatCompact(m.kill_fame) }} fame)
-                  </span>
-                </div>
-              }
-            </section>
-          </section>
-        }
-
-        <!-- LEDGER & BANK -->
-        @if (activeTab() === 'ledgers') {
-          <app-summary-band [ariaLabel]="t('settings.ledger.summary')">
-            <app-stat [label]="t('bank.balance.pending')" [value]="formatAmount(balance()?.pending_total ?? 0)" />
-            <app-stat [label]="t('bank.balance.requested')" [value]="formatAmount(balance()?.requested_total ?? 0)" />
-            <app-stat [label]="t('bank.finance.paidOut')" [value]="formatAmount(withdrawnTotal())" />
-            <app-stat [label]="t('bank.finance.siphonedNet')" [value]="formatAmount(siphonedBalance()?.net ?? 0)" />
-          </app-summary-band>
-
-          <section class="grid gap-4 lg:grid-cols-2">
-            <section class="card overflow-hidden p-0" aria-labelledby="profile-transactions-title">
-              <div class="border-b p-4" style="border-color: var(--color-border)">
-                <h2 class="section-title section-title--sm" id="profile-transactions-title">
-                  {{ t('bank.transactions.title') }}
-                </h2>
-              </div>
-              <app-data-table
-                [columns]="transactionColumns"
-                [rows]="transactions()"
-                [trackBy]="trackTransaction"
-                [pageSize]="10"
-              >
-                <ng-template dataTableCell="status" let-row>
-                  <app-status-chip [value]="row.status" />
-                </ng-template>
-                <ng-template dataTableCell="amount" let-row>
-                  <span class="num font-semibold" style="color: var(--color-success)">
-                    {{ formatAmount(row.amount) }}
-                  </span>
-                </ng-template>
-                <ng-template dataTableCell="created_at" let-row>
-                  <span class="hint">{{ formatDate(row.created_at) }}</span>
-                </ng-template>
-              </app-data-table>
-            </section>
-
-            <section class="card overflow-hidden p-0" aria-labelledby="profile-siphoned-title">
-              <div class="border-b p-4" style="border-color: var(--color-border)">
-                <h2 class="section-title section-title--sm" id="profile-siphoned-title">
-                  {{ t('siphoned.title') }}
-                </h2>
-              </div>
-              <app-data-table
-                [columns]="siphonedColumns"
-                [rows]="siphonedEntries()"
-                [trackBy]="trackSiphonedEntry"
-                [pageSize]="10"
-              >
-                <ng-template dataTableCell="amount" let-row>
-                  <span class="num font-semibold" [style.color]="row.amount >= 0 ? 'var(--color-success)' : 'var(--color-error)'">
-                    {{ formatAmount(row.amount) }}
-                  </span>
-                </ng-template>
-                <ng-template dataTableCell="occurred_at" let-row>
-                  <span class="hint">{{ formatDate(row.occurred_at) }}</span>
-                </ng-template>
-              </app-data-table>
-            </section>
-          </section>
-        }
-
-        <!-- BATTLES -->
-        @if (activeTab() === 'battles') {
-          <section class="card overflow-hidden p-0" aria-labelledby="profile-battles-title">
-            <div class="flex items-center justify-between gap-2 border-b p-4" style="border-color: var(--color-border)">
-              <h2 class="section-title section-title--sm" id="profile-battles-title">
-                {{ t('profile.battles.title') }}
-              </h2>
-              <span class="chip num">{{ t('profile.battles.recorded', { count: battles().length }) }}</span>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label" id="settings-albion-title">{{ t('settings.account.nameInGame') }}</p>
+              <p class="set-row__hint">{{ t('settings.account.nameInGameHint') }}</p>
             </div>
-            <app-data-table
-              [columns]="battleColumns"
-              [rows]="battles()"
-              [trackBy]="trackBattle"
-              [pageSize]="10"
-            >
-              <ng-template dataTableCell="battle_id" let-row>
-                <a
-                  [routerLink]="['/battles', row.battle_id]"
-                  class="btn btn--tonal btn--sm num px-2 py-1 text-xs"
-                >
-                  #{{ row.battle_id }}
-                </a>
-              </ng-template>
-              <ng-template dataTableCell="start_time" let-row>
-                <span class="hint">{{ formatDate(row.start_time) }}</span>
-              </ng-template>
-              <ng-template dataTableCell="total_fame" let-row>
-                <span class="num font-semibold" style="color: var(--color-warning)">
-                  {{ formatCompact(row.total_fame) }}
+            <div class="set-row__control albion">
+              @if (albionLinked()) {
+                <span class="albion__name">{{ albionLink()?.albion_player_name }}</span>
+                <span class="pill pill--success">
+                  <app-icon name="shield-check" size="0.875rem" />
+                  {{ t('settings.albion.linked') }}
                 </span>
-              </ng-template>
-            </app-data-table>
-          </section>
-        }
+                <button type="button" class="btn btn--ghost btn--sm" (click)="unlinkConfirmOpen.set(true)">
+                  {{ t('albion.unlink') }}
+                </button>
+              } @else {
+                <span class="pill pill--warning">
+                  <app-icon name="alert" size="0.875rem" />
+                  {{ t('albion.not_linked') }}
+                </span>
+                <button type="button" class="btn btn--primary btn--sm" (click)="openLinkDialog()">
+                  <app-icon name="link" size="0.875rem" />
+                  {{ t('dashboard.attention.link_albion_action') }}
+                </button>
+              }
+            </div>
+          </div>
 
-        <!-- SETTINGS -->
-        @if (activeTab() === 'settings') {
-          <div class="settings-stack">
-            <!-- Profile: read only -->
-            <section class="card p-5" aria-labelledby="settings-profile-title">
-              <h2 class="section-title section-title--sm" id="settings-profile-title">
-                {{ t('settings.profile.title') }}
-              </h2>
-              <p class="hint mt-1 mb-3">{{ t('settings.profile.hint') }}</p>
-              <dl class="settings-list">
-                <div class="settings-list__row">
-                  <dt>{{ t('common.username') }}</dt>
-                  <dd>{{ profile()?.username }}</dd>
-                </div>
-                <div class="settings-list__row">
-                  <dt>{{ t('common.email') }}</dt>
-                  <dd>{{ profile()?.email || t('common.noEmail') }}</dd>
-                </div>
-                <div class="settings-list__row">
-                  <dt>{{ t('common.role') }}</dt>
-                  <dd>
-                    <span [class]="roleChip(profile()?.highest_role)">
-                      {{ profile()?.highest_role || 'User' }}
-                    </span>
-                  </dd>
-                </div>
-                <div class="settings-list__row">
-                  <dt>{{ t('settings.profile.userId') }}</dt>
-                  <dd class="num">{{ profile()?.id }}</dd>
-                </div>
-              </dl>
-            </section>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label">{{ t('settings.account.discord') }}</p>
+              <p class="set-row__hint">{{ t('settings.account.discordHint') }}</p>
+            </div>
+            <div class="set-row__control">
+              <span class="discord">
+                <app-icon name="discord" size="1rem" />
+                {{ profile()?.username }}
+              </span>
+            </div>
+          </div>
 
-            <!-- Albion character -->
-            <section class="card p-5" aria-labelledby="settings-albion-title">
-              <h2 class="section-title section-title--sm" id="settings-albion-title">
-                {{ t('settings.albion.sectionTitle') }}
-              </h2>
-              <p class="hint mt-1 mb-3">{{ t('settings.albion.sectionHint') }}</p>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label">{{ t('common.email') }}</p>
+              <p class="set-row__hint">{{ t('settings.profile.hint') }}</p>
+            </div>
+            <div class="set-row__control set-row__value">{{ profile()?.email || t('common.noEmail') }}</div>
+          </div>
 
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex min-w-0 flex-wrap items-center gap-2">
-                  @if (albionLink()?.linked) {
-                    <app-status-chip value="linked" toneOverride="success" [label]="t('settings.albion.linked')" />
-                  } @else {
-                    <app-status-chip value="not_linked" toneOverride="warning" [label]="t('albion.not_linked')" />
-                  }
-                  <span class="num min-w-0 truncate font-semibold" style="color: var(--color-text)">
-                    {{ albionLinked() ? albionLinkLabel() : '' }}
-                  </span>
-                </div>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label">{{ t('common.role') }}</p>
+              <p class="set-row__hint">{{ t('settings.account.roleHint', { id: profile()?.user_id ?? '—' }) }}</p>
+            </div>
+            <div class="set-row__control">
+              <span [class]="roleChip()">{{ profile()?.highest_role || 'User' }}</span>
+            </div>
+          </div>
 
-                @if (albionLinked()) {
-                  <button type="button" class="btn btn--outline btn--sm" (click)="unlinkConfirmOpen.set(true)">
-                    {{ t('albion.unlink') }}
-                  </button>
-                } @else {
-                  <button type="button" class="btn btn--primary btn--sm" (click)="openLinkDialog()">
-                    <app-icon name="plus" size="0.75rem" />
-                    {{ t('dashboard.attention.link_albion_action') }}
-                  </button>
-                }
-              </div>
-            </section>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label">{{ t('settings.account.timeZone') }}</p>
+              <p class="set-row__hint">{{ t('settings.account.timeZoneHint') }}</p>
+            </div>
+            <div class="set-row__control set-row__value num">{{ timeZone || '—' }}</div>
+          </div>
+        </section>
 
-            <!-- Appearance -->
-            <section class="card p-5" aria-labelledby="settings-appearance-title">
-              <h2 class="section-title section-title--sm" id="settings-appearance-title">
-                {{ t('settings.appearance') }}
-              </h2>
-              <p class="hint mt-1 mb-3">{{ t('settings.appearance.hint') }}</p>
+        <!-- Appearance -->
+        <section class="set-group" aria-labelledby="settings-appearance-title">
+          <h2 class="set-group__title" id="settings-appearance-title">{{ t('settings.appearance') }}</h2>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label">{{ t('settings.account.theme') }}</p>
+              <p class="set-row__hint">{{ t('settings.appearance.hint') }}</p>
+            </div>
+            <div class="set-row__control">
               <app-tabs
                 variant="segmented"
                 [ariaLabel]="t('settings.appearance')"
@@ -524,28 +294,30 @@ function emptyPaginatedBattles(): PaginatedData<BattleSummary> {
                 [active]="theme.preference()"
                 (activeChange)="onThemeChange($event)"
               />
-            </section>
-
-            <!-- Language -->
-            <section class="card p-5" aria-labelledby="settings-language-title">
-              <div class="settings-field">
-                <h2 class="section-title section-title--sm" id="settings-language-title">
-                  {{ t('language.label') }}
-                </h2>
-                <p class="hint">{{ t('settings.language.hint') }}</p>
-                <div class="settings-select">
-                  <app-select
-                    [options]="languageOptions"
-                    [value]="translate.language()"
-                    ariaLabelledBy="settings-language-title"
-                    (valueChange)="onLanguageChange($event)"
-                  />
-                </div>
-              </div>
-            </section>
+            </div>
           </div>
-        }
-      </app-page-stack>
+        </section>
+
+        <!-- Language -->
+        <section class="set-group" aria-labelledby="settings-language-title">
+          <h2 class="set-group__title" id="settings-language-title">{{ t('language.label') }}</h2>
+          <div class="set-row">
+            <div class="set-row__text">
+              <p class="set-row__label">{{ t('language.label') }}</p>
+              <p class="set-row__hint">{{ t('settings.language.hint') }}</p>
+            </div>
+            <div class="set-row__control">
+              <app-tabs
+                variant="segmented"
+                [ariaLabel]="t('language.label')"
+                [options]="languageTabs"
+                [active]="translate.language()"
+                (activeChange)="onLanguageChange($event)"
+              />
+            </div>
+          </div>
+        </section>
+      </div>
     }
 
     <!-- Link Albion character dialog -->
@@ -599,30 +371,17 @@ function emptyPaginatedBattles(): PaginatedData<BattleSummary> {
 export class Settings {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
-  private readonly route = inject(ActivatedRoute);
   protected readonly theme = inject(ThemeService);
   protected readonly translate = inject(TranslateService);
   private readonly toasts = inject(ToastService);
 
-  protected readonly activeTab = signal<ProfileTab>('overview');
+  protected readonly profile = this.auth.profile;
+  protected readonly timeZone = deviceTimeZone();
+
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
-  protected readonly balance = signal<BalanceSummary | null>(null);
-  protected readonly transactions = signal<TransactionView[]>([]);
-  protected readonly siphonedBalance = signal<SiphonedPlayerBalance | null>(null);
-  protected readonly siphonedEntries = signal<SiphonedEntryView[]>([]);
-  protected readonly battles = signal<BattleSummary[]>([]);
   protected readonly albionLink = signal<AlbionLinkStatus | null>(null);
   protected readonly albionLinked = computed(() => this.albionLink()?.linked === true);
-  protected readonly albionLinkLabel = computed(() => {
-    const link = this.albionLink();
-    if (link?.linked) return link.albion_player_name ?? '';
-    return this.t('albion.not_linked');
-  });
-  protected readonly userMetrics = signal<UserMetrics | null>(null);
-  protected readonly budget = signal<RegearBudgetSummary | null>(null);
-  protected readonly progression = signal<ProgressionMeView | null>(null);
-  protected readonly profile = this.auth.profile;
 
   // Albion link state
   protected readonly linkDialogOpen = signal(false);
@@ -641,188 +400,43 @@ export class Settings {
   private playerSearchTimer: ReturnType<typeof setTimeout> | undefined;
   private playerSearchSeq = 0;
 
-  protected readonly tabs = computed<readonly TabOption[]>(() => [
-    { id: 'overview', label: this.t('profile.tab.overview'), icon: 'trophy' },
-    { id: 'weapons', label: this.t('weapons.tab'), icon: 'swords' },
-    { id: 'ledgers', label: this.t('profile.tab.ledgers'), icon: 'bank' },
-    { id: 'battles', label: this.t('profile.tab.battles'), icon: 'shield' },
-    { id: 'settings', label: this.t('settings.title'), icon: 'sparkles' },
-  ]);
-
   protected readonly themeTabs = computed<readonly TabOption[]>(() => [
     { id: 'light', label: this.t('theme.light') },
     { id: 'dark', label: this.t('theme.dark') },
     { id: 'system', label: this.t('theme.system') },
   ]);
 
-  protected readonly languageOptions: readonly SelectOption[] = this.translate.supportedLanguages.map(
-    (language) => ({ value: language, label: this.translate.languageLabels[language] }),
+  /** Language names are written in their own language, so they never need translating. */
+  protected readonly languageTabs: readonly TabOption[] = this.translate.supportedLanguages.map(
+    (language) => ({ id: language, label: this.translate.languageLabels[language] }),
   );
 
-  protected onTabChange(id: string): void {
-    this.activeTab.set(id as ProfileTab);
-  }
+  protected readonly roleChip = computed(() => {
+    const role = this.profile()?.highest_role;
+    if (role === 'SuperAdmin') return 'chip chip--error';
+    if (role === 'Admin') return 'chip chip--warning';
+    if (role === 'Officer') return 'chip chip--success';
+    return 'chip';
+  });
 
-  protected readonly transactionColumns: readonly DataTableColumn<TransactionView>[] = [
-    {
-      key: 'status',
-      label: 'common.status',
-      sortable: true,
-      accessor: (row) => row.status,
-      comparator: (a, b) => a.status.localeCompare(b.status),
-    },
-    {
-      key: 'amount',
-      label: 'common.amount',
-      sortable: true,
-      accessor: (row) => row.amount,
-      comparator: (a, b) => a.amount - b.amount,
-      align: 'right',
-    },
-    {
-      key: 'type',
-      label: 'common.description',
-      searchable: true,
-      accessor: (row) => row.type,
-      comparator: (a, b) => a.type.localeCompare(b.type),
-    },
-    {
-      key: 'created_at',
-      label: 'common.date',
-      sortable: true,
-      accessor: (row) => row.created_at,
-      comparator: (a, b) => a.created_at.localeCompare(b.created_at),
-    },
-  ];
-
-  protected readonly siphonedColumns: readonly DataTableColumn<SiphonedEntryView>[] = [
-    {
-      key: 'occurred_at',
-      label: 'common.date',
-      sortable: true,
-      accessor: (row) => row.occurred_at,
-      comparator: (a, b) => a.occurred_at.localeCompare(b.occurred_at),
-    },
-    {
-      key: 'reason',
-      label: 'common.description',
-      sortable: true,
-      accessor: (row) => row.reason,
-      comparator: (a, b) => a.reason.localeCompare(b.reason),
-    },
-    {
-      key: 'amount',
-      label: 'common.amount',
-      sortable: true,
-      accessor: (row) => row.amount,
-      comparator: (a, b) => a.amount - b.amount,
-      align: 'right',
-    },
-  ];
-
-  protected readonly battleColumns: readonly DataTableColumn<BattleSummary>[] = [
-    {
-      key: 'battle_id',
-      label: 'events.detail.open_battle',
-      sortable: true,
-      accessor: (row) => row.battle_id,
-      comparator: (a, b) => a.battle_id - b.battle_id,
-    },
-    {
-      key: 'start_time',
-      label: 'common.date',
-      sortable: true,
-      accessor: (row) => row.start_time,
-      comparator: (a, b) => a.start_time.localeCompare(b.start_time),
-    },
-    {
-      key: 'total_players',
-      label: 'battles.players',
-      sortable: true,
-      accessor: (row) => row.total_players,
-      comparator: (a, b) => a.total_players - b.total_players,
-      align: 'right',
-    },
-    {
-      key: 'total_kills',
-      label: 'battles.kills',
-      sortable: true,
-      accessor: (row) => row.total_kills,
-      comparator: (a, b) => a.total_kills - b.total_kills,
-      align: 'right',
-    },
-    {
-      key: 'total_fame',
-      label: 'battles.fame',
-      sortable: true,
-      accessor: (row) => row.total_fame,
-      comparator: (a, b) => a.total_fame - b.total_fame,
-      align: 'right',
-    },
-  ];
-
-  protected readonly trackTransaction = (row: TransactionView): unknown => row.id;
-  protected readonly trackSiphonedEntry = (row: SiphonedEntryView): unknown => row.id;
-  protected readonly trackBattle = (row: BattleSummary): unknown => row.battle_id;
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.playerSearchTimer));
     void this.load();
-    // Deep link from the event signup dialog: `/profile?tab=weapons` opens "My weapons".
-    if (this.route.snapshot.queryParamMap.get('tab') === 'weapons') {
-      this.onTabChange('weapons');
+  }
+
+  protected async load(): Promise<void> {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    try {
+      this.albionLink.set(await firstValueFrom(this.api.get<AlbionLinkStatus>('api/albion/link/me')));
+    } catch {
+      this.loadFailed.set(true);
+    } finally {
+      this.loading.set(false);
     }
-  }
-
-  protected roleChip(role?: Role | string): string {
-    if (role === 'SuperAdmin') return 'chip chip--error';
-    if (role === 'Admin') return 'chip chip--warning';
-    if (role === 'Officer') return 'chip chip--success';
-    return 'chip';
-  }
-
-  protected formatAmount(value: number | string): string {
-    return new Intl.NumberFormat().format(Number(value ?? 0));
-  }
-
-  protected withdrawnTotal(): number {
-    return this.transactions()
-      .filter((tx) => tx.status === 'withdrawn')
-      .reduce((sum, tx) => sum + Number(tx.amount), 0);
-  }
-
-  protected formatCompact(value: number): string {
-    return Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(
-      value,
-    );
-  }
-
-  protected formatDate(value: string): string {
-    return new Date(value).toLocaleString();
-  }
-
-  protected clampPercent(value: number): number {
-    return Math.min(100, Math.max(0, Math.round(value)));
-  }
-
-  protected regearWeeklyPercent(): number {
-    const budget = this.budget();
-    if (!budget || budget.weekly_cap <= 0) return 0;
-    return this.clampPercent((budget.weekly_balance / budget.weekly_cap) * 100);
-  }
-
-  protected regearBonusPercent(): number {
-    const budget = this.budget();
-    if (!budget || budget.bonus_cap <= 0) return 0;
-    return this.clampPercent((budget.bonus_balance / budget.bonus_cap) * 100);
-  }
-
-  protected averageSplitShare(): number {
-    const m = this.userMetrics();
-    if (!m || m.splits_joined <= 0) return 0;
-    return Math.round(m.split_earnings / m.splits_joined);
   }
 
   protected onThemeChange(value: string): void {
@@ -839,22 +453,6 @@ export class Settings {
     const language = value as Language;
     this.translate.use(language);
     this.toasts.success(this.translate.languageLabels[language]);
-  }
-
-  protected progressionBarPercent(xp: ProgressionMeView): number {
-    const total = xp.xp + xp.xp_to_next;
-    if (total <= 0) return xp.xp > 0 ? 100 : 0;
-    return this.clampPercent((xp.xp / total) * 100);
-  }
-
-  protected showMultiplier(value: string | number): boolean {
-    return Math.abs(Number(value) - 1) > 1e-9;
-  }
-
-  protected formatMultiplier(value: string | number): string {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return String(value);
-    return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
   }
 
   protected openLinkDialog(): void {
@@ -878,7 +476,7 @@ export class Settings {
     this.playerSearchTimer = setTimeout(() => void this.runPlayerSearch(q), PLAYER_SEARCH_DELAY_MS);
   }
 
-  /** Picking a result links that character, the same action as before the lookup became a list. */
+  /** Picking a result links that character. */
   protected onPlayerPicked(id: string): void {
     const player = this.playerSearchResults().find((candidate) => candidate.id === id);
     if (player) void this.confirmLink(player);
@@ -948,63 +546,6 @@ export class Settings {
       this.toasts.error(this.t('common.error'));
     } finally {
       this.savingLink.set(false);
-    }
-  }
-
-  protected async load(): Promise<void> {
-    this.loading.set(true);
-    this.loadFailed.set(false);
-    try {
-      const [balance, transactions, albionLink, battles, metrics, budget, progression] =
-        await Promise.all([
-          firstValueFrom(this.api.get<BalanceSummary>('api/bank/balance')),
-          firstValueFrom(
-            this.api.get<PaginatedData<TransactionView>>('api/bank/transactions', {
-              page: 1,
-              limit: 50,
-            }),
-          ),
-          firstValueFrom(this.api.get<AlbionLinkStatus>('api/albion/link/me')),
-          firstValueFrom(
-            this.api.get<PaginatedData<BattleSummary>>('api/battles/me', { page: 1, limit: 50 }),
-          ).catch(() => emptyPaginatedBattles()),
-          firstValueFrom(this.api.get<UserMetrics>('api/users/me/metrics')).catch(() => null),
-          firstValueFrom(this.api.get<RegearBudgetSummary>('api/regear/me/summary')).catch(
-            () => null,
-          ),
-          firstValueFrom(this.api.get<ProgressionMeView>('api/progression/me')).catch(() => null),
-        ]);
-      this.balance.set(balance);
-      this.transactions.set(transactions.items);
-      this.albionLink.set(albionLink);
-      this.battles.set(battles.items);
-      this.userMetrics.set(metrics);
-      this.budget.set(budget);
-      this.progression.set(progression);
-      await this.loadSiphoned(albionLink.albion_player_name ?? this.profile()?.username ?? '');
-    } catch {
-      this.loadFailed.set(true);
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  private async loadSiphoned(playerName: string): Promise<void> {
-    if (!playerName || !this.auth.hasPermission('siphoned.view')) {
-      return;
-    }
-    try {
-      const detail = await firstValueFrom(
-        this.api.get<{ balance: SiphonedPlayerBalance; recent_entries: SiphonedEntryView[] }>(
-          `api/siphoned/balances/${encodeURIComponent(playerName)}`,
-          { recent: 50 },
-        ),
-      );
-      this.siphonedBalance.set(detail.balance);
-      this.siphonedEntries.set(detail.recent_entries);
-    } catch {
-      this.siphonedBalance.set(null);
-      this.siphonedEntries.set([]);
     }
   }
 }

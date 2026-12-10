@@ -1,11 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
-import type {
-  GuildRankView,
-  PassRewardView,
-  ProgressionPassView,
-} from '../../core/models/api.models';
+import type { PassRewardView, ProgressionPassView } from '../../core/models/api.models';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
@@ -15,7 +10,6 @@ import {
   type PassMilestone,
   type PassRewardState,
   buildMilestones,
-  etaDays,
   levelProgressPercent,
   nextReward,
   rankLevel,
@@ -59,12 +53,6 @@ const STATE_CHIPS: Readonly<Record<PassRewardState, StateChip>> = {
   locked: { tone: 'neutral', icon: 'lock', labelKey: 'season.pass.state.locked' },
 };
 
-interface EarnRow {
-  readonly key: string;
-  readonly label: string;
-  readonly xp: number;
-}
-
 interface RailMark {
   readonly key: string;
   readonly position: number;
@@ -72,98 +60,19 @@ interface RailMark {
 }
 
 /**
- * Member-facing Guild Pass blocks on `/season`: "Your season" (rank, level, XP
- * bar, next rank and ETA), the pass track with its milestones and rewards, and
- * how XP is earned. Purely presentational: the page loads the pass and hands it in.
+ * The Guild Pass track on `/season`: a rail with rank and reward marks and a "you are here"
+ * pointer, then the milestone list with each reward's state. Without a season covering now it
+ * shows an empty state instead. Presentational: the page loads the pass and hands it in.
  */
 @Component({
   selector: 'app-season-pass-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, Icon, RouterLink, StatusChip],
+  imports: [EmptyState, Icon, StatusChip],
   template: `
-    @if (showAlbionNotice()) {
-      <div class="notice" role="note">
-        <app-icon name="link" size="1rem" class="notice__icon" />
-        <div class="notice__body">
-          <p class="notice__title">{{ t('season.albion.title') }}</p>
-          <p class="hint">{{ t('season.albion.body') }}</p>
-        </div>
-        <a class="btn btn--outline btn--sm" routerLink="/profile">{{ t('season.albion.action') }}</a>
-      </div>
-    }
-
     @if (pass().season) {
-      <section class="card block" aria-labelledby="season-me-heading">
-        <h2 id="season-me-heading" class="section-title">{{ t('season.me.title') }}</h2>
-
-        <div class="me__identity">
-          @if (me().guild_rank; as rank) {
-            <span class="rank-badge">
-              <app-icon name="shield" size="0.875rem" />
-              <span class="sr-only">{{ t('season.me.rankLabel') }}:</span>
-              {{ rank.name }}
-            </span>
-          } @else {
-            <span class="rank-badge rank-badge--none">{{ t('season.me.noRank') }}</span>
-          }
-          <span class="me__level">{{ t('season.hero.myLevel', { level: me().level }) }}</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            @if (me().rank) {
-              {{ t('season.me.position', { rank: me().rank! }) }}
-            } @else {
-              {{ t('season.hero.unranked') }}
-            }
-          </span>
-          <span class="me__lifetime">
-            <span class="hint">{{ t('season.hero.lifetimeXp') }}</span>
-            <span class="num font-semibold">{{ format(me().lifetime_xp) }}</span>
-          </span>
-        </div>
-
-        <div class="bar-block">
-          <div class="bar-block__labels">
-            <span>{{ levelBarText() }}</span>
-            <span class="num font-semibold">{{ levelPercent() }}%</span>
-          </div>
-          <div
-            class="bar"
-            role="progressbar"
-            [attr.aria-label]="t('season.me.levelProgress')"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            [attr.aria-valuenow]="levelPercent()"
-            [attr.aria-valuetext]="levelBarText()"
-          >
-            <div class="bar__fill" [style.width.%]="levelPercent()"></div>
-          </div>
-        </div>
-
-        @if (nextRank(); as next) {
-          <p class="me__next">
-            <app-icon name="arrow-right" size="0.875rem" class="me__next-icon" />
-            <span>
-              <span class="font-semibold">{{ t('season.me.nextRank', { rank: next.rank.name, level: next.level }) }}</span>
-              <span aria-hidden="true"> · </span>
-              {{ t('season.me.xpMissing', { xp: format(next.missing) }) }}
-              @if (next.etaText) {
-                <span aria-hidden="true"> · </span>
-                {{ next.etaText }}
-              }
-            </span>
-          </p>
-        } @else if (me().guild_rank) {
-          <p class="me__next">
-            <app-icon name="check" size="0.875rem" class="me__next-icon" />
-            <span>{{ t('season.me.topRank') }}</span>
-          </p>
-        }
-        <p class="hint">{{ paceText() }}</p>
-      </section>
-
-      <section class="card block" aria-labelledby="season-pass-heading">
+      <section class="block" aria-labelledby="season-pass-heading">
         <div class="block__head">
-          <h2 id="season-pass-heading" class="section-title">{{ t('season.pass.title') }}</h2>
+          <h2 id="season-pass-heading" class="block__title">{{ t('season.pass.title') }}</h2>
           <p class="hint">{{ trackSummary() }}</p>
           @if (upcomingReward(); as reward) {
             <p class="hint">{{ t('season.me.nextReward', { reward: reward.title, level: reward.level }) }}</p>
@@ -263,13 +172,13 @@ interface RailMark {
         @if (hiddenCount() > 0 || showAll()) {
           <button
             type="button"
-            class="btn btn--ghost btn--sm track__toggle"
+            class="track__toggle"
             aria-controls="season-pass-milestones"
             [attr.aria-expanded]="showAll()"
             (click)="toggleShowAll()"
           >
-            <app-icon [name]="showAll() ? 'chevron-up' : 'chevron-down'" size="0.875rem" />
             {{ showAll() ? t('season.pass.showFewer') : t('season.pass.showAll', { count: milestones().length }) }}
+            <app-icon [name]="showAll() ? 'chevron-up' : 'chevron-down'" size="0.875rem" />
           </button>
         }
 
@@ -285,45 +194,27 @@ interface RailMark {
     } @else {
       <app-empty-state icon="calendar" [message]="t('season.pass.noSeason')" [hint]="t('season.pass.noSeasonHint')" />
     }
-
-    <section class="card block" aria-labelledby="season-earn-heading">
-      <div class="block__head">
-        <h2 id="season-earn-heading" class="section-title">{{ t('season.earn.title') }}</h2>
-        <p class="hint">{{ t('season.earn.hint', { multiplier: multiplierText() }) }}</p>
-      </div>
-      @if (earnRows().length > 0) {
-        <ul class="earn">
-          @for (row of earnRows(); track row.key) {
-            <li class="earn__row">
-              <span>{{ row.label }}</span>
-              <span class="num font-semibold earn__xp">{{ t('season.earn.amount', { xp: row.xp }) }}</span>
-            </li>
-          }
-        </ul>
-      } @else {
-        <p class="hint">{{ t('season.earn.none') }}</p>
-      }
-    </section>
   `,
   styles: [
     `
       :host {
-        display: flex;
-        flex-direction: column;
-        gap: var(--page-gap, 1rem);
+        display: block;
         min-width: 0;
       }
 
-      p {
+      p,
+      h2 {
         margin: 0;
       }
 
       .block {
         display: flex;
         flex-direction: column;
-        gap: 0.75rem;
+        gap: 1rem;
         min-width: 0;
-        padding: var(--card-padding, 1rem);
+        padding: 1.75rem;
+        border-radius: var(--radius-panels, 1.25rem);
+        background: var(--color-surface);
       }
 
       .block__head {
@@ -332,114 +223,10 @@ interface RailMark {
         gap: 0.25rem;
       }
 
-      /* Albion link notice */
-      .notice {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.75rem 1rem;
-        border: 1px solid color-mix(in oklab, var(--color-info) 35%, var(--color-border));
-        border-radius: var(--radius-cards);
-        background: var(--color-info-container);
-      }
-
-      .notice__icon {
-        color: var(--color-info);
-        flex-shrink: 0;
-      }
-
-      .notice__body {
-        flex: 1 1 12rem;
-        min-width: 0;
-      }
-
-      .notice__title {
-        font-size: var(--ui-text-md);
-        font-weight: 600;
-      }
-
-      /* Your season */
-      .me__identity {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.375rem 0.625rem;
-        font-size: var(--ui-text-md);
-      }
-
-      .rank-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.375rem;
-        min-height: 1.75rem;
-        padding: 0.125rem 0.625rem;
-        border: 1px solid color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
-        border-radius: var(--radius-badges);
-        background: var(--color-primary-subtle);
-        font-size: var(--ui-text-sm);
-        font-weight: 600;
-      }
-
-      .rank-badge--none {
-        border-color: var(--color-border);
-        background: var(--color-surface-2);
-        color: var(--color-text-secondary);
-        font-weight: 500;
-      }
-
-      .me__level {
-        font-size: var(--ui-text-lg);
-        font-weight: 600;
-      }
-
-      .me__lifetime {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 0.375rem;
-        margin-left: auto;
-      }
-
-      .bar-block {
-        display: flex;
-        flex-direction: column;
-        gap: 0.375rem;
-      }
-
-      .bar-block__labels {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0.25rem 0.75rem;
-        font-size: var(--ui-text-sm);
-      }
-
-      .bar {
-        height: 0.5rem;
-        width: 100%;
-        border-radius: var(--radius-pills);
-        background: var(--color-surface-2);
-        overflow: hidden;
-      }
-
-      .bar__fill {
-        height: 100%;
-        border-radius: var(--radius-pills);
-        background: var(--color-primary);
-        transition: width 150ms ease;
-      }
-
-      .me__next {
-        display: flex;
-        align-items: flex-start;
-        gap: 0.5rem;
-        font-size: var(--ui-text-sm);
-      }
-
-      .me__next-icon {
-        margin-top: 0.1875rem;
-        flex-shrink: 0;
-        color: var(--color-text-secondary);
+      .block__title {
+        font-size: var(--ui-text-xl);
+        font-weight: 700;
+        color: var(--color-text);
       }
 
       /* Track rail: a visual summary; the list below carries the same facts for assistive tech. */
@@ -465,7 +252,7 @@ interface RailMark {
       .rail__fill {
         height: 100%;
         border-radius: var(--radius-pills);
-        background: var(--color-primary);
+        background: var(--color-warning);
       }
 
       .rail__rank {
@@ -479,8 +266,8 @@ interface RailMark {
       }
 
       .rail__rank--reached {
-        border-color: var(--color-primary);
-        background: var(--color-primary);
+        border-color: var(--color-warning);
+        background: var(--color-warning);
       }
 
       .rail__reward {
@@ -494,7 +281,7 @@ interface RailMark {
       }
 
       .rail__reward--reached {
-        background: var(--color-primary);
+        background: var(--color-warning);
       }
 
       .rail__pointer {
@@ -539,20 +326,17 @@ interface RailMark {
         flex-direction: column;
         gap: 0.5rem;
         min-width: 0;
-        padding: 0.75rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-inputs);
+        padding: 0.875rem 1rem;
+        border-radius: var(--radius-lg, 0.75rem);
         background: var(--color-surface-2);
       }
 
       .milestone--reached {
-        border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
-        background: var(--color-primary-subtle);
+        background: color-mix(in oklab, var(--color-warning) 8%, var(--color-surface-2));
       }
 
       .milestone--current {
-        border-color: var(--color-primary);
-        box-shadow: inset 0 0 0 1px var(--color-primary);
+        box-shadow: inset 0 0 0 2px var(--color-warning);
       }
 
       .milestone__head {
@@ -565,7 +349,7 @@ interface RailMark {
 
       .milestone__level {
         font-size: var(--ui-text-md);
-        font-weight: 600;
+        font-weight: 700;
         font-variant-numeric: tabular-nums;
       }
 
@@ -578,8 +362,8 @@ interface RailMark {
       }
 
       .milestone__state--here {
-        color: var(--color-text);
-        font-weight: 600;
+        color: var(--color-warning);
+        font-weight: 700;
       }
 
       .milestone__rank {
@@ -636,40 +420,33 @@ interface RailMark {
       }
 
       .track__toggle {
+        display: inline-flex;
         align-self: flex-start;
-      }
-
-      /* How to earn XP */
-      .earn {
-        display: flex;
-        flex-direction: column;
-        margin: 0;
+        align-items: center;
+        gap: 0.375rem;
+        min-height: 2.25rem;
         padding: 0;
-        list-style: none;
+        border: 0;
+        background: transparent;
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: var(--ui-text-md);
+        font-weight: 600;
+        cursor: pointer;
       }
 
-      .earn__row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 0.75rem;
-        padding: 0.5rem 0;
-        border-top: 1px solid var(--color-border);
-        font-size: var(--ui-text-sm);
+      .track__toggle:hover {
+        color: var(--color-text);
       }
 
-      .earn__row:first-child {
-        border-top: 0;
+      .track__toggle:focus-visible {
+        outline: var(--focus-ring, 2px solid var(--color-primary));
+        border-radius: var(--radius-xs, 0.25rem);
       }
 
-      .earn__xp {
-        flex-shrink: 0;
-        text-align: right;
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .bar__fill {
-          transition: none;
+      @media (max-width: 40rem) {
+        .block {
+          padding: 1.25rem;
         }
       }
     `,
@@ -685,71 +462,14 @@ export class SeasonPassPanel {
 
   protected readonly me = computed(() => this.pass().me);
 
-  protected readonly atCap = computed(() => {
+  private readonly atCap = computed(() => {
     const me = this.me();
     return me.level >= this.pass().max_level || me.next_level_at <= me.level_floor_xp;
   });
 
-  protected readonly levelPercent = computed(() => {
+  private readonly levelPercent = computed(() => {
     const me = this.me();
     return this.atCap() ? 100 : levelProgressPercent(me.xp, me.level_floor_xp, me.next_level_at);
-  });
-
-  protected readonly levelBarText = computed(() => {
-    const me = this.me();
-    if (this.atCap()) {
-      return this.t('season.me.maxLevel');
-    }
-    return this.t('season.me.toNextLevel', {
-      xp: this.format(me.xp),
-      next: this.format(me.next_level_at),
-      level: me.level + 1,
-    });
-  });
-
-  /** Usable personal pace, or null for "no recent activity". */
-  private readonly pace = computed<number | null>(() => {
-    const pace = this.me().pace_xp_per_day;
-    return pace != null && Number.isFinite(pace) && pace > 0 ? pace : null;
-  });
-
-  protected readonly paceText = computed(() => {
-    const pace = this.pace();
-    if (pace === null) {
-      return this.t('season.me.noPace');
-    }
-    return this.t('season.me.pace', {
-      xp: pace.toLocaleString(undefined, { maximumFractionDigits: 1 }),
-      days: Math.max(1, Math.round(this.me().pace_window_days)),
-    });
-  });
-
-  /** The next guild rank with the XP still missing and a pace-based ETA. */
-  protected readonly nextRank = computed<{
-    rank: GuildRankView;
-    level: number;
-    missing: number;
-    etaText: string | null;
-  } | null>(() => {
-    const me = this.me();
-    const rank = me.next_guild_rank;
-    if (!rank) {
-      return null;
-    }
-    const missing = Math.max(0, rank.min_xp - me.xp);
-    const days = etaDays(missing, this.pace());
-    let etaText: string | null = null;
-    if (days !== null && missing > 0) {
-      const daysLeft = this.pass().days_left;
-      if (daysLeft != null && days > daysLeft) {
-        etaText = this.t('season.me.etaAfterEnd', { days });
-      } else if (days <= 1) {
-        etaText = this.t('season.me.etaSoon');
-      } else {
-        etaText = this.t('season.me.eta', { days });
-      }
-    }
-    return { rank, level: rankLevel(rank), missing, etaText };
   });
 
   protected readonly upcomingReward = computed(() =>
@@ -825,35 +545,6 @@ export class SeasonPassPanel {
       reached: level <= pass.me.level,
     }));
   });
-
-  protected readonly multiplierText = computed(() => {
-    const parsed = Number(this.me().multiplier);
-    return `×${(Number.isFinite(parsed) ? parsed : 1).toFixed(2)}`;
-  });
-
-  protected readonly earnRows = computed<EarnRow[]>(() => {
-    const rates = this.pass().rates;
-    const rows: EarnRow[] = [
-      { key: 'event_complete', label: this.t('season.earn.eventComplete'), xp: rates.event_complete },
-      { key: 'event_create', label: this.t('season.earn.eventCreate'), xp: rates.event_create },
-      { key: 'fight_attendance', label: this.t('season.earn.fightAttendance'), xp: rates.fight_attendance },
-      { key: 'vod', label: this.t('season.earn.vod'), xp: rates.vod },
-      {
-        key: 'message',
-        label: this.t('season.earn.message', {
-          seconds: rates.message_cooldown_secs,
-          chars: rates.message_min_chars,
-        }),
-        xp: rates.message,
-      },
-    ];
-    return rows.filter((row) => row.xp > 0);
-  });
-
-  /** Battle XP needs a linked character; only worth saying while battles pay XP. */
-  protected readonly showAlbionNotice = computed(
-    () => !this.me().albion_linked && this.pass().rates.fight_attendance > 0,
-  );
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);

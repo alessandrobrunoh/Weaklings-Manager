@@ -135,6 +135,40 @@ export function windowAround(
   return { start, end: start + size };
 }
 
+/** One place on a ranking board. */
+export interface BoardRow {
+  readonly rank: number;
+  readonly userId: number | null;
+  readonly name: string;
+  readonly value: number;
+  /** Season level, on the Season XP board only. */
+  readonly level?: number | null;
+}
+
+/** The member's distance to the next place up, or (at the top) their lead over second place. */
+export interface Rival {
+  readonly name: string;
+  readonly gap: number;
+  readonly ahead: boolean;
+}
+
+/**
+ * Who the member chases on a ranked board: the row just above theirs, or, when they are first,
+ * the runner-up they lead. Null when the member is not on the board or is alone on it.
+ */
+export function rivalFor(rows: readonly BoardRow[], userId: number | null | undefined): Rival | null {
+  if (userId == null) return null;
+  const index = rows.findIndex((row) => row.userId === userId);
+  if (index < 0) return null;
+  const me = rows[index];
+  if (index === 0) {
+    const second = rows[1];
+    return second ? { name: second.name, gap: Math.max(0, me.value - second.value), ahead: true } : null;
+  }
+  const above = rows[index - 1];
+  return { name: above.name, gap: Math.max(0, above.value - me.value), ahead: false };
+}
+
 /** The first reward above the member's level, lowest level first. */
 export function nextReward(
   rewards: readonly PassRewardView[],

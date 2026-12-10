@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
@@ -15,21 +16,17 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
-import {
-  DataTable,
-  type DataTableColumn,
-} from '../../shared/components/data-table/data-table';
-import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import type { TranslationKey } from '../../i18n/en';
+import { SETTINGS_URL } from '../settings/profile-routes';
+import { SeasonBoard } from './season-board';
+import { SeasonEarnCard } from './season-earn-card';
+import { SeasonHero } from './season-hero';
+import { type BoardRow, rivalFor } from './season-pass';
 import { SeasonPassPanel } from './season-pass-panel';
 
 /** Identifier matching every supported Intel leaderboard. */
@@ -56,11 +53,14 @@ const INTEL_KEYS: readonly IntelLeaderboardKey[] = [
 
 /** Single row in any leaderboard: a labelled performer and their metric. */
 interface LeaderboardEntry {
+  readonly userId: number | null;
   readonly name: string;
   readonly value: number;
+  /** Season level, on the Season XP board only. */
+  readonly level?: number | null;
 }
 
-/** Static descriptor used to render a tab and its hint. */
+/** Static descriptor of a board: its label, hint and unit. */
 interface LeaderboardTab {
   readonly key: LeaderboardKey;
   readonly labelKey: TranslationKey;
@@ -69,7 +69,7 @@ interface LeaderboardTab {
   readonly unitKey: TranslationKey;
 }
 
-/** Which board backs each tab. */
+/** Which board backs each category. */
 const BOARD_FOR_TAB: Record<IntelLeaderboardKey, (b: ReportLeaderboards) => BoardEntry[]> = {
   payout: (b) => b.split_earnings,
   deaths: (b) => b.silver_lost,
@@ -80,165 +80,121 @@ const BOARD_FOR_TAB: Record<IntelLeaderboardKey, (b: ReportLeaderboards) => Boar
   siphoned: (b) => b.siphoned,
 };
 
-/** Loading state held per leaderboard so tabs feel instant after first load. */
+/** Loading state held per leaderboard so switching category feels instant after first load. */
 interface TabState {
   readonly entries: ReadonlyArray<LeaderboardEntry>;
   readonly isLoading: boolean;
   readonly hasError: boolean;
 }
 
-const EMPTY_STATE: TabState = { entries: [], isLoading: false, hasError: false };
 const LOADING_STATE: TabState = { entries: [], isLoading: true, hasError: false };
 const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
 
-interface RankedRow {
-  readonly rank: number;
-  readonly name: string;
-  readonly value: number;
-}
-
 /**
- * Season overview: the active season's timeline, the caller's Guild Pass
- * (rank, level, next rank with ETA, the pass track and how XP is earned), and
- * category rankings across guild activity with the season totals.
+ * Season (`/season`): the season name with the time left, the caller's hero (level ring, season
+ * XP, pace, guild position and rank), the leaderboard as a podium plus list with a category
+ * picker, how XP is earned, the season totals, and the Guild Pass track.
  *
- * Intel boards and the report are scoped to the active season's window. When
- * no season is known the backend default (the last 30 days) applies, and the
- * page says so.
+ * Intel boards and the report are scoped to the active season's window. When no season is known
+ * the backend default (the last 30 days) applies, and the page says so.
  */
 @Component({
   selector: 'app-season-overview',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DataTable,
-    DataTableCell,
     EmptyState,
     ErrorState,
     Icon,
     Loading,
-    PageHeader,
-    PageStack,
+    RouterLink,
+    SeasonBoard,
+    SeasonEarnCard,
+    SeasonHero,
     SeasonPassPanel,
-    Stat,
-    StatusChip,
-    SummaryBand,
-    Tabs,
+    Select,
   ],
   template: `
-    <app-page-header
-      [title]="t('season.title')"
-      [subtitle]="t('season.subtitle')"
-    >
+    <header class="season-head">
+      <div class="season-head__text">
+        @if (timeline(); as tl) {
+          <p class="ends" [class.ends--live]="tl.isLive">
+            <app-icon name="calendar" size="0.875rem" />
+            @if (tl.isLive) {
+              @if (tl.daysRemaining > 1) {
+                {{ t('season.hero.endsIn', { days: tl.daysRemaining }) }}
+              } @else {
+                {{ t('season.hero.endsInHours', { hours: tl.hoursRemaining }) }}
+              }
+            } @else if (tl.isUpcoming) {
+              {{ t('season.hero.startsIn', { days: tl.daysRemaining }) }}
+            } @else {
+              {{ t('season.hero.endedAgo', { date: tl.endFormatted }) }}
+            }
+          </p>
+        }
+        <h1 class="season-title">{{ activeSeason()?.name || t('season.hero.noActive') }}</h1>
+        @if (timeline(); as tl) {
+          <p class="season-dates">{{ tl.startFormatted }} – {{ tl.endFormatted }}</p>
+        } @else {
+          <p class="season-dates">{{ t('season.hero.noActiveDesc') }}</p>
+        }
+      </div>
       <button
         type="button"
-        class="btn btn--outline btn--sm"
+        class="btn btn--ghost btn--sm"
         [disabled]="refreshing()"
         (click)="reloadAll()"
       >
         <app-icon name="refresh" size="0.875rem" />
         {{ t('common.refreshNow') }}
       </button>
-    </app-page-header>
+    </header>
 
-    <app-page-stack>
-      <section class="season" aria-labelledby="season-heading">
-        <div class="season__header">
-          <div class="season__identity">
-            <p class="hint">{{ t('season.hero.active') }}</p>
-            <h2 id="season-heading" class="section-title">
-              {{ activeSeason()?.name || t('season.hero.noActive') }}
-            </h2>
-          </div>
+    @if (showAlbionNotice()) {
+      <div class="notice" role="note">
+        <app-icon name="link" size="1rem" class="notice__icon" />
+        <div class="notice__body">
+          <p class="notice__title">{{ t('season.albion.title') }}</p>
+          <p class="hint">{{ t('season.albion.body') }}</p>
+        </div>
+        <a class="btn btn--tonal btn--sm" [routerLink]="settingsUrl">{{ t('season.albion.action') }}</a>
+      </div>
+    }
 
-          <div class="season__chips">
-            @if (timeline(); as tl) {
-              @if (tl.isLive) {
-                <app-status-chip value="live" [toneOverride]="'success'" [label]="t('season.hero.status.live')" />
-              } @else if (tl.isUpcoming) {
-                <app-status-chip value="upcoming" [toneOverride]="'info'" [label]="t('season.hero.status.upcoming')" />
-              } @else {
-                <app-status-chip value="ended" [toneOverride]="'neutral'" [label]="t('season.hero.status.ended')" />
-              }
-            }
-            <span class="chip">{{ multiplierLabel() }}</span>
+    @if (passState() === 'loading') {
+      <app-loading variant="detail" [label]="t('common.loading')" />
+    } @else if (passState() === 'error') {
+      <app-error-state
+        [message]="t('season.pass.loadError')"
+        [retryLabel]="t('common.retry')"
+        (retry)="reloadPass()"
+      />
+    } @else if (pass(); as p) {
+      @if (p.season) {
+        <app-season-hero [pass]="p" [rival]="rival()" />
+      }
+    }
+
+    <div class="season-grid">
+      <section class="board" aria-labelledby="rankings-heading">
+        <div class="board__head">
+          <h2 id="rankings-heading" class="board__title">{{ t('season.board.title') }}</h2>
+          <div class="board__picker">
+            <app-select
+              size="sm"
+              [options]="categoryOptions()"
+              [value]="activeTab()"
+              [ariaLabel]="t('season.board.category')"
+              (valueChange)="selectTab($event)"
+            />
           </div>
         </div>
-
-        @if (timeline(); as tl) {
-          <div class="season__timeline">
-            <div class="season__timeline-labels">
-              <span>
-                {{ t('season.hero.progress') }}
-                <span class="num font-semibold">{{ tl.percent }}%</span>
-              </span>
-              <span class="season__timeline-dates">
-                {{ tl.startFormatted }} – {{ tl.endFormatted }}
-                <span aria-hidden="true">·</span>
-                @if (tl.isLive) {
-                  @if (tl.daysRemaining > 1) {
-                    {{ t('season.hero.daysRemaining', { days: tl.daysRemaining }) }}
-                  } @else {
-                    {{ t('season.hero.hoursRemaining', { hours: tl.hoursRemaining }) }}
-                  }
-                } @else if (tl.isUpcoming) {
-                  {{ t('season.hero.startsIn', { days: tl.daysRemaining }) }}
-                } @else {
-                  {{ t('season.hero.endedAgo', { date: tl.endFormatted }) }}
-                }
-              </span>
-            </div>
-            <div
-              class="season__track"
-              role="progressbar"
-              [attr.aria-label]="t('season.hero.progress')"
-              [attr.aria-valuenow]="tl.percent"
-              aria-valuemin="0"
-              aria-valuemax="100"
-            >
-              <div class="season__fill" [style.width.%]="tl.percent"></div>
-            </div>
-          </div>
-        } @else {
-          <p class="hint">{{ t('season.hero.noActiveDesc') }}</p>
-        }
-      </section>
-
-      @if (passState() === 'loading') {
-        <app-loading variant="detail" [label]="t('common.loading')" />
-      } @else if (passState() === 'error') {
-        <app-error-state
-          [message]="t('season.pass.loadError')"
-          [retryLabel]="t('common.retry')"
-          (retry)="reloadPass()"
-        />
-      } @else if (pass(); as p) {
-        <app-season-pass-panel [pass]="p" />
-      }
-
-      <section class="rankings" aria-labelledby="rankings-heading">
-        <h2 id="rankings-heading" class="section-title">{{ t('season.rankings.title') }}</h2>
-        <p class="hint">{{ t('season.rankings.subtitle') }}</p>
-
-        @if (summaryLoading()) {
-          <app-loading variant="summary" [label]="t('common.loading')" />
-        } @else {
-          <app-summary-band [ariaLabel]="t('season.summary.label')">
-            <app-stat [label]="t('season.hero.totalXp')" [value]="formatCompact(totalSeasonXp())" />
-            <app-stat [label]="t('season.hero.participants')" [value]="activeParticipantsCount()" />
-            <app-stat [label]="t('season.hero.totalBattles')" [value]="totalBattlesCount()" />
-            <app-stat [label]="t('season.hero.totalFame')" [value]="formatCompact(totalFameGained())" />
-          </app-summary-band>
-          <p class="hint">{{ t('season.period.showing', { period: periodText() }) }}</p>
-        }
-
-        <app-tabs
-          [options]="tabOptions()"
-          [active]="activeTab()"
-          [ariaLabel]="t('season.rankings.title')"
-          (activeChange)="selectTab($event)"
-        />
-
-        <p class="hint">{{ t(activeTabDef().hintKey) }}</p>
+        <p class="hint">
+          {{ t(activeTabDef().hintKey) }}
+          @if (activeTab() !== 'season') {
+            {{ t('season.period.showing', { period: periodText() }) }}
+          }
+        </p>
 
         @if (activeState().isLoading) {
           <app-loading variant="table" [label]="t('common.loading')" />
@@ -251,96 +207,227 @@ interface RankedRow {
         } @else if (activeEntries().length === 0) {
           <app-empty-state icon="chart" [message]="emptyMessage()" [hint]="emptyHint()" />
         } @else {
-          <app-data-table
-            [columns]="rankingColumns"
+          <app-season-board
             [rows]="rankedRows()"
-            [trackBy]="trackRankedRow"
-            [pageSize]="10"
-            [ariaLabel]="t(activeTabDef().labelKey)"
-          >
-            <ng-template dataTableCell="rank" let-row>
-              <span class="num">{{ row.rank }}</span>
-            </ng-template>
-            <ng-template dataTableCell="value" let-row>
-              <span class="num">{{ formatValue(row.value) }}</span>
-              <span class="hint"> {{ unitLabel() }}</span>
-            </ng-template>
-          </app-data-table>
+            [meId]="meId()"
+            [unit]="unitLabel()"
+            [label]="t(activeTabDef().labelKey)"
+          />
         }
       </section>
-    </app-page-stack>
+
+      <aside class="season-side" [attr.aria-label]="t('season.side.label')">
+        @if (pass(); as p) {
+          <app-season-earn-card [rates]="p.rates" [multiplier]="p.me.multiplier" />
+        }
+
+        <section class="totals" aria-labelledby="season-totals-heading">
+          <h2 id="season-totals-heading" class="totals__title">{{ t('season.totals.title') }}</h2>
+          @if (summaryLoading()) {
+            <app-loading variant="summary" [label]="t('common.loading')" />
+          } @else {
+            <dl class="totals__grid">
+              <div class="total">
+                <dt>{{ t('season.totals.members') }}</dt>
+                <dd class="num">{{ activeParticipantsCount() }}</dd>
+              </div>
+              <div class="total">
+                <dt>{{ t('season.totals.xp') }}</dt>
+                <dd class="num">{{ formatCompact(totalSeasonXp()) }}</dd>
+              </div>
+              <div class="total">
+                <dt>{{ t('season.totals.battles') }}</dt>
+                <dd class="num">{{ totalBattlesCount() }}</dd>
+              </div>
+              <div class="total">
+                <dt>{{ t('season.totals.fame') }}</dt>
+                <dd class="num">{{ formatCompact(totalFameGained()) }}</dd>
+              </div>
+            </dl>
+            <p class="hint">{{ t('season.period.showing', { period: periodText() }) }}</p>
+          }
+        </section>
+      </aside>
+    </div>
+
+    @if (passState() === 'ready' && pass(); as p) {
+      <app-season-pass-panel [pass]="p" />
+    }
   `,
   styles: [
     `
       :host {
-        display: block;
+        display: flex;
+        flex-direction: column;
+        gap: 2.5rem;
+        min-width: 0;
         color: var(--color-text);
       }
 
-      .season,
-      .rankings {
+      p,
+      h1,
+      h2,
+      dl,
+      dd {
+        margin: 0;
+      }
+
+      .season-head {
         display: flex;
-        flex-direction: column;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
         gap: 1rem;
       }
 
-      .season__header {
+      .season-head__text {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.75rem;
+        min-width: 0;
+      }
+
+      .ends {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.375rem 0.75rem;
+        border-radius: var(--radius-pills);
+        background: var(--color-surface-2);
+        color: var(--color-text-secondary);
+        font-size: var(--ui-text-sm);
+        font-weight: 700;
+      }
+
+      .ends--live {
+        background: var(--color-warning-container);
+        color: var(--color-warning);
+      }
+
+      .season-title {
+        font-size: var(--ui-text-2xl);
+        font-weight: 800;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+        overflow-wrap: anywhere;
+      }
+
+      .season-dates {
+        color: var(--color-text-secondary);
+        font-size: var(--ui-text-md);
+      }
+
+      .notice {
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-start;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 1rem 1.25rem;
+        border-radius: var(--radius-lg, 0.75rem);
+        background: var(--color-info-container);
+      }
+
+      .notice__icon {
+        flex-shrink: 0;
+        color: var(--color-info);
+      }
+
+      .notice__body {
+        flex: 1 1 12rem;
+        min-width: 0;
+      }
+
+      .notice__title {
+        font-size: var(--ui-text-md);
+        font-weight: 700;
+      }
+
+      .season-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2.5rem;
+      }
+
+      @media (min-width: 64rem) {
+        .season-grid {
+          grid-template-columns: minmax(0, 1fr) 22.5rem;
+          align-items: start;
+        }
+      }
+
+      .board {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        min-width: 0;
+      }
+
+      .board__head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
       }
 
-      .season__identity {
+      .board__title {
+        font-size: var(--ui-text-xl);
+        font-weight: 700;
+      }
+
+      .board__picker {
+        width: 13rem;
+        max-width: 100%;
+      }
+
+      .season-side {
         display: flex;
         flex-direction: column;
-        gap: 0.25rem;
+        gap: 1.25rem;
+        min-width: 0;
       }
 
-      .season__chips {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      .season__timeline {
+      .totals {
         display: flex;
         flex-direction: column;
-        gap: 0.5rem;
+        gap: 1rem;
+        padding: 1.75rem;
+        border-radius: var(--radius-panels, 1.25rem);
+        background: var(--color-surface);
       }
 
-      .season__timeline-labels {
+      .totals__title {
+        font-size: var(--ui-text-card, 1.125rem);
+        font-weight: 700;
+      }
+
+      .totals__grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      .total {
         display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0.5rem;
+        flex-direction: column-reverse;
+        gap: 0.125rem;
+      }
+
+      .total dt {
+        color: var(--color-text-secondary);
         font-size: var(--ui-text-sm);
       }
 
-      .season__timeline-dates {
-        color: var(--color-text-secondary);
+      .total dd {
+        font-size: var(--ui-text-stat, 1.75rem);
+        font-weight: 800;
+        line-height: 1.2;
       }
 
-      .season__track {
-        height: 0.5rem;
-        width: 100%;
-        border-radius: var(--radius-full);
-        background: var(--color-surface-2);
-        overflow: hidden;
-      }
-
-      .season__fill {
-        height: 100%;
-        border-radius: var(--radius-full);
-        background: var(--color-primary);
-        transition: width 200ms ease;
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .season__fill {
-          transition: none;
+      @media (max-width: 40rem) {
+        .season-title {
+          font-size: var(--ui-text-xl);
         }
       }
     `,
@@ -352,13 +439,15 @@ export class SeasonOverview {
   private readonly intel = inject(IntelService);
   private readonly translate = inject(TranslateService);
 
+  protected readonly settingsUrl = SETTINGS_URL;
+
   /** Active season retrieved from backend. */
   protected readonly activeSeason = signal<ProgressionSeasonView | null>(null);
 
   /** The caller's Guild Pass: season, track, rates and their place on it. */
   protected readonly pass = signal<ProgressionPassView | null>(null);
 
-  /** Load state of the pass, independent of the leaderboard tabs. */
+  /** Load state of the pass, independent of the boards. */
   protected readonly passState = signal<'loading' | 'error' | 'ready'>('loading');
 
   /** Overview combat data from guild report if accessible. */
@@ -422,18 +511,18 @@ export class SeasonOverview {
   ];
 
   /**
-   * Tabs the caller is allowed to see. Siphoned balances are guild financial
-   * data, so the tab only appears for members holding `siphoned.view`.
+   * Categories the caller is allowed to see. Siphoned balances are guild financial data, so that
+   * board only appears for members holding `siphoned.view`.
    */
   protected readonly visibleTabs = computed<ReadonlyArray<LeaderboardTab>>(() =>
     this.tabs.filter((tab) => tab.key !== 'siphoned' || this.auth.hasPermission('siphoned.view')),
   );
 
-  protected readonly tabOptions = computed<TabOption[]>(() =>
-    this.visibleTabs().map((tab) => ({ id: tab.key, label: this.t(tab.labelKey) })),
+  protected readonly categoryOptions = computed<SelectOption[]>(() =>
+    this.visibleTabs().map((tab) => ({ value: tab.key, label: this.t(tab.labelKey) })),
   );
 
-  /** Every board starts loading so a tab switched to early shows a skeleton, not "no activity". */
+  /** Every board starts loading so a category picked early shows a skeleton, not "no activity". */
   private readonly stateByTab = signal<Record<LeaderboardKey, TabState>>({
     season: LOADING_STATE,
     kills: LOADING_STATE,
@@ -454,7 +543,7 @@ export class SeasonOverview {
   private seasonGeneration = 0;
   private intelGeneration = 0;
 
-  /** Active category tab, defaults to Season XP. */
+  /** Active category, defaults to Season XP. */
   protected readonly activeTab = signal<LeaderboardKey>('season');
 
   protected readonly activeTabDef = computed<LeaderboardTab>(
@@ -468,6 +557,15 @@ export class SeasonOverview {
   );
 
   protected readonly unitLabel = computed<string>(() => this.t(this.activeTabDef().unitKey));
+
+  /** The viewer's local user id, to mark their place on the boards. */
+  protected readonly meId = computed<number | null>(() => this.auth.profile?.()?.user_id ?? null);
+
+  /** Battle XP needs a linked character; only worth saying while battles pay XP. */
+  protected readonly showAlbionNotice = computed(() => {
+    const pass = this.pass();
+    return !!pass && !pass.me.albion_linked && pass.rates.fight_attendance > 0;
+  });
 
   /**
    * Window the Intel boards and report cover: the active season, once it is
@@ -493,7 +591,7 @@ export class SeasonOverview {
     });
   });
 
-  /** Computed timeline dates, percent progress, remaining time, and live status. */
+  /** Computed timeline dates, remaining time, and live status. */
   protected readonly timeline = computed(() => {
     const s = this.activeSeason();
     if (!s || !s.starts_at || !s.ends_at) {
@@ -505,54 +603,20 @@ export class SeasonOverview {
       return null;
     }
     const now = Date.now();
-    const total = Math.max(1, end - start);
-    const elapsed = Math.max(0, now - start);
-    const percent = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
-
     const isLive = s.is_active && now >= start && now <= end;
     const isUpcoming = now < start;
-    const isEnded = now > end || (!s.is_active && now > start);
-
-    const msRemaining = Math.max(0, end - now);
+    const msRemaining = Math.max(0, (isUpcoming ? start : end) - now);
     const daysRemaining = Math.ceil(msRemaining / (1000 * 60 * 60 * 24));
     const hoursRemaining = Math.ceil(msRemaining / (1000 * 60 * 60));
-
-    const startFormatted = new Date(s.starts_at).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-    const endFormatted = new Date(s.ends_at).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-
+    const formatOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
     return {
-      startFormatted,
-      endFormatted,
-      percent,
+      startFormatted: new Date(s.starts_at).toLocaleDateString(undefined, formatOptions),
+      endFormatted: new Date(s.ends_at).toLocaleDateString(undefined, formatOptions),
       isLive,
       isUpcoming,
-      isEnded,
       daysRemaining,
       hoursRemaining,
     };
-  });
-
-  /** The caller's live XP multiplier, from the pass. */
-  protected readonly multiplierValue = computed<number>(() => {
-    const me = this.pass()?.me;
-    if (!me || me.multiplier === undefined || me.multiplier === null) {
-      return 1.0;
-    }
-    const parsed = Number(me.multiplier);
-    return isNaN(parsed) ? 1.0 : parsed;
-  });
-
-  protected readonly multiplierLabel = computed<string>(() => {
-    const mult = this.multiplierValue();
-    return `×${mult.toFixed(2)} ${this.t('season.hero.multiplier')}`;
   });
 
   /** Total Season XP accumulated across all players. */
@@ -600,46 +664,31 @@ export class SeasonOverview {
     return killFameEntries.reduce((acc, row) => acc + (row.value || 0), 0);
   });
 
-  /** The summary band waits for the season and Intel boards together. */
+  /** The totals wait for the season and Intel boards together. */
   protected readonly summaryLoading = computed<boolean>(
     () => this.stateByTab().season.isLoading || this.stateByTab().kills.isLoading,
   );
 
-  protected readonly rankedRows = computed<RankedRow[]>(() =>
+  protected readonly rankedRows = computed<BoardRow[]>(() =>
     this.activeEntries().map((entry, index) => ({
       rank: index + 1,
+      userId: entry.userId,
       name: entry.name,
       value: entry.value,
+      level: entry.level ?? null,
     })),
   );
 
-  protected readonly rankingColumns: readonly DataTableColumn<RankedRow>[] = [
-    {
-      key: 'rank',
-      label: 'leaderboards.rank',
-      sortable: true,
-      accessor: (row) => row.rank,
-      comparator: (a, b) => a.rank - b.rank,
-    },
-    {
-      key: 'name',
-      label: 'leaderboards.player',
-      sortable: true,
-      searchable: true,
-      accessor: (row) => row.name,
-      comparator: (a, b) => a.name.localeCompare(b.name),
-    },
-    {
-      key: 'value',
-      label: 'leaderboards.value',
-      sortable: true,
-      accessor: (row) => row.value,
-      comparator: (a, b) => a.value - b.value,
-      align: 'right',
-    },
-  ];
-
-  protected readonly trackRankedRow = (row: RankedRow) => `${row.rank}-${row.name}`;
+  /** The place above the viewer on the Season XP board, for the hero. */
+  protected readonly rival = computed(() => {
+    const rows: BoardRow[] = this.stateByTab().season.entries.map((entry, index) => ({
+      rank: index + 1,
+      userId: entry.userId,
+      name: entry.name,
+      value: entry.value,
+    }));
+    return rivalFor(rows, this.meId());
+  });
 
   /** Empty copy says what is missing and why, with the period it was checked against. */
   protected readonly emptyMessage = computed<string>(() =>
@@ -695,12 +744,8 @@ export class SeasonOverview {
       void this.loadSeason({ force: true });
       return;
     }
-    // Retry a single failed tab without disturbing the other, already-loaded tabs.
+    // Retry a single failed board without disturbing the other, already-loaded boards.
     void this.loadIntel({ force: true, only: this.activeTab() as IntelLeaderboardKey });
-  }
-
-  protected formatValue(value: number): string {
-    return value.toLocaleString();
   }
 
   protected formatCompact(value: number): string {
@@ -765,8 +810,10 @@ export class SeasonOverview {
         this.seasonTotalCount.set(data?.total_items ?? (data?.items ?? []).length);
         this.patchState('season', {
           entries: (data?.items ?? []).map((row) => ({
+            userId: row.user_id ?? null,
             name: row.username,
             value: row.xp,
+            level: row.level ?? null,
           })),
           isLoading: false,
           hasError: false,
@@ -788,8 +835,8 @@ export class SeasonOverview {
 
   /**
    * Loads intel category boards and summary metrics for the season window.
-   * Pass `only` to retry a single failed tab without flipping the other,
-   * already-loaded tabs back to a loading/error state.
+   * Pass `only` to retry a single failed board without flipping the other,
+   * already-loaded boards back to a loading/error state.
    */
   private async loadIntel(
     opts: { force?: boolean; only?: IntelLeaderboardKey } = {},
@@ -816,11 +863,12 @@ export class SeasonOverview {
       if (boardsRes.status === 'fulfilled') {
         const boards = boardsRes.value;
         // The API returns every board in one payload: a scoped retry still
-        // gets fresh data for all tabs, it just doesn't reset the other
-        // tabs' state to loading/error around the request.
+        // gets fresh data for all boards, it just doesn't reset the others'
+        // state to loading/error around the request.
         for (const key of INTEL_KEYS) {
           this.patchState(key, {
             entries: (BOARD_FOR_TAB[key](boards) ?? []).map((row) => ({
+              userId: row.user_id ?? null,
               name: row.username,
               value: row.value,
             })),
