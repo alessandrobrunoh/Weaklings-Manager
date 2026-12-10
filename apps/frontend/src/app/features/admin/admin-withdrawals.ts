@@ -25,14 +25,13 @@ import { DataTableCell } from '../../shared/components/data-table/data-table-cel
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
-import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ECONOMY_PAGE_STYLES } from './economy-page.styles';
 
 export interface WithdrawalQueueRow {
   id: number;
@@ -83,8 +82,9 @@ const GROUPING_FETCH_LIMIT = 500;
  * Split out of `/bank` (which is now a member's own ledger only) so
  * "see my split earnings" and "review the guild's withdrawal requests" are
  * two separate, unambiguous places. Status tabs pick the slice; each player's
- * requests are one row. The primary row action pays the player's requests out,
- * and the row menu holds review and reject. Pay and reject both confirm first.
+ * requests are one row. A waiting row carries Reject and "Mark as sent"; its menu
+ * opens the review dialog to settle part of the requests. Pay and reject both
+ * confirm first.
  */
 @Component({
   selector: 'app-admin-withdrawals',
@@ -97,18 +97,46 @@ const GROUPING_FETCH_LIMIT = 500;
     DataTableCell,
     ErrorState,
     Icon,
-    Loading,
     Menu,
     PageHeader,
     PageStack,
     StatusChip,
-    SummaryBand,
     Tabs,
     TooltipDirective,
   ],
-  styles: [COMPACT_FEATURE_STYLES],
+  styles: [COMPACT_FEATURE_STYLES, ECONOMY_PAGE_STYLES, `
+    .wd-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+    .wd-asked {
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+    }
+    .wd-member {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      min-inline-size: 0;
+    }
+    .wd-member__name {
+      overflow: hidden;
+      color: var(--color-text);
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  `],
   template: `
-    <app-page-header [title]="t('admin.withdrawals.title')" [subtitle]="t('bank.queue.description')">
+    <app-page-header
+      [title]="t('admin.withdrawals.title')"
+      [subtitle]="t('bank.queue.description')"
+      [menuItems]="headerMenu()"
+      [menuLabel]="t('ui.menu.moreActions')"
+      (menuSelect)="onHeaderMenu($event)"
+    >
       <app-tabs
         pageTabs
         [options]="tabOptions()"
@@ -116,10 +144,6 @@ const GROUPING_FETCH_LIMIT = 500;
         [ariaLabel]="t('admin.withdrawals.tabsLabel')"
         (activeChange)="onStatusChange($event)"
       />
-      <button type="button" class="btn btn--outline btn--sm" [disabled]="loading()" (click)="refresh()">
-        <app-icon name="refresh" size="0.875rem" />
-        {{ t('common.refreshNow') }}
-      </button>
     </app-page-header>
 
     <app-page-stack>
@@ -129,11 +153,24 @@ const GROUPING_FETCH_LIMIT = 500;
           [retryLabel]="t('common.retry')"
           (retry)="loadSummary()"
         />
-      } @else if (summaryLoaded()) {
-        <app-summary-band [ariaLabel]="t('bank.queue.ariaLabel')" [items]="summaryItems()" />
-      } @else {
-        <app-loading variant="summary" [label]="t('common.loading')" />
       }
+
+      <section class="grid gap-4" aria-labelledby="wd-heading">
+        <div class="eco-heading">
+          <h2 class="eco-heading__title" id="wd-heading">
+            {{ activeTabLabel() }} · <span class="num">{{ displayedRows().length }}</span>
+          </h2>
+          @if (statusTab() === 'requested' && summaryLoaded() && pendingPayoutSilver() > 0) {
+            <p class="eco-heading__hint">
+              {{
+                t('admin.withdrawals.waitingHint', {
+                  amount: formatAmount(pendingPayoutSilver()),
+                  players: playersAwaitingCount(),
+                })
+              }}
+            </p>
+          }
+        </div>
 
       <app-data-table
         [columns]="columns()"
@@ -170,18 +207,20 @@ const GROUPING_FETCH_LIMIT = 500;
         </ng-template>
 
         <ng-template dataTableCell="guild" let-row>
-          <span class="whitespace-nowrap text-xs">{{ row.guild_name || '—' }}</span>
+          <span class="whitespace-nowrap">{{ row.guild_name || '—' }}</span>
         </ng-template>
 
         <ng-template dataTableCell="created_at" let-row>
-          <span class="text-xs text-[var(--color-text-secondary)]">{{ formatDate(row.created_at) }}</span>
+          <time class="wd-asked" [attr.datetime]="row.created_at" [attr.title]="formatDate(row.created_at)">
+            {{ formatAsked(row.created_at) }}
+          </time>
         </ng-template>
 
         <ng-template dataTableCell="to_username" let-row>
-          <div class="flex min-w-0 items-center gap-2.5">
+          <div class="wd-member">
             <app-avatar [userId]="row.to_user_id" [username]="row.to_username" size="sm" />
             <div class="flex min-w-0 items-center gap-1.5">
-              <span class="truncate text-xs font-medium text-(--color-text)">{{ row.to_username }}</span>
+              <span class="wd-member__name">{{ row.to_username }}</span>
               @if (row.count > 1) {
                 <span
                   class="chip chip--neutral num"
@@ -197,8 +236,12 @@ const GROUPING_FETCH_LIMIT = 500;
 
         <ng-template dataTableCell="actions" let-row>
           @if (row.status === 'requested') {
-            <div class="flex items-center justify-end gap-1.5">
+            <div class="wd-actions">
+              <button type="button" class="btn btn--soft btn--sm" (click)="askConfirm(row, 'reject')">
+                {{ t('bank.actions.reject_single') }}
+              </button>
               <button type="button" class="btn btn--primary btn--sm" (click)="askConfirm(row, 'pay')">
+                <app-icon name="check" size="0.875rem" />
                 {{ t('admin.withdrawals.payOut') }}
               </button>
               <app-menu
@@ -214,6 +257,7 @@ const GROUPING_FETCH_LIMIT = 500;
           }
         </ng-template>
       </app-data-table>
+      </section>
     </app-page-stack>
 
     @if (confirmation(); as c) {
@@ -235,7 +279,7 @@ const GROUPING_FETCH_LIMIT = 500;
           }}
         </p>
         <div dialogFooter class="flex flex-wrap justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="closeConfirm()">
+          <button type="button" class="btn btn--ghost" (click)="closeConfirm()">
             {{ t('common.cancel') }}
           </button>
           @if (c.action === 'pay') {
@@ -324,7 +368,7 @@ const GROUPING_FETCH_LIMIT = 500;
         </div>
 
         <div dialogFooter class="flex flex-wrap justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="closePlayerReview()">
+          <button type="button" class="btn btn--ghost" (click)="closePlayerReview()">
             {{ t('common.cancel') }}
           </button>
           <button
@@ -375,22 +419,12 @@ export class AdminWithdrawals {
 
   protected readonly playersAwaitingCount = computed(() => new Set(this.queue().map((tx) => tx.to_user_id)).size);
 
-  protected readonly summaryItems = computed<SummaryItem[]>(() => {
-    const payout = this.pendingPayoutSilver();
-    return [
-      {
-        label: this.t('admin.withdrawals.summary.toPay'),
-        value: this.formatAmount(payout),
-        hint: this.t('admin.withdrawals.summary.toPayHint'),
-        tone: payout > 0 ? 'warning' : 'default',
-      },
-      {
-        label: this.t('admin.withdrawals.summary.players'),
-        value: this.playersAwaitingCount(),
-        hint: this.t('admin.withdrawals.summary.playersHint'),
-      },
-    ];
-  });
+  protected readonly headerMenu = computed<MenuItem[]>(() => [
+    { id: 'refresh', label: this.t('common.refreshNow'), icon: 'refresh', disabled: this.loading() },
+  ]);
+
+  /** Heading of the list: the active tab's name. */
+  protected readonly activeTabLabel = computed(() => this.t(STATUS_TAB_LABEL[this.statusTab()]));
 
   protected readonly tabOptions = computed<TabOption[]>(() => {
     const counts = this.tabCounts();
@@ -442,16 +476,25 @@ export class AdminWithdrawals {
           } satisfies DataTableColumn<WithdrawalQueueRow>,
         ]
       : []),
-    { key: 'status', label: 'common.status', sortable: true, accessor: (row) => row.status },
+    // Every row of the waiting tab is "requested", so the status column only shows elsewhere.
+    ...(this.statusTab() === 'requested'
+      ? []
+      : [
+          {
+            key: 'status',
+            label: 'common.status',
+            sortable: true,
+            accessor: (row: WithdrawalQueueRow) => row.status,
+          } satisfies DataTableColumn<WithdrawalQueueRow>,
+        ]),
     { key: 'amount', label: 'common.amount', sortable: true, accessor: (row) => row.amount, align: 'right' },
-    { key: 'created_at', label: 'common.date', sortable: true, accessor: (row) => row.created_at },
+    { key: 'created_at', label: 'admin.withdrawals.asked', sortable: true, accessor: (row) => row.created_at },
     { key: 'actions', label: 'common.actions', sortable: false, align: 'right' },
   ]);
 
-  /** Row menu of a requested player: review opens the dialog, reject confirms. */
+  /** Row menu of a requested player: review opens the dialog to pay or reject some requests only. */
   protected readonly rowMenuItems = computed<MenuItem[]>(() => [
     { id: 'review', label: this.t('bank.actions.review') },
-    { id: 'reject', label: this.t('bank.withdraw.reject'), danger: true, separatorBefore: true },
   ]);
 
   protected readonly displayedRows = computed<WithdrawalQueueRow[]>(() => {
@@ -563,6 +606,12 @@ export class AdminWithdrawals {
 
   protected async refresh(): Promise<void> {
     await Promise.all([this.loadRows(), this.loadSummary()]);
+  }
+
+  protected onHeaderMenu(id: string): void {
+    if (id === 'refresh') {
+      void this.refresh();
+    }
   }
 
   /** Status tab picked: reset to page 1 and reload. The URL carries the tab so a link restores it. */
@@ -807,6 +856,24 @@ export class AdminWithdrawals {
       return '—';
     }
     return new Date(iso).toLocaleDateString(this.translate.locale());
+  }
+
+  /** How long ago a request came in ("yesterday", "3 days ago"), in the reader's language. */
+  protected formatAsked(iso: string | null | undefined): string {
+    const time = iso ? new Date(iso).getTime() : Number.NaN;
+    if (!Number.isFinite(time)) {
+      return '—';
+    }
+    const minutes = Math.round((time - Date.now()) / 60_000);
+    const format = new Intl.RelativeTimeFormat(this.translate.locale(), { numeric: 'auto' });
+    if (Math.abs(minutes) < 60) {
+      return format.format(minutes, 'minute');
+    }
+    const hours = Math.round(minutes / 60);
+    if (Math.abs(hours) < 24) {
+      return format.format(hours, 'hour');
+    }
+    return format.format(Math.round(hours / 24), 'day');
   }
 
   protected statusIcon(status: TransactionStatus): IconName {

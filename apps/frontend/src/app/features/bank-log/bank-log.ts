@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -26,7 +26,7 @@ import { DataTableCell } from '../../shared/components/data-table/data-table-cel
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
-import { Icon } from '../../shared/components/icon/icon';
+import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
@@ -34,6 +34,7 @@ import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
+import { ECONOMY_PAGE_STYLES } from '../admin/economy-page.styles';
 import { BankLogEntryDialog } from './bank-log-entry-dialog';
 import { BankLogFillDialog } from './bank-log-fill-dialog';
 import { parsePastedJson } from './pasted-json';
@@ -42,7 +43,6 @@ type ImportTone = 'default' | 'warning' | 'danger';
 
 /** Days of silver log the game keeps. */
 const GAME_LOG_DAYS = 28;
-type ChipTone = 'warning' | 'info' | 'success' | 'neutral';
 
 const BANK_LOG_CATEGORIES: readonly BankLogCategory[] = [
   'payout',
@@ -71,12 +71,28 @@ const STATUS_KEYS: Record<BankLogStatus, TranslationKey> = {
   explained: 'bankLog.state.explained',
 };
 
-const STATUS_TONES: Record<BankLogStatus, ChipTone> = {
-  unmatched: 'warning',
-  suggested: 'info',
-  matched: 'success',
-  explained: 'neutral',
+const STATUS_ICONS: Record<BankLogStatus, IconName> = {
+  unmatched: 'alert',
+  suggested: 'sparkles',
+  matched: 'link',
+  explained: 'check',
 };
+
+/** Period presets: the backend default (last 28 UTC days), shorter windows, or two dates. */
+type PeriodId = '28' | '14' | '7' | 'custom';
+const PERIOD_OPTIONS: ReadonlyArray<{ id: PeriodId; labelKey: TranslationKey }> = [
+  { id: '28', labelKey: 'bankLog.period.lastDays' },
+  { id: '14', labelKey: 'bankLog.period.last14' },
+  { id: '7', labelKey: 'bankLog.period.last7' },
+  { id: 'custom', labelKey: 'bankLog.period.custom' },
+];
+
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** The UTC calendar day `days` days before today, as `YYYY-MM-DD`. */
+function utcDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+}
 
 const REMINDER_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   missing_channel: 'bankLog.reminderError.missing_channel',
@@ -123,16 +139,11 @@ function emptyPageChange(): DataTablePageChange {
     BankLogEntryDialog,
     BankLogFillDialog,
   ],
-  styles: `
+  styles: [ECONOMY_PAGE_STYLES, `
     :host {
       display: block;
+      min-width: 0;
       color: var(--color-text);
-    }
-    .bank-log__in {
-      color: var(--color-success);
-    }
-    .bank-log__out {
-      color: var(--color-error);
     }
     .bank-log__open {
       color: var(--color-warning);
@@ -145,30 +156,35 @@ function emptyPageChange(): DataTablePageChange {
       font-weight: 600;
       color: var(--color-text);
     }
-    .bank-log__linked {
-      color: var(--color-text-secondary);
-    }
     .bank-log__section {
       display: grid;
       gap: 0.75rem;
       min-width: 0;
     }
-    .bank-log__toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 0.75rem;
+    .bank-log__table {
+      padding: 0.25rem 0.5rem;
+      overflow: hidden;
     }
-    .bank-log__period {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      gap: 0.5rem;
+    .bank-log__when {
+      color: var(--color-text);
+      font-weight: 600;
+      white-space: nowrap;
     }
-    .bank-log__date {
-      width: 10.5rem;
+    .bank-log__muted {
+      color: var(--color-text-secondary);
+      white-space: nowrap;
     }
+    .bank-log__match {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .bank-log__match--matched { color: var(--color-success); }
+    .bank-log__match--suggested { color: var(--color-info); }
+    .bank-log__match--unmatched { color: var(--color-warning); }
+    .bank-log__match--explained { color: var(--color-text-secondary); }
     .bank-log__onboarding {
       display: grid;
       justify-items: center;
@@ -256,15 +272,8 @@ function emptyPageChange(): DataTablePageChange {
       .bank-log__status {
         grid-template-columns: minmax(0, 1fr);
       }
-      .bank-log__date {
-        width: 100%;
-      }
-      .bank-log__period,
-      .bank-log__period .filter-field {
-        flex: 1 1 8rem;
-      }
     }
-  `,
+  `],
   template: `
     <app-page-header
       [title]="t('bankLog.title')"
@@ -274,14 +283,14 @@ function emptyPageChange(): DataTablePageChange {
       (menuSelect)="onHeaderMenu($event)"
     >
       @if (canManage() && (summary()?.suggested ?? 0) > 0) {
-        <button ngProjectAs="[pageActions]" type="button" class="btn btn--outline" (click)="showFill.set(true)">
-          <app-icon name="sparkles" size="0.875rem" />
+        <button ngProjectAs="[pageActions]" type="button" class="btn btn--primary" (click)="showFill.set(true)">
+          <app-icon name="sparkles" size="1rem" />
           {{ t('bankLog.fill.open', { count: summary()?.suggested ?? 0 }) }}
         </button>
       }
       @if (canManage()) {
-        <button ngProjectAs="[pageActions]" type="button" class="btn btn--primary" (click)="openImport()">
-          <app-icon name="plus" size="0.875rem" />
+        <button ngProjectAs="[pageActions]" type="button" class="btn btn--soft" (click)="openImport()">
+          <app-icon name="plus" size="1rem" />
           {{ t('bankLog.importLog') }}
         </button>
       }
@@ -364,28 +373,121 @@ function emptyPageChange(): DataTablePageChange {
             }
           </section>
 
+          <!-- Filters: what the table and, for the period, the overview read -->
+          <div class="eco-toolbar" role="search" [attr.aria-label]="t('bankLog.filters.label')">
+            <label class="eco-field eco-field--search">
+              <span class="sr-only">{{ t('common.search') }}</span>
+              <app-icon class="eco-field__icon" name="search" size="1rem" />
+              <input
+                class="input"
+                type="search"
+                name="search"
+                [value]="search()"
+                [attr.placeholder]="t('bankLog.table.search')"
+                (input)="onSearchInput($event)"
+              />
+            </label>
+            <label class="eco-field">
+              <span class="sr-only">{{ t('common.status') }}</span>
+              <app-icon class="eco-field__icon" name="link" size="1rem" />
+              <select class="select" name="status" (change)="onStatusFilter($event)">
+                <option value="" [selected]="!statusFilter()">{{ t('bankLog.filters.allStatuses') }}</option>
+                @for (status of statuses; track status) {
+                  <option [value]="status" [selected]="statusFilter() === status">{{ statusLabel(status) }}</option>
+                }
+              </select>
+            </label>
+            <label class="eco-field">
+              <span class="sr-only">{{ t('common.category') }}</span>
+              <app-icon class="eco-field__icon" name="filter" size="1rem" />
+              <select class="select" name="category" (change)="onCategoryFilter($event)">
+                <option value="" [selected]="!categoryFilter()">{{ t('bankLog.filters.allCategories') }}</option>
+                @for (category of categories; track category) {
+                  <option [value]="category" [selected]="categoryFilter() === category">{{ categoryLabel(category) }}</option>
+                }
+              </select>
+            </label>
+            <label class="eco-field">
+              <span class="sr-only">{{ t('bankLog.period.title') }}</span>
+              <app-icon class="eco-field__icon" name="calendar" size="1rem" />
+              <select class="select" name="period" (change)="onPeriodSelect($event)">
+                @for (option of periodOptions(); track option.id) {
+                  <option [value]="option.id" [selected]="period() === option.id">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+            @if (period() === 'custom') {
+              <label class="eco-field eco-field--date">
+                <span class="sr-only">{{ t('bankLog.period.from') }}</span>
+                <input class="input" name="from" type="date" [value]="fromDate()" [max]="toDate() || null" (change)="onFromChange($event)" />
+              </label>
+              <label class="eco-field eco-field--date">
+                <span class="sr-only">{{ t('bankLog.period.to') }}</span>
+                <input class="input" name="to" type="date" [value]="toDate()" [min]="fromDate() || null" (change)="onToChange($event)" />
+              </label>
+            }
+          </div>
+
+          <!-- Rows -->
+          <section class="bank-log__section" aria-labelledby="bank-log-rows-heading">
+            <div class="eco-heading">
+              <h2 id="bank-log-rows-heading" class="sr-only">{{ t('bankLog.rows') }}</h2>
+              <p class="eco-heading__hint">{{ coveredText() }} · {{ t('bankLog.rowsHint') }}</p>
+            </div>
+            <div class="card bank-log__table">
+              <!-- A new generation remounts the table so its page returns to 1 when a filter changes. -->
+              @for (generation of [tableGeneration()]; track generation) {
+                <app-data-table
+                  [columns]="entryColumns()"
+                  [rows]="entries()"
+                  [loading]="entriesLoading()"
+                  [error]="entriesFailed()"
+                  (retry)="loadEntries()"
+                  [trackBy]="trackEntry"
+                  [serverMode]="true"
+                  [hideSearch]="true"
+                  [exportRows]="exportAll"
+                  exportFileName="bank-log"
+                  [syncUrl]="false"
+                  [totalItems]="entryTotal()"
+                  [pageSize]="25"
+                  [rowClickable]="true"
+                  (rowClick)="openEntry($event)"
+                  (pageChange)="onEntriesChange($event)"
+                  emptyIcon="list"
+                  [emptyLabel]="'bankLog.table.empty'"
+                  [ariaLabel]="t('bankLog.rows')"
+                >
+                  <ng-template dataTableCell="occurred_at" let-row>
+                    <span class="bank-log__when">{{ formatDateTime(row.occurred_at) }}</span>
+                  </ng-template>
+                  <ng-template dataTableCell="player" let-row>
+                    <span class="bank-log__muted">{{ row.player_name }}</span>
+                  </ng-template>
+                  <ng-template dataTableCell="reason" let-row>
+                    <span class="eco-tag eco-tag--info">{{ row.reason }}</span>
+                  </ng-template>
+                  <ng-template dataTableCell="category" let-row>
+                    <span class="bank-log__muted">{{ categoryLabel(row.category) }}</span>
+                  </ng-template>
+                  <ng-template dataTableCell="amount" let-row>
+                    <span [class]="isIncoming(row) ? 'eco-in' : 'eco-out'">{{ formatSigned(row.amount) }}</span>
+                  </ng-template>
+                  <ng-template dataTableCell="status" let-row>
+                    <span class="bank-log__match bank-log__match--{{ row.status }}">
+                      <app-icon [name]="statusIcon(row.status)" size="0.875rem" />
+                      <span>{{ row.status === 'matched' ? linkedLabel(row) || statusLabel(row.status) : statusLabel(row.status) }}</span>
+                    </span>
+                  </ng-template>
+                </app-data-table>
+              }
+            </div>
+          </section>
+
           <!-- Period and its figures -->
           <section class="bank-log__section" aria-labelledby="bank-log-overview-heading">
-            <div class="bank-log__toolbar">
-              <div>
-                <h2 id="bank-log-overview-heading" class="section-title">{{ t('bankLog.overview') }}</h2>
-                <p class="hint">{{ coveredText() }}</p>
-              </div>
-              <div class="bank-log__period" role="group" [attr.aria-label]="t('bankLog.period.title')">
-                <label class="filter-field">
-                  <span class="filter-field__label">{{ t('bankLog.period.from') }}</span>
-                  <input class="input input--sm bank-log__date" name="from" type="date" [value]="fromDate()" [max]="toDate() || null" (change)="onFromChange($event)" />
-                </label>
-                <label class="filter-field">
-                  <span class="filter-field__label">{{ t('bankLog.period.to') }}</span>
-                  <input class="input input--sm bank-log__date" name="to" type="date" [value]="toDate()" [min]="fromDate() || null" (change)="onToChange($event)" />
-                </label>
-                @if (fromDate() || toDate()) {
-                  <button type="button" class="btn btn--ghost btn--sm" (click)="resetPeriod()">
-                    {{ t('bankLog.period.lastDays') }}
-                  </button>
-                }
-              </div>
+            <div class="eco-heading">
+              <h2 id="bank-log-overview-heading" class="eco-heading__title">{{ t('bankLog.overview') }}</h2>
             </div>
             <app-summary-band [ariaLabel]="t('bankLog.summary')" [items]="summaryItems()" />
           </section>
@@ -423,56 +525,6 @@ function emptyPageChange(): DataTablePageChange {
               </div>
             </section>
           }
-
-          <!-- Rows -->
-          <section class="bank-log__section" aria-labelledby="bank-log-rows-heading">
-            <div>
-              <h2 id="bank-log-rows-heading" class="section-title">{{ t('bankLog.rows') }}</h2>
-              <p class="hint">{{ t('bankLog.rowsHint') }}</p>
-            </div>
-            <!-- A new generation remounts the table so its page returns to 1 when the period changes. -->
-            @for (generation of [tableGeneration()]; track generation) {
-              <app-data-table
-                [columns]="entryColumns()"
-                [rows]="entries()"
-                [loading]="entriesLoading()"
-                [error]="entriesFailed()"
-                (retry)="loadEntries()"
-                [trackBy]="trackEntry"
-                [serverMode]="true"
-                [exportRows]="exportAll"
-                exportFileName="bank-log"
-                [syncUrl]="false"
-                [totalItems]="entryTotal()"
-                [pageSize]="25"
-                [rowClickable]="true"
-                (rowClick)="openEntry($event)"
-                (pageChange)="onEntriesChange($event)"
-                emptyIcon="list"
-                [emptyLabel]="'bankLog.table.empty'"
-                [ariaLabel]="t('bankLog.rows')"
-                [searchPlaceholder]="t('bankLog.table.search')"
-              >
-                <ng-template dataTableCell="occurred_at" let-row>
-                  <span class="bank-log__nowrap">{{ formatDateTime(row.occurred_at) }}</span>
-                </ng-template>
-                <ng-template dataTableCell="amount" let-row>
-                  <span class="num font-semibold" [class.bank-log__in]="isIncoming(row)" [class.bank-log__out]="!isIncoming(row)">
-                    {{ formatSigned(row.amount) }}
-                  </span>
-                </ng-template>
-                <ng-template dataTableCell="category" let-row>
-                  <span class="chip chip--neutral">{{ categoryLabel(row.category) }}</span>
-                </ng-template>
-                <ng-template dataTableCell="status" let-row>
-                  <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" [toneOverride]="statusTone(row.status)" />
-                </ng-template>
-                <ng-template dataTableCell="linked" let-row>
-                  <span class="bank-log__linked">{{ linkedLabel(row) || '—' }}</span>
-                </ng-template>
-              </app-data-table>
-            }
-          </section>
 
           <!-- Imports -->
           <section class="card bank-log__table-card" aria-labelledby="bank-log-batches-heading">
@@ -615,6 +667,18 @@ export class BankLog {
   /** Period filters as `YYYY-MM-DD`; empty means the backend default (last 28 UTC days). */
   protected readonly fromDate = signal('');
   protected readonly toDate = signal('');
+  protected readonly period = signal<PeriodId>('28');
+  protected readonly periodOptions = computed(() =>
+    PERIOD_OPTIONS.map((option) => ({ id: option.id, label: this.t(option.labelKey) })),
+  );
+
+  /** Table filters, sent to the API with the period. */
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<BankLogStatus | ''>('');
+  protected readonly categoryFilter = signal<BankLogCategory | ''>('');
+  protected readonly statuses = BANK_LOG_STATUSES;
+  protected readonly categories = BANK_LOG_CATEGORIES;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly entries = signal<BankLogEntry[]>([]);
   protected readonly entryTotal = signal(0);
@@ -773,14 +837,17 @@ export class BankLog {
     {
       key: 'player',
       label: 'common.player',
-      searchable: true,
       accessor: (row) => row.player_name,
     },
     {
       key: 'reason',
       label: 'bankLog.reason',
-      searchable: true,
       accessor: (row) => row.reason,
+    },
+    {
+      key: 'category',
+      label: 'common.category',
+      accessor: (row) => this.categoryLabel(row.category),
     },
     {
       key: 'amount',
@@ -789,29 +856,69 @@ export class BankLog {
       accessor: (row) => row.amount,
     },
     {
-      key: 'category',
-      label: 'common.category',
-      accessor: (row) => row.category,
-      filterOptions: BANK_LOG_CATEGORIES.map((category) => ({
-        value: category,
-        label: this.categoryLabel(category),
-      })),
-    },
-    {
       key: 'status',
-      label: 'common.status',
-      accessor: (row) => row.status,
-      filterOptions: BANK_LOG_STATUSES.map((status) => ({ value: status, label: this.statusLabel(status) })),
-    },
-    {
-      key: 'linked',
       label: 'bankLog.linkedTo',
-      accessor: (row) => this.linkedLabel(row),
+      accessor: (row) => (row.status === 'matched' ? this.linkedLabel(row) : this.statusLabel(row.status)),
     },
   ]);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.searchTimer) {
+        clearTimeout(this.searchTimer);
+      }
+    });
     void this.reloadAll();
+  }
+
+  // ------------------------------------------------------------------ table filters
+
+  protected onSearchInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = null;
+      if (value.trim() !== this.search().trim()) {
+        this.search.set(value);
+        this.onFilterChange();
+      }
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  protected onStatusFilter(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as BankLogStatus | '';
+    this.statusFilter.set(BANK_LOG_STATUSES.includes(value as BankLogStatus) ? value : '');
+    this.onFilterChange();
+  }
+
+  protected onCategoryFilter(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as BankLogCategory | '';
+    this.categoryFilter.set(BANK_LOG_CATEGORIES.includes(value as BankLogCategory) ? value : '');
+    this.onFilterChange();
+  }
+
+  /** A table filter changed: back to page 1 (through a remount) and reload the rows only. */
+  private onFilterChange(): void {
+    this.entryQuery.set(emptyPageChange());
+    this.tableGeneration.update((generation) => generation + 1);
+    void this.loadEntries();
+  }
+
+  protected onPeriodSelect(event: Event): void {
+    const id = (event.target as HTMLSelectElement).value as PeriodId;
+    if (!PERIOD_OPTIONS.some((option) => option.id === id)) {
+      return;
+    }
+    this.period.set(id);
+    if (id === 'custom') {
+      // Keep whatever dates are set; the date inputs appear for the reader to pick.
+      return;
+    }
+    this.fromDate.set(id === '28' ? '' : utcDaysAgo(Number(id) - 1));
+    this.toDate.set('');
+    this.onPeriodChange();
   }
 
   // ------------------------------------------------------------------ header and period
@@ -835,12 +942,6 @@ export class BankLog {
 
   protected onToChange(event: Event): void {
     this.toDate.set((event.target as HTMLInputElement).value);
-    this.onPeriodChange();
-  }
-
-  protected resetPeriod(): void {
-    this.fromDate.set('');
-    this.toDate.set('');
     this.onPeriodChange();
   }
 
@@ -884,17 +985,16 @@ export class BankLog {
     );
 
   private entryParams(page: number, limit: number): Record<string, string | number> {
-    const query = this.entryQuery();
     const params: Record<string, string | number> = { ...this.periodParams(), page, limit };
-    const search = query.search.trim();
+    const search = this.search().trim();
     if (search) {
       params['search'] = search;
     }
-    const status = query.columnFilters['status'];
+    const status = this.statusFilter();
     if (status) {
       params['status'] = status;
     }
-    const category = query.columnFilters['category'];
+    const category = this.categoryFilter();
     if (category) {
       params['category'] = category;
     }
@@ -1061,8 +1161,8 @@ export class BankLog {
     return this.t(STATUS_KEYS[status]);
   }
 
-  protected statusTone(status: BankLogStatus): ChipTone {
-    return STATUS_TONES[status];
+  protected statusIcon(status: BankLogStatus): IconName {
+    return STATUS_ICONS[status];
   }
 
   /** First link's first target plus its member; extra links are counted. */
