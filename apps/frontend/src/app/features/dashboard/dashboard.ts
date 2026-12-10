@@ -1243,8 +1243,10 @@ export class Dashboard {
     return roleIcon(role);
   }
 
+  /** Silver and XP are whole numbers; Decimal strings from the API can carry fractions. */
   protected formatAmount(value: number | string): string {
-    return new Intl.NumberFormat(this.translate.locale()).format(Number(value ?? 0));
+    const num = Math.round(Number(value ?? 0)) || 0;
+    return new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 0 }).format(num);
   }
 
   private roleName(role: string): string {

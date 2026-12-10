@@ -236,5 +236,5 @@ export function formatCompactSilver(
   if (abs >= 1_000_000_000) return `${sign}${(num / 1_000_000_000).toFixed(2)}B`;
   if (abs >= 1_000_000) return `${sign}${(num / 1_000_000).toFixed(2)}M`;
   if (abs >= 1_000) return `${sign}${(num / 1_000).toFixed(1)}k`;
-  return `${sign}${num.toLocaleString()}`;
+  return `${sign}${Math.round(num).toLocaleString()}`;
 }
