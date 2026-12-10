@@ -387,6 +387,12 @@ html.light {
    Base
    ----------------------------------------------------------------- */
 @layer base {
+  /* 15px root (relative to the browser setting): every rem-based size runs about 6% under the
+     Pencil design, which read too large at desktop widths. */
+  html {
+    font-size: 93.75%;
+  }
+
   html,
   body {
     height: 100%;
@@ -1927,7 +1933,7 @@ html.light {
    ----------------------------------------------------------------- */
 @layer components {
   .app-dialog {
-    width: min(520px, calc(100vw - 2rem));
+    width: min(640px, calc(100vw - 2rem));
     max-height: min(90vh, 52rem);
     max-height: min(90dvh, 52rem);
     margin: auto;
@@ -1941,16 +1947,16 @@ html.light {
   }
 
   .app-dialog--sm {
-    width: min(420px, calc(100vw - 2rem));
+    width: min(480px, calc(100vw - 2rem));
   }
   .app-dialog--md {
-    width: min(520px, calc(100vw - 2rem));
+    width: min(640px, calc(100vw - 2rem));
   }
   .app-dialog--lg {
-    width: min(720px, calc(100vw - 2rem));
+    width: min(860px, calc(100vw - 2rem));
   }
   .app-dialog--xl {
-    width: min(1120px, calc(100vw - 2rem));
+    width: min(1200px, calc(100vw - 2rem));
   }
 
   .app-dialog[open] {
