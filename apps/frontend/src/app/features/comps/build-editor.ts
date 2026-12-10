@@ -219,7 +219,7 @@ interface Target {
         height: 100%;
         padding: 1.25rem;
         border: 0;
-        border-radius: 18px;
+        border-radius: var(--radius-stat);
         background: var(--color-surface);
         color: inherit;
         font: inherit;
@@ -260,7 +260,7 @@ interface Target {
         height: 64px;
         flex-shrink: 0;
         border: 1px dashed var(--color-border);
-        border-radius: 12px;
+        border-radius: var(--radius-lg);
         color: var(--color-text-muted);
       }
       .be-eyebrow {
@@ -308,7 +308,7 @@ interface Target {
         gap: 1rem;
         padding: 1.25rem;
         border: 1px dashed var(--color-border);
-        border-radius: 18px;
+        border-radius: var(--radius-stat);
       }
       .be-swaps__head {
         display: flex;
@@ -372,7 +372,7 @@ interface Target {
         flex-direction: column;
         gap: 1.25rem;
         padding: 1.5rem;
-        border-radius: var(--radius-2xl, 20px);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
         box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 35%, transparent);
       }
@@ -555,7 +555,7 @@ interface Target {
         margin-top: 0.25rem;
       }
       .be-skel {
-        border-radius: 18px;
+        border-radius: var(--radius-stat);
         background: var(--color-surface);
         animation: be-pulse 1.4s ease-in-out infinite;
       }

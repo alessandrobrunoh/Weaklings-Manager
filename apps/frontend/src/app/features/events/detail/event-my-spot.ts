@@ -297,7 +297,7 @@ export interface PartyRoleTotal {
       gap: 1.25rem 1.75rem;
       padding: 2rem;
       border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-      border-radius: var(--radius-panels, 20px);
+      border-radius: var(--radius-panels);
       background: color-mix(in srgb, var(--accent) 7%, var(--color-surface));
     }
     .hero--waiting {
@@ -310,7 +310,7 @@ export interface PartyRoleTotal {
       flex-shrink: 0;
       width: 4.5rem;
       height: 4.5rem;
-      border-radius: var(--radius-panels, 20px);
+      border-radius: var(--radius-panels);
       background: color-mix(in srgb, var(--accent) 15%, transparent);
       color: var(--accent);
     }
@@ -364,14 +364,14 @@ export interface PartyRoleTotal {
       align-items: flex-start;
       gap: 1.75rem;
       padding: 1.75rem;
-      border-radius: var(--radius-panels, 20px);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .weapon__icon {
       flex-shrink: 0;
       width: 8rem;
       height: 8rem;
-      border-radius: 16px;
+      border-radius: var(--radius-xl);
       object-fit: contain;
     }
     .weapon__text {
@@ -406,14 +406,14 @@ export interface PartyRoleTotal {
       gap: 0.625rem;
       min-width: 0;
       padding: 0.75rem;
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       background: var(--color-surface-2);
     }
     .spell__icon {
       flex-shrink: 0;
       width: 2.5rem;
       height: 2.5rem;
-      border-radius: 8px;
+      border-radius: var(--radius-8);
     }
     .spell__text {
       display: grid;
@@ -443,7 +443,7 @@ export interface PartyRoleTotal {
       align-content: start;
       gap: 0.75rem;
       padding: 1.25rem;
-      border-radius: 18px;
+      border-radius: var(--radius-stat);
       background: var(--color-surface);
     }
     .loadout {
@@ -453,7 +453,7 @@ export interface PartyRoleTotal {
     .gear__icon {
       width: 4.5rem;
       height: 4.5rem;
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       object-fit: contain;
     }
     .gear__text {
@@ -477,7 +477,7 @@ export interface PartyRoleTotal {
     .gear__spell img {
       width: 1.5rem;
       height: 1.5rem;
-      border-radius: 6px;
+      border-radius: var(--radius-chip);
     }
     .gear__spell--muted {
       color: var(--color-text-tertiary);
@@ -488,7 +488,7 @@ export interface PartyRoleTotal {
       align-items: center;
       gap: 0.75rem 1rem;
       padding: 1.125rem 1.25rem;
-      border-radius: 18px;
+      border-radius: var(--radius-stat);
       background: var(--color-surface);
     }
     .extras__label {
@@ -515,7 +515,7 @@ export interface PartyRoleTotal {
     .extras__item img {
       width: 2.75rem;
       height: 2.75rem;
-      border-radius: 8px;
+      border-radius: var(--radius-8);
     }
     .extras__text {
       display: grid;
@@ -544,13 +544,13 @@ export interface PartyRoleTotal {
       gap: 1rem;
       padding: 1.125rem;
       border: 1px solid var(--color-border);
-      border-radius: 18px;
+      border-radius: var(--radius-stat);
     }
     .swap__icon {
       flex-shrink: 0;
       width: 3.5rem;
       height: 3.5rem;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
     }
     .swap__text {
       display: grid;
@@ -570,7 +570,7 @@ export interface PartyRoleTotal {
     .note {
       margin: 0;
       padding: 1.25rem;
-      border-radius: var(--radius-cards, 16px);
+      border-radius: var(--radius-cards);
       background: var(--color-surface);
       color: var(--color-text-secondary);
       font-size: 0.9375rem;
@@ -590,7 +590,7 @@ export interface PartyRoleTotal {
       align-items: center;
       gap: 0.375rem;
       padding: 0.375rem 0.75rem;
-      border-radius: 999px;
+      border-radius: var(--radius-full);
       background: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
       color: var(--color-text-secondary);
       font-size: 0.8125rem;
@@ -626,7 +626,7 @@ export interface PartyRoleTotal {
       min-width: 0;
       padding: 0.75rem 0.875rem;
       border: 1px solid transparent;
-      border-radius: 14px;
+      border-radius: var(--radius-menu);
       background: var(--color-surface);
     }
     .mate--me {
@@ -645,7 +645,7 @@ export interface PartyRoleTotal {
       flex-shrink: 0;
       width: 3rem;
       height: 3rem;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
       object-fit: contain;
     }
     .mate__icon--glyph {
@@ -714,7 +714,7 @@ export interface PartyRoleTotal {
       .hero__badge {
         width: 3.5rem;
         height: 3.5rem;
-        border-radius: 14px;
+        border-radius: var(--radius-menu);
       }
       .hero__text {
         flex-basis: 0;
@@ -758,7 +758,7 @@ export interface PartyRoleTotal {
       .weapon__icon {
         width: 3.5rem;
         height: 3.5rem;
-        border-radius: 10px;
+        border-radius: var(--radius-md);
       }
       .weapon__text {
         display: contents;
@@ -796,7 +796,7 @@ export interface PartyRoleTotal {
       .loadout {
         gap: 0;
         padding: 0.5rem 1.25rem;
-        border-radius: var(--radius-panels, 20px);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
       .gear {
@@ -852,7 +852,7 @@ export interface PartyRoleTotal {
       .gear__icon {
         width: 2.5rem;
         height: 2.5rem;
-        border-radius: 8px;
+        border-radius: var(--radius-8);
       }
       .gear__text {
         gap: 0.125rem;
@@ -864,7 +864,7 @@ export interface PartyRoleTotal {
         gap: 0.75rem;
         padding: 1.125rem 1.25rem;
         border: 1px solid var(--color-border);
-        border-radius: var(--radius-panels, 20px);
+        border-radius: var(--radius-panels);
       }
       .swaps__title {
         position: absolute;

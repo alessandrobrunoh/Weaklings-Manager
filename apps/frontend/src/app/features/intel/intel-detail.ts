@@ -80,7 +80,7 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
       margin-bottom: 1rem;
       padding: 1rem;
       border: 1px solid color-mix(in oklab, var(--color-success) 40%, transparent);
-      border-radius: var(--radius-lg, 12px);
+      border-radius: var(--radius-lg);
       background: var(--color-success-container);
     }
     .recommended__label {

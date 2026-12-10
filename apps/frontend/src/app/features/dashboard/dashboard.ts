@@ -205,7 +205,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       padding: 2.5rem;
       overflow: hidden;
       border: 1px solid color-mix(in oklab, var(--color-primary) 33%, transparent);
-      border-radius: 1.25rem;
+      border-radius: var(--radius-2xl);
       background: var(--color-surface);
     }
     .hero--plain {
@@ -281,7 +281,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       gap: 1rem;
       max-width: 100%;
       padding: 0.875rem 1.25rem 0.875rem 0.875rem;
-      border-radius: 0.875rem;
+      border-radius: var(--radius-menu);
       background: var(--color-surface-2);
     }
     .spot app-weapon-icon {
@@ -399,7 +399,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       justify-content: center;
       width: 4rem;
       height: 4rem;
-      border-radius: 0.875rem;
+      border-radius: var(--radius-menu);
       background: var(--color-surface);
     }
     .date__weekday {
@@ -489,7 +489,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       align-items: flex-start;
       gap: 0.875rem;
       padding: 1.75rem;
-      border-radius: 1.25rem;
+      border-radius: var(--radius-2xl);
       background: var(--color-surface);
       color: var(--color-text);
       text-decoration: none;
@@ -551,12 +551,12 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       align-self: stretch;
       height: 0.5rem;
       overflow: hidden;
-      border-radius: 0.25rem;
+      border-radius: var(--radius-sm);
       background: var(--color-surface-2);
     }
     .progress__fill {
       height: 100%;
-      border-radius: 0.25rem;
+      border-radius: var(--radius-sm);
       background: var(--color-warning);
     }
 
@@ -612,7 +612,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       }
       .hero {
         padding: 1.5rem;
-        border-radius: 1rem;
+        border-radius: var(--radius-xl);
       }
       .hero__title {
         font-size: 2rem;
@@ -630,7 +630,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
       }
       .side-card {
         padding: 1.25rem;
-        border-radius: 1rem;
+        border-radius: var(--radius-xl);
       }
     }
   `,

@@ -109,7 +109,7 @@ import { type Rival, etaDays, levelProgressPercent, rankLevel } from './season-p
         flex-direction: column;
         gap: 1.5rem;
         padding: 2rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
 

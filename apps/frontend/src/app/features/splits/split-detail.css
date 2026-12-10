@@ -351,7 +351,7 @@
   min-height: 1.75rem;
   padding: 0.25rem 0.75rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-pills, 999px);
+  border-radius: var(--radius-pills);
   font-size: var(--ui-text-xs);
   font-weight: 700;
   line-height: 1rem;

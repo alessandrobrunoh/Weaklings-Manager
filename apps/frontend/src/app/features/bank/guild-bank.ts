@@ -107,7 +107,7 @@ type PendingAction = { readonly kind: 'send' | 'reject'; readonly group: Withdra
       display: grid;
       gap: 0.375rem;
       padding: 1.5rem;
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .gb-stat__line {
@@ -167,7 +167,7 @@ type PendingAction = { readonly kind: 'send' | 'reject'; readonly group: Withdra
       align-items: center;
       gap: 1rem 1.5rem;
       padding: 1.5rem;
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
       outline: 1px solid color-mix(in srgb, var(--color-warning) 33%, transparent);
       outline-offset: -1px;
@@ -236,7 +236,7 @@ type PendingAction = { readonly kind: 'send' | 'reject'; readonly group: Withdra
       gap: 0.5rem;
       width: min(100%, 13.75rem);
       padding: 0.625rem 0.875rem;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: var(--color-surface);
       color: var(--color-text-muted);
     }
@@ -321,7 +321,7 @@ type PendingAction = { readonly kind: 'send' | 'reject'; readonly group: Withdra
       display: grid;
       gap: 0.875rem;
       padding: 1.75rem;
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .gb-card__title {

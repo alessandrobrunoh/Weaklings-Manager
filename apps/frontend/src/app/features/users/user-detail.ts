@@ -222,7 +222,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
       align-items: center;
       gap: 0.375rem;
       padding: 0.3125rem 0.75rem;
-      border-radius: var(--radius-pills, 999px);
+      border-radius: var(--radius-pills);
       --tag-tone: var(--color-text-secondary);
       background: color-mix(in srgb, var(--tag-tone) 14%, transparent);
       color: var(--tag-tone);
@@ -241,7 +241,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
 
     .member-card {
       padding: 1.5rem;
-      border-radius: var(--radius-2xl, 20px);
+      border-radius: var(--radius-2xl);
       background: var(--color-surface);
     }
     @media (max-width: 40rem) {

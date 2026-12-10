@@ -95,7 +95,7 @@ interface HistoryEntry {
       gap: 1.125rem;
       min-width: 0;
       padding: clamp(1.25rem, 3vw, 1.75rem);
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .regear-panel__title {
@@ -109,7 +109,7 @@ interface HistoryEntry {
       align-items: center;
       gap: 0.375rem;
       padding: 0.375rem 0.625rem;
-      border-radius: var(--radius-sm, 0.625rem);
+      border-radius: var(--radius-sm);
       font-size: 0.8125rem;
       font-weight: 700;
       white-space: nowrap;
@@ -139,7 +139,7 @@ interface HistoryEntry {
     .regear-gear img {
       width: 4.5rem;
       height: 4.5rem;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: var(--color-surface-2);
       object-fit: contain;
     }

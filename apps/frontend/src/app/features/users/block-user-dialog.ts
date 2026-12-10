@@ -33,7 +33,7 @@ export const BLOCK_REASON_MAX = 500;
       gap: 0.5rem;
       margin: 0;
       padding: 0.875rem 1rem;
-      border-radius: var(--radius-xl, 12px);
+      border-radius: var(--radius-xl);
       background: var(--color-surface-2);
       list-style: none;
     }

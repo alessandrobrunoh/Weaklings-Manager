@@ -336,7 +336,7 @@ function toDateInput(date: Date): string {
     .fin-legend__swatch {
       inline-size: 0.625rem;
       block-size: 0.625rem;
-      border-radius: 3px;
+      border-radius: var(--radius-sm);
     }
 
     .fin-money {

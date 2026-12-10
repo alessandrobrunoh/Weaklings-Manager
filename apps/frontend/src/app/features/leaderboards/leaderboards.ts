@@ -324,7 +324,7 @@ const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
         align-items: center;
         gap: 0.75rem;
         padding: 1rem 1.25rem;
-        border-radius: var(--radius-lg, 0.75rem);
+        border-radius: var(--radius-lg);
         background: var(--color-info-container);
       }
 
@@ -393,7 +393,7 @@ const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
         flex-direction: column;
         gap: 1rem;
         padding: 1.75rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
 

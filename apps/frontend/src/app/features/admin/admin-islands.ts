@@ -64,7 +64,7 @@ import { ISLAND_CITIES, locationFee, locationKind, locationPlace } from '../spli
         align-items: center;
         gap: 1rem 1.25rem;
         padding: 1.25rem 1.5rem;
-        border-radius: var(--radius-panels, var(--radius-2xl));
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
       .location > .act-badge {

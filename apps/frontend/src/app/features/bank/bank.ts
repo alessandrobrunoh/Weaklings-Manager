@@ -91,7 +91,7 @@ interface EntryLook {
       justify-content: space-between;
       gap: 1.5rem 2.5rem;
       padding: clamp(1.25rem, 3vw, 2.5rem);
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .wallet-hero__balance {
@@ -145,7 +145,7 @@ interface EntryLook {
       align-items: center;
       gap: 1rem;
       padding: 1.125rem 1.5rem;
-      border-radius: var(--radius-cards, 1rem);
+      border-radius: var(--radius-cards);
       background: color-mix(in srgb, var(--color-warning) 7%, transparent);
       outline: 1px solid color-mix(in srgb, var(--color-warning) 27%, transparent);
       outline-offset: -1px;
@@ -239,7 +239,7 @@ interface EntryLook {
       place-items: center;
       width: 2.75rem;
       height: 2.75rem;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: var(--color-surface);
       color: var(--color-text-secondary);
     }
@@ -315,7 +315,7 @@ interface EntryLook {
       display: grid;
       gap: 1.125rem;
       padding: 1.75rem;
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .wallet-card__title {
@@ -355,7 +355,7 @@ interface EntryLook {
       display: grid;
       gap: 0.375rem;
       padding: 1.25rem 1.5rem;
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .wallet-guild__name {

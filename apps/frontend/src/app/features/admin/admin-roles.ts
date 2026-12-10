@@ -102,7 +102,7 @@ function moduleLabel(resource: string): string {
       display: inline-flex;
       align-items: center;
       padding: 0.1875rem 0.5rem;
-      border-radius: var(--radius-badges, 8px);
+      border-radius: var(--radius-badges);
       background: var(--color-surface-2);
       color: var(--color-text-secondary);
       font-size: var(--ui-text-xs, 12px);
@@ -114,7 +114,7 @@ function moduleLabel(resource: string): string {
       align-items: center;
       padding: 0.3125rem 0.625rem;
       overflow: hidden;
-      border-radius: var(--radius-badges, 8px);
+      border-radius: var(--radius-badges);
       --chip-tone: var(--color-discord, var(--color-blurple, var(--color-info)));
       background: color-mix(in srgb, var(--chip-tone) 16%, transparent);
       color: var(--chip-tone);

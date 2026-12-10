@@ -241,7 +241,7 @@ const MAX_NAME_LENGTH = 80;
         flex-direction: column;
         gap: 1rem;
         padding: 1.5rem;
-        border-radius: var(--radius-2xl, 20px);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
         min-width: 0;
       }
@@ -316,7 +316,7 @@ const MAX_NAME_LENGTH = 80;
         gap: 0.75rem;
         height: 100%;
         padding: 1.25rem;
-        border-radius: 18px;
+        border-radius: var(--radius-stat);
         background: var(--color-surface);
       }
       .bd-piece__name {
@@ -397,7 +397,7 @@ const MAX_NAME_LENGTH = 80;
 
       /* ---- numbers ------------------------------------------------------- */
       .bd-details {
-        border-radius: var(--radius-2xl, 20px);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
       }
       .bd-details > summary {
@@ -508,14 +508,14 @@ const MAX_NAME_LENGTH = 80;
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div aria-hidden="true" style="display: flex; flex-direction: column; gap: 1.5rem">
           <div style="display: flex; gap: 1.75rem">
-            <div class="bd-skel" style="width: 120px; height: 120px; border-radius: 20px"></div>
+            <div class="bd-skel" style="width: 120px; height: 120px; border-radius: var(--radius-2xl)"></div>
             <div style="flex: 1; display: grid; gap: 0.75rem; align-content: start">
               <div class="bd-skel" style="width: 10rem; height: 1.75rem"></div>
               <div class="bd-skel" style="width: 60%; height: 2.5rem"></div>
             </div>
           </div>
-          <div class="bd-skel" style="height: 10rem; border-radius: 20px"></div>
-          <div class="bd-skel" style="height: 9rem; border-radius: 20px"></div>
+          <div class="bd-skel" style="height: 10rem; border-radius: var(--radius-2xl)"></div>
+          <div class="bd-skel" style="height: 9rem; border-radius: var(--radius-2xl)"></div>
         </div>
       </div>
     } @else if (build(); as current) {

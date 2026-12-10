@@ -178,7 +178,7 @@ type LifecycleAction = 'start' | 'cancel' | 'uncancel' | 'stop' | 'archive' | 'u
       align-items: center;
       gap: 0.375rem;
       padding: 0.375rem 0.75rem;
-      border-radius: 999px;
+      border-radius: var(--radius-full);
       background: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
       color: var(--color-text-secondary);
       font-size: 0.8125rem;
@@ -240,7 +240,7 @@ type LifecycleAction = 'start' | 'cancel' | 'uncancel' | 'stop' | 'archive' | 'u
       width: 13.75rem;
       height: 0.5rem;
       overflow: hidden;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
       background: var(--color-surface-2);
     }
     .ev-going__bar span {

@@ -84,7 +84,7 @@ export interface IntelStatItem {
       min-width: 0;
       padding: 1.125rem 1.25rem;
       border: 1px solid var(--color-card-border, var(--color-border));
-      border-radius: var(--radius-stat, var(--radius-cards));
+      border-radius: var(--radius-stat);
       background: var(--color-surface);
     }
     @media (min-width: 48rem) {

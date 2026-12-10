@@ -101,7 +101,7 @@ import { ownershipListParams, type OwnershipScope } from '../../shared/data/owne
       min-height: 2.75rem;
       padding: 0.625rem 0.875rem 0.625rem 2.375rem;
       border: 1px solid transparent;
-      border-radius: var(--radius-inputs, 0.75rem);
+      border-radius: var(--radius-inputs);
       background: var(--color-surface-2);
       color: var(--color-text);
       font: inherit;
@@ -132,7 +132,7 @@ import { ownershipListParams, type OwnershipScope } from '../../shared/data/owne
       min-height: 3.5rem;
       padding: 0.5rem;
       border: 0;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--color-text);
       font: inherit;
@@ -156,7 +156,7 @@ import { ownershipListParams, type OwnershipScope } from '../../shared/data/owne
     .cbp__option app-weapon-icon {
       width: 2.5rem;
       height: 2.5rem;
-      border-radius: var(--radius-sm, 0.5rem);
+      border-radius: var(--radius-sm);
     }
     .cbp__text {
       display: flex;

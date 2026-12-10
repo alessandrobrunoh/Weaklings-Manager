@@ -188,7 +188,7 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
         flex-direction: column;
         gap: 0.75rem;
         padding: 1.25rem;
-        border-radius: var(--radius-xl, 16px);
+        border-radius: var(--radius-xl);
         background: var(--color-surface);
         cursor: pointer;
       }
@@ -248,7 +248,7 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
         min-height: 2.375rem;
         padding: 0.5rem 1rem;
         border: 0;
-        border-radius: var(--radius-pills, 999px);
+        border-radius: var(--radius-pills);
         background: var(--color-surface);
         color: var(--color-text-secondary);
         font: inherit;
@@ -285,7 +285,7 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
         height: 100%;
         padding: 1rem 0.5rem;
         border: 0;
-        border-radius: var(--radius-xl, 16px);
+        border-radius: var(--radius-xl);
         background: var(--color-surface);
         color: var(--color-text);
         font: inherit;
@@ -333,7 +333,7 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
         align-items: center;
         gap: 1.25rem;
         padding: 1.25rem 1.5rem;
-        border-radius: 18px;
+        border-radius: var(--radius-stat);
         background: var(--color-surface-2);
       }
       .bn-bar__text {

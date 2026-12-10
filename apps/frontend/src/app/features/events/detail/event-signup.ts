@@ -287,7 +287,7 @@ export interface SignupItem {
       gap: 0.875rem;
       padding: 1.5rem;
       border: 2px solid transparent;
-      border-radius: var(--radius-cards, 16px);
+      border-radius: var(--radius-cards);
       background: var(--color-surface);
       color: var(--color-text);
       text-align: left;
@@ -320,7 +320,7 @@ export interface SignupItem {
       place-items: center;
       width: 2.75rem;
       height: 2.75rem;
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       background: color-mix(in srgb, var(--accent) 14%, transparent);
       color: var(--accent);
     }
@@ -359,7 +359,7 @@ export interface SignupItem {
       min-width: 0;
       padding: 1.125rem;
       border: 2px solid transparent;
-      border-radius: var(--radius-cards, 16px);
+      border-radius: var(--radius-cards);
       background: var(--color-surface);
       color: var(--color-text);
       text-align: left;
@@ -381,7 +381,7 @@ export interface SignupItem {
       flex-shrink: 0;
       width: 4.5rem;
       height: 4.5rem;
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       object-fit: contain;
     }
     .build-card__icon--glyph {
@@ -422,7 +422,7 @@ export interface SignupItem {
       min-height: 6.75rem;
       padding: 1.125rem;
       border: 2px dashed var(--color-border);
-      border-radius: var(--radius-cards, 16px);
+      border-radius: var(--radius-cards);
       background: transparent;
       color: var(--color-text);
       text-align: left;
@@ -474,7 +474,7 @@ export interface SignupItem {
       align-items: center;
       gap: 1rem 1.5rem;
       padding: 1.5rem;
-      border-radius: var(--radius-cards, 16px);
+      border-radius: var(--radius-cards);
       background: var(--color-surface);
     }
     .bring-strip__label,
@@ -499,7 +499,7 @@ export interface SignupItem {
       display: block;
       width: 3.25rem;
       height: 3.25rem;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
       object-fit: contain;
     }
     .signup__secondary {
@@ -516,7 +516,7 @@ export interface SignupItem {
       align-items: center;
       gap: 1rem 1.25rem;
       padding: 1.25rem 1.5rem;
-      border-radius: 18px;
+      border-radius: var(--radius-stat);
       background: var(--color-surface-2);
       box-shadow: var(--shadow-2, none);
     }
@@ -524,7 +524,7 @@ export interface SignupItem {
       flex-shrink: 0;
       width: 3rem;
       height: 3rem;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
       object-fit: contain;
     }
     .signup-bar__icon--glyph {

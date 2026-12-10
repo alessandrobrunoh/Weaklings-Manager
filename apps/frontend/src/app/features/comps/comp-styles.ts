@@ -16,7 +16,7 @@ export const COMP_PILL_STYLES = `
     align-items: center;
     gap: 0.375rem;
     padding: 0.375rem 0.75rem;
-    border-radius: var(--radius-pills, 999px);
+    border-radius: var(--radius-pills);
     background: color-mix(in oklab, var(--cp-tone) 12%, transparent);
     color: var(--cp-tone);
     font-size: 0.8125rem;

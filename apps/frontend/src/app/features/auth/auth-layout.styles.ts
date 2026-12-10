@@ -115,7 +115,7 @@ export const AUTH_LAYOUT_STYLES = `
     min-height: 3.5rem;
     padding: 1rem 1.5rem;
     gap: 0.75rem;
-    border-radius: 0.875rem;
+    border-radius: var(--radius-menu);
     font-size: 1.0625rem;
     font-weight: 700;
   }
@@ -167,7 +167,7 @@ export const AUTH_LAYOUT_STYLES = `
   :host .auth-link:focus-visible {
     outline: var(--focus-ring);
     outline-offset: 2px;
-    border-radius: var(--radius-xs, 4px);
+    border-radius: var(--radius-xs);
   }
 
   /* Inline banners (kit Feedback): tinted ground, icon, text. ----------------------------- */
@@ -318,7 +318,7 @@ export const AUTH_LAYOUT_STYLES = `
     justify-content: center;
     width: 2.25rem;
     height: 2.25rem;
-    border-radius: var(--radius-md, 10px);
+    border-radius: var(--radius-md);
     background: var(--color-surface-2);
     color: var(--color-text-secondary);
   }
@@ -363,7 +363,7 @@ export const AUTH_LAYOUT_STYLES = `
     min-height: 2.375rem;
     padding: 0 1rem;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-pills, 999px);
+    border-radius: var(--radius-pills);
     background: var(--color-surface);
     font-size: var(--ui-text-md);
     font-weight: 600;
@@ -476,7 +476,7 @@ export const AUTH_LAYOUT_STYLES = `
     width: 2.5rem;
     height: 2.5rem;
     overflow: hidden;
-    border-radius: var(--radius-md, 10px);
+    border-radius: var(--radius-md);
     background: var(--color-surface-2);
     font-size: 1rem;
     font-weight: 700;
@@ -518,7 +518,7 @@ export const AUTH_LAYOUT_STYLES = `
 
   :host .auth-steps__segment {
     height: 0.25rem;
-    border-radius: var(--radius-full, 999px);
+    border-radius: var(--radius-full);
     background: var(--color-surface-3, var(--color-border));
   }
 
@@ -596,7 +596,7 @@ export const AUTH_LAYOUT_STYLES = `
     justify-content: center;
     width: 3.5rem;
     height: 3.5rem;
-    border-radius: var(--radius-panels, 16px);
+    border-radius: var(--radius-panels);
     background: var(--color-error-container);
     color: var(--color-error);
   }

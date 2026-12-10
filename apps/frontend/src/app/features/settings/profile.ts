@@ -421,7 +421,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
         gap: 0.75rem;
         min-width: 0;
         padding: 1.5rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
 
@@ -469,7 +469,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
 
       .side-card__link:focus-visible {
         outline: var(--focus-ring, 2px solid var(--color-primary));
-        border-radius: var(--radius-xs, 0.25rem);
+        border-radius: var(--radius-xs);
       }
 
       .side-card__link:hover {
@@ -510,7 +510,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
 
       .bar {
         height: 0.5rem;
-        border-radius: var(--radius-xs, 0.25rem);
+        border-radius: var(--radius-xs);
         background: var(--color-surface-2);
         overflow: hidden;
       }
@@ -588,7 +588,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
         gap: 0.75rem;
         margin: 0 -0.5rem;
         padding: 0.5rem;
-        border-radius: var(--radius-md, 0.625rem);
+        border-radius: var(--radius-md);
         color: inherit;
         text-decoration: none;
       }
@@ -607,7 +607,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
         place-items: center;
         width: 2.25rem;
         height: 2.25rem;
-        border-radius: var(--radius-sm, 0.5rem);
+        border-radius: var(--radius-sm);
         background: var(--color-surface-2);
         color: var(--color-text-secondary);
       }

@@ -352,7 +352,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
       align-items: center;
       gap: 0.375rem;
       padding: 0.375rem 0.625rem;
-      border-radius: var(--radius-pills, 999px);
+      border-radius: var(--radius-pills);
       background: var(--color-surface-2);
       color: var(--color-text-muted, var(--color-text-secondary));
       font-size: var(--ui-text-xs);

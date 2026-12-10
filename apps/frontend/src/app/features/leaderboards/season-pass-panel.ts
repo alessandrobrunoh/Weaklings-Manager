@@ -213,7 +213,7 @@ interface RailMark {
         gap: 1rem;
         min-width: 0;
         padding: 1.75rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
 
@@ -327,7 +327,7 @@ interface RailMark {
         gap: 0.5rem;
         min-width: 0;
         padding: 0.875rem 1rem;
-        border-radius: var(--radius-lg, 0.75rem);
+        border-radius: var(--radius-lg);
         background: var(--color-surface-2);
       }
 
@@ -441,7 +441,7 @@ interface RailMark {
 
       .track__toggle:focus-visible {
         outline: var(--focus-ring, 2px solid var(--color-primary));
-        border-radius: var(--radius-xs, 0.25rem);
+        border-radius: var(--radius-xs);
       }
 
       @media (max-width: 40rem) {

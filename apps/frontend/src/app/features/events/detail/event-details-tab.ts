@@ -98,7 +98,7 @@ import { StatusChip } from '../../../shared/components/status-chip/status-chip';
       display: grid;
       gap: 1.25rem;
       padding: 1.5rem;
-      border-radius: var(--radius-panels, 20px);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .details__description {

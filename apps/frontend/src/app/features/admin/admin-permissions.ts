@@ -111,7 +111,7 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
       overflow: auto;
       overscroll-behavior: contain;
       padding: 0.5rem 1.5rem 1rem;
-      border-radius: var(--radius-2xl, 20px);
+      border-radius: var(--radius-2xl);
       background-color: var(--color-surface);
     }
     .matrix-card:focus-visible {
@@ -245,7 +245,7 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
     .group-bulk {
       padding: 0.25rem 0.625rem;
       border: 0;
-      border-radius: var(--radius-pills, 999px);
+      border-radius: var(--radius-pills);
       background: transparent;
       color: var(--color-text-secondary);
       font: inherit;

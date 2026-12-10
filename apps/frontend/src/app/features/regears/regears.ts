@@ -164,7 +164,7 @@ const STATS_FETCH_LIMIT = 1000;
       align-items: center;
       gap: 1rem 1.5rem;
       padding: 1.5rem;
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .rg-avatar {
@@ -220,7 +220,7 @@ const STATS_FETCH_LIMIT = 1000;
       display: block;
       width: 3.25rem;
       height: 3.25rem;
-      border-radius: var(--radius-sm, 0.625rem);
+      border-radius: var(--radius-sm);
       background: var(--color-surface-2);
       object-fit: contain;
     }
@@ -229,7 +229,7 @@ const STATS_FETCH_LIMIT = 1000;
       align-items: center;
       gap: 0.375rem;
       padding: 0.5rem 0.75rem;
-      border-radius: var(--radius-sm, 0.625rem);
+      border-radius: var(--radius-sm);
       font-size: 0.8125rem;
       font-weight: 700;
       white-space: nowrap;

@@ -233,7 +233,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         min-height: 2.5rem;
         padding: 0.5rem 1.125rem;
         border: 1px solid transparent;
-        border-radius: var(--radius-buttons, 0.75rem);
+        border-radius: var(--radius-buttons);
         background: var(--color-surface);
         color: var(--color-text-secondary);
         font: inherit;
@@ -272,7 +272,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         gap: 1.375rem;
         min-width: 0;
         padding: 1.5rem;
-        border-radius: var(--radius-2xl, 1.25rem);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
       }
       @media (max-width: 40rem) {
@@ -310,7 +310,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         gap: 0.25rem;
         min-height: 4rem;
         padding-inline-end: 0.5rem;
-        border-radius: var(--radius-xl, 0.875rem);
+        border-radius: var(--radius-xl);
         background: var(--color-surface-2);
       }
       .ce-slot__main {
@@ -322,7 +322,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         min-height: 4rem;
         padding: 0 0.25rem 0 0.75rem;
         border: 0;
-        border-radius: var(--radius-xl, 0.875rem);
+        border-radius: var(--radius-xl);
         background: none;
         color: inherit;
         font: inherit;
@@ -341,7 +341,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
       .ce-slot app-weapon-icon {
         width: 2.5rem;
         height: 2.5rem;
-        border-radius: var(--radius-sm, 0.5rem);
+        border-radius: var(--radius-sm);
       }
       .ce-slot__text {
         display: flex;
@@ -373,7 +373,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         width: 2.25rem;
         height: 2.25rem;
         border: 0;
-        border-radius: var(--radius-sm, 0.5rem);
+        border-radius: var(--radius-sm);
         background: none;
         color: var(--color-text-muted);
         cursor: pointer;
@@ -394,7 +394,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         gap: 0.5rem;
         min-height: 4rem;
         border: 1px dashed var(--color-border);
-        border-radius: var(--radius-xl, 0.875rem);
+        border-radius: var(--radius-xl);
         background: transparent;
         color: var(--color-text-muted);
         font: inherit;
@@ -411,7 +411,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         min-width: 0;
         padding: 1.5rem;
         border: 1px solid color-mix(in oklab, var(--color-primary) 33%, transparent);
-        border-radius: var(--radius-2xl, 1.25rem);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
       }
       @media (min-width: 64rem) {
@@ -437,7 +437,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
       .ce-panel {
         min-width: 0;
         padding: 1.5rem;
-        border-radius: var(--radius-2xl, 1.25rem);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
       }
       .ce-panel__title {
@@ -473,7 +473,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
       }
       .ce-bar {
         height: 0.375rem;
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         background: var(--color-surface-2);
         overflow: hidden;
       }
@@ -589,7 +589,7 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
       .ce-skel--board {
         height: 22rem;
         margin-top: 1.5rem;
-        border-radius: var(--radius-2xl, 1.25rem);
+        border-radius: var(--radius-2xl);
       }
       @media (prefers-reduced-motion: no-preference) {
         .ce-skel {

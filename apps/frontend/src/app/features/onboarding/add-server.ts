@@ -73,7 +73,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
       min-width: 0;
       padding: 1.25rem;
       border: 1px solid var(--color-border);
-      border-radius: var(--radius-panels, 16px);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
 
@@ -109,7 +109,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
 
     .progress {
       height: 0.25rem;
-      border-radius: var(--radius-full, 999px);
+      border-radius: var(--radius-full);
       background: var(--color-surface-3, var(--color-surface-2));
       overflow: hidden;
     }
@@ -157,7 +157,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
       height: 2.75rem;
       box-sizing: border-box;
       border: 1px solid var(--color-border);
-      border-radius: var(--radius-full, 999px);
+      border-radius: var(--radius-full);
       background: var(--color-surface-2);
       font-size: var(--ui-text-md);
       font-weight: 700;
@@ -217,7 +217,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
       justify-content: center;
       width: 2.75rem;
       height: 2.75rem;
-      border-radius: var(--radius-md, 10px);
+      border-radius: var(--radius-md);
       background: var(--color-surface-2);
       color: var(--color-primary-text, var(--color-primary));
     }
@@ -241,7 +241,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
     .invite {
       min-height: 3.25rem;
       padding: 0.875rem 1.375rem;
-      border-radius: 0.875rem;
+      border-radius: var(--radius-menu);
       font-size: 1rem;
     }
 
@@ -301,7 +301,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
       width: 2.5rem;
       height: 2.5rem;
       overflow: hidden;
-      border-radius: var(--radius-md, 10px);
+      border-radius: var(--radius-md);
       background: var(--color-surface);
       font-weight: 700;
       color: var(--color-text-secondary);
@@ -361,7 +361,7 @@ const FAQ: readonly { readonly q: TranslationKey; readonly a: TranslationKey }[]
       justify-content: center;
       width: 1.375rem;
       height: 1.375rem;
-      border-radius: var(--radius-full, 999px);
+      border-radius: var(--radius-full);
       background: var(--color-success-container);
       color: var(--color-success);
     }

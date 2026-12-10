@@ -95,7 +95,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
       gap: 0.875rem;
       min-width: 0;
       padding: clamp(1.25rem, 3vw, 1.75rem);
-      border-radius: var(--radius-panels, 1.25rem);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .step__head {
@@ -138,7 +138,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
       min-width: 0;
       padding: 0.875rem 1rem;
       border: 1px solid transparent;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: var(--color-surface-2);
       cursor: pointer;
       transition:

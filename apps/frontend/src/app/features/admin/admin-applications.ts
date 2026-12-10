@@ -372,7 +372,7 @@ const PICKER_ROWS: readonly PickerRow[] = [
       display: grid;
       gap: 0.25rem;
       padding: 1.5rem;
-      border-radius: var(--radius-2xl, 20px);
+      border-radius: var(--radius-2xl);
       background: var(--color-surface);
     }
     @media (max-width: 40rem) {
@@ -430,7 +430,7 @@ const PICKER_ROWS: readonly PickerRow[] = [
       grid-column: 1 / -1;
       margin: 0;
       padding: 0.75rem;
-      border-radius: var(--radius-lg, 10px);
+      border-radius: var(--radius-lg);
       background: color-mix(in srgb, var(--color-warning) 14%, transparent);
       color: var(--color-text);
       font-size: var(--ui-text-sm, 14px);
@@ -455,7 +455,7 @@ const PICKER_ROWS: readonly PickerRow[] = [
     .switch__track {
       width: 100%;
       height: 100%;
-      border-radius: var(--radius-pills, 999px);
+      border-radius: var(--radius-pills);
       background: var(--color-surface-3, var(--color-border));
       transition: background-color 150ms ease;
     }

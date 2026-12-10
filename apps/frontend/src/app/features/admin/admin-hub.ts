@@ -114,7 +114,7 @@ const HUB_SECTIONS: readonly HubSection[] = [
       display: grid;
       gap: 0.375rem;
       padding: 1.375rem;
-      border-radius: var(--radius-panels, 18px);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
     }
     .hub-stat__label {
@@ -163,7 +163,7 @@ const HUB_SECTIONS: readonly HubSection[] = [
       align-items: flex-start;
       gap: 0.75rem;
       padding: 1.375rem;
-      border-radius: var(--radius-panels, 18px);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
       color: var(--color-text);
       text-decoration: none;
@@ -182,7 +182,7 @@ const HUB_SECTIONS: readonly HubSection[] = [
       height: 2.5rem;
       align-items: center;
       justify-content: center;
-      border-radius: var(--radius-xl, 12px);
+      border-radius: var(--radius-xl);
       background: var(--color-surface-2);
       color: var(--color-text);
     }

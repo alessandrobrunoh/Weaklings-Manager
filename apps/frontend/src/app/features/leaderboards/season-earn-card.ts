@@ -57,7 +57,7 @@ interface EarnRow {
         flex-direction: column;
         gap: 1rem;
         padding: 1.75rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
 
@@ -95,7 +95,7 @@ interface EarnRow {
         place-items: center;
         width: 2.5rem;
         height: 2.5rem;
-        border-radius: var(--radius-md, 0.625rem);
+        border-radius: var(--radius-md);
         background: var(--color-surface-2);
         color: var(--color-text-secondary);
       }

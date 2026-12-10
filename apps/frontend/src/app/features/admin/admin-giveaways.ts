@@ -81,7 +81,7 @@ const LIVE_LIMIT = 50;
         gap: 1.5rem;
         padding: 1.75rem;
         border: 1px solid var(--color-border-strong, var(--color-border));
-        border-radius: var(--radius-panels, var(--radius-2xl));
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
       .live-card__art {
@@ -92,7 +92,7 @@ const LIVE_LIMIT = 50;
         width: 5.5rem;
         height: 5.5rem;
         overflow: hidden;
-        border-radius: var(--radius-menu, var(--radius-lg));
+        border-radius: var(--radius-menu);
         background: var(--color-surface-2);
         color: var(--color-text-secondary);
       }

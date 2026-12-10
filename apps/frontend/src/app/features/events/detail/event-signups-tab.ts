@@ -168,7 +168,7 @@ interface SignupRow {
       align-items: center;
       gap: 0.75rem 1rem;
       padding: 0.75rem 1rem;
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       background: var(--color-surface);
     }
     .signup-row--me {
@@ -190,7 +190,7 @@ interface SignupRow {
     }
     .signup-row__you {
       padding: 0.0625rem 0.4375rem;
-      border-radius: 999px;
+      border-radius: var(--radius-full);
       background: color-mix(in srgb, var(--color-primary) 14%, transparent);
       color: var(--color-primary);
       font-size: 0.6875rem;
@@ -208,7 +208,7 @@ interface SignupRow {
       align-items: center;
       gap: 0.375rem;
       padding: 0.3125rem 0.625rem;
-      border-radius: 999px;
+      border-radius: var(--radius-full);
       background: var(--color-surface-2);
       color: var(--color-text);
       font-size: 0.75rem;
@@ -229,7 +229,7 @@ interface SignupRow {
       width: 2.5rem;
       height: 2.5rem;
       border: 0;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--color-text-secondary);
       cursor: pointer;

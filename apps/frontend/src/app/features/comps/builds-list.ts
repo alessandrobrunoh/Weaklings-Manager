@@ -101,7 +101,7 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         min-height: 2.5rem;
         padding: 0.5rem 1rem;
         border: 0;
-        border-radius: var(--radius-pills, 999px);
+        border-radius: var(--radius-pills);
         background: var(--color-surface);
         color: var(--color-text-secondary);
         font: inherit;
@@ -172,7 +172,7 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         gap: 1.125rem;
         height: 100%;
         padding: 1.5rem;
-        border-radius: var(--radius-2xl, 20px);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
         transition: background-color 120ms ease;
       }
@@ -228,7 +228,7 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         display: inline-flex;
         align-items: center;
         padding: 0.0625rem 0.5rem;
-        border-radius: var(--radius-pills, 999px);
+        border-radius: var(--radius-pills);
         background: var(--color-surface-2);
         color: var(--color-text-secondary);
         font-size: 0.75rem;
@@ -244,12 +244,12 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         width: 36px;
         height: 36px;
         border: 1px dashed var(--color-border);
-        border-radius: var(--radius-sm, 8px);
+        border-radius: var(--radius-sm);
       }
       .bl-skel {
         width: 36px;
         height: 36px;
-        border-radius: var(--radius-sm, 8px);
+        border-radius: var(--radius-sm);
         background: var(--color-surface-2);
         animation: bl-pulse 1.4s ease-in-out infinite;
       }
@@ -405,7 +405,7 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         @for (n of skeleton; track n) {
           <li class="bl-card bl-card--skeleton">
             <div class="bl-top">
-              <span class="bl-skel" style="width: 80px; height: 80px; border-radius: 14px"></span>
+              <span class="bl-skel" style="width: 80px; height: 80px; border-radius: var(--radius-menu)"></span>
               <span class="bl-skel" style="width: 9rem; height: 1.25rem"></span>
             </div>
             <div class="bl-items">

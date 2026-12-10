@@ -320,7 +320,7 @@ type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
         width: 17.5rem;
         max-width: 100%;
         padding: 0 1rem;
-        border-radius: var(--radius-lg, 0.75rem);
+        border-radius: var(--radius-lg);
         background: var(--color-surface);
         color: var(--color-text-tertiary);
       }
@@ -409,7 +409,7 @@ type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
         height: 100%;
         padding: 1.125rem 0.75rem;
         border: 0;
-        border-radius: var(--radius-2xl, 1.125rem);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
         color: var(--color-text-tertiary);
         font: inherit;
@@ -443,7 +443,7 @@ type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
         place-items: center;
         width: 4.5rem;
         height: 4.5rem;
-        border-radius: var(--radius-lg, 0.75rem);
+        border-radius: var(--radius-lg);
         color: var(--color-text-tertiary);
       }
 

@@ -174,7 +174,7 @@ const LIST_UNTIL_RANK = 9;
         display: flex;
         justify-content: center;
         padding-top: 1.25rem;
-        border-radius: var(--radius-lg, 0.75rem) var(--radius-lg, 0.75rem) 0 0;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
         background: var(--color-surface);
         color: var(--color-text-secondary);
         font-size: var(--ui-text-stat, 1.75rem);
@@ -210,7 +210,7 @@ const LIST_UNTIL_RANK = 9;
       }
 
       .row--me {
-        border-radius: var(--radius-md, 0.625rem);
+        border-radius: var(--radius-md);
         background: var(--color-primary-subtle);
       }
 
@@ -290,7 +290,7 @@ const LIST_UNTIL_RANK = 9;
 
       .toggle:focus-visible {
         outline: var(--focus-ring, 2px solid var(--color-primary));
-        border-radius: var(--radius-xs, 0.25rem);
+        border-radius: var(--radius-xs);
       }
 
       @media (max-width: 40rem) {

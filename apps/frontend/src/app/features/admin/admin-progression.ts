@@ -201,7 +201,7 @@ function rankLevel(rank: GuildRank): number {
         flex: 1 1 0;
         min-width: 1px;
         min-height: 3px;
-        border-radius: 3px 3px 0 0;
+        border-radius: var(--radius-sm) var(--radius-sm) 0 0;
         background: color-mix(in oklab, var(--color-warning) 27%, transparent);
       }
       .curve__bar--rank {
@@ -223,7 +223,7 @@ function rankLevel(rank: GuildRank): number {
       .curve-legend__swatch {
         width: 0.625rem;
         height: 0.625rem;
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         background: var(--color-warning);
       }
       .season-actions {

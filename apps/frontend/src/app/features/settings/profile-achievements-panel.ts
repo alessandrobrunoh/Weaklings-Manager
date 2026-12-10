@@ -241,7 +241,7 @@ export function almostThere(progress: readonly AchievementProgress[]): Achieveme
         align-items: center;
         gap: 0.75rem;
         padding: 1.5rem 1rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
         text-align: center;
       }
@@ -301,7 +301,7 @@ export function almostThere(progress: readonly AchievementProgress[]): Achieveme
         flex-direction: column;
         gap: 1rem;
         padding: 1.5rem;
-        border-radius: var(--radius-panels, 1.25rem);
+        border-radius: var(--radius-panels);
         background: var(--color-surface);
       }
 
@@ -337,7 +337,7 @@ export function almostThere(progress: readonly AchievementProgress[]): Achieveme
 
       .almost__bar {
         height: 0.5rem;
-        border-radius: var(--radius-xs, 0.25rem);
+        border-radius: var(--radius-xs);
         background: var(--color-surface-2);
         overflow: hidden;
       }

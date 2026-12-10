@@ -174,7 +174,7 @@ interface AgendaGroup {
       align-items: center;
       gap: 0.75rem 1rem;
       padding: 1rem;
-      border-radius: var(--radius-panels, 16px);
+      border-radius: var(--radius-panels);
       background: var(--color-surface);
       box-shadow: inset 0 0 0 1px transparent;
     }
@@ -191,7 +191,7 @@ interface AgendaGroup {
     .ev-row__stripe {
       align-self: stretch;
       min-block-size: 2.75rem;
-      border-radius: 2px;
+      border-radius: var(--radius-xs);
       background: var(--color-special);
     }
     .ev-row--cta .ev-row__stripe { background: var(--color-primary); }
@@ -228,7 +228,7 @@ interface AgendaGroup {
     .ev-row__title a:focus-visible {
       outline: 2px solid var(--color-primary);
       outline-offset: 2px;
-      border-radius: var(--radius-sm, 4px);
+      border-radius: var(--radius-sm);
     }
     .ev-tag {
       display: inline-flex;

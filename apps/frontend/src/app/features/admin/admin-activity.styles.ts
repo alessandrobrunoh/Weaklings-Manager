@@ -35,7 +35,7 @@ export const ADMIN_ACTIVITY_STYLES = `
   .act-panel {
     min-width: 0;
     padding: 0.5rem 1.5rem;
-    border-radius: var(--radius-panels, var(--radius-2xl));
+    border-radius: var(--radius-panels);
     background: var(--color-surface);
   }
 
@@ -177,7 +177,7 @@ export const ADMIN_ACTIVITY_STYLES = `
     gap: 1rem;
     min-width: 0;
     padding: 1.5rem 1.25rem;
-    border-radius: var(--radius-panels, var(--radius-2xl));
+    border-radius: var(--radius-panels);
     background: var(--color-surface);
   }
 
@@ -238,7 +238,7 @@ export const ADMIN_ACTIVITY_STYLES = `
     align-items: center;
     min-height: 1.5rem;
     padding: 0.125rem 0.625rem;
-    border-radius: var(--radius-badges, var(--radius-md));
+    border-radius: var(--radius-badges);
     background: color-mix(in oklab, var(--act-tone, var(--color-text-secondary)) 16%, transparent);
     color: var(--act-tone, var(--color-text-secondary));
     font-size: 0.75rem;

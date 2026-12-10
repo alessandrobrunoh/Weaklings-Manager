@@ -30,7 +30,7 @@ export const BUILD_ROLE_STYLES = `
     gap: 0.375rem;
     min-height: 1.75rem;
     padding: 0.25rem 0.75rem;
-    border-radius: var(--radius-pills, 999px);
+    border-radius: var(--radius-pills);
     background: color-mix(in oklab, var(--br-role, var(--color-text-secondary)) 12%, transparent);
     color: var(--br-role, var(--color-text-secondary));
     font-size: 0.8125rem;

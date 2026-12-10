@@ -69,7 +69,7 @@
   }
   .flash__times div {
     padding: 0.75rem;
-    border-radius: var(--radius-smallcards, 12px);
+    border-radius: var(--radius-smallcards);
     background: var(--color-surface-2);
   }
   .flash__times dt {
@@ -119,7 +119,7 @@
     gap: 0.5rem;
     padding: 0.875rem 1rem;
     border: 1px solid var(--color-danger, var(--color-error));
-    border-radius: var(--radius-smallcards, 12px);
+    border-radius: var(--radius-smallcards);
     background: var(--color-surface);
   }
   .signup-guild__alert p {
@@ -135,7 +135,7 @@
     justify-items: center;
     gap: 0.5rem;
     padding: 2rem 1.5rem;
-    border-radius: var(--radius-cards, 16px);
+    border-radius: var(--radius-cards);
     background: var(--color-surface);
     text-align: center;
   }
@@ -158,7 +158,7 @@
     gap: 1rem 1.125rem;
     padding: 1rem 1.25rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-cards, 16px);
+    border-radius: var(--radius-cards);
     background: var(--color-surface);
   }
   .waiting--drop {
@@ -203,7 +203,7 @@
     gap: 0.5rem;
     max-width: 100%;
     padding: 0.3125rem 0.75rem 0.3125rem 0.3125rem;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--color-surface-2);
     color: var(--color-text);
     font-size: 0.8125rem;
@@ -238,7 +238,7 @@
     gap: 0.75rem;
     padding: 0.875rem 1rem;
     border: 1px solid var(--color-primary);
-    border-radius: var(--radius-smallcards, 12px);
+    border-radius: var(--radius-smallcards);
     background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
   }
   .swap-mode__text {
@@ -272,7 +272,7 @@
     gap: 0.875rem;
     min-width: 0;
     padding: 1.25rem;
-    border-radius: var(--radius-panels, 20px);
+    border-radius: var(--radius-panels);
     background: var(--color-surface);
   }
   .party__head {
@@ -339,7 +339,7 @@
     min-height: 3rem;
     padding: 0.5rem 0.625rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-smallcards, 12px);
+    border-radius: var(--radius-smallcards);
     background: var(--color-surface-2);
     transition:
       border-color 120ms ease,
@@ -350,7 +350,7 @@
     flex-shrink: 0;
     width: 3px;
     height: 1.75rem;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--role-accent);
   }
   .seat--draggable {
@@ -391,7 +391,7 @@
     height: 2rem;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-chip);
     background: transparent;
     color: var(--role-accent);
     cursor: pointer;
@@ -456,7 +456,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.0625rem 0.4375rem;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--color-surface);
     color: var(--color-text-secondary);
     font-size: 0.6875rem;
@@ -490,7 +490,7 @@
     min-height: 2rem;
     padding: 0.3125rem 0.625rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--color-surface);
     color: var(--color-text-secondary);
     font-size: 0.75rem;
@@ -524,7 +524,7 @@
     width: min(21rem, calc(100vw - 2rem));
     padding: 1rem;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-cards, 16px);
+    border-radius: var(--radius-cards);
     background: var(--color-surface);
     box-shadow: var(--shadow-3, 0 12px 32px rgb(0 0 0 / 0.4));
     cursor: default;
@@ -556,7 +556,7 @@
     width: 100%;
     padding: 0.5rem 0.625rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text);
     text-align: left;

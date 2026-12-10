@@ -117,7 +117,7 @@ const RECENT_COPIES = 2;
       min-height: 2.75rem;
       padding: 0.5rem 0.875rem;
       border: 1px solid transparent;
-      border-radius: var(--radius-buttons, 0.75rem);
+      border-radius: var(--radius-buttons);
       background: var(--color-surface-2);
       color: var(--color-text-secondary);
       font-size: 0.9375rem;
@@ -205,7 +205,7 @@ const RECENT_COPIES = 2;
       gap: 0.625rem;
       min-height: 3rem;
       padding: 0.375rem 0.5rem;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: var(--color-surface-2);
     }
     .cc-item__name {
@@ -231,7 +231,7 @@ const RECENT_COPIES = 2;
       width: 2rem;
       height: 2rem;
       border: 0;
-      border-radius: var(--radius-sm, 0.5rem);
+      border-radius: var(--radius-sm);
       background: none;
       color: var(--color-text-secondary);
       font-size: 1.125rem;
@@ -259,7 +259,7 @@ const RECENT_COPIES = 2;
     .cc-warn {
       margin: 0;
       padding: 0.75rem 1rem;
-      border-radius: var(--radius-md, 0.75rem);
+      border-radius: var(--radius-md);
       background: color-mix(in oklab, var(--color-warning) 12%, transparent);
       color: var(--color-warning);
       font-size: 0.8125rem;

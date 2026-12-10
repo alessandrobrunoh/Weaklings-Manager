@@ -107,7 +107,7 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
         min-height: 2.375rem;
         padding: 0.5rem 1rem;
         border: 0;
-        border-radius: var(--radius-pills, 999px);
+        border-radius: var(--radius-pills);
         background: var(--color-surface);
         color: var(--color-text-secondary);
         font: inherit;
@@ -141,7 +141,7 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
         gap: 1.125rem;
         min-width: 0;
         padding: 1.75rem;
-        border-radius: var(--radius-2xl, 1.25rem);
+        border-radius: var(--radius-2xl);
         background: var(--color-surface);
         transition: background-color 120ms ease;
       }
@@ -212,11 +212,11 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
       }
       .cl-mix > span {
         min-width: 0.25rem;
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         background: var(--cl-role);
       }
       .cl-mix--empty {
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         background: var(--color-surface-2);
       }
       .cl-legend {
@@ -251,7 +251,7 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
       .cl-icons app-weapon-icon {
         width: 2.25rem;
         height: 2.25rem;
-        border-radius: var(--radius-sm, 0.5rem);
+        border-radius: var(--radius-sm);
       }
       .cl-more {
         font-size: 0.875rem;
@@ -286,7 +286,7 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
         gap: 0.375rem;
         min-height: 2.25rem;
         padding: 0 0.5rem;
-        border-radius: var(--radius-sm, 0.5rem);
+        border-radius: var(--radius-sm);
         color: var(--color-text);
         font-size: 0.875rem;
         font-weight: 600;
