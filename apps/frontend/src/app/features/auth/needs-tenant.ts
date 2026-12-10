@@ -11,7 +11,8 @@ import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-logo';
+import { AuthArt } from './auth-art';
+import { serverInitial } from './server-initial';
 
 /**
  * Shown when the session has no registered tenant. Pick a Discord server
@@ -21,14 +22,14 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
   selector: 'app-needs-tenant',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [AUTH_LAYOUT_STYLES],
-  imports: [EmptyState, ErrorState, Icon, Loading, WeaklingsLogo],
+  imports: [AuthArt, EmptyState, ErrorState, Icon, Loading],
   template: `
     <div class="auth-page">
-      <main class="auth-main">
-        <section class="auth-card" aria-labelledby="needs-tenant-title">
+      <app-auth-art class="auth-art" [compact]="true" />
+
+      <main class="auth-panel">
+        <section class="auth-content" aria-labelledby="needs-tenant-title">
           <header class="auth-head">
-            <app-weaklings-logo [compact]="true" />
-            <p class="auth-brand">{{ t('app.title') }}</p>
             <h1 id="needs-tenant-title" class="auth-title">{{ t('auth.needs_tenant_title') }}</h1>
             <p class="auth-hint">{{ t('auth.needs_tenant_body') }}</p>
           </header>
@@ -44,12 +45,16 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
               @for (guild of guilds(); track guild.id) {
                 <li>
                   <button type="button" class="auth-row" (click)="register(guild)">
-                    @if (iconUrl(guild); as src) {
-                      <img [src]="src" alt="" class="auth-row__icon" />
-                    }
+                    <span class="auth-row__icon" aria-hidden="true">
+                      @if (iconUrl(guild); as src) {
+                        <img [src]="src" alt="" />
+                      } @else {
+                        {{ initial(guild.name) }}
+                      }
+                    </span>
                     <span class="auth-row__name">{{ guild.name }}</span>
                     <span class="auth-row__chevron" aria-hidden="true">
-                      <app-icon name="chevron-right" size="1rem" />
+                      <app-icon name="chevron-right" size="1.125rem" />
                     </span>
                   </button>
                 </li>
@@ -61,27 +66,37 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
                behind the tenant guard), so the first step of it comes here. -->
           @if (inviteUrl(); as url) {
             <div class="auth-foot">
-              <p class="auth-hint">{{ t('addServer.step1.body') }}</p>
-              <a
-                class="btn w-full no-underline"
-                [class.btn--primary]="!hasGuilds()"
-                [class.btn--outline]="hasGuilds()"
-                [href]="url"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {{ t('addServer.inviteCta') }}
-              </a>
+              <p class="auth-meta">{{ t('addServer.step1.body') }}</p>
+              <div>
+                <a
+                  class="btn no-underline"
+                  [class.btn--primary]="!hasGuilds()"
+                  [class.auth-cta]="!hasGuilds()"
+                  [class.btn--soft]="hasGuilds()"
+                  [href]="url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <app-icon name="discord" size="1.125rem" />
+                  {{ t('addServer.inviteCta') }}
+                </a>
+              </div>
             </div>
           }
 
-          <div class="auth-foot">
+          <div class="auth-stack">
             @if (logoutError()) {
-              <p class="auth-alert" role="alert">{{ logoutError() }}</p>
+              <div class="auth-banner" role="alert">
+                <app-icon name="alert" size="1.125rem" />
+                <p class="auth-banner__body m-0">{{ logoutError() }}</p>
+              </div>
             }
-            <button type="button" class="btn btn--ghost w-full" (click)="logout()">
-              {{ t('nav.logout') }}
-            </button>
+            <div>
+              <button type="button" class="btn btn--ghost" (click)="logout()">
+                <app-icon name="logout" size="1rem" />
+                {{ t('nav.logout') }}
+              </button>
+            </div>
           </div>
         </section>
       </main>
@@ -99,6 +114,7 @@ export class NeedsTenant implements OnInit {
   protected readonly inviteUrl = signal<string | null>(null);
   protected readonly logoutError = signal<string | null>(null);
   protected t = (key: TranslationKey) => this.translate.t(key);
+  protected readonly initial = serverInitial;
 
   async ngOnInit(): Promise<void> {
     void this.loadInvite();

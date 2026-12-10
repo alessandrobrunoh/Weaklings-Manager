@@ -6,7 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Icon } from '../../shared/components/icon/icon';
-import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-logo';
+import { AuthArt } from './auth-art';
 
 /**
  * "Your access has been blocked" screen.
@@ -20,37 +20,46 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
   selector: 'app-blocked',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [AUTH_LAYOUT_STYLES],
-  imports: [Icon, WeaklingsLogo],
+  imports: [AuthArt, Icon],
   template: `
     <div class="auth-page">
-      <main class="auth-main">
-        <section class="auth-card" aria-labelledby="blocked-title">
+      <app-auth-art class="auth-art" [compact]="true" />
+
+      <main class="auth-panel">
+        <section class="auth-content" aria-labelledby="blocked-title">
+          <span class="auth-badge" aria-hidden="true">
+            <app-icon name="user-x" size="1.75rem" />
+          </span>
           <header class="auth-head">
-            <app-weaklings-logo [compact]="true" />
-            <p class="auth-brand">{{ t('app.title') }}</p>
-            <span class="auth-badge mt-2" aria-hidden="true">
-              <app-icon name="user-x" size="1.5rem" />
-            </span>
             <h1 id="blocked-title" class="auth-title">{{ t('blocked.title') }}</h1>
             <p class="auth-hint">{{ t('blocked.body') }}</p>
-            <p class="auth-hint">{{ t('blocked.help') }}</p>
           </header>
 
+          <p class="auth-note">
+            <app-icon name="info" size="0.9375rem" />
+            <span>{{ t('blocked.help') }}</span>
+          </p>
+
           @if (stillBlocked()) {
-            <p class="auth-alert auth-alert--neutral mb-4 text-center" role="status">
-              {{ t('blocked.stillBlocked') }}
-            </p>
+            <div class="auth-banner auth-banner--warning" role="status">
+              <app-icon name="lock" size="1.125rem" />
+              <p class="auth-banner__body m-0">{{ t('blocked.stillBlocked') }}</p>
+            </div>
           }
           @if (logoutError()) {
-            <p class="auth-alert mb-4 text-center" role="alert">{{ logoutError() }}</p>
+            <div class="auth-banner" role="alert">
+              <app-icon name="alert" size="1.125rem" />
+              <p class="auth-banner__body m-0">{{ logoutError() }}</p>
+            </div>
           }
 
-          <div class="auth-stack">
-            <button type="button" class="btn btn--primary w-full" [disabled]="checking()" (click)="check()">
-              <app-icon name="refresh" size="1rem" />
+          <div class="auth-actions">
+            <button type="button" class="btn btn--primary btn--lg" [disabled]="checking()" (click)="check()">
+              <app-icon [name]="checking() ? 'loader' : 'refresh'" size="1rem" />
               {{ t('blocked.check') }}
             </button>
-            <button type="button" class="btn btn--ghost w-full" (click)="logout()">
+            <button type="button" class="btn btn--ghost btn--lg" (click)="logout()">
+              <app-icon name="logout" size="1rem" />
               {{ t('blocked.logout') }}
             </button>
           </div>
