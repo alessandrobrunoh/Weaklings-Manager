@@ -7,6 +7,7 @@ import {
   type ChristmasDefaults, type Ornament,
 } from '../../layout/christmas-settings';
 import { Icon } from '../../shared/components/icon/icon';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { PlatformSwitch } from './platform-switch';
 import { PLATFORM_STYLES } from './platform.styles';
 
@@ -18,7 +19,7 @@ import { PLATFORM_STYLES } from './platform.styles';
 @Component({
   selector: 'app-platform-christmas',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, PlatformSwitch],
+  imports: [Icon, PlatformSwitch, Select],
   styles: [
     PLATFORM_STYLES,
     `
@@ -64,22 +65,26 @@ import { PLATFORM_STYLES } from './platform.styles';
             />
 
             <div class="xmas-fields">
-              <label class="grid gap-1" for="christmas-preset">
-                <span class="label">{{ t('platform.christmas.preset') }}</span>
-                <select id="christmas-preset" class="select" (change)="onPreset($event)">
-                  @for (item of presets; track item.name; let i = $index) {
-                    <option [value]="i + 1" [selected]="config(defaults).preset === i + 1">{{ item.name }}</option>
-                  }
-                </select>
-              </label>
-              <label class="grid gap-1" for="christmas-intensity">
-                <span class="label">{{ t('platform.christmas.intensity') }}</span>
-                <select id="christmas-intensity" class="select" (change)="onIntensity($event)">
-                  @for (name of intensities; track name; let i = $index) {
-                    <option [value]="i + 1" [selected]="intensity(defaults) === i + 1">{{ name }}</option>
-                  }
-                </select>
-              </label>
+              <div class="grid gap-1">
+                <label class="label" for="christmas-preset">{{ t('platform.christmas.preset') }}</label>
+                <app-select
+                  inputId="christmas-preset"
+                  [options]="presetOptions"
+                  [value]="'' + config(defaults).preset"
+                  [disabled]="saving()"
+                  (valueChange)="onPreset($event)"
+                />
+              </div>
+              <div class="grid gap-1">
+                <label class="label" for="christmas-intensity">{{ t('platform.christmas.intensity') }}</label>
+                <app-select
+                  inputId="christmas-intensity"
+                  [options]="intensityOptions"
+                  [value]="'' + intensity(defaults)"
+                  [disabled]="saving()"
+                  (valueChange)="onIntensity($event)"
+                />
+              </div>
             </div>
 
             <fieldset class="grid gap-2">
@@ -126,6 +131,14 @@ export class PlatformChristmas {
   protected readonly intensities = intensities;
   protected readonly keys = ornamentKeys;
   protected readonly ornaments = ornaments;
+  protected readonly presetOptions: readonly SelectOption[] = presets.map((item, i) => ({
+    value: String(i + 1),
+    label: item.name,
+  }));
+  protected readonly intensityOptions: readonly SelectOption[] = intensities.map((name, i) => ({
+    value: String(i + 1),
+    label: name,
+  }));
   protected readonly draft = signal<Pick<ChristmasDefaults, 'preset' | 'layers'> | null>(null);
   protected readonly enabledDraft = signal<boolean | null>(null);
   protected readonly intensityDraft = signal<number | null>(null);
@@ -154,12 +167,12 @@ export class PlatformChristmas {
     return defaultLayers(this.config(defaults));
   }
 
-  protected onPreset(event: Event): void {
-    this.draft.set({ preset: +(event.target as HTMLSelectElement).value, layers: null });
+  protected onPreset(value: string): void {
+    this.draft.set({ preset: +value, layers: null });
   }
 
-  protected onIntensity(event: Event): void {
-    this.intensityDraft.set(+(event.target as HTMLSelectElement).value);
+  protected onIntensity(value: string): void {
+    this.intensityDraft.set(+value);
   }
 
   protected toggle(defaults: ChristmasDefaults, index: number, checked: boolean): void {

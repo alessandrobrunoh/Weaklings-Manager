@@ -453,19 +453,8 @@ html.light .fx-sleigh svg {
   font-weight: 500;
 }
 
-.xmas-check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.xmas-check input {
-  width: 1rem;
-  height: 1rem;
-  flex: none;
-  accent-color: var(--color-primary);
+.xmas-field__label {
+  display: block;
 }
 
 .xmas-options {

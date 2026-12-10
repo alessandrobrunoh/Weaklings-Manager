@@ -76,7 +76,10 @@ async function render(api: unknown): Promise<ComponentFixture<AdminProgression>>
       { provide: ApiService, useValue: api },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
       { provide: AuthService, useValue: { hasPermission: () => false } },
-      { provide: TranslateService, useValue: { t: (key: string) => key } },
+      {
+        provide: TranslateService,
+        useValue: { t: (key: string) => key, language: () => 'en', locale: () => 'en-US' },
+      },
     ],
   }).compileComponents();
 

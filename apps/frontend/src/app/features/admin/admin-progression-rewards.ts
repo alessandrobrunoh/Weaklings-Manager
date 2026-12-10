@@ -214,22 +214,17 @@ function isKind(value: string): value is PassRewardKind {
           </label>
 
           @if (d.kind === 'discord_role') {
-            <label class="grid gap-1.5">
-              <span class="label">{{ t('admin.progression.rankDiscordRole') }}</span>
-              <select class="input" [value]="d.discord_role_id" aria-describedby="reward-role-hint"
-                (change)="patchDialog('discord_role_id', $event)">
-                <option value="">{{ t('admin.progression.rankUnmapped') }}</option>
-                @for (role of discordRoles(); track role.id) {
-                  <option [value]="role.id">{{ role.name }} ({{ role.id }})</option>
-                }
-                @if (d.discord_role_id && !hasRole(d.discord_role_id)) {
-                  <option [value]="d.discord_role_id">
-                    {{ d.discord_role_id }} ({{ t('admin.progression.rankUnavailable') }})
-                  </option>
-                }
-              </select>
+            <div class="grid gap-1.5">
+              <label class="label" for="reward-role">{{ t('admin.progression.rankDiscordRole') }}</label>
+              <app-select
+                inputId="reward-role"
+                [options]="roleOptions()"
+                [value]="d.discord_role_id"
+                ariaDescribedBy="reward-role-hint"
+                (valueChange)="setDialogValue('discord_role_id', $event)"
+              />
               <span id="reward-role-hint" class="hint">{{ t('admin.progression.rewardRoleHint') }}</span>
-            </label>
+            </div>
           }
 
           @if (d.kind === 'buff') {
@@ -388,6 +383,19 @@ export class AdminProgressionRewards {
   protected readonly kindOptions = computed<SelectOption[]>(() =>
     PASS_REWARD_KINDS.map((kind) => ({ value: kind, label: this.t(KIND_LABELS[kind]) })),
   );
+
+  /** Discord role choices; a mapped role that no longer exists stays listed and marked. */
+  protected readonly roleOptions = computed<SelectOption[]>(() => {
+    const current = this.dialog()?.discord_role_id ?? '';
+    const options: SelectOption[] = [
+      { value: '', label: this.t('admin.progression.rankUnmapped') },
+      ...this.discordRoles().map((role) => ({ value: role.id, label: `${role.name} (${role.id})` })),
+    ];
+    if (current && !this.hasRole(current)) {
+      options.push({ value: current, label: `${current} (${this.t('admin.progression.rankUnavailable')})` });
+    }
+    return options;
+  });
 
   protected readonly buffOptions = computed<SelectOption[]>(() => {
     const current = this.dialog()?.buff_definition_id ?? '';

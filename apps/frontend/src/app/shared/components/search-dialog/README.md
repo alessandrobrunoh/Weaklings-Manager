@@ -12,7 +12,7 @@
 
 ## Invariants
 
-Search and date fields start empty. Loading takes precedence over empty results; otherwise an empty list shows the empty state and options render as selectable buttons. Optional filters render only when enabled.
+Search and date fields start empty. The date filters are `app-date-input` pickers (never native date inputs), each bounded by the other. Loading takes precedence over empty results; otherwise an empty list shows the empty state and options render as selectable buttons. Optional filters render only when enabled.
 
 ## Side Effects
 

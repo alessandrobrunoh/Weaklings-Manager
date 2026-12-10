@@ -224,23 +224,15 @@ function knownTimeZones(): string[] {
       }
       /* A colour input styled as a swatch: the native control is the picker, so it stays the
          thing that opens, and only its chrome is replaced. */
+      /* Live preview of the hex typed next to it (an empty slot shows the default). */
       .slot__picker {
+        display: inline-block;
         inline-size: 2.25rem;
         block-size: 2.25rem;
         flex-shrink: 0;
-        padding: 0;
         border: 1px solid var(--color-border);
         border-radius: var(--radius-inputs);
-        background: transparent;
-        cursor: pointer;
-      }
-      .slot__picker::-webkit-color-swatch-wrapper {
-        padding: 2px;
-      }
-      .slot__picker::-webkit-color-swatch,
-      .slot__picker::-moz-color-swatch {
-        border: none;
-        border-radius: calc(var(--radius-inputs) - 2px);
+        box-shadow: inset 0 0 0 2px var(--color-surface);
       }
       .slot__hex {
         inline-size: 7.5rem;
@@ -418,13 +410,12 @@ function knownTimeZones(): string[] {
                         ></button>
                       }
                     </div>
-                    <input
-                      type="color"
+                    <span
                       class="slot__picker"
-                      [attr.aria-label]="t('admin.general.customColour') + ' · ' + t(slot.labelKey)"
-                      [value]="swatchValue(slot.key)"
-                      (input)="onColor(slot.key, $event)"
-                    />
+                      aria-hidden="true"
+                      [attr.data-swatch]="slot.key"
+                      [style.background-color]="swatchValue(slot.key)"
+                    ></span>
                     <input
                       type="text"
                       class="input slot__hex"
@@ -576,13 +567,9 @@ export class AdminGeneral implements OnDestroy {
     return this.isInvalid(key) ? `${hint} brand-${key}-error` : hint;
   }
 
-  /** Native colour inputs need a concrete value, so an empty slot shows the default. */
+  /** The preview swatch needs a concrete colour: an empty or unfinished slot shows the default. */
   protected swatchValue(key: keyof BrandColors): string {
     return normalizeHex(this.draft()[key]) ?? this.defaults[key];
-  }
-
-  protected onColor(key: keyof BrandColors, event: Event): void {
-    this.setSlot(key, (event.target as HTMLInputElement).value);
   }
 
   protected onHex(key: keyof BrandColors, event: Event): void {

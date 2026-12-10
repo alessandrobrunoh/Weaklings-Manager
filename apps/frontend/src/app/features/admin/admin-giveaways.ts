@@ -33,7 +33,9 @@ import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { DateTimeInput } from '../../shared/components/datetime-input/datetime-input';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { channelSelectOptions, roleSelectOptions } from '../../shared/discord/discord-options';
 import {
@@ -197,6 +199,7 @@ const LIVE_LIMIT = 50;
     AdminActivityIcon,
     DataTable,
     DataTableCell,
+    DateTimeInput,
     Dialog,
     EmptyState,
     ErrorState,
@@ -207,6 +210,7 @@ const LIVE_LIMIT = 50;
     PageHeader,
     RouterLink,
     SearchableSelect,
+    Select,
     StatusChip,
   ],
   template: `
@@ -442,19 +446,18 @@ const LIVE_LIMIT = 50;
             <span class="label">{{ t('giveaways.field.description') }}</span>
             <textarea class="input min-h-24" [value]="description()" (input)="description.set(inputValue($event))"></textarea>
           </label>
-          <label class="grid gap-1">
-            <span class="label">
+          <div class="grid gap-1">
+            <label class="label" for="giveaway-ends-at">
               {{ t('giveaways.field.endsAt') }}
               <span style="color: var(--color-error)" aria-hidden="true">*</span>
-            </span>
-            <input
-              class="input"
-              type="datetime-local"
-              required
+            </label>
+            <app-datetime-input
+              inputId="giveaway-ends-at"
+              [required]="true"
               [value]="endsAt()"
-              (input)="endsAt.set(inputValue($event))"
+              (valueChange)="endsAt.set($event)"
             />
-          </label>
+          </div>
 
           <fieldset class="grid gap-4 sm:grid-cols-2" aria-describedby="giveaway-prize-requirement">
             <legend class="label sm:col-span-2">
@@ -494,14 +497,15 @@ const LIVE_LIMIT = 50;
                     (keydown.enter)="$event.preventDefault()"
                   />
                 </label>
-                <label class="grid gap-1">
-                  <span class="label">{{ t('giveaways.quality') }}</span>
-                  <select class="select" [value]="itemQuality()" (change)="onItemQuality($event)">
-                    @for (grade of qualities; track grade.id) {
-                      <option [value]="grade.id">{{ grade.label }}</option>
-                    }
-                  </select>
-                </label>
+                <div class="grid gap-1">
+                  <label class="label" for="giveaway-item-quality">{{ t('giveaways.quality') }}</label>
+                  <app-select
+                    inputId="giveaway-item-quality"
+                    [options]="qualityOptions"
+                    [value]="'' + itemQuality()"
+                    (valueChange)="onItemQuality($event)"
+                  />
+                </div>
                 <label class="grid gap-1">
                   <span class="label">{{ t('giveaways.quantity') }}</span>
                   <input
@@ -572,7 +576,10 @@ export class AdminGiveaways {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly Math = Math;
-  protected readonly qualities = ALBION_ITEM_QUALITIES;
+  protected readonly qualityOptions: readonly SelectOption[] = ALBION_ITEM_QUALITIES.map((grade) => ({
+    value: String(grade.id),
+    label: grade.label,
+  }));
   protected readonly liveLoading = signal(true);
   protected readonly liveFailed = signal(false);
   protected readonly live = signal<GiveawayView[]>([]);
@@ -748,11 +755,11 @@ export class AdminGiveaways {
   }
 
   protected numberValue(event: Event): number {
-    return Number((event.target as HTMLInputElement | HTMLSelectElement).value);
+    return Number((event.target as HTMLInputElement).value);
   }
 
-  protected onItemQuality(event: Event): void {
-    this.itemQuality.set(normalizeAlbionItemQuality(this.numberValue(event)));
+  protected onItemQuality(value: string): void {
+    this.itemQuality.set(normalizeAlbionItemQuality(Number(value)));
   }
 
   protected qualityName(quality: number | undefined): string {

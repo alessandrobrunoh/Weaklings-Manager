@@ -66,14 +66,18 @@ describe('regear new request', () => {
     const fixture = await setup(apiGet([event]));
     const root: HTMLElement = fixture.nativeElement;
 
-    const eventRadios = root.querySelectorAll<HTMLInputElement>('input[name="regear-event"]');
-    expect(eventRadios).toHaveLength(1);
-    expect(eventRadios[0].checked).toBe(true);
+    expect(root.querySelector('input[type="radio"]')).toBeNull();
 
-    const buildRadios = root.querySelectorAll<HTMLInputElement>('input[name="regear-build"]');
+    const eventRadios = root.querySelectorAll<HTMLButtonElement>('[role="radio"][data-group="regear-event"]');
+    expect(eventRadios).toHaveLength(1);
+    expect(eventRadios[0].getAttribute('aria-checked')).toBe('true');
+
+    const buildRadios = root.querySelectorAll<HTMLButtonElement>('[role="radio"][data-group="regear-build"]');
     expect(buildRadios).toHaveLength(2);
-    expect(buildRadios[0].checked).toBe(true);
-    expect(buildRadios[1].checked).toBe(false);
+    expect(buildRadios[0].getAttribute('aria-checked')).toBe('true');
+    expect(buildRadios[1].getAttribute('aria-checked')).toBe('false');
+    expect(buildRadios[0].tabIndex).toBe(0);
+    expect(buildRadios[1].tabIndex).toBe(-1);
     fixture.destroy();
   });
 

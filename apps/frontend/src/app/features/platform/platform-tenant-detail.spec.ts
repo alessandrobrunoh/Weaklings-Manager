@@ -175,7 +175,7 @@ describe('PlatformTenantDetail', () => {
     await settle();
     expect(api.get).toHaveBeenCalledWith('api/platform/tenants/111/features');
 
-    const checkbox = root().querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const checkbox = root().querySelector('app-checkbox input') as HTMLInputElement;
     expect(checkbox).toBeTruthy();
     expect(checkbox.checked).toBe(false);
     checkbox.click();

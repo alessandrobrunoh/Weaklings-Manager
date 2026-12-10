@@ -15,6 +15,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
@@ -78,7 +79,7 @@ interface EntryLook {
 @Component({
   selector: 'app-bank',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Dialog, EmptyState, ErrorState, Icon, Loading, PageHeader, PageStack, RouterLink, Select, Tabs],
+  imports: [Checkbox, Dialog, EmptyState, ErrorState, Icon, Loading, PageHeader, PageStack, RouterLink, Select, Tabs],
   styles: `
     :host {
       display: block;
@@ -650,8 +651,8 @@ interface EntryLook {
             } @else {
               <div class="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
                 @for (group of groupedRequestableCredits(); track group.key) {
-                  <label
-                    [attr.for]="'withdrawal-credit-' + group.primaryId"
+                  <!-- The whole card is a pointer target; the checkbox is the keyboard target. -->
+                  <div
                     class="flex min-h-12 cursor-pointer select-none items-center gap-2.5 rounded-lg border p-2.5 transition-colors"
                     [class.border-[var(--color-primary)]]="isWithdrawalGroupSelected(group)"
                     [class.bg-[var(--color-surface-2)]]="isWithdrawalGroupSelected(group)"
@@ -659,16 +660,18 @@ interface EntryLook {
                     [class.bg-[var(--color-surface-1)]]="!isWithdrawalGroupSelected(group)"
                     [class.opacity-50]="!canSelectWithdrawalGroup(group)"
                     [class.cursor-not-allowed]="!canSelectWithdrawalGroup(group)"
+                    (click)="onWithdrawalCardClick($event, group)"
                   >
-                    <input
-                      type="checkbox"
+                    <app-checkbox
+                      class="shrink-0"
                       name="transaction_ids"
-                      [id]="'withdrawal-credit-' + group.primaryId"
+                      [inputId]="'withdrawal-credit-' + group.primaryId"
+                      [label]="group.splitId ? t('bank.withdraw.split', { id: group.splitId }) : t('bank.withdraw.credit', { id: group.primaryId })"
+                      [labelHidden]="true"
                       [checked]="isWithdrawalGroupSelected(group)"
                       [disabled]="withdrawing() || !canSelectWithdrawalGroup(group)"
-                      aria-describedby="withdrawal-selection-hint"
-                      class="size-4 accent-[var(--color-primary)] shrink-0"
-                      (change)="toggleWithdrawalGroup(group)"
+                      ariaDescribedBy="withdrawal-selection-hint"
+                      (checkedChange)="toggleWithdrawalGroup(group)"
                     />
                     <span class="min-w-0 flex-1">
                       <span class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
@@ -701,7 +704,7 @@ interface EntryLook {
                       </span>
                       <span class="hint block">{{ t('bank.unit.silver') }}</span>
                     </span>
-                  </label>
+                  </div>
                 }
               </div>
             }
@@ -1028,6 +1031,17 @@ export class Bank {
       this.toSilverCents(this.withdrawalSelectionTotal()) + this.toSilverCents(group.amount) <=
       this.toSilverCents(this.withdrawalAvailableBalance())
     );
+  }
+
+  /** A click anywhere on a credit card toggles it, except on the checkbox, which toggles itself. */
+  protected onWithdrawalCardClick(event: MouseEvent, group: WithdrawalSelectableGroup): void {
+    if ((event.target as Element | null)?.closest('app-checkbox')) {
+      return;
+    }
+    if (this.withdrawing() || (!this.isWithdrawalGroupSelected(group) && !this.canSelectWithdrawalGroup(group))) {
+      return;
+    }
+    this.toggleWithdrawalGroup(group);
   }
 
   protected toggleWithdrawalGroup(group: WithdrawalSelectableGroup): void {

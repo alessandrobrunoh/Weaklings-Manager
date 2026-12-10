@@ -8,7 +8,7 @@
 
 - Selector `app-filter-bar`. Inputs: required `searchLabel` (accessible name of the search box and the `role="search"` region), `searchPlaceholder`, `query`, `activeCount` (facets in force, for the phone badge and the clear button).
 - Outputs: `queryChange: string` (also `''` from the inline clear-search button) and `clear: void` (drop every filter; the page resets its own state).
-- Slots: `[filterPrimary]` for one or two always-visible controls next to the search (Mine/Everyone, a segmented status switch); default content for the facets. Wrap a select as `<label class="filter-field"><span class="filter-field__label">Role</span><select class="select select--sm">` and a checkbox as `<label class="filter-check">`; both classes are global.
+- Slots: `[filterPrimary]` for one or two always-visible controls next to the search (Mine/Everyone, a segmented status switch); default content for the facets. Wrap a select as `<div class="filter-field"><span class="filter-field__label" id="role-label">Role</span><app-select size="sm" ariaLabelledBy="role-label" ...>` and use `app-checkbox` (or a `.switch`) for a toggle; no native selects or checkboxes. `.filter-field` and `.filter-check` are global.
 
 ## Invariants
 

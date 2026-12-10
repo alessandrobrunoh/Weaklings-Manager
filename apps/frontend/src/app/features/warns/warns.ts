@@ -33,6 +33,7 @@ import {
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { DateTimeInput } from '../../shared/components/datetime-input/datetime-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
@@ -40,6 +41,7 @@ import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
@@ -91,6 +93,7 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
     DatePipe,
     DataTable,
     DataTableCell,
+    DateTimeInput,
     Dialog,
     FilterBar,
     Icon,
@@ -99,6 +102,7 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
     PageHeader,
     PageStack,
     RouterLink,
+    Select,
     StatusChip,
     SummaryBand,
     Tabs,
@@ -349,35 +353,25 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
       <app-dialog [title]="t('warns.issueWarning')" (closed)="closeIssueForm()">
         <form id="warn-issue-form" class="grid gap-3 sm:grid-cols-2" (submit)="onIssueSubmit($event)">
           <p class="hint sm:col-span-2">{{ t('validation.requiredLegend') }}</p>
-          <label>
-            <span class="label">{{ t('warns.user') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
-            <select
-              class="select"
-              name="user_id"
-              autofocus
+          <div>
+            <label class="label" for="warn-issue-user">{{ t('warns.user') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></label>
+            <app-select
+              inputId="warn-issue-user"
+              [options]="memberOptions()"
               [value]="issueDraft().userId"
-              (change)="updateIssue('userId', $event)"
-              required
-            >
-              <option value="">{{ t('common.none') }}</option>
-              @for (user of members(); track user.id) {
-                <option [value]="user.id">{{ user.username }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            <span class="label">{{ t('warns.severity') }}</span>
-            <select
-              class="select"
-              name="severity"
+              [required]="true"
+              (valueChange)="setIssueField('userId', $event)"
+            />
+          </div>
+          <div>
+            <label class="label" for="warn-issue-severity">{{ t('warns.severity') }}</label>
+            <app-select
+              inputId="warn-issue-severity"
+              [options]="issueSeverityOptions()"
               [value]="issueDraft().severity"
-              (change)="updateIssue('severity', $event)"
-            >
-              <option value="note">{{ t('warns.severity.note') }}</option>
-              <option value="warn">{{ t('warns.severity.warn') }}</option>
-              <option value="strike">{{ t('warns.severity.strike') }}</option>
-            </select>
-          </label>
+              (valueChange)="setIssueField('severity', $event)"
+            />
+          </div>
           <label class="sm:col-span-2">
             <span class="label">{{ t('warns.reason') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
             <input
@@ -402,18 +396,16 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
             />
             <span class="hint" id="warn-multiplier-hint">{{ t('warns.multiplierHint') }}</span>
           </label>
-          <label>
-            <span class="label">{{ t('warns.expires') }} ({{ t('common.optional') }})</span>
-            <input
-              class="input"
-              name="multiplier_expires_at"
-              type="datetime-local"
-              aria-describedby="warn-expires-hint"
+          <div>
+            <label class="label" for="warn-issue-expires">{{ t('warns.expires') }} ({{ t('common.optional') }})</label>
+            <app-datetime-input
+              inputId="warn-issue-expires"
+              ariaDescribedBy="warn-expires-hint"
               [value]="issueDraft().expiresAt"
-              (input)="updateIssue('expiresAt', $event)"
+              (valueChange)="setIssueField('expiresAt', $event)"
             />
             <span class="hint" id="warn-expires-hint">{{ t('warns.expiresHint') }}</span>
-          </label>
+          </div>
         </form>
         <div dialogFooter>
           <button type="button" class="btn btn--ghost"(click)="closeIssueForm()">
@@ -514,6 +506,15 @@ export class Warns {
   protected readonly tabOptions = computed<TabOption[]>(() => [
     { id: 'register', label: this.t('warns.register') },
     { id: 'escalations', label: this.t('warns.escalations') },
+  ]);
+  protected readonly issueSeverityOptions = computed<SelectOption[]>(() => [
+    { value: 'note', label: this.t('warns.severity.note') },
+    { value: 'warn', label: this.t('warns.severity.warn') },
+    { value: 'strike', label: this.t('warns.severity.strike') },
+  ]);
+  protected readonly memberOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('common.none') },
+    ...this.members().map((user) => ({ value: String(user.id), label: user.username })),
   ]);
   protected readonly statusOptions = computed<TabOption[]>(() => [
     { id: 'all', label: this.t('common.all') },
@@ -732,7 +733,10 @@ export class Warns {
   }
 
   protected updateIssue(field: keyof IssueDraft, event: Event): void {
-    const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
+    this.setIssueField(field, (event.target as HTMLInputElement).value);
+  }
+
+  protected setIssueField(field: keyof IssueDraft, value: string): void {
     this.issueDraft.update((current) => ({ ...current, [field]: value }));
   }
 

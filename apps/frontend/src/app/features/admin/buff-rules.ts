@@ -84,7 +84,7 @@ export function canChangeAssignment(
   return assignment.source === 'manual' || canManage;
 }
 
-/** `YYYY-MM-DD` from a `<input type="date">` as the end of that local day, in RFC 3339. */
+/** `YYYY-MM-DD` from an `app-date-input` as the end of that local day, in RFC 3339. */
 export function endOfLocalDayIso(date: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
   if (!match) return null;

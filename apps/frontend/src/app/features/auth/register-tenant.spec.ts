@@ -229,8 +229,9 @@ describe('RegisterTenant', () => {
     fixture.detectChanges();
     expect(compiled.textContent).toContain('Fresh Guild');
 
-    const americas = compiled.querySelector('#region-americas') as HTMLInputElement;
-    americas.dispatchEvent(new Event('change'));
+    const americas = compiled.querySelector('#region-americas') as HTMLButtonElement;
+    expect(americas.getAttribute('role')).toBe('radio');
+    americas.click();
     fixture.detectChanges();
     const next = compiled.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(next.disabled).toBe(true);

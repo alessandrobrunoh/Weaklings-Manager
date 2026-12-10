@@ -134,7 +134,7 @@ describe('AdminAchievements', () => {
 
   it('shows retired definitions only with the filter on', async () => {
     const root = await render();
-    const toggle = root.querySelector('.filter-check input') as HTMLInputElement;
+    const toggle = root.querySelector('#achv-filter-archived') as HTMLInputElement;
     toggle.checked = true;
     toggle.dispatchEvent(new Event('change'));
     fixture.detectChanges();

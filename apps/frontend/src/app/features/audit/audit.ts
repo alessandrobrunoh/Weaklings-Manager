@@ -31,6 +31,8 @@ import {
   SearchableSelect,
   type SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select';
+import { DateInput } from '../../shared/components/date-input/date-input';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 
 export interface AuditLog {
@@ -215,6 +217,8 @@ function localDay(daysBack: number): string {
     RouterLink,
     FilterBar,
     SearchableSelect,
+    Select,
+    DateInput,
     Dialog,
   ],
   template: `
@@ -248,45 +252,61 @@ function localDay(daysBack: number): string {
           />
         </div>
 
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('audit.area') }}</span>
-          <select class="select select--sm" [value]="entityFilter()" (change)="onEntityChange($event)">
-            <option value="">{{ t('audit.filter.allAreas') }}</option>
-            @for (value of entityFilters; track value) {
-              <option [value]="value">{{ t(entityAreas[value].label) }}</option>
-            }
-          </select>
-        </label>
+        <div class="filter-field">
+          <label class="filter-field__label" for="audit-filter-entity">{{ t('audit.area') }}</label>
+          <app-select
+            inputId="audit-filter-entity"
+            size="sm"
+            [options]="entityOptions()"
+            [value]="entityFilter()"
+            (valueChange)="onEntityChange($event)"
+          />
+        </div>
 
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('audit.filter.action') }}</span>
-          <select class="select select--sm" [value]="actionFilter()" (change)="onActionChange($event)">
-            <option value="">{{ t('audit.filter.allActions') }}</option>
-            @for (value of actionFilters; track value) {
-              <option [value]="value">{{ t(actionLabels[value]) }}</option>
-            }
-          </select>
-        </label>
+        <div class="filter-field">
+          <label class="filter-field__label" for="audit-filter-action">{{ t('audit.filter.action') }}</label>
+          <app-select
+            inputId="audit-filter-action"
+            size="sm"
+            [options]="actionOptions()"
+            [value]="actionFilter()"
+            (valueChange)="onActionChange($event)"
+          />
+        </div>
 
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('audit.filter.period') }}</span>
-          <select class="select select--sm" [value]="period()" (change)="onPeriodChange($event)">
-            @for (option of periods; track option.value) {
-              <option [value]="option.value">{{ t(option.label) }}</option>
-            }
-          </select>
-        </label>
+        <div class="filter-field">
+          <label class="filter-field__label" for="audit-filter-period">{{ t('audit.filter.period') }}</label>
+          <app-select
+            inputId="audit-filter-period"
+            size="sm"
+            [options]="periodOptions()"
+            [value]="period()"
+            (valueChange)="onPeriodChange($event)"
+          />
+        </div>
 
         @if (period() === 'custom') {
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('audit.filter.from') }}</span>
-            <input type="date" class="input input--sm" [value]="dateFrom()" (change)="onDateChange('from', $event)" />
-          </label>
+          <div class="filter-field">
+            <label class="filter-field__label" for="audit-filter-from">{{ t('audit.filter.from') }}</label>
+            <app-date-input
+              inputId="audit-filter-from"
+              size="sm"
+              [value]="dateFrom()"
+              [max]="dateTo()"
+              (valueChange)="onDateChange('from', $event)"
+            />
+          </div>
 
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('audit.filter.to') }}</span>
-            <input type="date" class="input input--sm" [value]="dateTo()" (change)="onDateChange('to', $event)" />
-          </label>
+          <div class="filter-field">
+            <label class="filter-field__label" for="audit-filter-to">{{ t('audit.filter.to') }}</label>
+            <app-date-input
+              inputId="audit-filter-to"
+              size="sm"
+              [value]="dateTo()"
+              [min]="dateFrom()"
+              (valueChange)="onDateChange('to', $event)"
+            />
+          </div>
         }
 
         @if (period() !== 'any') {
@@ -385,11 +405,20 @@ export class Audit {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly actionFilters = ACTION_FILTERS;
-  protected readonly entityFilters = ENTITY_FILTERS;
   protected readonly actionLabels = ACTION_LABELS;
   protected readonly entityAreas = ENTITY_AREAS;
-  protected readonly periods = PERIODS;
+
+  protected readonly entityOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('audit.filter.allAreas') },
+    ...ENTITY_FILTERS.map((value) => ({ value, label: this.t(ENTITY_AREAS[value].label) })),
+  ]);
+  protected readonly actionOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('audit.filter.allActions') },
+    ...ACTION_FILTERS.map((value) => ({ value, label: this.t(ACTION_LABELS[value]) })),
+  ]);
+  protected readonly periodOptions = computed<SelectOption[]>(() =>
+    PERIODS.map((option) => ({ value: option.value, label: this.t(option.label) })),
+  );
 
   protected readonly logs = signal<AuditLog[]>([]);
   protected readonly totalItems = signal(0);
@@ -589,13 +618,13 @@ export class Audit {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  protected onActionChange(event: Event): void {
-    this.actionFilter.set((event.target as HTMLSelectElement).value);
+  protected onActionChange(value: string): void {
+    this.actionFilter.set(value);
     this.applyServerFilters();
   }
 
-  protected onEntityChange(event: Event): void {
-    this.entityFilter.set((event.target as HTMLSelectElement).value);
+  protected onEntityChange(value: string): void {
+    this.entityFilter.set(value);
     this.applyServerFilters();
   }
 
@@ -604,8 +633,7 @@ export class Audit {
     this.applyServerFilters();
   }
 
-  protected onPeriodChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onPeriodChange(value: string): void {
     this.period.set(isPeriod(value) ? value : 'any');
     if (this.period() !== 'custom') {
       this.dateFrom.set('');
@@ -614,8 +642,7 @@ export class Audit {
     this.syncUrl();
   }
 
-  protected onDateChange(which: 'from' | 'to', event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected onDateChange(which: 'from' | 'to', value: string): void {
     if (which === 'from') {
       this.dateFrom.set(value);
     } else {

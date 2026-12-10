@@ -18,8 +18,10 @@ import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { formatSignedPercent, toPercent } from '../../shared/components/buff-chips/buff-format';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
+import { ChoiceGroup, type ChoiceOption } from '../../shared/components/choice-group/choice-group';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
@@ -29,6 +31,7 @@ import {
   SearchableSelect,
   type SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
@@ -105,14 +108,17 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
   ],
   imports: [
     Checkbox,
+    ChoiceGroup,
     DataTable,
     DataTableCell,
+    DateInput,
     Dialog,
     FilterBar,
     Icon,
     Menu,
     PageHeader,
     SearchableSelect,
+    Select,
     StatusChip,
   ],
   template: `
@@ -141,10 +147,14 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
         >
           <label class="filter-field">
             <span class="filter-field__label">{{ t('admin.buffs.filter.status') }}</span>
-            <select class="select select--sm" data-filter="status" (change)="onStatusFilter($event)">
-              <option value="active" [selected]="activeOnly()">{{ t('admin.buffs.filter.active') }}</option>
-              <option value="all" [selected]="!activeOnly()">{{ t('admin.buffs.filter.all') }}</option>
-            </select>
+            <app-select
+              size="sm"
+              data-filter="status"
+              [options]="statusFilterOptions()"
+              [value]="activeOnly() ? 'active' : 'all'"
+              [ariaLabel]="t('admin.buffs.filter.status')"
+              (valueChange)="onStatusFilter($event)"
+            />
           </label>
           <div class="filter-field">
             <span class="filter-field__label">{{ t('admin.buffs.filter.member') }}</span>
@@ -163,14 +173,14 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           </div>
           <label class="filter-field">
             <span class="filter-field__label">{{ t('admin.buffs.filter.definition') }}</span>
-            <select class="select select--sm" data-filter="definition" (change)="onDefinitionFilter($event)">
-              <option value="" [selected]="filterDefinitionId() === null">{{ t('admin.buffs.filter.anyDefinition') }}</option>
-              @for (definition of definitions(); track definition.id) {
-                <option [value]="definition.id" [selected]="filterDefinitionId() === definition.id">
-                  {{ definition.name }}
-                </option>
-              }
-            </select>
+            <app-select
+              size="sm"
+              data-filter="definition"
+              [options]="definitionFilterOptions()"
+              [value]="filterDefinitionId() === null ? '' : '' + filterDefinitionId()"
+              [ariaLabel]="t('admin.buffs.filter.definition')"
+              (valueChange)="onDefinitionFilter($event)"
+            />
           </label>
         </app-filter-bar>
 
@@ -389,14 +399,15 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
                 {{ t('admin.buffs.field.definition') }}
                 <span style="color: var(--color-error)" aria-hidden="true">*</span>
               </span>
-              <select class="select" required data-field="definition" (change)="onAssignDefinition($event)">
-                <option value="" [selected]="assignDefinitionId() === null">{{ t('admin.buffs.field.pickDefinition') }}</option>
-                @for (definition of assignable(); track definition.id) {
-                  <option [value]="definition.id" [selected]="assignDefinitionId() === definition.id">
-                    {{ definition.name }} ({{ signed(definition.value_percent) }} · {{ targetLabel(definition.target) }})
-                  </option>
-                }
-              </select>
+              <app-select
+                data-field="definition"
+                [required]="true"
+                [options]="assignDefinitionOptions()"
+                [value]="assignDefinitionId() === null ? '' : '' + assignDefinitionId()"
+                [placeholder]="t('admin.buffs.field.pickDefinition')"
+                [ariaLabel]="t('admin.buffs.field.definition')"
+                (valueChange)="onAssignDefinition($event)"
+              />
               @if (assignable().length === 0 && !definitionsLoading()) {
                 <span class="hint">{{ t('admin.buffs.field.noAssignable') }}</span>
               } @else if (assignDefinition()?.description) {
@@ -435,42 +446,28 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
 
             <fieldset class="grid gap-2">
               <legend class="label">{{ t('admin.buffs.field.expiry') }}</legend>
-              <div class="flex flex-wrap gap-x-5 gap-y-2">
-                @if (!editing()) {
-                  <label class="inline-flex items-center gap-2 text-sm">
-                    <input type="radio" name="buff-expiry" value="default" [checked]="expiryMode() === 'default'" (change)="expiryMode.set('default')" />
-                    {{
-                      definition.default_duration_days
-                        ? t('admin.buffs.field.expiryDefault', { days: definition.default_duration_days })
-                        : t('admin.buffs.field.expiryDefaultNone')
-                    }}
-                  </label>
-                }
-                <label class="inline-flex items-center gap-2 text-sm">
-                  <input type="radio" name="buff-expiry" value="date" [checked]="expiryMode() === 'date'" (change)="expiryMode.set('date')" />
-                  {{ t('admin.buffs.field.expiryDate') }}
-                </label>
-                <label class="inline-flex items-center gap-2 text-sm">
-                  <input type="radio" name="buff-expiry" value="permanent" [checked]="expiryMode() === 'permanent'" (change)="expiryMode.set('permanent')" />
-                  {{ t('admin.buffs.field.expiryPermanent') }}
-                </label>
-              </div>
+              <app-choice-group
+                data-field="expiry"
+                [options]="expiryOptions()"
+                [value]="expiryMode()"
+                [ariaLabel]="t('admin.buffs.field.expiry')"
+                (valueChange)="expiryMode.set($any($event))"
+              />
               @if (expiryMode() === 'date') {
-                <label class="grid gap-1">
-                  <span class="label">{{ t('admin.buffs.field.expiresAt') }}</span>
-                  <input
-                    class="input"
-                    type="date"
+                <div class="grid gap-1">
+                  <label class="label" for="buff-assign-expires">{{ t('admin.buffs.field.expiresAt') }}</label>
+                  <app-date-input
+                    inputId="buff-assign-expires"
                     data-field="expires"
                     [min]="today()"
-                    [attr.aria-invalid]="assignTried() && !dateOk() ? 'true' : null"
+                    [invalid]="assignTried() && !dateOk()"
                     [value]="assignDate()"
-                    (input)="assignDate.set(inputValue($event))"
+                    (valueChange)="assignDate.set($event)"
                   />
                   @if (assignTried() && !dateOk()) {
                     <span class="text-xs" role="alert" style="color: var(--color-error)">{{ t('admin.buffs.error.date') }}</span>
                   }
-                </label>
+                </div>
               }
             </fieldset>
 
@@ -593,19 +590,26 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           </label>
           <label class="grid gap-1">
             <span class="label">{{ t('admin.buffs.def.kind') }}</span>
-            <select class="select" data-field="def-kind" [disabled]="!!editingDefinition()" (change)="patchDraft({ kind: $any(inputValue($event)) })">
-              <option value="buff" [selected]="draft().kind === 'buff'">{{ t('buffs.kind.buff') }}</option>
-              <option value="debuff" [selected]="draft().kind === 'debuff'">{{ t('buffs.kind.debuff') }}</option>
-            </select>
+            <app-select
+              data-field="def-kind"
+              [options]="kindOptions()"
+              [value]="draft().kind"
+              [disabled]="!!editingDefinition()"
+              [ariaLabel]="t('admin.buffs.def.kind')"
+              (valueChange)="patchDraft({ kind: $any($event) })"
+            />
             <span class="hint">{{ t('admin.buffs.def.kindHint') }}</span>
           </label>
           <label class="grid gap-1">
             <span class="label">{{ t('admin.buffs.def.target') }}</span>
-            <select class="select" data-field="def-target" [disabled]="!!editingDefinition()" (change)="patchDraft({ target: $any(inputValue($event)) })">
-              @for (target of targets; track target) {
-                <option [value]="target" [selected]="draft().target === target">{{ targetLabel(target) }}</option>
-              }
-            </select>
+            <app-select
+              data-field="def-target"
+              [options]="targetOptions()"
+              [value]="draft().target"
+              [disabled]="!!editingDefinition()"
+              [ariaLabel]="t('admin.buffs.def.target')"
+              (valueChange)="patchDraft({ target: $any($event) })"
+            />
             @if (draft().target === 'split_weight') {
               <span class="hint">{{ t('admin.buffs.def.splitHint') }}</span>
             }
@@ -648,11 +652,14 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           </label>
           <label class="grid gap-1">
             <span class="label">{{ t('admin.buffs.def.stacking') }}</span>
-            <select class="select" [disabled]="definitionIsSystem()" (change)="patchDraft({ stacking: $any(inputValue($event)) })">
-              @for (stacking of stackings; track stacking) {
-                <option [value]="stacking" [selected]="draft().stacking === stacking">{{ stackingLabel(stacking) }}</option>
-              }
-            </select>
+            <app-select
+              data-field="def-stacking"
+              [options]="stackingOptions()"
+              [value]="draft().stacking"
+              [disabled]="definitionIsSystem()"
+              [ariaLabel]="t('admin.buffs.def.stacking')"
+              (valueChange)="patchDraft({ stacking: $any($event) })"
+            />
           </label>
           <label class="grid gap-1">
             <span class="label">{{ t('admin.buffs.def.duration') }}</span>
@@ -803,6 +810,50 @@ export class AdminBuffs {
     { id: 'restore', label: this.t('admin.buffs.definitions.restore'), disabled: this.savingDefinition() },
   ]);
 
+  // ------------------------------------------------------- picker options
+  protected readonly statusFilterOptions = computed<SelectOption[]>(() => [
+    { value: 'active', label: this.t('admin.buffs.filter.active') },
+    { value: 'all', label: this.t('admin.buffs.filter.all') },
+  ]);
+  protected readonly definitionFilterOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('admin.buffs.filter.anyDefinition') },
+    ...this.definitions().map((definition) => ({ value: String(definition.id), label: definition.name })),
+  ]);
+  protected readonly assignDefinitionOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('admin.buffs.field.pickDefinition') },
+    ...this.assignable().map((definition) => ({
+      value: String(definition.id),
+      label: `${definition.name} (${this.signed(definition.value_percent)} · ${this.targetLabel(definition.target)})`,
+    })),
+  ]);
+  protected readonly expiryOptions = computed<ChoiceOption[]>(() => {
+    const definition = this.assignDefinition();
+    const options: ChoiceOption[] = [];
+    if (!this.editing()) {
+      options.push({
+        id: 'default',
+        label: definition?.default_duration_days
+          ? this.t('admin.buffs.field.expiryDefault', { days: definition.default_duration_days })
+          : this.t('admin.buffs.field.expiryDefaultNone'),
+      });
+    }
+    options.push(
+      { id: 'date', label: this.t('admin.buffs.field.expiryDate') },
+      { id: 'permanent', label: this.t('admin.buffs.field.expiryPermanent') },
+    );
+    return options;
+  });
+  protected readonly kindOptions = computed<SelectOption[]>(() => [
+    { value: 'buff', label: this.t('buffs.kind.buff') },
+    { value: 'debuff', label: this.t('buffs.kind.debuff') },
+  ]);
+  protected readonly targetOptions = computed<SelectOption[]>(() =>
+    this.targets.map((target) => ({ value: target, label: this.targetLabel(target) })),
+  );
+  protected readonly stackingOptions = computed<SelectOption[]>(() =>
+    this.stackings.map((stacking) => ({ value: stacking, label: this.stackingLabel(stacking) })),
+  );
+
   private filterSearchTimer: ReturnType<typeof setTimeout> | null = null;
   private assignSearchTimer: ReturnType<typeof setTimeout> | null = null;
   private memberSearchRequest = 0;
@@ -869,7 +920,7 @@ export class AdminBuffs {
   }
 
   protected inputValue(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
+    return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
   }
 
   protected targetLabel(target: BuffTarget): string {
@@ -916,13 +967,12 @@ export class AdminBuffs {
 
   // ------------------------------------------------------------------ filters
 
-  protected onStatusFilter(event: Event): void {
-    this.activeOnly.set(this.inputValue(event) !== 'all');
+  protected onStatusFilter(value: string): void {
+    this.activeOnly.set(value !== 'all');
     void this.loadAssignments();
   }
 
-  protected onDefinitionFilter(event: Event): void {
-    const value = this.inputValue(event);
+  protected onDefinitionFilter(value: string): void {
     this.filterDefinitionId.set(value ? Number(value) : null);
   }
 
@@ -995,8 +1045,7 @@ export class AdminBuffs {
     }, MEMBER_SEARCH_DEBOUNCE_MS);
   }
 
-  protected onAssignDefinition(event: Event): void {
-    const value = this.inputValue(event);
+  protected onAssignDefinition(value: string): void {
     const id = value ? Number(value) : null;
     this.assignDefinitionId.set(id);
     const definition = this.definitions().find((item) => item.id === id);

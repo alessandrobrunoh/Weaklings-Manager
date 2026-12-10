@@ -26,6 +26,7 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { Icon } from '../../shared/components/icon/icon';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { AdminActivityIcon } from './admin-activity-icon';
 import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
@@ -54,6 +55,7 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
     Loading,
     Menu,
     RouterLink,
+    Select,
     SummaryBand,
   ],
   template: `
@@ -102,27 +104,28 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
               <form class="act-panel__body grid gap-4" (submit)="onSaveIsland($event)">
                 <p class="hint">{{ t('validation.requiredLegend') }}</p>
                 <div class="grid gap-4 sm:grid-cols-2">
-                  <label class="block">
-                    <span class="label">{{ t('admin.islands.kind') }}</span>
-                    <select class="select" [value]="editKind()" (change)="onEditKindChange($event)">
-                      <option value="city">{{ t('splits.kind.city') }}</option>
-                      <option value="hideout">{{ t('splits.kind.hideout') }}</option>
-                    </select>
-                  </label>
+                  <div class="block">
+                    <label class="label" for="island-detail-kind">{{ t('admin.islands.kind') }}</label>
+                    <app-select
+                      inputId="island-detail-kind"
+                      data-field="kind"
+                      [options]="kindOptions()"
+                      [value]="editKind()"
+                      (valueChange)="onEditKindChange($event)"
+                    />
+                  </div>
 
                   @if (editKind() === 'city') {
-                    <label class="block">
-                      <span class="label">{{ t('admin.islands.location') }}</span>
-                      <select
-                        class="select"
+                    <div class="block">
+                      <label class="label" for="island-detail-city">{{ t('admin.islands.location') }}</label>
+                      <app-select
+                        inputId="island-detail-city"
+                        data-field="city"
+                        [options]="cityOptions()"
                         [value]="editCity()"
-                        (change)="onEditCityChange($event)"
-                      >
-                        @for (city of islandCities; track city) {
-                          <option [value]="city">{{ cityLabel(city) }}</option>
-                        }
-                      </select>
-                    </label>
+                        (valueChange)="onEditCityChange($event)"
+                      />
+                    </div>
                   } @else {
                     <label class="block">
                       <span class="label">{{ t('admin.islands.zone') }}</span>
@@ -377,6 +380,13 @@ export class AdminIslandDetail {
   );
 
   protected readonly islandCities = ISLAND_CITIES;
+  protected readonly kindOptions = computed<SelectOption[]>(() => [
+    { value: 'city', label: this.t('splits.kind.city') },
+    { value: 'hideout', label: this.t('splits.kind.hideout') },
+  ]);
+  protected readonly cityOptions = computed<SelectOption[]>(() =>
+    this.islandCities.map((city) => ({ value: city, label: this.cityLabel(city) })),
+  );
   protected readonly noMenuItems = NO_MENU_ITEMS;
   protected readonly noTabsLabel: TranslationKey = 'admin.islands.detail.noTabs';
 
@@ -535,8 +545,8 @@ export class AdminIslandDetail {
     return locationPlace(this.t, island);
   }
 
-  protected onEditKindChange(event: Event): void {
-    this.editKind.set((event.target as HTMLSelectElement).value as SplitLocationKind);
+  protected onEditKindChange(value: string): void {
+    this.editKind.set(value as SplitLocationKind);
   }
 
   protected onEditZoneChange(event: Event): void {
@@ -568,8 +578,8 @@ export class AdminIslandDetail {
     }
   }
 
-  protected onEditCityChange(event: Event): void {
-    this.editCity.set((event.target as HTMLSelectElement).value as SplitIslandCity);
+  protected onEditCityChange(value: string): void {
+    this.editCity.set(value as SplitIslandCity);
   }
 
   protected onEditNameChange(event: Event): void {

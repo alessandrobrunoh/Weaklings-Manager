@@ -350,7 +350,7 @@ describe('TimelineEditor', () => {
 
     it('drops the overlay when the run is hidden', async () => {
       const checkbox = fixture.nativeElement.querySelector(
-        'input[type="checkbox"]',
+        'app-checkbox input',
       ) as HTMLInputElement;
       checkbox.checked = false;
       checkbox.dispatchEvent(new Event('change'));

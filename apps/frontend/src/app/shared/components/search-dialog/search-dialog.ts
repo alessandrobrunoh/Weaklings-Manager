@@ -13,11 +13,14 @@ import {
 import { TranslateService } from '../../../core/services/translate.service';
 import type { TranslationKey } from '../../../i18n/en';
 import type { OwnershipScope } from '../../data/ownership-scope';
+import { DateInput } from '../date-input/date-input';
 import { Dialog } from '../dialog/dialog';
 import { EmptyState } from '../empty-state/empty-state';
 import { Icon } from '../icon/icon';
 import { Loading } from '../loading/loading';
 import { OwnershipScopeToggle } from '../ownership-scope-toggle/ownership-scope-toggle';
+
+let nextSearchDialogId = 0;
 
 export interface SearchDialogOption {
   id: string | number;
@@ -36,7 +39,7 @@ export interface SearchDialogOption {
 @Component({
   selector: 'app-search-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Dialog, Icon, Loading, EmptyState, OwnershipScopeToggle],
+  imports: [DateInput, Dialog, Icon, Loading, EmptyState, OwnershipScopeToggle],
   template: `
     <app-dialog [title]="title()" (closed)="close.emit()">
       <div class="grid gap-3">
@@ -61,24 +64,24 @@ export interface SearchDialogOption {
 
         @if (showDateFilters()) {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label>
-              <span class="label">{{ t('common.date') }} From</span>
-              <input
-                type="date"
-                class="input"
+            <div>
+              <label class="label" [for]="dateFromId">{{ t('common.date') }} From</label>
+              <app-date-input
+                [inputId]="dateFromId"
                 [value]="dateFrom()"
-                (input)="onDateFromChange($event)"
+                [max]="dateTo()"
+                (valueChange)="onDateFromChange($event)"
               />
-            </label>
-            <label>
-              <span class="label">{{ t('common.date') }} To</span>
-              <input
-                type="date"
-                class="input"
+            </div>
+            <div>
+              <label class="label" [for]="dateToId">{{ t('common.date') }} To</label>
+              <app-date-input
+                [inputId]="dateToId"
                 [value]="dateTo()"
-                (input)="onDateToChange($event)"
+                [min]="dateFrom()"
+                (valueChange)="onDateToChange($event)"
               />
-            </label>
+            </div>
           </div>
         }
 
@@ -154,6 +157,9 @@ export class SearchDialog {
   protected readonly searchQuery = signal('');
   protected readonly dateFrom = signal('');
   protected readonly dateTo = signal('');
+  private readonly instanceId = ++nextSearchDialogId;
+  protected readonly dateFromId = `search-dialog-${this.instanceId}-from`;
+  protected readonly dateToId = `search-dialog-${this.instanceId}-to`;
 
   private readonly searchInputEl = viewChild<ElementRef<HTMLInputElement>>('searchInputEl');
   private readonly translate = inject(TranslateService);
@@ -171,13 +177,13 @@ export class SearchDialog {
     this.emitChange();
   }
 
-  protected onDateFromChange(event: Event): void {
-    this.dateFrom.set((event.target as HTMLInputElement).value);
+  protected onDateFromChange(value: string): void {
+    this.dateFrom.set(value);
     this.emitChange();
   }
 
-  protected onDateToChange(event: Event): void {
-    this.dateTo.set((event.target as HTMLInputElement).value);
+  protected onDateToChange(value: string): void {
+    this.dateTo.set(value);
     this.emitChange();
   }
 

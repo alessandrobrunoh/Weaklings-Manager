@@ -23,6 +23,7 @@ import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { AdminActivityIcon } from './admin-activity-icon';
 import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import {
@@ -43,7 +44,7 @@ import { ISLAND_CITIES, locationFee, locationKind, locationPlace } from '../spli
 @Component({
   selector: 'app-admin-islands',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AdminActivityIcon, Dialog, EmptyState, ErrorState, Icon, Loading, Menu, PageHeader, RouterLink],
+  imports: [AdminActivityIcon, Dialog, EmptyState, ErrorState, Icon, Loading, Menu, PageHeader, RouterLink, Select],
   styles: [
     COMPACT_FEATURE_STYLES,
     ADMIN_ACTIVITY_STYLES,
@@ -238,23 +239,27 @@ import { ISLAND_CITIES, locationFee, locationKind, locationPlace } from '../spli
       <app-dialog [title]="t('admin.islands.create')" (closed)="closeCreate()">
         <form id="create-island-form" class="grid gap-4" (submit)="onCreateIsland($event)">
           <p class="hint">{{ t('validation.requiredLegend') }}</p>
-          <label>
-            <span class="label">{{ t('admin.islands.kind') }}</span>
-            <select class="select" [value]="newIslandKind()" (change)="onNewIslandKind($event)">
-              <option value="city">{{ t('splits.kind.city') }}</option>
-              <option value="hideout">{{ t('splits.kind.hideout') }}</option>
-            </select>
-            <span class="hint mt-1 block">{{ t('admin.islands.kindHint') }}</span>
-          </label>
+          <div>
+            <label class="label" for="create-island-kind">{{ t('admin.islands.kind') }}</label>
+            <app-select
+              inputId="create-island-kind"
+              ariaDescribedBy="create-island-kind-hint"
+              [options]="kindOptions()"
+              [value]="newIslandKind()"
+              (valueChange)="onNewIslandKind($event)"
+            />
+            <span id="create-island-kind-hint" class="hint mt-1 block">{{ t('admin.islands.kindHint') }}</span>
+          </div>
           @if (newIslandKind() === 'city') {
-            <label>
-              <span class="label">{{ t('admin.islands.location') }}</span>
-              <select class="select" [value]="newIslandCity()" (change)="onNewIslandCity($event)">
-                @for (city of islandCities; track city) {
-                  <option [value]="city">{{ cityLabel(city) }}</option>
-                }
-              </select>
-            </label>
+            <div>
+              <label class="label" for="create-island-city">{{ t('admin.islands.location') }}</label>
+              <app-select
+                inputId="create-island-city"
+                [options]="cityOptions()"
+                [value]="newIslandCity()"
+                (valueChange)="onNewIslandCity($event)"
+              />
+            </div>
           } @else {
             <label>
               <span class="label">{{ t('admin.islands.zone') }}</span>
@@ -311,26 +316,25 @@ import { ISLAND_CITIES, locationFee, locationKind, locationPlace } from '../spli
       <app-dialog [title]="t('admin.islands.editTitle')" size="sm" (closed)="closeEdit()">
         <form id="edit-island-form" class="grid gap-4" (submit)="onEditIsland($event)">
           <p class="hint">{{ t('validation.requiredLegend') }}</p>
-          <label class="block">
-            <span class="label">{{ t('admin.islands.kind') }}</span>
-            <select class="select" [value]="editIslandKind()" (change)="onEditIslandKind($event)">
-              <option value="city">{{ t('splits.kind.city') }}</option>
-              <option value="hideout">{{ t('splits.kind.hideout') }}</option>
-            </select>
-          </label>
+          <div class="block">
+            <label class="label" for="edit-island-kind">{{ t('admin.islands.kind') }}</label>
+            <app-select
+              inputId="edit-island-kind"
+              [options]="kindOptions()"
+              [value]="editIslandKind()"
+              (valueChange)="onEditIslandKind($event)"
+            />
+          </div>
           @if (editIslandKind() === 'city') {
-            <label class="block">
-              <span class="label">{{ t('admin.islands.location') }}</span>
-              <select
-                class="select"
+            <div class="block">
+              <label class="label" for="edit-island-city">{{ t('admin.islands.location') }}</label>
+              <app-select
+                inputId="edit-island-city"
+                [options]="cityOptions()"
                 [value]="editIslandCity()"
-                (change)="onEditIslandCity($event)"
-              >
-                @for (city of islandCities; track city) {
-                  <option [value]="city">{{ cityLabel(city) }}</option>
-                }
-              </select>
-            </label>
+                (valueChange)="onEditIslandCity($event)"
+              />
+            </div>
           } @else {
             <label class="block">
               <span class="label">{{ t('admin.islands.zone') }}</span>
@@ -395,6 +399,13 @@ export class AdminIslands {
   private readonly translate = inject(TranslateService);
 
   protected readonly islandCities = ISLAND_CITIES;
+  protected readonly kindOptions = computed<SelectOption[]>(() => [
+    { value: 'city', label: this.t('splits.kind.city') },
+    { value: 'hideout', label: this.t('splits.kind.hideout') },
+  ]);
+  protected readonly cityOptions = computed<SelectOption[]>(() =>
+    this.islandCities.map((city) => ({ value: city, label: this.cityLabel(city) })),
+  );
   protected readonly islands = signal<SplitIsland[]>([]);
   protected readonly canMutateCatalog = computed(
     () => this.auth.profile()?.tenant_kind !== 'alliance',
@@ -490,16 +501,16 @@ export class AdminIslands {
     return locationPlace(this.t, island);
   }
 
-  protected onNewIslandKind(event: Event): void {
-    this.newIslandKind.set((event.target as HTMLSelectElement).value as SplitLocationKind);
+  protected onNewIslandKind(value: string): void {
+    this.newIslandKind.set(value as SplitLocationKind);
   }
 
   protected onNewIslandZone(event: Event): void {
     this.newIslandZone.set((event.target as HTMLInputElement).value);
   }
 
-  protected onEditIslandKind(event: Event): void {
-    this.editIslandKind.set((event.target as HTMLSelectElement).value as SplitLocationKind);
+  protected onEditIslandKind(value: string): void {
+    this.editIslandKind.set(value as SplitLocationKind);
   }
 
   protected onEditIslandZone(event: Event): void {
@@ -551,8 +562,8 @@ export class AdminIslands {
     }
   }
 
-  protected onEditIslandCity(event: Event): void {
-    this.editIslandCity.set((event.target as HTMLSelectElement).value as SplitIslandCity);
+  protected onEditIslandCity(value: string): void {
+    this.editIslandCity.set(value as SplitIslandCity);
   }
 
   protected onEditIslandName(event: Event): void {
@@ -593,8 +604,8 @@ export class AdminIslands {
     }
   }
 
-  protected onNewIslandCity(event: Event): void {
-    this.newIslandCity.set((event.target as HTMLSelectElement).value as SplitIslandCity);
+  protected onNewIslandCity(value: string): void {
+    this.newIslandCity.set(value as SplitIslandCity);
   }
 
   protected onNewIslandName(event: Event): void {

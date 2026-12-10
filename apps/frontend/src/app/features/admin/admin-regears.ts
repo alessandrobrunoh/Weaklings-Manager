@@ -106,6 +106,7 @@ const POOL_FIELDS: ReadonlyArray<{ field: NumberField; id: string; labelKey: Tra
       border-radius: var(--radius-lg);
       background: var(--color-surface-muted);
       color: var(--color-text);
+      font: inherit;
       font-size: var(--ui-text-sm);
       font-weight: 600;
       text-align: center;
@@ -119,7 +120,7 @@ const POOL_FIELDS: ReadonlyArray<{ field: NumberField; id: string; labelKey: Tra
       border-color: color-mix(in oklab, var(--color-success) 34%, transparent);
       background: color-mix(in oklab, var(--color-success) 6%, transparent);
     }
-    .regear-slot:has(input:focus-visible) {
+    .regear-slot:focus-visible {
       outline: var(--focus-ring);
       outline-offset: var(--focus-ring-offset);
     }
@@ -238,14 +239,15 @@ const POOL_FIELDS: ReadonlyArray<{ field: NumberField; id: string; labelKey: Tra
             <div class="regear-slots">
               @for (slot of slotBits; track slot.key) {
                 @let on = isSlotEnabled(s.enabled_slots_mask, slot.bit);
-                <label class="regear-slot" [class.regear-slot--on]="on">
-                  <input
-                    class="sr-only"
-                    type="checkbox"
-                    [id]="'regear-slot-' + slot.key"
-                    [checked]="on"
-                    (change)="onSlotChange(slot.bit, $event)"
-                  />
+                <button
+                  type="button"
+                  role="checkbox"
+                  class="regear-slot"
+                  [class.regear-slot--on]="on"
+                  [id]="'regear-slot-' + slot.key"
+                  [attr.aria-checked]="on"
+                  (click)="toggleSlot(slot.bit, !on)"
+                >
                   <img class="regear-slot__icon" [src]="slotIcon(slot)" alt="" width="48" height="48" loading="lazy" />
                   <span>{{ t(slot.labelKey) }}</span>
                   <span class="regear-slot__box" aria-hidden="true">
@@ -253,7 +255,7 @@ const POOL_FIELDS: ReadonlyArray<{ field: NumberField; id: string; labelKey: Tra
                       <app-icon name="check" size="0.875rem" />
                     }
                   </span>
-                </label>
+                </button>
               }
             </div>
           </section>
@@ -313,10 +315,6 @@ export class AdminRegears {
       }
     }
     return `${count} / ${this.slotBits.length}`;
-  }
-
-  protected onSlotChange(bit: number, event: Event): void {
-    this.toggleSlot(bit, (event.target as HTMLInputElement).checked);
   }
 
   protected toggleSlot(bit: number, checked: boolean): void {

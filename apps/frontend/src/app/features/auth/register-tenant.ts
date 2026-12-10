@@ -100,46 +100,51 @@ const STEP_COUNT = 3;
                     (input)="onDisplayName($event)"
                   />
                 </label>
-                <fieldset class="auth-choices">
-                  <legend class="label">
+                <div class="auth-choices">
+                  <span class="label" id="register-kind-label">
                     {{ t('register.kind') }} <span class="auth-required" aria-hidden="true">*</span>
-                  </legend>
-                  <div class="auth-tiles">
-                    <label class="auth-tile" for="kind-guild">
-                      <input
-                        type="radio"
-                        name="kind"
-                        id="kind-guild"
-                        value="guild"
-                        required
-                        [checked]="kind() === 'guild'"
-                        (change)="kind.set('guild')"
-                      />
+                  </span>
+                  <div
+                    class="auth-tiles"
+                    role="radiogroup"
+                    aria-labelledby="register-kind-label"
+                    aria-required="true"
+                    (keydown)="onRadioKeydown($event)"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      class="auth-tile"
+                      id="kind-guild"
+                      [attr.aria-checked]="kind() === 'guild'"
+                      [attr.tabindex]="kind() === 'guild' ? 0 : -1"
+                      (click)="kind.set('guild')"
+                    >
                       <span class="auth-tile__head" aria-hidden="true">
                         <span class="auth-tile__icon"><app-icon name="shield" size="1.125rem" /></span>
                         <app-icon class="auth-tile__check" name="check" size="1.125rem" />
                       </span>
                       <span class="auth-tile__title">{{ t('register.kind.guild') }}</span>
                       <span class="auth-tile__hint">{{ t('register.kind.guild_hint') }}</span>
-                    </label>
-                    <label class="auth-tile" for="kind-alliance">
-                      <input
-                        type="radio"
-                        name="kind"
-                        id="kind-alliance"
-                        value="alliance"
-                        [checked]="kind() === 'alliance'"
-                        (change)="kind.set('alliance')"
-                      />
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      class="auth-tile"
+                      id="kind-alliance"
+                      [attr.aria-checked]="kind() === 'alliance'"
+                      [attr.tabindex]="kind() === 'alliance' ? 0 : -1"
+                      (click)="kind.set('alliance')"
+                    >
                       <span class="auth-tile__head" aria-hidden="true">
                         <span class="auth-tile__icon"><app-icon name="users" size="1.125rem" /></span>
                         <app-icon class="auth-tile__check" name="check" size="1.125rem" />
                       </span>
                       <span class="auth-tile__title">{{ t('register.kind.alliance') }}</span>
                       <span class="auth-tile__hint">{{ t('register.kind.alliance_hint') }}</span>
-                    </label>
+                    </button>
                   </div>
-                </fieldset>
+                </div>
                 @if (kind() === 'alliance') {
                   <p class="hint">{{ t('register.memberGuildsAfterAlliance') }}</p>
                 }
@@ -152,23 +157,29 @@ const STEP_COUNT = 3;
               </form>
             } @else if (step() === 2 && kind() === 'alliance') {
               <form class="auth-stack" ngNativeValidate (submit)="nextFromAlliance($event)">
-                <fieldset class="auth-choices">
-                  <legend class="label">{{ t('register.region') }}</legend>
-                  <div class="auth-pills">
+                <div class="auth-choices">
+                  <span class="label" id="alliance-region-label">{{ t('register.region') }}</span>
+                  <div
+                    class="auth-pills"
+                    role="radiogroup"
+                    aria-labelledby="alliance-region-label"
+                    (keydown)="onRadioKeydown($event)"
+                  >
                     @for (region of regions; track region.id) {
-                      <label class="auth-pill" [attr.for]="'alliance-region-' + region.id">
-                        <input
-                          type="radio"
-                          name="alliance-region"
-                          [id]="'alliance-region-' + region.id"
-                          [checked]="regionId() === region.id"
-                          (change)="selectRegion(region.id)"
-                        />
-                        <span>{{ t(region.labelKey) }}</span>
-                      </label>
+                      <button
+                        type="button"
+                        role="radio"
+                        class="auth-pill"
+                        [id]="'alliance-region-' + region.id"
+                        [attr.aria-checked]="regionId() === region.id"
+                        [attr.tabindex]="regionId() === region.id ? 0 : -1"
+                        (click)="selectRegion(region.id)"
+                      >
+                        {{ t(region.labelKey) }}
+                      </button>
                     }
                   </div>
-                </fieldset>
+                </div>
                 <label class="auth-field" for="albion-alliance-search">
                   <span class="label">{{ t('register.albionAlliance') }}</span>
                   <input
@@ -242,27 +253,32 @@ const STEP_COUNT = 3;
             } @else if (step() === 2) {
               <form class="auth-stack" ngNativeValidate (submit)="nextFromAlbion($event)">
                 <p class="hint">{{ t('validation.requiredLegend') }}</p>
-                <fieldset class="auth-choices">
-                  <legend class="label">
+                <div class="auth-choices">
+                  <span class="label" id="guild-region-label">
                     {{ t('register.region') }} <span class="auth-required" aria-hidden="true">*</span>
-                  </legend>
-                  <div class="auth-pills">
+                  </span>
+                  <div
+                    class="auth-pills"
+                    role="radiogroup"
+                    aria-labelledby="guild-region-label"
+                    aria-required="true"
+                    (keydown)="onRadioKeydown($event)"
+                  >
                     @for (region of regions; track region.id) {
-                      <label class="auth-pill" [attr.for]="'region-' + region.id">
-                        <input
-                          type="radio"
-                          name="region"
-                          required
-                          [id]="'region-' + region.id"
-                          [value]="region.id"
-                          [checked]="regionId() === region.id"
-                          (change)="selectRegion(region.id)"
-                        />
-                        <span>{{ t(region.labelKey) }}</span>
-                      </label>
+                      <button
+                        type="button"
+                        role="radio"
+                        class="auth-pill"
+                        [id]="'region-' + region.id"
+                        [attr.aria-checked]="regionId() === region.id"
+                        [attr.tabindex]="regionId() === region.id ? 0 : -1"
+                        (click)="selectRegion(region.id)"
+                      >
+                        {{ t(region.labelKey) }}
+                      </button>
                     }
                   </div>
-                </fieldset>
+                </div>
                 <label class="auth-field" for="albion-guild-search">
                   <span class="label">{{ t('register.albionGuild') }}</span>
                   <input
@@ -492,6 +508,28 @@ export class RegisterTenant implements OnInit {
     const value = (event.target as HTMLInputElement).value;
     this.searchQ.set(value);
     this.searchGuilds(value);
+  }
+
+  /**
+   * Radio-group keyboard pattern for the kind tiles and region pills: the arrow keys move focus
+   * and the choice together, wrapping at the ends.
+   */
+  protected onRadioKeydown(event: KeyboardEvent): void {
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    if (!forward && !backward) {
+      return;
+    }
+    const group = event.currentTarget as HTMLElement;
+    const radios = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
+    const index = radios.indexOf(event.target as HTMLElement);
+    if (index < 0 || radios.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = radios[(index + (forward ? 1 : -1) + radios.length) % radios.length];
+    next.focus();
+    next.click();
   }
 
   /** A guild id is only meaningful in the region it was searched in. */

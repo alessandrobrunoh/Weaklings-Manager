@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +10,14 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
+import { Select } from '../../shared/components/select/select';
 import { AdminIslandDetail } from './admin-island-detail';
+
+/** Picks a value in the `app-select` marked `data-field`, through its output. */
+function pick(fixture: ComponentFixture<AdminIslandDetail>, field: string, value: string): void {
+  const select = fixture.debugElement.query(By.css(`app-select[data-field="${field}"]`)).componentInstance as Select;
+  select.valueChange.emit(value);
+}
 
 const mockIsland: SplitIsland = {
   id: 42,
@@ -144,7 +152,7 @@ describe('AdminIslandDetail', () => {
   it('marks required island and tab names without marking sort order', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const overview = compiled.querySelector('form') as HTMLFormElement;
-    const name = overview.querySelector('input') as HTMLInputElement;
+    const name = overview.querySelector('input[type="text"]') as HTMLInputElement;
     expect(overview.textContent).toContain('validation.requiredLegend');
     expect(name.required).toBe(true);
     expect(name.labels?.[0]?.querySelector('[aria-hidden="true"]')?.textContent).toBe('*');
@@ -172,10 +180,8 @@ describe('AdminIslandDetail', () => {
     nameInput.value = 'Renamed Island';
     nameInput.dispatchEvent(new Event('input'));
 
-    // The first select is the location kind; the second one picks the city.
-    const select = fixture.nativeElement.querySelectorAll('select')[1] as HTMLSelectElement;
-    select.value = 'caerleon';
-    select.dispatchEvent(new Event('change'));
+    // The first picker is the location kind; the second one picks the city.
+    pick(fixture, 'city', 'caerleon');
 
     fixture.detectChanges();
     await fixture.whenStable();
@@ -193,9 +199,7 @@ describe('AdminIslandDetail', () => {
   it('turns the location into a hideout with a zone', async () => {
     api.patch.mockReturnValue(of({ ...mockIsland, kind: 'hideout', city: null, zone: 'Bleachskull' }));
 
-    const kindSelect = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    kindSelect.value = 'hideout';
-    kindSelect.dispatchEvent(new Event('change'));
+    pick(fixture, 'kind', 'hideout');
     fixture.detectChanges();
     fixture.componentInstance['editZone'].set(' Bleachskull ');
 

@@ -8,7 +8,7 @@ All five pages share one layout (`auth-layout.styles.ts`), after the "Member · 
 
 - Desktop (64rem and up): a split screen. The left ~57% is the brand art panel (`AuthArt`, `auth-art.ts`): the full guild logo (`/brand/logo-hero.webp`) and a letter-spaced tagline on the darkest ground. It stays fixed while the right panel scrolls, and keeps its dark ground in both themes. The right panel holds one column of content (max 520px), left-aligned and vertically centred: an 800-weight title, an 18px lede, the content, then small notes.
 - Phone: the art collapses into a short band above the content (smaller on every page but login, via `[compact]`), and the content has a 16px gutter. The layout works at 390px without horizontal page scroll.
-- Shared pieces: `.auth-cta` (the large Discord/primary button, 440px), `.auth-note` (small icon + muted line), `.auth-banner` (inline feedback banner, error by default, `--warning` and `--info` variants), `.auth-row` (rounded server/search rows), `.auth-tile` (choice tiles with a hidden native radio), `.auth-pill` (radio pills for the region), `.auth-steps` (wizard progress), `.auth-review` (review list) and `.auth-actions` (`--split` puts the primary on the right). One primary action per page.
+- Shared pieces: `.auth-cta` (the large Discord/primary button, 440px), `.auth-note` (small icon + muted line), `.auth-banner` (inline feedback banner, error by default, `--warning` and `--info` variants), `.auth-row` (rounded server/search rows), `.auth-tile` (choice tiles, `role="radio"` buttons), `.auth-pill` (radio pills for the region, `role="radio"` buttons), `.auth-steps` (wizard progress), `.auth-review` (review list) and `.auth-actions` (`--split` puts the primary on the right). One primary action per page.
 
 ## Interface
 
@@ -25,7 +25,7 @@ All five pages share one layout (`auth-layout.styles.ts`), after the "Member · 
 - Server selection calls `selectTenant` and navigates to `/dashboard` on success.
 - Registration failures show `register.submitFailed`; the API error text is never shown.
 - Picked search results are exposed with `aria-pressed`; the chosen region drops any picked guild or alliance.
-- Tiles and pills keep native radio inputs (visually hidden), so `required` and keyboard selection work.
+- Tiles and pills are custom radio groups (`role="radiogroup"` of `role="radio"` buttons with `aria-checked`, one Tab stop on the chosen option, arrow keys move and choose). No native radio inputs; kind and region always have a default, so the groups can never be empty.
 
 ## Side Effects
 

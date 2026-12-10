@@ -48,6 +48,7 @@ import { EmptyState } from '../empty-state/empty-state';
 import { ErrorState } from '../error-state/error-state';
 import { Icon } from '../icon/icon';
 import { Loading } from '../loading/loading';
+import { Select, type SelectOption } from '../select/select';
 
 const PROFICIENCY_LABEL: Readonly<Record<WeaponProficiency, TranslationKey>> = {
   main: 'weapons.proficiency.main',
@@ -88,7 +89,7 @@ const LEVEL_CHOICES: readonly LevelChoice[] = [
   { id: 'main', level: 'main', label: 'weapons.proficiency.main' },
 ];
 
-/** Level filter choices, in the order the select lists them. */
+/** Level filter choices, in the order the level `app-select` lists them. */
 const LEVEL_FILTERS: readonly { id: WeaponLevelFilter; label: TranslationKey }[] = [
   { id: 'all', label: 'weapons.filter.levelAll' },
   { id: 'declared', label: 'weapons.filter.levelDeclared' },
@@ -117,7 +118,7 @@ let nextRosterId = 0;
 @Component({
   selector: 'app-weapon-roster',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, Icon, Loading],
+  imports: [EmptyState, ErrorState, Icon, Loading, Select],
   styles: `
     .wr__header {
       display: flex;
@@ -492,7 +493,10 @@ let nextRosterId = 0;
       justify-content: center;
       gap: 0.25rem;
       padding: 0.25rem 0.5rem;
+      border: 0;
       border-inline-start: 1px solid var(--color-border);
+      background: transparent;
+      font: inherit;
       font-size: 0.75rem;
       font-weight: 500;
       color: var(--color-text-secondary);
@@ -533,14 +537,14 @@ let nextRosterId = 0;
     .wr__level--on app-icon {
       color: var(--wr-tone);
     }
-    .wr__level:has(input:focus-visible) {
+    .wr__level:focus-visible {
       outline: 2px solid var(--color-primary);
       outline-offset: -2px;
     }
-    .wr__levels:disabled .wr__level {
+    .wr__levels[aria-disabled='true'] .wr__level {
       cursor: default;
     }
-    .wr__levels:disabled .wr__level:not(.wr__level--on):hover {
+    .wr__levels[aria-disabled='true'] .wr__level:not(.wr__level--on):hover {
       background: transparent;
       color: var(--color-text-secondary);
     }
@@ -750,29 +754,28 @@ let nextRosterId = 0;
               />
             </span>
           </label>
-          <label class="wr__field">
-            <span class="wr__field-label">{{ t('weapons.filter.family') }}</span>
-            <select class="select select--sm" (change)="onFamily($event)">
-              <option value="all" [selected]="family() === 'all'">
-                {{ t('weapons.filter.familyAll') }}
-              </option>
-              @for (id of familyIds(); track id) {
-                <option [value]="id" [selected]="family() === id">
-                  {{ t(familyLabel(id)) }}
-                </option>
-              }
-            </select>
-          </label>
-          <label class="wr__field">
-            <span class="wr__field-label">{{ t('weapons.filter.level') }}</span>
-            <select class="select select--sm" (change)="onLevel($event)">
-              @for (option of levelFilters(); track option.id) {
-                <option [value]="option.id" [selected]="levelFilter() === option.id">
-                  {{ t(option.label) }}
-                </option>
-              }
-            </select>
-          </label>
+          <div class="wr__field">
+            <span class="wr__field-label" [id]="familyLabelId">{{ t('weapons.filter.family') }}</span>
+            <app-select
+              data-field="family"
+              size="sm"
+              [ariaLabelledBy]="familyLabelId"
+              [options]="familyOptions()"
+              [value]="family()"
+              (valueChange)="onFamily($event)"
+            />
+          </div>
+          <div class="wr__field">
+            <span class="wr__field-label" [id]="levelLabelId">{{ t('weapons.filter.level') }}</span>
+            <app-select
+              data-field="level"
+              size="sm"
+              [ariaLabelledBy]="levelLabelId"
+              [options]="levelFilterOptions()"
+              [value]="levelFilter()"
+              (valueChange)="onLevel($event)"
+            />
+          </div>
           <button
             type="button"
             class="btn btn--outline btn--sm wr__toggle"
@@ -890,30 +893,33 @@ let nextRosterId = 0;
                           }
                         </div>
 
-                        <fieldset class="wr__levels" [disabled]="!canEditRow(entry)">
-                          <legend class="sr-only">
-                            {{ t('weapons.proficiency.level', { name: entry.name }) }}
-                          </legend>
+                        <div
+                          class="wr__levels"
+                          role="radiogroup"
+                          [attr.data-group]="radioName(entry.key)"
+                          [attr.aria-label]="t('weapons.proficiency.level', { name: entry.name })"
+                          [attr.aria-disabled]="canEditRow(entry) ? null : 'true'"
+                          (keydown)="onLevelKeydown($event, entry)"
+                        >
                           @for (choice of levelChoices; track choice.id) {
-                            <label
+                            <button
+                              type="button"
+                              role="radio"
                               [class]="'wr__level wr__level--' + choice.id"
                               [class.wr__level--on]="entry.proficiency === choice.level"
+                              [attr.data-value]="choice.id"
+                              [attr.aria-checked]="entry.proficiency === choice.level"
+                              [tabIndex]="entry.proficiency === choice.level ? 0 : -1"
+                              [disabled]="!canEditRow(entry)"
+                              (click)="setLevel(entry.key, choice.level)"
                             >
-                              <input
-                                type="radio"
-                                class="sr-only"
-                                [name]="radioName(entry.key)"
-                                [value]="choice.id"
-                                [checked]="entry.proficiency === choice.level"
-                                (change)="setLevel(entry.key, choice.level)"
-                              />
                               @if (choice.level !== null && entry.proficiency === choice.level) {
                                 <app-icon name="check" size="0.75rem" />
                               }
                               {{ t(choice.label) }}
-                            </label>
+                            </button>
                           }
-                        </fieldset>
+                        </div>
 
                         @if (isManage() && canCertify()) {
                           <button
@@ -1006,6 +1012,8 @@ export class WeaponRoster {
 
   protected readonly headingId = `weapon-roster-heading-${this.uid}`;
   protected readonly legendId = `weapon-roster-legend-${this.uid}`;
+  protected readonly familyLabelId = `weapon-roster-family-${this.uid}`;
+  protected readonly levelLabelId = `weapon-roster-level-${this.uid}`;
   protected readonly proficiencies = Object.keys(PROFICIENCY_LABEL) as WeaponProficiency[];
   protected readonly levelChoices = LEVEL_CHOICES;
   protected readonly legend = LEGEND;
@@ -1059,6 +1067,13 @@ export class WeaponRoster {
     this.isManage() || this.summary().locked > 0
       ? [...LEVEL_FILTERS, { id: 'locked' as const, label: 'weapons.locked' as TranslationKey }]
       : LEVEL_FILTERS,
+  );
+  protected readonly familyOptions = computed<SelectOption[]>(() => [
+    { value: 'all', label: this.t('weapons.filter.familyAll') },
+    ...this.familyIds().map((id) => ({ value: id, label: this.t(this.familyLabel(id)) })),
+  ]);
+  protected readonly levelFilterOptions = computed<SelectOption[]>(() =>
+    this.levelFilters().map((option) => ({ value: option.id, label: this.t(option.label) })),
   );
   private readonly filters = computed(() => ({
     query: this.query(),
@@ -1135,14 +1150,45 @@ export class WeaponRoster {
     this.expandAll();
   }
 
-  protected onFamily(event: Event): void {
-    this.family.set((event.target as HTMLSelectElement).value as WeaponFamilyId | 'all');
+  protected onFamily(value: string): void {
+    this.family.set(value as WeaponFamilyId | 'all');
     this.expandAll();
   }
 
-  protected onLevel(event: Event): void {
-    this.levelOverride.set((event.target as HTMLSelectElement).value as WeaponLevelFilter);
+  protected onLevel(value: string): void {
+    this.levelOverride.set(value as WeaponLevelFilter);
     this.expandAll();
+  }
+
+  /** Arrow keys, Home and End move and select inside a weapon's level radio group. */
+  protected onLevelKeydown(event: KeyboardEvent, entry: WeaponEntry): void {
+    if (!this.canEditRow(entry)) return;
+    const index = LEVEL_CHOICES.findIndex((choice) => choice.level === entry.proficiency);
+    const last = LEVEL_CHOICES.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        next = index >= last ? 0 : index + 1;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        next = index <= 0 ? last : index - 1;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = last;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const choice = LEVEL_CHOICES[next];
+    this.setLevel(entry.key, choice.level);
+    const group = event.currentTarget as HTMLElement;
+    group.querySelector<HTMLButtonElement>(`[data-value="${choice.id}"]`)?.focus();
   }
 
   protected toggleDeclaredOnly(): void {
