@@ -25,7 +25,7 @@ import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { ownershipListParams, type OwnershipScope } from '../../shared/data/ownership-scope';
 
 /**
- * The "Add a DPS build" panel of the composition editor (and of the New variant dialog).
+ * The "Add a DPS build" panel of the composition editor (and of the New / Edit composition page).
  *
  * A searchable list of build versions narrowed to one role (or every role), each with a single
  * add button. A build already in the composition stays in the list with its seat count, because

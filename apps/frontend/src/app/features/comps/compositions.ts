@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import type { CompCategoryView, CompDetail, CompSummary } from '../../core/models/api.models';
+import type { CompCategoryView, CompSummary } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslateService } from '../../core/services/translate.service';
@@ -11,24 +11,21 @@ import { Icon } from '../../shared/components/icon/icon';
 import type { MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { CompCategories } from './comp-categories';
-import { CompCreateDialog } from './comp-create-dialog';
 import { CompsList } from './comps-list';
 
 type View = 'list' | 'categories';
 
 /**
  * The compositions page (`/comps`): the page header with its one primary action (New
- * composition), the card grid ({@link CompsList}) and the New composition dialog. Managing
- * categories (the "styles" the pills filter by) and a manual refresh live in the header's overflow
- * menu; categories open in place of the grid with a way back.
- *
- * A created composition opens straight in the editor (`/comps/:id?edit=1`) so its seats can be
- * filled.
+ * composition, which opens the `/comps/new` page) and the card grid ({@link CompsList}); a card's
+ * "New variant" opens the same page with `?parent=<id>`. Managing categories (the "styles" the
+ * pills filter by) and a manual refresh live in the header's overflow menu; categories open in
+ * place of the grid with a way back.
  */
 @Component({
   selector: 'app-compositions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompCategories, CompCreateDialog, CompsList, Icon, PageHeader],
+  imports: [RouterLink, CompCategories, CompsList, Icon, PageHeader],
   styles: `
     :host {
       display: flex;
@@ -68,10 +65,10 @@ type View = 'list' | 'categories';
       (menuSelect)="onMenu($event)"
     >
       @if (view() === 'list' && canCreate()) {
-        <button type="button" class="btn btn--primary" (click)="openCreate()">
+        <a class="btn btn--primary" routerLink="/comps/new">
           <app-icon name="plus" size="1rem" />
           {{ t('compCards.new') }}
-        </button>
+        </a>
       }
       @if (view() === 'categories' && canCreateCategory()) {
         <button type="button" class="btn btn--primary" (click)="categoriesView()?.openCreate()">
@@ -106,14 +103,6 @@ type View = 'list' | 'categories';
       />
     </div>
 
-    @if (createOpen()) {
-      <app-comp-create-dialog
-        [categories]="categories()"
-        [parent]="variantParent()"
-        (created)="onCreated($event)"
-        (closed)="closeCreate()"
-      />
-    }
   `,
 })
 export class Compositions {
@@ -126,9 +115,6 @@ export class Compositions {
   protected readonly categoriesView = viewChild(CompCategories);
 
   protected readonly view = signal<View>('list');
-  protected readonly createOpen = signal(false);
-  /** Set when the create dialog opens as "New variant of this composition". */
-  protected readonly variantParent = signal<CompSummary | null>(null);
   protected readonly categoriesLoading = signal(true);
   protected readonly categoriesFailed = signal(false);
   protected readonly categories = signal<readonly CompCategoryView[]>([]);
@@ -163,26 +149,14 @@ export class Compositions {
     }
   }
 
+  /** New composition is a page of its own (`/comps/new`). */
   protected openCreate(): void {
-    this.variantParent.set(null);
-    this.createOpen.set(true);
+    void this.router.navigate(['/comps/new']);
   }
 
+  /** "New variant of X" opens the same page with the parent chosen. */
   protected openVariant(parent: CompSummary): void {
-    this.variantParent.set(parent);
-    this.createOpen.set(true);
-  }
-
-  protected closeCreate(): void {
-    this.createOpen.set(false);
-    this.variantParent.set(null);
-  }
-
-  /** Opens the new composition in the editor; the list reloads for when the officer comes back. */
-  protected async onCreated(created: CompDetail): Promise<void> {
-    this.closeCreate();
-    void this.list()?.reload();
-    await this.router.navigate(['/comps', created.id], { queryParams: { edit: 1 } });
+    void this.router.navigate(['/comps/new'], { queryParams: { parent: parent.id } });
   }
 
   protected async refreshNow(): Promise<void> {

@@ -187,6 +187,15 @@ export const routes: Routes = [
           import('./features/comps/compositions').then((m) => m.Compositions),
       },
       {
+        path: 'comps/new',
+        canActivate: [permissionGuardTo('/comps', 'comps.comps.create')],
+        loadComponent: () => import('./features/comps/comp-create').then((m) => m.CompCreatePage),
+      },
+      {
+        path: 'comps/:compId/edit',
+        loadComponent: () => import('./features/comps/comp-create').then((m) => m.CompCreatePage),
+      },
+      {
         path: 'builds/new',
         canActivate: [permissionGuard('comps.builds.create')],
         loadComponent: () =>

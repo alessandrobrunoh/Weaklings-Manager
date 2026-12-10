@@ -36,6 +36,44 @@ export function setQuantity(
     : list.map((entry) => (entry.build.id === buildId ? { ...entry, quantity } : entry));
 }
 
+/** A saved composition's builds as the editable list the create/edit page works on. */
+export function addedFromEntries(entries: readonly Pick<CompBuildEntry, 'build' | 'quantity'>[]): AddedBuild[] {
+  return entries
+    .filter((entry) => entry.quantity > 0)
+    .map((entry) => ({ build: entry.build, quantity: entry.quantity }));
+}
+
+/** The per-build calls that turn a saved composition into the edited list. */
+export interface CompBuildChanges {
+  /** Builds not in the composition yet: `POST api/comps/:id/builds`. */
+  readonly add: readonly { readonly build_id: number; readonly quantity: number }[];
+  /** Builds whose player count changed: `PATCH api/comps/:id/builds/:buildId`. */
+  readonly update: readonly { readonly build_id: number; readonly quantity: number }[];
+  /** Builds taken out: `DELETE api/comps/:id/builds/:buildId`. */
+  readonly remove: readonly number[];
+}
+
+/** Compares the saved builds with the edited list; unchanged builds produce no call. */
+export function diffCompBuilds(
+  saved: readonly Pick<CompBuildEntry, 'build_id' | 'quantity'>[],
+  edited: readonly AddedBuild[],
+): CompBuildChanges {
+  const before = new Map(saved.map((entry) => [entry.build_id, entry.quantity]));
+  const after = new Map(edited.map((entry) => [entry.build.id, entry.quantity]));
+  const add: { build_id: number; quantity: number }[] = [];
+  const update: { build_id: number; quantity: number }[] = [];
+  for (const [buildId, quantity] of after) {
+    const previous = before.get(buildId);
+    if (previous === undefined) {
+      add.push({ build_id: buildId, quantity });
+    } else if (previous !== quantity) {
+      update.push({ build_id: buildId, quantity });
+    }
+  }
+  const remove = [...before.keys()].filter((buildId) => !after.has(buildId));
+  return { add, update, remove };
+}
+
 /** One build in more than one version inside the same composition. */
 export interface VersionClash {
   readonly name: string;

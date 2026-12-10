@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { BuildSummary } from '../../core/models/api.models';
 import {
+  addedFromEntries,
   addToComposition,
   compositionTotals,
+  diffCompBuilds,
   overlapWithParent,
   roleMixText,
   setQuantity,
@@ -126,5 +128,43 @@ describe('validateCompDraft', () => {
     expect(
       validateCompDraft({ ...valid, variant: true, parentId: 3, buildCount: 0 }, []).map((error) => error.field),
     ).toEqual(['builds']);
+  });
+});
+
+describe('editing a saved composition', () => {
+  it('turns saved entries into the editable list, dropping empty ones', () => {
+    const list = addedFromEntries([
+      { build: build(1), quantity: 3 },
+      { build: build(2), quantity: 0 },
+    ]);
+
+    expect(list).toEqual([{ build: build(1), quantity: 3 }]);
+  });
+
+  it('diffs the saved builds against the edited list into add, update and remove calls', () => {
+    const saved = [
+      { build_id: 1, quantity: 5 },
+      { build_id: 2, quantity: 2 },
+      { build_id: 3, quantity: 1 },
+    ];
+    const edited = [
+      { build: build(1), quantity: 5 },
+      { build: build(2), quantity: 4 },
+      { build: build(4), quantity: 2 },
+    ];
+
+    expect(diffCompBuilds(saved, edited)).toEqual({
+      add: [{ build_id: 4, quantity: 2 }],
+      update: [{ build_id: 2, quantity: 4 }],
+      remove: [3],
+    });
+  });
+
+  it('produces no call when nothing changed', () => {
+    expect(diffCompBuilds([{ build_id: 1, quantity: 2 }], [{ build: build(1), quantity: 2 }])).toEqual({
+      add: [],
+      update: [],
+      remove: [],
+    });
   });
 });

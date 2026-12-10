@@ -16,15 +16,12 @@ import type {
   BuildRole,
   BuildSummary,
   CompBuildEntry,
-  CompCategoryView,
   CompDetail,
   CompPerformanceView,
   CompPriceView,
   CompSummary,
   CreateCompRequest,
   OpponentPerformanceView,
-  PaginatedData,
-  UpdateCompRequest,
 } from '../../core/models/api.models';
 import { ApiError, ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -37,21 +34,16 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { LoadoutView } from '../../shared/components/loadout-view/loadout-view';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
-import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import {
   BUILD_ROLES,
   RoleTag,
   roleGlyph,
   roleLabelKey,
 } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { VersionDiffList } from '../../shared/components/version-diff-list/version-diff-list';
 import { VersionSwitcher } from '../../shared/components/version-switcher/version-switcher';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
-import {
-  ownershipListParams,
-  ownershipOptionLabel,
-  type OwnershipScope,
-} from '../../shared/data/ownership-scope';
 import { CompBuildPicker } from './comp-build-picker';
 import { canChangeAuthored } from './comp-access';
 import { categoryTone } from './comp-card-model';
@@ -79,9 +71,6 @@ type PartyFilter = 'all' | number;
 /** State of the last save while editing, for the header pill. */
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
-/** Longest composition name the lists lay out without truncating awkwardly. */
-const MAX_NAME_LENGTH = 80;
-
 /** How long a seat change waits for more clicks before it saves. */
 const QUANTITY_SAVE_DELAY_MS = 450;
 
@@ -98,11 +87,12 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
  * each role section ends in an "Add a Tank build" tile, and the build picker sits beside the board;
  * adding a build already in the composition adds one more seat. Seat changes save after a short
  * pause and the header says when they are saved. Analytics (role balance, weapons, battles, market
- * price) follow the board.
+ * price) follow the board. "Edit details" in the overflow menu opens the full-page editor
+ * (`/comps/:compId/edit`, {@link CompCreatePage}).
  *
  * Build loadouts are fetched lazily, the first time a seat is inspected, and cached for the
- * lifetime of the page. Opening the page with `?edit=1` (after "Create & add builds") starts in
- * edit mode for someone allowed to edit.
+ * lifetime of the page. Opening the page with `?edit=1` (after creating an empty composition)
+ * starts in edit mode for someone allowed to edit.
  */
 @Component({
   selector: 'app-comp-detail-page',
@@ -116,8 +106,8 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
     Icon,
     LoadoutView,
     Menu,
-    OwnershipScopeToggle,
     RoleTag,
+    Select,
     VersionDiffList,
     VersionSwitcher,
     WeaponIcon,
@@ -995,79 +985,19 @@ const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
         </app-dialog>
       }
 
-      <!-- ================= EDIT DETAILS ================= -->
-      @if (editMetaOpen()) {
-        <app-dialog [title]="t('comps.editComp')" size="md" (closed)="closeEditMeta()">
-          <form class="grid gap-4" (submit)="saveEdit($event)">
-            <p class="text-xs text-secondary">{{ t('validation.requiredLegend') }}</p>
-            <div class="grid gap-4 md:grid-cols-2">
-              <label>
-                <span class="label">{{ t('common.name') }} <span class="text-error" aria-hidden="true">*</span></span>
-                <input
-                  class="input"
-                  type="text"
-                  required
-                  [attr.aria-invalid]="nameError() ? 'true' : null"
-                  [attr.aria-describedby]="nameError() ? 'ce-name-error' : null"
-                  [value]="editName()"
-                  (input)="onEditNameChange($event)"
-                />
-                @if (nameError(); as message) {
-                  <span id="ce-name-error" class="text-xs text-error" role="alert">{{ message }}</span>
-                }
-              </label>
-              <label>
-                <span class="label">{{ t('common.category') }} <span class="text-error" aria-hidden="true">*</span></span>
-                <select class="select" required [value]="editCategoryId()" (change)="onEditCategoryChange($event)">
-                  @for (category of editCategoryOptions(); track category.id) {
-                    <option [value]="category.id" [selected]="isSelectedId(editCategoryId(), category.id)">
-                      {{ category.name }}
-                    </option>
-                  }
-                </select>
-                <span class="text-xs text-secondary">{{ t('comps.categoryRequired') }}</span>
-              </label>
-            </div>
-            <label>
-              <span class="label">{{ t('common.description') }}</span>
-              <textarea class="textarea" rows="3" [value]="editDescription()" (input)="onEditDescriptionChange($event)"></textarea>
-            </label>
-            <div class="grid gap-2">
-              <app-ownership-scope-toggle [scope]="editParentScope()" (scopeChange)="setEditParentScope($event)" />
-              <label>
-                <span class="label">{{ t('comps.parent') }}</span>
-                <select class="select" (change)="onEditParentChange($event)">
-                  <option value="" [selected]="!editParentId()">{{ t('comps.noParent') }}</option>
-                  @for (sibling of editParentOptions(); track sibling.id) {
-                    <option [value]="sibling.id" [selected]="isSelectedId(editParentId(), sibling.id)">
-                      {{ ownershipLabel(sibling.name, sibling.created_by_username) }}
-                    </option>
-                  }
-                </select>
-              </label>
-            </div>
-            <div class="flex justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
-              <button type="button" class="btn btn--ghost" (click)="closeEditMeta()">{{ t('common.cancel') }}</button>
-              <button type="submit" class="btn btn--primary" [disabled]="saving()">{{ t('common.save') }}</button>
-            </div>
-          </form>
-        </app-dialog>
-      }
-
       <!-- ================= COMPARE VERSIONS ================= -->
       @if (comparing()) {
         <app-dialog [title]="t('comps.compare')" size="lg" (closed)="closeCompare()">
           <div class="grid gap-4">
-            <label>
-              <span class="label">{{ t('comps.compareWith') }}</span>
-              <select class="select" [value]="compareWithId()" (change)="onCompareTargetChange($event)">
-                @for (entry of current.versions ?? []; track entry.id) {
-                  @if (entry.id !== current.id) {
-                    <option [value]="entry.id" [selected]="compareWithId() === '' + entry.id">v{{ entry.version }}</option>
-                  }
-                }
-              </select>
-            </label>
+            <div>
+              <span class="label" id="ce-compare-label">{{ t('comps.compareWith') }}</span>
+              <app-select
+                ariaLabelledBy="ce-compare-label"
+                [options]="compareOptions()"
+                [value]="compareWithId()"
+                (valueChange)="onCompareTargetChange($event)"
+              />
+            </div>
 
             @if (comparison(); as pair) {
               <p class="text-sm ce-muted">
@@ -1183,15 +1113,6 @@ export class CompDetailPage {
   protected readonly pendingQuantity = signal<ReadonlyMap<number, number>>(new Map());
   private readonly quantityTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
-  protected readonly editMetaOpen = signal(false);
-  protected readonly editName = signal('');
-  protected readonly editDescription = signal('');
-  protected readonly editCategoryId = signal('');
-  protected readonly editParentId = signal('');
-  protected readonly editParentScope = signal<OwnershipScope>('mine');
-  protected readonly nameError = signal<string | null>(null);
-  protected readonly compCategories = signal<CompCategoryView[]>([]);
-  protected readonly compSummaries = signal<CompSummary[]>([]);
   protected readonly pendingArchive = signal(false);
 
   // ---- compare ---------------------------------------------------------------
@@ -1200,6 +1121,14 @@ export class CompDetailPage {
   protected readonly compareWithId = signal('');
   private readonly compareWith = signal<CompDetail | null>(null);
   private readonly comparePerformance = signal<CompPerformanceView | null>(null);
+
+  /** The other versions of this composition, for the compare dialog. */
+  protected readonly compareOptions = computed<SelectOption[]>(() => {
+    const current = this.comp();
+    return (current?.versions ?? [])
+      .filter((entry) => entry.id !== current?.id)
+      .map((entry) => ({ value: String(entry.id), label: `v${entry.version}` }));
+  });
 
   /** Older version first, so the diff always reads in chronological order. */
   protected readonly comparison = computed(() => {
@@ -1386,32 +1315,6 @@ export class CompDetailPage {
     return id === null ? null : (this.comp()?.builds.find((entry) => entry.build_id === id) ?? null);
   });
 
-  // Keep the current values visible even when the options request is paginated or temporarily
-  // unavailable. Native selects otherwise fall back to the first option (usually "No ...").
-  protected readonly editCategoryOptions = computed(() => {
-    const current = this.comp();
-    const categories = this.compCategories();
-    if (!current || categories.some((category) => category.id === current.category_id)) {
-      return categories;
-    }
-    return [
-      {
-        id: current.category_id,
-        name: current.category_name ?? `${this.t('common.category')} #${current.category_id}`,
-      },
-      ...categories,
-    ];
-  });
-
-  protected readonly editParentOptions = computed(() => {
-    const current = this.comp();
-    const parents = this.compSummaries().filter((sibling) => sibling.id !== current?.id);
-    const parent = this.parentComp();
-    if (!current || !parent || parents.some((candidate) => candidate.id === parent.id)) {
-      return parents;
-    }
-    return [parent, ...parents];
-  });
 
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
@@ -1433,7 +1336,7 @@ export class CompDetailPage {
   protected onMenu(id: string): void {
     switch (id) {
       case 'editDetails':
-        this.openEditMeta();
+        void this.openEditMeta();
         break;
       case 'clone':
         void this.cloneComp();
@@ -1761,144 +1664,15 @@ export class CompDetailPage {
   }
 
   // ===========================================================================
-  // Edit details dialog
+  // Edit details: the full-page editor at /comps/:id/edit
   // ===========================================================================
 
-  protected openEditMeta(): void {
+  /** Opens the details editor (name, style, notes, parent and seats), saving pending seats first. */
+  protected async openEditMeta(): Promise<void> {
     const current = this.comp();
     if (!current) return;
-    this.editName.set(current.name);
-    this.editCategoryId.set(current.category_id ? String(current.category_id) : '');
-    this.editParentId.set(current.parent_id ? String(current.parent_id) : '');
-    this.editDescription.set(current.description ?? '');
-    this.editParentScope.set('mine');
-    this.nameError.set(null);
-    this.editMetaOpen.set(true);
-    // The category and parent selects read `compCategories()` / `compSummaries()`, and only this
-    // call fills them. Without it the dialog opens with nothing to switch to.
-    void this.loadEditOptions();
-  }
-
-  protected closeEditMeta(): void {
-    this.editMetaOpen.set(false);
-  }
-
-  protected onEditNameChange(event: Event): void {
-    this.editName.set((event.target as HTMLInputElement).value);
-    this.nameError.set(null);
-  }
-
-  protected onEditDescriptionChange(event: Event): void {
-    this.editDescription.set((event.target as HTMLTextAreaElement).value);
-  }
-
-  /**
-   * Options for these selects load asynchronously, so a `[value]` binding on the `<select>` is
-   * applied while the list is still empty and the browser silently resets it. Marking the matching
-   * `<option>` as selected instead keeps the current value visible once the options arrive.
-   */
-  protected isSelectedId(selected: string, id: number | null | undefined): boolean {
-    return id != null && selected === String(id);
-  }
-
-  protected onEditCategoryChange(event: Event): void {
-    this.editCategoryId.set((event.target as HTMLSelectElement).value);
-  }
-
-  protected onEditParentChange(event: Event): void {
-    this.editParentId.set((event.target as HTMLSelectElement).value);
-  }
-
-  protected setEditParentScope(scope: OwnershipScope): void {
-    if (this.editParentScope() === scope) {
-      return;
-    }
-    this.editParentScope.set(scope);
-    void this.loadEditOptions();
-  }
-
-  protected ownershipLabel(name: string, createdBy: string): string {
-    return ownershipOptionLabel(name, createdBy, this.editParentScope());
-  }
-
-  /** The name rules, as translated messages: required, not too long, not already taken. */
-  private validateName(name: string, current: string): string | null {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      return this.t('validation.required');
-    }
-    if (trimmed.length > MAX_NAME_LENGTH) {
-      return this.t('compDetail.validation.nameLong', { max: MAX_NAME_LENGTH });
-    }
-    const lowered = trimmed.toLowerCase();
-    const taken = this.compSummaries().some((summary) => {
-      const existing = summary.name.trim().toLowerCase();
-      return existing === lowered && existing !== current.trim().toLowerCase();
-    });
-    return taken ? this.t('compDetail.validation.nameTaken') : null;
-  }
-
-  protected async saveEdit(event: Event): Promise<void> {
-    event.preventDefault();
-    const comp = this.comp();
-    if (!comp) {
-      return;
-    }
-
-    const error = this.validateName(this.editName(), comp.name);
-    this.nameError.set(error);
-    if (error) {
-      return;
-    }
-
-    const request: UpdateCompRequest = {};
-    const name = this.editName().trim();
-    if (name !== comp.name) request.name = name;
-    // Compared against the current value rather than tested for truthiness, so an emptied
-    // description actually clears instead of being dropped.
-    if (this.editDescription() !== (comp.description ?? '')) {
-      request.description = this.editDescription();
-    }
-    const categoryId = this.editCategoryId() ? Number(this.editCategoryId()) : undefined;
-    if (categoryId && categoryId !== comp.category_id) request.category_id = categoryId;
-    const parentId = this.editParentId() ? Number(this.editParentId()) : null;
-    if ((parentId ?? null) !== (comp.parent_id ?? null)) {
-      request.parent_id = parentId;
-    }
-
-    if (Object.keys(request).length === 0) {
-      this.editMetaOpen.set(false);
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      await firstValueFrom(this.api.patch<CompDetail>(`api/comps/${comp.id}`, request));
-      this.editMetaOpen.set(false);
-      await this.load(this.compId(), true);
-      this.toasts.success(this.t('common.save'));
-    } catch {
-      this.toasts.error(this.t('compDetail.error.save'));
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  private async loadEditOptions(): Promise<void> {
-    const [categories, summaries] = await Promise.all([
-      firstValueFrom(this.api.get<CompCategoryView[]>('api/comps/comp-categories')).catch(() => []),
-      firstValueFrom(
-        this.api.get<PaginatedData<CompSummary>>('api/comps', {
-          page: 1,
-          limit: 500,
-          sort: 'name',
-          order: 'asc',
-          ...ownershipListParams(this.editParentScope()),
-        }),
-      ).catch(() => ({ items: [] as CompSummary[] })),
-    ]);
-    this.compCategories.set(categories);
-    this.compSummaries.set(summaries.items);
+    await this.flushAllQuantities();
+    await this.router.navigate(['/comps', current.id, 'edit']);
   }
 
   // ===========================================================================
@@ -1921,8 +1695,7 @@ export class CompDetailPage {
     this.comparePerformance.set(null);
   }
 
-  protected onCompareTargetChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onCompareTargetChange(value: string): void {
     this.compareWithId.set(value);
     void this.loadComparison(Number(value));
   }

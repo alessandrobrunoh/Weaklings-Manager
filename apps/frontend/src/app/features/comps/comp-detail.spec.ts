@@ -364,25 +364,37 @@ describe('CompDetailPage', () => {
       expect(buttonByText(root, 'Done')).toBeDefined();
     });
 
-    it('requires a category when editing composition details and offers no uncategorized value', async () => {
+    it('opens the full-page editor for "Edit details" instead of a dialog', async () => {
+      const fixture = TestBed.createComponent(CompDetailPage);
+      await settle(fixture);
+      const root = fixture.nativeElement as HTMLElement;
+
+      api(fixture).onMenu('editDetails');
+      await settle(fixture);
+
+      expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/comps', comp.id, 'edit']);
+      expect(root.querySelector('dialog')).toBeNull();
+    });
+
+    it('uses no native selects in the compare dialog', async () => {
       const restore = patchShowModal();
       try {
+        apiGet.mockImplementation((path: string) => {
+          if (path === `api/comps/${comp.id}`) {
+            return of({ ...comp, versions: [{ id: 1, version: 1 }, { id: 5, version: 2 }] });
+          }
+          if (path === 'api/comps/5') return of({ ...comp, id: 5, version: 2 });
+          return of(null);
+        });
         const fixture = TestBed.createComponent(CompDetailPage);
         await settle(fixture);
         const root = fixture.nativeElement as HTMLElement;
 
-        api(fixture).onMenu('editDetails');
+        api(fixture).onMenu('compare');
         await settle(fixture);
 
-        const categorySelect = Array.from(root.querySelectorAll('select')).find((select) =>
-          select.closest('label')?.textContent?.includes('Category'),
-        );
-        expect(categorySelect?.required).toBe(true);
-        expect(categorySelect?.labels?.[0]?.querySelector('[aria-hidden="true"]')?.textContent).toBe('*');
-        expect(Array.from(categorySelect?.options ?? []).some((option) => option.value === '')).toBe(false);
-        expect(root.textContent).toContain(
-          'A category is required. Builds and compositions cannot be uncategorized.',
-        );
+        expect(root.querySelector('select')).toBeNull();
+        expect(root.querySelector('app-select')).not.toBeNull();
       } finally {
         restore();
       }
