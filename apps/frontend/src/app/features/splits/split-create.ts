@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   Injector,
+  PendingTasks,
   afterNextRender,
   computed,
   effect,
@@ -14,6 +15,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type {
   CreateSplitRequest,
+  EventDetailView,
   EventView,
   MatchedParticipant,
   OcrResult,
@@ -1291,7 +1293,8 @@ export class SplitCreatePage {
 
   constructor() {
     this.participants.set(addCurrentUserToParticipants([], this.auth.profile()));
-    void this.loadOptions();
+    // A pending task, so SSR and whenStable() wait for the guild fees and the islands.
+    void inject(PendingTasks).run(() => this.loadOptions());
 
     // Ask the server for the exact shares (buffs included) a moment after the last change.
     effect((onCleanup) => {
@@ -1461,12 +1464,41 @@ export class SplitCreatePage {
   }
 
   protected onEventSelect(option: SearchDialogOption): void {
-    this.draftEventId.set(Number(option.id));
+    const eventId = Number(option.id);
+    this.draftEventId.set(eventId);
     this.draftEventTitle.set(option.title);
     if (!this.draftTitle().trim()) {
       this.draftTitle.set(option.title);
     }
     this.showEventSearch.set(false);
+    void this.loadEventRoster(eventId);
+  }
+
+  /**
+   * A split linked to an event takes the event's sign-ups as its roster when it is created, so
+   * show that roster here instead of letting the officer build one that would be replaced.
+   * Members already on the draft keep their weight.
+   */
+  private async loadEventRoster(eventId: number): Promise<void> {
+    try {
+      const detail = await firstValueFrom(this.api.get<EventDetailView>(`api/events/${eventId}`));
+      if (this.draftEventId() !== eventId) {
+        return;
+      }
+      const current = new Map(this.participants().map((participant) => [participant.user_id, participant]));
+      const next: SplitParticipantDraft[] = detail.participants.map(
+        (participant) =>
+          current.get(participant.user_id) ?? {
+            raw_name: participant.username,
+            user_id: participant.user_id,
+            username: participant.username,
+            weight: evenParticipantWeight(1),
+          },
+      );
+      this.participants.set(this.weightsCustomized() ? next : redistributeWeights(next));
+    } catch {
+      // Keep the draft roster; the server still syncs it to the event on create.
+    }
   }
 
   protected async onEventSearchFilter(filters: {

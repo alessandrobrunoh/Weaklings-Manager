@@ -1479,11 +1479,31 @@ impl SplitService {
             sum_bags(&bags),
         )
         .max(Decimal::ZERO);
-        let weights: Vec<(i64, Decimal)> = req
+        let requested: Vec<(i64, Decimal)> = req
             .participants
             .iter()
             .map(|p| (p.user_id, p.weight))
             .collect();
+        // Creating a split linked to an event syncs its roster to the event's sign-ups (see
+        // `sync_participants_from_event`): requested members keep their weight, others are
+        // dropped, sign-ups not requested join at the imported weight. Preview the same roster.
+        let weights: Vec<(i64, Decimal)> = match req.event_id {
+            Some(event_id) => {
+                let requested_by_user: HashMap<i64, Decimal> = requested.iter().copied().collect();
+                event_participant_ids(db, event_id)
+                    .await?
+                    .into_iter()
+                    .map(|user_id| {
+                        let weight = requested_by_user
+                            .get(&user_id)
+                            .copied()
+                            .unwrap_or_else(imported_event_participant_weight);
+                        (user_id, weight)
+                    })
+                    .collect()
+            }
+            None => requested,
+        };
         let user_ids: Vec<i64> = weights.iter().map(|(user_id, _)| *user_id).collect();
         let buffs = crate::buffs::live_for_event(db, req.event_id, &user_ids).await?;
         let weight_by_user: HashMap<i64, Decimal> = weights.iter().copied().collect();
@@ -6274,6 +6294,11 @@ mod tests {
             );
         }
         let event = event_with_signup(&db, caller, "cut", "stopped", others[0]).await;
+        // A split linked to an event takes the event's sign-ups as its roster.
+        signup(&db, event, caller).await;
+        for other in &others[1..] {
+            signup(&db, event, *other).await;
+        }
         let tab_id = seed_tab(&db).await;
         let roster: Vec<UpsertParticipantRequest> = std::iter::once(caller)
             .chain(others.iter().copied())
@@ -6313,6 +6338,11 @@ mod tests {
 
         let created = service.create_split(&db, caller, req).await.unwrap();
         let open = service.get_split(&db, created.summary.id).await.unwrap();
+        assert_eq!(
+            open.participants.iter().map(|p| p.user_id).collect::<Vec<_>>(),
+            preview.participants.iter().map(|p| p.user_id).collect::<Vec<_>>(),
+            "the open split keeps the previewed roster"
+        );
         for participant in &open.participants {
             let expected = preview
                 .participants
