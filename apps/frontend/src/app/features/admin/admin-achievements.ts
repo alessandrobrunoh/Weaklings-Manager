@@ -8,14 +8,14 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
-import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
-import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { EmptyState } from '../../shared/components/empty-state/empty-state';
+import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
+import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import {
   achievementIcon,
   displayName,
@@ -32,9 +32,11 @@ import {
   type SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select';
 import { Select, type SelectOption } from '../../shared/components/select/select';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
+import { AdminActivityIcon, type ActivityIconName } from './admin-activity-icon';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import {
+  achievementTone,
   activeFilterCount,
   categoriesOf,
   DESCRIPTION_MAX,
@@ -62,9 +64,24 @@ import {
 
 const REASON_MAX = 280;
 
+/** Catalog icon names drawn with the local lucide set; others fall back to the shared glyph. */
+const ACTIVITY_GLYPHS: Readonly<Record<string, ActivityIconName>> = {
+  crown: 'crown',
+  medal: 'medal',
+  flame: 'flame',
+  mountain: 'mountain',
+  castle: 'castle',
+  map: 'map',
+  video: 'video',
+  'calendar-check': 'calendar-check',
+  'calendar-plus': 'calendar-plus',
+  'message-circle': 'message-square',
+  gift: 'gift',
+};
+
 /**
- * Achievement administration: the catalog with its filters, the definition editor, a manual
- * grant panel and the "Evaluate now" trigger.
+ * Achievement administration: the catalog as a card grid with its filters, the definition
+ * editor, the manual grant dialog ("Grant manually") and the "Evaluate now" trigger.
  *
  * Reads `GET api/progression/achievements/definitions?include_archived=true` (hidden and retired
  * definitions come back for `achievements.grant` and `achievements.manage` holders only).
@@ -76,57 +93,99 @@ const REASON_MAX = 280;
   selector: 'app-admin-achievements',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AdminActivityIcon,
     Checkbox,
-    DataTable,
-    DataTableCell,
     Dialog,
+    EmptyState,
+    ErrorState,
     FilterBar,
     Icon,
+    Loading,
     Menu,
     PageHeader,
-    PageStack,
     SearchableSelect,
     Select,
     Stat,
-    StatusChip,
     SummaryBand,
   ],
-  styles: `
-    .achv-icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 1.75rem;
-      height: 1.75rem;
-      flex-shrink: 0;
-      border-radius: var(--radius-inputs);
-      background: var(--color-surface-2);
-      color: var(--color-text);
-    }
-  `,
+  styles: [
+    ADMIN_ACTIVITY_STYLES,
+    `
+      :host {
+        display: block;
+        min-width: 0;
+      }
+
+      .achv-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .achv-tile {
+        position: relative;
+      }
+
+      .achv-tile--retired {
+        opacity: 0.6;
+      }
+
+      .achv-tile__menu {
+        flex-shrink: 0;
+        margin: -0.375rem -0.5rem 0 0;
+      }
+
+      .achv-tile__rule {
+        margin: 0;
+        color: var(--color-text-tertiary);
+        font-size: 0.75rem;
+        font-weight: 500;
+      }
+
+      .achv-tile__desc {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .achv-flags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.375rem;
+        margin-top: 0.25rem;
+      }
+
+      .achv-panel {
+        padding-bottom: 1rem;
+      }
+    `,
+  ],
   template: `
     <app-page-header [title]="t('admin.achievements.title')" [subtitle]="t('admin.achievements.subtitle')">
-      @if (canManage()) {
-        <button type="button" class="btn btn--primary" (click)="openCreate()">
-          <app-icon name="plus" size="0.875rem" />
-          {{ t('admin.achievements.create') }}
+      @if (canGrant()) {
+        <button type="button" class="btn btn--soft" (click)="openGrant()">
+          <app-admin-activity-icon name="gift" size="1.125rem" />
+          {{ t('admin.achievements.grantManually') }}
         </button>
       }
       <!-- One root element per block: app-page-header projects by selector. -->
       @if (canManage()) {
-        <button type="button" class="btn btn--outline" [disabled]="evaluating()" (click)="evaluate()">
-          <app-icon name="refresh" size="0.875rem" />
-          {{ evaluating() ? t('admin.achievements.evaluating') : t('admin.achievements.evaluate') }}
+        <button type="button" class="btn btn--primary" (click)="openCreate()">
+          <app-icon name="plus" size="1.125rem" />
+          {{ t('admin.achievements.create') }}
         </button>
       }
     </app-page-header>
 
-    <app-page-stack>
+    <div class="act-stack">
       @if (evaluation(); as summary) {
-        <section class="card p-4 grid gap-3" aria-labelledby="achv-eval-heading" data-testid="achievements-evaluation">
-          <h2 id="achv-eval-heading" class="section-title section-title--sm">
-            {{ t('admin.achievements.evaluation.title') }}
-          </h2>
+        <section class="act-panel achv-panel" aria-labelledby="achv-eval-heading" data-testid="achievements-evaluation">
+          <div class="act-panel__head">
+            <h2 id="achv-eval-heading" class="act-panel__title">
+              {{ t('admin.achievements.evaluation.title') }}
+            </h2>
+          </div>
           <app-summary-band [ariaLabel]="t('admin.achievements.evaluation.title')">
             <app-stat
               [label]="t('admin.achievements.evaluation.unlocked')"
@@ -143,12 +202,10 @@ const REASON_MAX = 280;
         </section>
       }
 
-      @if (canGrant()) {
-        <form class="card p-4 grid gap-4" aria-labelledby="achv-grant-heading" (submit)="submitGrant($event)" novalidate>
-          <div>
-            <h2 id="achv-grant-heading" class="section-title section-title--sm">{{ t('admin.achievements.grant.title') }}</h2>
-            <p class="hint mt-1">{{ t('admin.achievements.grant.hint') }}</p>
-          </div>
+      @if (grantOpen()) {
+        <app-dialog [title]="t('admin.achievements.grant.title')" icon="trophy" (closed)="closeGrant()">
+        <form id="achv-grant-form" class="grid gap-4" aria-labelledby="achv-grant-heading" (submit)="submitGrant($event)" novalidate>
+          <p id="achv-grant-heading" class="hint">{{ t('admin.achievements.grant.hint') }}</p>
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="grid gap-1.5">
               <span class="label" id="achv-grant-member-label">
@@ -214,17 +271,27 @@ const REASON_MAX = 280;
               <span id="achv-grant-reason-error" class="block text-xs text-error">{{ t('achievements.reasonRequired') }}</span>
             }
           </label>
-          <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-3" style="border-color: var(--color-border)">
-            <p class="hint">{{ t('validation.requiredLegend') }}</p>
-            <button type="submit" class="btn btn--outline btn--sm" [disabled]="granting()">
-              {{ t('achievements.grant.submit') }}
-            </button>
-          </div>
+          <p class="hint">{{ t('validation.requiredLegend') }}</p>
         </form>
+        <div dialogFooter>
+          <button type="button" class="btn btn--ghost" (click)="closeGrant()">{{ t('common.cancel') }}</button>
+          <button type="submit" class="btn btn--primary" form="achv-grant-form" [disabled]="granting()">
+            {{ t('achievements.grant.submit') }}
+          </button>
+        </div>
+        </app-dialog>
       }
 
-      <section class="grid gap-3" aria-labelledby="achv-catalog-heading">
-        <h2 id="achv-catalog-heading" class="section-title section-title--sm">{{ t('admin.achievements.catalog') }}</h2>
+      <section class="act-section" aria-labelledby="achv-catalog-heading">
+        <div class="act-section__head">
+          <h2 id="achv-catalog-heading" class="section-title">{{ t('admin.achievements.catalog') }}</h2>
+          @if (canManage()) {
+            <button type="button" class="btn btn--ghost btn--sm" [disabled]="evaluating()" (click)="evaluate()">
+              <app-icon name="refresh" size="0.875rem" />
+              {{ evaluating() ? t('admin.achievements.evaluating') : t('admin.achievements.evaluate') }}
+            </button>
+          }
+        </div>
         <app-filter-bar
           [searchLabel]="t('admin.achievements.search')"
           [searchPlaceholder]="t('admin.achievements.searchPlaceholder')"
@@ -268,84 +335,75 @@ const REASON_MAX = 280;
           </label>
         </app-filter-bar>
 
-        <app-data-table
-          [columns]="columns"
-          [rows]="filtered()"
-          [loading]="loading()"
-          [error]="loadFailed()"
-          (retry)="load()"
-          [trackBy]="trackById"
-          [hideSearch]="true"
-          [syncUrl]="false"
-          [bordered]="true"
-          [stickyFirstColumn]="true"
-          [exportable]="false"
-          [pageSize]="50"
-          [ariaLabel]="t('admin.achievements.tableLabel')"
-          emptyIcon="trophy"
-          emptyLabel="admin.achievements.empty"
-        >
-          <ng-template dataTableCell="name" let-row>
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="achv-icon" aria-hidden="true">
-                <app-icon [name]="icon(row.icon)" size="0.875rem" />
-              </span>
-              <div class="min-w-0">
-                <div class="text-sm font-medium" style="color: var(--color-text)">{{ name(row) }}</div>
-                <div class="mono text-xs" style="color: var(--color-text-secondary)">{{ row.key }}</div>
-              </div>
-            </div>
-          </ng-template>
-          <ng-template dataTableCell="scope" let-row>
-            <app-status-chip
-              [value]="row.scope"
-              [label]="scopeLabel(row.scope)"
-              [icon]="row.scope === 'seasonal' ? 'calendar' : 'lock'"
-              toneOverride="neutral"
-            />
-          </ng-template>
-          <ng-template dataTableCell="rule" let-row>
-            <span class="text-xs">{{ ruleLabel(row) }}</span>
-          </ng-template>
-          <ng-template dataTableCell="xp" let-row>
-            <span class="num">{{ amount(row.xp_reward) }}</span>
-          </ng-template>
-          <ng-template dataTableCell="holders" let-row>
-            <span class="num">{{ amount(row.holders) }} · {{ rarity(row.rarity_percent) }}</span>
-          </ng-template>
-          <ng-template dataTableCell="flags" let-row>
-            <div class="flex flex-wrap gap-1">
-              @if (row.archived_at) {
-                <app-status-chip value="archived" [label]="t('admin.achievements.flag.archived')" icon="lock" toneOverride="neutral" />
-              }
-              @if (titleOnly(row)) {
-                <app-status-chip value="title" [label]="t('admin.achievements.flag.titleOnly')" icon="trophy" toneOverride="neutral" />
-              }
-              @if (row.hidden) {
-                <app-status-chip value="hidden" [label]="t('admin.achievements.flag.hidden')" toneOverride="neutral" />
-              }
-              @if (row.repeatable) {
-                <app-status-chip value="repeatable" [label]="t('admin.achievements.flag.repeatable')" icon="refresh" toneOverride="neutral" />
-              }
-              @if (row.announce) {
-                <app-status-chip value="announce" [label]="t('admin.achievements.flag.announce')" icon="bell" toneOverride="neutral" />
-              }
-            </div>
-          </ng-template>
-          <ng-template dataTableCell="actions" let-row>
-            @if (canManage()) {
-              <div class="flex items-center justify-end">
-                <app-menu
-                  [items]="rowMenu(row)"
-                  [label]="t('admin.achievements.rowMenu', { name: name(row) })"
-                  (itemSelect)="onRowAction(row, $event)"
-                />
-              </div>
+        @if (loading()) {
+          <app-loading variant="lines" [label]="t('common.loading')" />
+        } @else if (loadFailed()) {
+          <app-error-state [message]="t('common.error')" [retryLabel]="t('common.retry')" (retry)="load()" />
+        } @else if (filtered().length === 0) {
+          <app-empty-state icon="trophy" [message]="t('admin.achievements.empty')" />
+        } @else {
+          <ul class="achv-list act-tiles" [attr.aria-label]="t('admin.achievements.tableLabel')">
+            @for (row of filtered(); track row.id) {
+              <li class="act-tile achv-tile" [class.achv-tile--retired]="!!row.archived_at">
+                <span class="act-badge act-tone-{{ tone(row) }}">
+                  @if (glyph(row.icon); as activityGlyph) {
+                    <app-admin-activity-icon [name]="activityGlyph" size="1.625rem" />
+                  } @else {
+                    <app-icon [name]="icon(row.icon)" size="1.625rem" />
+                  }
+                </span>
+                <div class="act-tile__body">
+                  <h3 class="act-tile__title">{{ name(row) }}</h3>
+                  @if (row.description) {
+                    <p class="act-tile__sub achv-tile__desc">{{ row.description }}</p>
+                    <p class="achv-tile__rule">{{ ruleLabel(row) }}</p>
+                  } @else {
+                    <p class="act-tile__sub">{{ ruleLabel(row) }}</p>
+                  }
+                  <div class="act-tile__meta">
+                    <span class="act-tag" [class.act-tone-special]="row.kind === 'manual'">
+                      {{ t(row.kind === 'manual' ? 'admin.achievements.kind.manual' : 'admin.achievements.kind.auto') }}
+                    </span>
+                    <span>{{ t('admin.achievements.haveIt', { percent: rarity(row.rarity_percent), count: amount(row.holders) }) }}</span>
+                    @if (!titleOnly(row)) {
+                      <span>· {{ t('admin.achievements.xpReward', { xp: amount(row.xp_reward) }) }}</span>
+                    }
+                  </div>
+                  <div class="achv-flags">
+                    <span class="act-tag">{{ scopeLabel(row.scope) }}</span>
+                    <span class="act-tag">{{ row.category }}</span>
+                    @if (row.archived_at) {
+                      <span class="act-tag act-tone-error">{{ t('admin.achievements.flag.archived') }}</span>
+                    }
+                    @if (titleOnly(row)) {
+                      <span class="act-tag act-tone-warning">{{ t('admin.achievements.flag.titleOnly') }}</span>
+                    }
+                    @if (row.hidden) {
+                      <span class="act-tag">{{ t('admin.achievements.flag.hidden') }}</span>
+                    }
+                    @if (row.repeatable) {
+                      <span class="act-tag">{{ t('admin.achievements.flag.repeatable') }}</span>
+                    }
+                    @if (row.announce) {
+                      <span class="act-tag act-tone-info">{{ t('admin.achievements.flag.announce') }}</span>
+                    }
+                  </div>
+                </div>
+                @if (canManage()) {
+                  <div class="achv-tile__menu">
+                    <app-menu
+                      [items]="rowMenu(row)"
+                      [label]="t('admin.achievements.rowMenu', { name: name(row) })"
+                      (itemSelect)="onRowAction(row, $event)"
+                    />
+                  </div>
+                }
+              </li>
             }
-          </ng-template>
-        </app-data-table>
+          </ul>
+        }
       </section>
-    </app-page-stack>
+    </div>
 
     @if (editorOpen()) {
       <app-dialog
@@ -627,7 +685,8 @@ export class AdminAchievements {
   protected readonly evaluating = signal(false);
   protected readonly evaluation = signal<EvaluationSummary | null>(null);
 
-  // Grant panel
+  // Grant dialog
+  protected readonly grantOpen = signal(false);
   protected readonly grantUserId = signal('');
   protected readonly grantDefinitionId = signal('');
   protected readonly grantReason = signal('');
@@ -680,36 +739,6 @@ export class AdminAchievements {
     return metrics.map((metric) => ({ value: metric, label: this.metricLabel(metric) }));
   });
 
-  protected readonly columns: readonly DataTableColumn<AchievementDefinition>[] = [
-    { key: 'name', label: 'admin.achievements.col.name', sortable: true, accessor: (row) => row.name },
-    {
-      key: 'category',
-      label: 'admin.achievements.col.category',
-      sortable: true,
-      accessor: (row) => row.category,
-    },
-    { key: 'scope', label: 'admin.achievements.col.scope', sortable: true, accessor: (row) => row.scope },
-    { key: 'rule', label: 'admin.achievements.col.rule', accessor: (row) => row.metric ?? row.kind },
-    {
-      key: 'xp',
-      label: 'admin.achievements.col.xp',
-      sortable: true,
-      align: 'right',
-      accessor: (row) => row.xp_reward,
-    },
-    {
-      key: 'holders',
-      label: 'admin.achievements.col.holders',
-      sortable: true,
-      align: 'right',
-      accessor: (row) => row.holders,
-    },
-    { key: 'flags', label: 'admin.achievements.col.flags' },
-    { key: 'actions', label: '' },
-  ];
-
-  protected readonly trackById = (row: AchievementDefinition): number => row.id;
-
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.memberSearchTimer));
     void this.load();
@@ -739,6 +768,12 @@ export class AdminAchievements {
 
   protected icon = achievementIcon;
   protected titleOnly = isTitleOnly;
+  protected tone = achievementTone;
+
+  /** The local lucide glyph for a catalog icon name, when the shared set has no close match. */
+  protected glyph(icon: string | null | undefined): ActivityIconName | null {
+    return ACTIVITY_GLYPHS[icon?.trim().toLowerCase() ?? ''] ?? null;
+  }
 
   protected name(def: Pick<AchievementDefinition, 'name' | 'tier'>): string {
     return displayName(def.name, def.tier);
@@ -928,6 +963,15 @@ export class AdminAchievements {
 
   // --- grant --------------------------------------------------------------------------------
 
+  protected openGrant(): void {
+    this.grantSubmitted.set(false);
+    this.grantOpen.set(true);
+  }
+
+  protected closeGrant(): void {
+    this.grantOpen.set(false);
+  }
+
   protected searchMembers(query: string): void {
     clearTimeout(this.memberSearchTimer);
     const trimmed = query.trim();
@@ -980,6 +1024,7 @@ export class AdminAchievements {
       this.grantDefinitionId.set('');
       this.grantReason.set('');
       this.grantSubmitted.set(false);
+      this.grantOpen.set(false);
       await this.load();
     } catch (error) {
       let key: TranslationKey = 'common.error';

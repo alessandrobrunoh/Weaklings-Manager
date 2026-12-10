@@ -124,20 +124,26 @@ describe('AdminIslands', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(api.get).toHaveBeenCalledWith('api/splits/islands');
-    expect(compiled.textContent).toContain('Guild Island Prime');
+    // Each location is a row card: city · name, its kind, its tabs and an add-tab link.
+    expect(compiled.textContent).toContain('splits.city.lymhurst · Guild Island Prime');
+    expect(compiled.textContent).toContain('splits.kind.city');
+    expect(compiled.textContent).toContain('Loot');
     expect(compiled.textContent).toContain('admin.islands.create');
-    expect(compiled.textContent).toContain('common.edit');
-    expect(compiled.textContent).toContain('common.actions');
-    expect(compiled.querySelector('app-summary-band')).not.toBeNull();
+    expect(compiled.textContent).toContain('admin.islands.addTab');
+    expect(compiled.querySelectorAll('.location')).toHaveLength(1);
     expect(compiled.querySelectorAll('h2').length).toBe(0);
   });
 
-  it('puts delete behind the row actions menu for a guild tenant', async () => {
+  it('puts edit and delete behind the row actions menu for a guild tenant', async () => {
     const { fixture } = await createComponent(guildIslands, 'guild');
     const compiled = fixture.nativeElement as HTMLElement;
     const trigger = compiled.querySelector('app-menu button') as HTMLButtonElement;
-    expect(trigger.getAttribute('aria-label')).toBe('common.actions');
+    expect(trigger.getAttribute('aria-label')).toBe('common.actions · Guild Island Prime');
     expect(compiled.textContent).not.toContain('common.delete');
+
+    fixture.componentInstance['onRowMenu'](guildIslands[0], 'edit');
+    fixture.detectChanges();
+    expect(compiled.querySelector('#edit-island-form')).not.toBeNull();
   });
 
   it('groups alliance catalog rows by source guild and hides mutations', async () => {
@@ -150,11 +156,8 @@ describe('AdminIslands', () => {
     expect(compiled.textContent).toContain('Bank Island');
     expect(compiled.textContent).toContain('Vault');
     expect(compiled.textContent).toContain('admin.islands.readonlyHint');
-    expect(compiled.textContent).toContain('admin.islands.summary.sourceGuilds');
     expect(compiled.textContent).not.toContain('admin.islands.create');
     expect(compiled.textContent).not.toContain('admin.islands.addTab');
-    expect(compiled.textContent).not.toContain('common.edit');
-    expect(compiled.textContent).not.toContain('common.actions');
     expect(compiled.querySelector('app-menu button')).toBeNull();
   });
 

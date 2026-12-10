@@ -28,6 +28,7 @@ import type { SelectOption } from '../../shared/components/select/select';
 import { Select } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import {
   type AchievementDefinition,
   AUTOMATIC_REWARD_KINDS,
@@ -74,16 +75,16 @@ function isKind(value: string): value is PassRewardKind {
 @Component({
   selector: 'app-admin-progression-rewards',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
+  styles: [COMPACT_FEATURE_STYLES, ADMIN_ACTIVITY_STYLES],
   imports: [DataTable, DataTableCell, Dialog, ErrorState, Loading, Menu, Select, StatusChip],
   template: `
-    <section class="card p-5" aria-labelledby="progression-rewards-title">
-      <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+    <section class="act-panel" aria-labelledby="progression-rewards-title">
+      <div class="act-panel__head">
         <div>
-          <h3 id="progression-rewards-title" class="section-title section-title--sm">
+          <h2 id="progression-rewards-title" class="act-panel__title">
             {{ t('admin.progression.rewardsTitle') }}
-          </h3>
-          <p class="hint">{{ t('admin.progression.rewardsHint') }}</p>
+          </h2>
+          <p class="act-panel__hint">{{ t('admin.progression.rewardsHint') }}</p>
         </div>
         <div class="flex flex-wrap items-end gap-2">
           <div class="grid gap-1.5">
@@ -97,12 +98,12 @@ function isKind(value: string): value is PassRewardKind {
               (valueChange)="selectSeason($event)"
             />
           </div>
-          <button type="button" class="btn btn--outline btn--sm"
+          <button type="button" class="btn btn--ghost btn--sm"
             [disabled]="seasonId() === null || copySources().length === 0"
             (click)="openCopyDialog()">
             {{ t('admin.progression.rewardsCopy') }}
           </button>
-          <button type="button" class="btn btn--primary btn--sm"
+          <button type="button" class="btn btn--soft btn--sm"
             [disabled]="seasonId() === null"
             (click)="openRewardDialog(null)">
             {{ t('admin.progression.rewardAdd') }}
@@ -110,6 +111,7 @@ function isKind(value: string): value is PassRewardKind {
         </div>
       </div>
 
+      <div class="act-panel__body">
       @if (seasonId() === null) {
         <p class="hint">{{ t('admin.progression.rewardsNoSeason') }}</p>
       } @else if (loading()) {
@@ -158,6 +160,7 @@ function isKind(value: string): value is PassRewardKind {
           </ng-template>
         </app-data-table>
       }
+      </div>
     </section>
 
     @if (dialog(); as d) {

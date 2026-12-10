@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
@@ -25,10 +25,14 @@ import {
   type DataTablePageChange,
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
+import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { EmptyState } from '../../shared/components/empty-state/empty-state';
+import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
-import { type MenuItem } from '../../shared/components/menu/menu';
+import { Icon } from '../../shared/components/icon/icon';
+import { Loading } from '../../shared/components/loading/loading';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { channelSelectOptions, roleSelectOptions } from '../../shared/discord/discord-options';
@@ -39,28 +43,168 @@ import {
 } from '../../shared/data/albion-item-quality';
 import { AlbionCatalogService } from '../../shared/services/albion-catalog.service';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
+import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { AdminActivityIcon } from './admin-activity-icon';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 
 interface PrizeDraft extends CreateGiveawayPrizeRequest {
   key: string;
 }
 
+/** A state change that waits for the officer's confirmation. */
+interface PendingAction {
+  kind: 'draw' | 'cancel';
+  giveaway: GiveawayView;
+}
+
 /** Quiet period after the last keystroke before the search hits the server. */
 const SEARCH_DEBOUNCE_MS = 250;
+/** Open giveaways shown as live cards; more than this is not a realistic guild workload. */
+const LIVE_LIMIT = 50;
 
 /**
- * Admin giveaway list: one table of draws with their status and end time, a filter bar, and one
- * primary action that opens the create dialog. Discord channel and role settings sit behind the
- * page menu, so the list stays the first thing an officer sees.
+ * Admin giveaways: one live card per open draw (prize, channel, end, entrants and "Draw now"),
+ * then the server-paged history of every giveaway. "New giveaway" is the one primary action;
+ * the Discord channel and role settings sit behind the page menu.
  */
 @Component({
   selector: 'app-admin-giveaways',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    COMPACT_FEATURE_STYLES,
+    ADMIN_ACTIVITY_STYLES,
+    `
+      .live-card {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.5rem;
+        padding: 1.75rem;
+        border: 1px solid var(--color-border-strong, var(--color-border));
+        border-radius: var(--radius-panels, var(--radius-2xl));
+        background: var(--color-surface);
+      }
+      .live-card__art {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 5.5rem;
+        height: 5.5rem;
+        overflow: hidden;
+        border-radius: var(--radius-menu, var(--radius-lg));
+        background: var(--color-surface-2);
+        color: var(--color-text-secondary);
+      }
+      .live-card__art img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .live-card__body {
+        display: grid;
+        gap: 0.375rem;
+        min-width: 0;
+        flex: 1 1 16rem;
+      }
+      .live-card__tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .live-card__title {
+        margin: 0;
+        color: var(--color-text-heading);
+        font-size: 1.375rem;
+        font-weight: 800;
+        line-height: 1.75rem;
+        overflow-wrap: anywhere;
+      }
+      .live-card__title a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .live-card__title a:hover {
+        text-decoration: underline;
+      }
+      .live-card__meta {
+        margin: 0;
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .live-card__side {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.5rem;
+        margin-inline-start: auto;
+      }
+      .live-card__count {
+        display: grid;
+        gap: 0.125rem;
+        text-align: end;
+      }
+      .live-card__count strong {
+        color: var(--color-text-heading);
+        font-size: 1.875rem;
+        font-weight: 800;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
+      .live-card__count span {
+        color: var(--color-text-secondary);
+        font-size: 0.8125rem;
+        font-weight: 500;
+      }
+      .act-tone-discord {
+        --act-tone: var(--color-discord, var(--color-info));
+      }
+      .history-prize {
+        display: grid;
+        gap: 0.125rem;
+        min-width: 0;
+      }
+      .history-prize a {
+        color: var(--color-text);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .history-prize a:hover {
+        text-decoration: underline;
+      }
+      @media (max-width: 640px) {
+        .live-card {
+          gap: 1rem;
+          padding: 1.25rem 1rem;
+        }
+        .live-card__art {
+          width: 4rem;
+          height: 4rem;
+        }
+        .live-card__side {
+          width: 100%;
+          justify-content: space-between;
+          margin-inline-start: 0;
+        }
+        .live-card__count {
+          text-align: start;
+        }
+      }
+    `,
+  ],
   imports: [
+    AdminActivityIcon,
     DataTable,
+    DataTableCell,
     Dialog,
+    EmptyState,
+    ErrorState,
     FilterBar,
+    Icon,
+    Loading,
+    Menu,
     PageHeader,
-    PageStack,
     RouterLink,
     SearchableSelect,
     StatusChip,
@@ -70,54 +214,163 @@ const SEARCH_DEBOUNCE_MS = 250;
       [title]="t('giveaways.title')"
       [subtitle]="t('giveaways.subtitle')"
       [menuItems]="pageMenu()"
+      [menuLabel]="t('giveaways.pageMenu')"
       (menuSelect)="onPageMenu($event)"
     >
       @if (canCreate()) {
         <button type="button" class="btn btn--primary" (click)="createOpen.set(true)">
+          <app-icon name="plus" size="1.125rem" />
           {{ t('giveaways.create') }}
         </button>
       }
     </app-page-header>
 
-    <app-page-stack>
-      <app-filter-bar
-        [searchLabel]="t('giveaways.searchLabel')"
-        [searchPlaceholder]="t('giveaways.searchPlaceholder')"
-        [query]="search()"
-        [activeCount]="search().trim() ? 1 : 0"
-        (queryChange)="onSearch($event)"
-        (clear)="onSearch('')"
-      />
+    <div class="act-stack">
+      <section class="act-section" aria-labelledby="giveaways-live-title">
+        <h2 id="giveaways-live-title" class="sr-only">{{ t('giveaways.liveTitle') }}</h2>
+        @if (liveLoading()) {
+          <app-loading variant="summary" />
+        } @else if (liveFailed()) {
+          <app-error-state
+            [message]="t('common.error')"
+            [retryLabel]="t('common.retry')"
+            (retry)="loadLive()"
+          />
+        } @else if (live().length === 0) {
+          <div class="act-panel">
+            <app-empty-state compact icon="sparkles" [message]="t('giveaways.liveEmpty')" />
+          </div>
+        } @else {
+          @for (giveaway of live(); track giveaway.id) {
+            <article class="live-card" [attr.aria-labelledby]="'giveaway-live-' + giveaway.id">
+              <div class="live-card__art">
+                @if (prizeIcon(giveaway); as icon) {
+                  <img [src]="icon" alt="" loading="lazy" (error)="markIconFailed(icon)" />
+                } @else {
+                  <app-admin-activity-icon name="gift" size="2rem" />
+                }
+              </div>
+              <div class="live-card__body">
+                <div class="live-card__tags">
+                  <span class="act-tag act-tone-success">{{ t('giveaways.live') }}</span>
+                  @if (channelName(giveaway.discord_channel_id); as channel) {
+                    <span class="act-tag act-tone-discord">#{{ channel }}</span>
+                  }
+                </div>
+                <h3 class="live-card__title" [id]="'giveaway-live-' + giveaway.id">
+                  <a [routerLink]="['/admin/giveaways', giveaway.id]">{{ giveaway.title }}</a>
+                </h3>
+                <p class="live-card__meta">{{ liveMeta(giveaway) }}</p>
+              </div>
+              <div class="live-card__side">
+                <p class="live-card__count m-0">
+                  <strong>{{ giveaway.entry_count }}</strong>
+                  <span>{{ t('giveaways.peopleJoined') }}</span>
+                </p>
+                @if (canManage()) {
+                  <button type="button" class="btn btn--soft" [disabled]="acting()"
+                    [attr.aria-label]="t('giveaways.drawNamed', { title: giveaway.title })"
+                    (click)="pending.set({ kind: 'draw', giveaway })">
+                    <app-icon name="sparkles" size="1.125rem" />
+                    {{ t('giveaways.drawNow') }}
+                  </button>
+                  <app-menu
+                    [items]="liveMenu()"
+                    [label]="t('giveaways.rowMenu', { title: giveaway.title })"
+                    (itemSelect)="onRowMenu(giveaway, $event)"
+                  />
+                }
+              </div>
+            </article>
+          }
+        }
+      </section>
 
-      <app-data-table
-        [columns]="columns"
-        [rows]="rows()"
-        [loading]="logsLoading()"
-        [error]="logsFailed()"
-        (retry)="loadLogs()"
-        [trackBy]="trackById"
-        [serverMode]="true"
-        [hideSearch]="true"
-        [totalItems]="totalItems()"
-        [pageSize]="tableQuery().pageSize"
-        [mobileLayout]="'stack'"
-        [ariaLabel]="t('giveaways.logs')"
-        emptyLabel="giveaways.empty"
-        exportFileName="giveaways"
-        [exportRows]="exportAll"
-        (pageChange)="onTableChange($event)"
+      <section class="act-section" aria-labelledby="giveaways-history-title">
+        <div class="act-section__head">
+          <h2 id="giveaways-history-title" class="section-title">{{ t('giveaways.historyTitle') }}</h2>
+        </div>
+        <app-filter-bar
+          [searchLabel]="t('giveaways.searchLabel')"
+          [searchPlaceholder]="t('giveaways.searchPlaceholder')"
+          [query]="search()"
+          [activeCount]="search().trim() ? 1 : 0"
+          (queryChange)="onSearch($event)"
+          (clear)="onSearch('')"
+        />
+
+        <app-data-table
+          [columns]="columns"
+          [rows]="rows()"
+          [loading]="logsLoading()"
+          [error]="logsFailed()"
+          (retry)="loadLogs()"
+          [trackBy]="trackById"
+          [serverMode]="true"
+          [hideSearch]="true"
+          [totalItems]="totalItems()"
+          [pageSize]="tableQuery().pageSize"
+          [mobileLayout]="'stack'"
+          [ariaLabel]="t('giveaways.historyTitle')"
+          emptyLabel="giveaways.empty"
+          emptyIcon="sparkles"
+          exportFileName="giveaways"
+          [exportRows]="exportAll"
+          (pageChange)="onTableChange($event)"
+        >
+          <ng-template dataTableCell="title" let-row>
+            <div class="history-prize">
+              <a [routerLink]="['/admin/giveaways', row.id]">{{ row.title }}</a>
+              @if (prizeSummary(row); as summary) {
+                <span class="hint">{{ summary }}</span>
+              }
+            </div>
+          </ng-template>
+          <ng-template dataTableCell="status" let-row>
+            <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" />
+          </ng-template>
+          <ng-template dataTableCell="ends_at" let-row>
+            {{ formatDay(row.drawn_at ?? row.ends_at) }}
+          </ng-template>
+          <ng-template dataTableCell="actions" let-row>
+            <div class="flex justify-end">
+              <app-menu
+                [items]="rowMenu(row)"
+                [label]="t('giveaways.rowMenu', { title: row.title })"
+                (itemSelect)="onRowMenu(row, $event)"
+              />
+            </div>
+          </ng-template>
+        </app-data-table>
+      </section>
+    </div>
+
+    @if (pending(); as action) {
+      <app-dialog
+        [title]="t(action.kind === 'draw' ? 'giveaways.drawConfirm.title' : 'giveaways.cancelConfirm.title')"
+        size="sm"
+        (closed)="pending.set(null)"
       >
-        <ng-template dataTableCell="title" let-row>
-          <a class="font-medium" [routerLink]="['/admin/giveaways', row.id]">{{ row.title }}</a>
-        </ng-template>
-        <ng-template dataTableCell="status" let-row>
-          <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" />
-        </ng-template>
-        <ng-template dataTableCell="ends_at" let-row>
-          {{ formatWhen(row.ends_at) }}
-        </ng-template>
-      </app-data-table>
-    </app-page-stack>
+        <p class="text-sm">
+          <strong>{{ action.giveaway.title }}</strong> ·
+          {{ t(action.kind === 'draw' ? 'giveaways.drawConfirm.body' : 'giveaways.cancelConfirm.body') }}
+        </p>
+        <div dialogFooter class="flex justify-end gap-2">
+          <button type="button" class="btn btn--ghost" (click)="pending.set(null)">
+            {{ t(action.kind === 'draw' ? 'common.cancel' : 'giveaways.cancelConfirm.keep') }}
+          </button>
+          @if (action.kind === 'draw') {
+            <button type="button" class="btn btn--primary" [disabled]="acting()" (click)="confirmPending(action)">
+              {{ t('giveaways.drawNow') }}
+            </button>
+          } @else {
+            <button type="button" class="btn btn--danger" [disabled]="acting()" (click)="confirmPending(action)">
+              {{ t('giveaways.cancelConfirm.confirm') }}
+            </button>
+          }
+        </div>
+      </app-dialog>
+    }
 
     @if (canManageSettings()) {
       <app-dialog
@@ -159,7 +412,7 @@ const SEARCH_DEBOUNCE_MS = 250;
           </label>
         </form>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="settingsOpen.set(false)">
+          <button type="button" class="btn btn--ghost" (click)="settingsOpen.set(false)">
             {{ t('common.cancel') }}
           </button>
           <button type="submit" form="giveaway-settings-form" class="btn btn--primary" [disabled]="savingSettings()">
@@ -287,7 +540,7 @@ const SEARCH_DEBOUNCE_MS = 250;
                         [attr.aria-label]="t('giveaways.removePrize')"
                         (click)="removePrize(prize.key)"
                       >
-                        ×
+                        <app-icon name="close" size="1rem" />
                       </button>
                     </li>
                   }
@@ -297,7 +550,7 @@ const SEARCH_DEBOUNCE_MS = 250;
           </fieldset>
         </form>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="createOpen.set(false)">
+          <button type="button" class="btn btn--ghost" (click)="createOpen.set(false)">
             {{ t('common.cancel') }}
           </button>
           <button type="submit" form="giveaway-create-form" class="btn btn--primary" [disabled]="creating()">
@@ -315,10 +568,14 @@ export class AdminGiveaways {
   private readonly i18n = inject(TranslateService);
   private readonly catalog = inject(AlbionCatalogService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly Math = Math;
   protected readonly qualities = ALBION_ITEM_QUALITIES;
+  protected readonly liveLoading = signal(true);
+  protected readonly liveFailed = signal(false);
+  protected readonly live = signal<GiveawayView[]>([]);
   protected readonly logsLoading = signal(true);
   protected readonly logsFailed = signal(false);
   protected readonly catalogLoading = signal(false);
@@ -326,6 +583,8 @@ export class AdminGiveaways {
   protected readonly createOpen = signal(false);
   protected readonly savingSettings = signal(false);
   protected readonly creating = signal(false);
+  protected readonly acting = signal(false);
+  protected readonly pending = signal<PendingAction | null>(null);
   protected readonly channelId = signal('');
   protected readonly roleId = signal('');
   protected readonly channels = signal<DiscordChannelView[]>([]);
@@ -347,6 +606,8 @@ export class AdminGiveaways {
   protected readonly itemQuality = signal(DEFAULT_ALBION_ITEM_QUALITY);
   protected readonly itemQty = signal(1);
   protected readonly itemResults = signal<OpenAlbionItem[]>([]);
+  /** Prize image URLs that failed to load; they fall back to the gift glyph. */
+  private readonly failedIcons = signal<ReadonlySet<string>>(new Set());
   private catalogItems: readonly OpenAlbionItem[] = [];
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private itemTimer: ReturnType<typeof setTimeout> | null = null;
@@ -355,9 +616,15 @@ export class AdminGiveaways {
     this.auth.hasPermission('admin.settings.manage'),
   );
   protected readonly canCreate = computed(() => this.auth.hasPermission('giveaways.create'));
+  /** Draw and cancel; a frontend gate only, the backend authorizes again. */
+  protected readonly canManage = computed(() => this.auth.hasPermission('giveaways.manage'));
   protected readonly pageMenu = computed<MenuItem[]>(() =>
     this.canManageSettings() ? [{ id: 'settings', label: this.t('giveaways.settings') }] : [],
   );
+  protected readonly liveMenu = computed<MenuItem[]>(() => [
+    { id: 'open', label: this.t('giveaways.openDetail') },
+    { id: 'cancel', label: this.t('giveaways.cancelGiveaway'), danger: true, separatorBefore: true },
+  ]);
   protected readonly channelOptions = computed(() =>
     channelSelectOptions(this.channels(), ['text'], this.channelId()),
   );
@@ -366,7 +633,7 @@ export class AdminGiveaways {
   protected readonly columns: DataTableColumn<GiveawayView>[] = [
     {
       key: 'title',
-      label: 'giveaways.field.title',
+      label: 'giveaways.prize',
       sortable: true,
       searchable: true,
       accessor: (row) => row.title,
@@ -378,22 +645,23 @@ export class AdminGiveaways {
       accessor: (row) => row.status,
     },
     {
-      key: 'ends_at',
-      label: 'giveaways.ends',
-      sortable: true,
-      accessor: (row) => row.ends_at,
-    },
-    {
-      key: 'entry_count',
-      label: 'giveaways.participants',
-      align: 'right',
-      accessor: (row) => row.entry_count,
-    },
-    {
       key: 'winner_username',
       label: 'giveaways.winner',
       accessor: (row) => row.winner_username ?? this.t('giveaways.none'),
     },
+    {
+      key: 'entry_count',
+      label: 'giveaways.entries',
+      align: 'right',
+      accessor: (row) => row.entry_count,
+    },
+    {
+      key: 'ends_at',
+      label: 'giveaways.ended',
+      sortable: true,
+      accessor: (row) => row.drawn_at ?? row.ends_at,
+    },
+    { key: 'actions', label: 'common.actions', align: 'right', exportValue: () => null },
   ];
 
   protected readonly trackById = (row: GiveawayView): number => row.id;
@@ -403,8 +671,12 @@ export class AdminGiveaways {
       if (this.searchTimer) clearTimeout(this.searchTimer);
       if (this.itemTimer) clearTimeout(this.itemTimer);
     });
+    void this.loadLive();
     void this.loadLogs();
     void this.loadCatalog();
+    if (this.canManageSettings()) {
+      void this.loadChannelNames();
+    }
   }
 
   protected onTableChange(change: DataTablePageChange): void {
@@ -429,8 +701,41 @@ export class AdminGiveaways {
     }
   }
 
-  protected t(key: TranslationKey): string {
-    return this.i18n.t(key);
+  protected rowMenu(row: GiveawayView): MenuItem[] {
+    const items: MenuItem[] = [{ id: 'open', label: this.t('giveaways.openDetail') }];
+    if (row.status === 'open' && this.canManage()) {
+      items.push(
+        { id: 'draw', label: this.t('giveaways.drawNow') },
+        { id: 'cancel', label: this.t('giveaways.cancelGiveaway'), danger: true, separatorBefore: true },
+      );
+    }
+    return items;
+  }
+
+  protected onRowMenu(giveaway: GiveawayView, id: string): void {
+    if (id === 'open') {
+      void this.router.navigate(['/admin/giveaways', giveaway.id]);
+    } else if (id === 'draw' || id === 'cancel') {
+      this.pending.set({ kind: id, giveaway });
+    }
+  }
+
+  protected async confirmPending(action: PendingAction): Promise<void> {
+    this.acting.set(true);
+    try {
+      await firstValueFrom(this.api.post(`api/giveaways/${action.giveaway.id}/${action.kind}`));
+      this.pending.set(null);
+      this.toasts.success(this.t(action.kind === 'draw' ? 'giveaways.drawn' : 'giveaways.cancelled'));
+      await Promise.all([this.loadLive(), this.loadLogs()]);
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
+    } finally {
+      this.acting.set(false);
+    }
+  }
+
+  protected t(key: TranslationKey, params?: Record<string, string | number>): string {
+    return this.i18n.t(key, params);
   }
 
   protected inputValue(event: Event): string {
@@ -453,9 +758,67 @@ export class AdminGiveaways {
     return this.t(`giveaways.status.${status}` as TranslationKey);
   }
 
-  protected formatWhen(value: string): string {
+  /** Short date of the history table ("Nov 30"); the year shows only when it is not this year. */
+  protected formatDay(value: string): string {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString(this.i18n.locale());
+    if (Number.isNaN(date.getTime())) {
+      return value;
+    }
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return new Intl.DateTimeFormat(this.i18n.locale(), {
+      month: 'short',
+      day: 'numeric',
+      year: sameYear ? undefined : 'numeric',
+    }).format(date);
+  }
+
+  /** "Ends in 2 days · 1 winner · 3 prizes" from the giveaway's real fields. */
+  protected liveMeta(giveaway: GiveawayView): string {
+    const parts = [
+      this.t('giveaways.endsIn', { when: this.relativeEnd(giveaway.ends_at) }),
+      this.t('giveaways.oneWinner'),
+    ];
+    const summary = this.prizeSummary(giveaway);
+    if (summary) {
+      parts.push(summary);
+    }
+    return parts.join(' · ');
+  }
+
+  /** Item prizes, silver and regear bonus in one line, or an empty string when there are none. */
+  protected prizeSummary(giveaway: GiveawayView): string {
+    const parts: string[] = [];
+    const prizes = giveaway.prizes ?? [];
+    if (prizes.length > 0) {
+      const first = prizes[0];
+      parts.push(first.quantity > 1 ? `${first.openalbion_item_name} ×${first.quantity}` : first.openalbion_item_name);
+      if (prizes.length > 1) {
+        parts.push(this.t('giveaways.morePrizes', { count: prizes.length - 1 }));
+      }
+    }
+    if (Number(giveaway.silver_amount ?? 0) > 0) {
+      parts.push(this.t('giveaways.silverPrize', { amount: String(giveaway.silver_amount) }));
+    }
+    if ((giveaway.regear_request_bonus ?? 0) > 0) {
+      parts.push(this.t('giveaways.regearPrize', { count: giveaway.regear_request_bonus ?? 0 }));
+    }
+    return parts.join(' · ');
+  }
+
+  protected prizeIcon(giveaway: GiveawayView): string | null {
+    const icon = (giveaway.prizes ?? []).find((prize) => prize.openalbion_item_icon)?.openalbion_item_icon;
+    return icon && !this.failedIcons().has(icon) ? icon : null;
+  }
+
+  protected markIconFailed(icon: string): void {
+    this.failedIcons.update((set) => new Set(set).add(icon));
+  }
+
+  protected channelName(channelId: string | null | undefined): string | null {
+    if (!channelId) {
+      return null;
+    }
+    return this.channels().find((channel) => channel.id === channelId)?.name ?? null;
   }
 
   protected onItemQuery(event: Event): void {
@@ -534,7 +897,7 @@ export class AdminGiveaways {
       this.endsAt.set(defaultEndsAtLocal());
       this.createOpen.set(false);
       this.toasts.success(this.t('giveaways.created'));
-      await this.loadLogs();
+      await Promise.all([this.loadLive(), this.loadLogs()]);
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
     } finally {
@@ -565,6 +928,28 @@ export class AdminGiveaways {
     };
   }
 
+  /** Open giveaways for the live cards, soonest end first. */
+  protected async loadLive(): Promise<void> {
+    this.liveLoading.set(true);
+    this.liveFailed.set(false);
+    try {
+      const page = await firstValueFrom(
+        this.api.get<PaginatedData<GiveawayView>>('api/giveaways', {
+          page: 1,
+          limit: LIVE_LIMIT,
+          status: 'open',
+          sort: 'ends_at',
+          order: 'asc',
+        }),
+      );
+      this.live.set(Array.isArray(page?.items) ? page.items.filter((row) => row.status === 'open') : []);
+    } catch {
+      this.liveFailed.set(true);
+    } finally {
+      this.liveLoading.set(false);
+    }
+  }
+
   protected async loadLogs(): Promise<void> {
     this.logsLoading.set(true);
     this.logsFailed.set(false);
@@ -582,6 +967,37 @@ export class AdminGiveaways {
       this.logsFailed.set(true);
     } finally {
       this.logsLoading.set(false);
+    }
+  }
+
+  private relativeEnd(iso: string): string {
+    const diff = new Date(iso).getTime() - Date.now();
+    if (Number.isNaN(diff)) {
+      return iso;
+    }
+    const format = new Intl.RelativeTimeFormat(this.i18n.locale(), { numeric: 'auto' });
+    const minutes = Math.round(diff / 60_000);
+    if (Math.abs(minutes) < 60) {
+      return format.format(minutes, 'minute');
+    }
+    const hours = Math.round(minutes / 60);
+    if (Math.abs(hours) < 48) {
+      return format.format(hours, 'hour');
+    }
+    return format.format(Math.round(hours / 24), 'day');
+  }
+
+  /** Channel names for the live cards' channel tag; without them the tag is simply hidden. */
+  private async loadChannelNames(): Promise<void> {
+    try {
+      const channels = await firstValueFrom(
+        this.api.get<DiscordChannelView[]>('api/admin/discord/channels'),
+      );
+      if (Array.isArray(channels) && this.channels().length === 0) {
+        this.channels.set(channels);
+      }
+    } catch {
+      // The channel tag is optional.
     }
   }
 

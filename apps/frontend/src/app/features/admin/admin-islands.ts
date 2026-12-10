@@ -7,6 +7,7 @@ import type {
   CreateIslandRequest,
   SplitIsland,
   SplitIslandCity,
+  SplitKpiSummary,
   SplitLocationKind,
   UpdateIslandRequest,
 } from '../../core/models/api.models';
@@ -15,19 +16,20 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
-import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { EmptyState } from '../../shared/components/empty-state/empty-state';
+import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
+import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
+import { AdminActivityIcon } from './admin-activity-icon';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import {
   groupIslandsBySourceGuild,
   type SourceGuildIslandGroup,
 } from './group-islands-by-source-guild';
-import { ISLAND_CITIES, locationKind, locationPlace } from '../splits/split-location';
+import { ISLAND_CITIES, locationFee, locationKind, locationPlace } from '../splits/split-location';
 
 /**
  * Location catalog: city islands and hideouts, with the loot tabs used when locating splits.
@@ -41,85 +43,196 @@ import { ISLAND_CITIES, locationKind, locationPlace } from '../splits/split-loca
 @Component({
   selector: 'app-admin-islands',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, Dialog, Icon, Menu, PageHeader, PageStack, RouterLink, SummaryBand],
-  styles: [COMPACT_FEATURE_STYLES],
+  imports: [AdminActivityIcon, Dialog, EmptyState, ErrorState, Icon, Loading, Menu, PageHeader, RouterLink],
+  styles: [
+    COMPACT_FEATURE_STYLES,
+    ADMIN_ACTIVITY_STYLES,
+    `
+      .location-list {
+        display: grid;
+        gap: 1rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .location {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+          'badge name menu'
+          'extra extra extra';
+        align-items: center;
+        gap: 1rem 1.25rem;
+        padding: 1.25rem 1.5rem;
+        border-radius: var(--radius-panels, var(--radius-2xl));
+        background: var(--color-surface);
+      }
+      .location > .act-badge {
+        grid-area: badge;
+      }
+      .location > .act-tile__body {
+        grid-area: name;
+      }
+      .location__name {
+        color: var(--color-text);
+        font-size: 1.0625rem;
+        font-weight: 700;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+      }
+      .location__name:hover {
+        text-decoration: underline;
+      }
+      .location__name:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm);
+      }
+      .location__extra {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 2.5rem;
+        grid-area: extra;
+        min-width: 0;
+      }
+      .location__fee {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .location__fee-value {
+        min-width: 5rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius-md);
+        background: var(--color-surface-2);
+        color: var(--color-text);
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .location__tabs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .location__add-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: var(--color-text-tertiary);
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .location__add-tab:hover {
+        color: var(--color-text);
+      }
+      .location__menu {
+        grid-area: menu;
+      }
+      @media (min-width: 64rem) {
+        .location {
+          grid-template-columns: auto minmax(12rem, 1fr) minmax(0, 1.4fr) auto;
+          grid-template-areas: 'badge name extra menu';
+        }
+      }
+      @media (max-width: 640px) {
+        .location {
+          padding: 1rem;
+        }
+      }
+    `,
+  ],
   template: `
     <app-page-header [title]="t('admin.islands.title')" [subtitle]="pageSubtitle()">
       @if (canMutateCatalog()) {
-        <button type="button" class="btn btn--primary btn--sm inline-flex items-center gap-1.5" (click)="openCreate()">
-          <app-icon name="plus" size="0.875rem" />
+        <button type="button" class="btn btn--primary" (click)="openCreate()">
+          <app-icon name="plus" size="1.125rem" />
           {{ t('admin.islands.create') }}
         </button>
       }
     </app-page-header>
 
-    <app-page-stack>
+    <div class="act-stack">
       @if (!canMutateCatalog()) {
         <p class="hint">{{ t('admin.islands.readonlyHint') }}</p>
       }
 
-      <app-summary-band [ariaLabel]="t('admin.islands.title')" [items]="summaryItems()" />
-
-      @for (group of displayGroups(); track group.sourceGuildTenantId ?? 'unknown') {
-        <section class="grid gap-3">
-          @if (!canMutateCatalog() && group.items.length > 0) {
-            <h2 class="section-title">
-              {{ group.sourceGuildName ?? t('admin.islands.unknownGuild') }}
-            </h2>
-          }
-          <app-data-table
-            [columns]="columns()"
-            [rows]="group.items"
-            [loading]="loading()"
-            [error]="loadFailed()"
-            (retry)="load()"
-            [trackBy]="trackById"
-            [emptyLabel]="emptyLabel()"
-            emptyIcon="swords"
-            [pageSize]="25"
-            [syncUrl]="false"
-            [ariaLabel]="group.sourceGuildName ?? t('admin.islands.title')"
-            [rowClickable]="true"
-            (rowClick)="openIsland($event)"
-          >
-            <ng-template dataTableCell="name" let-row>
-              <a
-                class="font-medium text-(--color-text) no-underline hover:underline"
-                [routerLink]="['/admin/islands', row.id]"
-              >
-                {{ row.name }}
-              </a>
-            </ng-template>
-            <ng-template dataTableCell="tabs" let-row>
-              <div class="flex flex-wrap gap-1.5">
-                @for (tab of row.tabs; track tab.id) {
-                  <span class="chip">{{ tab.name }}</span>
-                }
-              </div>
-            </ng-template>
-            @if (canMutateCatalog()) {
-              <ng-template dataTableCell="actions" let-row>
-                <div class="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    class="btn btn--outline btn--sm"
-                    (click)="openEdit(row)"
-                  >
-                    {{ t('common.edit') }}
-                  </button>
-                  <app-menu
-                    [items]="rowMenuItems()"
-                    [label]="t('common.actions')"
-                    align="end"
-                    (itemSelect)="onRowMenu(row, $event)"
-                  />
-                </div>
-              </ng-template>
+      @if (loading()) {
+        <app-loading variant="table" />
+      } @else if (loadFailed()) {
+        <app-error-state
+          [message]="t('common.error')"
+          [retryLabel]="t('common.retry')"
+          (retry)="load()"
+        />
+      } @else if (islands().length === 0) {
+        <app-empty-state icon="swords" [message]="t(emptyLabel())" />
+      } @else {
+        @for (group of displayGroups(); track group.sourceGuildTenantId ?? 'unknown') {
+          <section class="act-section" [attr.aria-label]="group.sourceGuildName ?? t('admin.islands.title')">
+            @if (!canMutateCatalog()) {
+              <h2 class="section-title">
+                {{ group.sourceGuildName ?? t('admin.islands.unknownGuild') }}
+              </h2>
             }
-          </app-data-table>
-        </section>
+            <ul class="location-list">
+              @for (island of group.items; track island.id) {
+                <li class="location">
+                  <span
+                    [class]="isHideout(island) ? 'act-badge act-badge--square act-tone-special' : 'act-badge act-badge--square act-tone-info'">
+                    <app-admin-activity-icon [name]="isHideout(island) ? 'castle' : 'building'" size="1.25rem" />
+                  </span>
+                  <div class="act-tile__body">
+                    <a class="location__name" [routerLink]="['/admin/islands', island.id]">
+                      {{ titleLabel(island) }}
+                    </a>
+                    <p class="act-tile__sub">{{ kindLabel(island) }}</p>
+                  </div>
+                  <div class="location__extra">
+                    @if (feeFor(island); as fee) {
+                      <span class="location__fee">
+                        <span class="act-unit">{{ t('admin.islands.fee') }}</span>
+                        <span class="location__fee-value">{{ fee }}%</span>
+                      </span>
+                    }
+                    <ul class="location__tabs" [attr.aria-label]="t('admin.islands.tabs')">
+                      @for (tab of island.tabs; track tab.id) {
+                        <li class="act-tag act-tone-neutral">{{ tab.name }}</li>
+                      }
+                      @if (canMutateCatalog()) {
+                        <li>
+                          <a class="location__add-tab" [routerLink]="['/admin/islands', island.id]"
+                            [attr.aria-label]="t('admin.islands.addTab') + ' · ' + island.name">
+                            <app-icon name="plus" size="0.75rem" />
+                            {{ t('admin.islands.addTab') }}
+                          </a>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                  @if (canMutateCatalog()) {
+                    <div class="location__menu">
+                      <app-menu
+                        [items]="rowMenuItems()"
+                        [label]="t('common.actions') + ' · ' + island.name"
+                        align="end"
+                        (itemSelect)="onRowMenu(island, $event)"
+                      />
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
       }
-    </app-page-stack>
+    </div>
 
     @if (createOpen()) {
       <app-dialog [title]="t('admin.islands.create')" (closed)="closeCreate()">
@@ -299,33 +412,8 @@ export class AdminIslands {
     }
     return groupIslandsBySourceGuild(islands);
   });
-  protected readonly totalTabsCount = computed(() => {
-    return this.islands().reduce((sum, island) => sum + (island.tabs?.length ?? 0), 0);
-  });
-  protected readonly uniqueCitiesCount = computed(() => {
-    return new Set(this.islands().flatMap((i) => (i.city ? [i.city] : []))).size;
-  });
-  protected readonly hideoutCount = computed(
-    () => this.islands().filter((island) => locationKind(island) === 'hideout').length,
-  );
-  protected readonly sourceGuildCount = computed(
-    () => this.displayGroups().filter((group) => group.sourceGuildTenantId !== null).length,
-  );
-  protected readonly summaryItems = computed<readonly SummaryItem[]>(() => {
-    const items: SummaryItem[] = [
-      { label: this.t('admin.stat.islands'), value: this.islands().length },
-      { label: this.t('admin.islands.tabs'), value: this.totalTabsCount() },
-      { label: this.t('admin.islands.summary.cities'), value: this.uniqueCitiesCount() },
-      { label: this.t('admin.islands.summary.hideouts'), value: this.hideoutCount() },
-    ];
-    if (!this.canMutateCatalog()) {
-      items.push({
-        label: this.t('admin.islands.summary.sourceGuilds'),
-        value: this.sourceGuildCount(),
-      });
-    }
-    return items;
-  });
+  /** Guild fees per location kind (`api/splits/summary`); null until loaded or when unavailable. */
+  protected readonly feeSummary = signal<SplitKpiSummary | null>(null);
   protected readonly loading = signal(true);
   protected readonly loadFailed = signal(false);
   protected readonly catalogSaving = signal(false);
@@ -346,45 +434,52 @@ export class AdminIslands {
 
   protected t = (key: TranslationKey) => this.translate.t(key);
 
-  protected readonly trackById = (row: SplitIsland): number => row.id;
-
   protected readonly rowMenuItems = computed<readonly MenuItem[]>(() => [
+    { id: 'edit', label: this.t('common.edit') },
+    { id: 'open', label: this.t('admin.islands.detail.viewDetails') },
     {
       id: 'delete',
       label: this.t('common.delete'),
       danger: true,
+      separatorBefore: true,
       disabled: this.deletingId() !== null,
     },
   ]);
 
-  protected readonly columns = computed<readonly DataTableColumn<SplitIsland>[]>(() => {
-    const columns: DataTableColumn<SplitIsland>[] = [
-      {
-        key: 'city',
-        label: 'admin.islands.location',
-        sortable: true,
-        searchable: true,
-        accessor: (row) => this.placeLabel(row),
-        comparator: (a, b) => this.placeLabel(a).localeCompare(this.placeLabel(b)),
-      },
-      {
-        key: 'name',
-        label: 'admin.islands.island',
-        sortable: true,
-        searchable: true,
-        accessor: (row) => row.name,
-        comparator: (a, b) => a.name.localeCompare(b.name),
-      },
-      { key: 'tabs', label: 'admin.islands.tabs' },
-    ];
-    if (this.canMutateCatalog()) {
-      columns.push({ key: 'actions', label: 'common.actions', align: 'right' });
-    }
-    return columns;
-  });
-
   constructor() {
     void this.load();
+    void this.loadFees();
+  }
+
+  protected isHideout(island: SplitIsland): boolean {
+    return locationKind(island) === 'hideout';
+  }
+
+  /** `Fort Sterling · Guild Island` for a city, `Weaklings HO · Mists` for a hideout. */
+  protected titleLabel(island: SplitIsland): string {
+    if (this.isHideout(island)) {
+      const zone = island.zone?.trim();
+      return zone ? `${island.name} · ${zone}` : island.name;
+    }
+    return island.city ? `${this.cityLabel(island.city)} · ${island.name}` : island.name;
+  }
+
+  protected kindLabel(island: SplitIsland): string {
+    return this.t(this.isHideout(island) ? 'splits.kind.hideout' : 'splits.kind.city');
+  }
+
+  /** The guild fee splits stored at this kind of location take; set in the guild's settings. */
+  protected feeFor(island: SplitIsland): string | null {
+    return locationFee(this.feeSummary(), locationKind(island));
+  }
+
+  private async loadFees(): Promise<void> {
+    try {
+      const summary = await firstValueFrom(this.api.get<SplitKpiSummary>('api/splits/summary'));
+      this.feeSummary.set(summary && !Array.isArray(summary) ? summary : null);
+    } catch {
+      // The fee is informative; locations still render without it.
+    }
   }
 
   protected cityLabel(city: SplitIslandCity): string {
@@ -447,7 +542,11 @@ export class AdminIslands {
   }
 
   protected onRowMenu(island: SplitIsland, id: string): void {
-    if (id === 'delete') {
+    if (id === 'edit') {
+      this.openEdit(island);
+    } else if (id === 'open') {
+      this.openIsland(island);
+    } else if (id === 'delete') {
       this.askDelete(island);
     }
   }

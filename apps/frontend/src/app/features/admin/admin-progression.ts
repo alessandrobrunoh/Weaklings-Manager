@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -17,12 +16,14 @@ import { DataTableCell } from '../../shared/components/data-table/data-table-cel
 import type { DataTableColumn } from '../../shared/components/data-table/data-table-column';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { channelSelectOptions } from '../../shared/discord/discord-options';
+import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { type ActivityIconName, AdminActivityIcon } from './admin-activity-icon';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import { AdminProgressionDeliveries } from './admin-progression-deliveries';
 import { AdminProgressionForecast } from './admin-progression-forecast';
 import { AdminProgressionRewards } from './admin-progression-rewards';
@@ -55,7 +56,78 @@ interface ProgressionDraft {
   discord_achievements_channel_id: string;
 }
 
-type ProgressionLevel = ProgressionSettings['level_preview'][number];
+type DraftNumberField = {
+  [K in keyof ProgressionDraft]: ProgressionDraft[K] extends number ? K : never;
+}[keyof ProgressionDraft];
+
+/** One "XP per action" row: the draft field it edits, its icon, title and help text. */
+interface ActionRow {
+  readonly field: DraftNumberField;
+  readonly icon: ActivityIconName | 'swords';
+  readonly title: TranslationKey;
+  readonly help: TranslationKey;
+}
+
+const ACTION_ROWS: readonly ActionRow[] = [
+  { field: 'xp_vod', icon: 'video', title: 'admin.progression.actionVod', help: 'admin.progression.helpXpVod' },
+  {
+    field: 'xp_event_create',
+    icon: 'calendar-plus',
+    title: 'admin.progression.actionEventCreate',
+    help: 'admin.progression.helpXpEventCreate',
+  },
+  {
+    field: 'xp_event_complete',
+    icon: 'calendar-check',
+    title: 'admin.progression.actionEventComplete',
+    help: 'admin.progression.helpXpEventComplete',
+  },
+  {
+    field: 'xp_fight_attendance',
+    icon: 'swords',
+    title: 'admin.progression.actionFightAttendance',
+    help: 'admin.progression.helpXpFightAttendance',
+  },
+  {
+    field: 'xp_message',
+    icon: 'message-square',
+    title: 'admin.progression.actionMessage',
+    help: 'admin.progression.helpXpMessage',
+  },
+];
+
+type SeasonState = 'live' | 'upcoming' | 'ended' | 'inactive';
+
+interface SeasonRow {
+  readonly season: ProgressionSeasonView;
+  readonly state: SeasonState;
+}
+
+const SEASON_STATE_LABELS: Record<SeasonState, TranslationKey> = {
+  live: 'admin.progression.live',
+  upcoming: 'admin.progression.upcoming',
+  ended: 'admin.progression.ended',
+  inactive: 'admin.progression.inactive',
+};
+
+const SEASON_STATE_TONES: Record<SeasonState, string> = {
+  live: 'act-tone-success',
+  upcoming: 'act-tone-info',
+  ended: 'act-tone-neutral',
+  inactive: 'act-tone-neutral',
+};
+
+interface CurveBar {
+  readonly level: number;
+  readonly xp: number;
+  /** Bar height as a percentage of the tallest bar. */
+  readonly height: number;
+  /** A guild rank starts at this level. */
+  readonly rank: boolean;
+}
+
+/** More bars than this would be thinner than a pixel on a phone; levels are sampled instead. */
+const MAX_CURVE_BARS = 50;
 
 interface RankRow {
   readonly rank: GuildRank;
@@ -106,14 +178,64 @@ function rankLevel(rank: GuildRank): number {
 }
 
 /**
- * XP curve, activity rates, level-anchored guild ranks, the draft forecast, season calendar,
- * Guild Pass rewards and the delivery queue.
+ * Season XP: seasons, XP per action, the level curve, message and Discord limits, level-anchored
+ * guild ranks, the draft forecast, Guild Pass rewards and the delivery queue.
  */
 @Component({
   selector: 'app-admin-progression',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
+  styles: [
+    COMPACT_FEATURE_STYLES,
+    ADMIN_ACTIVITY_STYLES,
+    `
+      .curve {
+        display: flex;
+        align-items: flex-end;
+        gap: clamp(1px, 0.35vw, 6px);
+        height: 10rem;
+        margin: 0;
+        padding: 0.5rem 0 1.25rem;
+        list-style: none;
+      }
+      .curve__bar {
+        flex: 1 1 0;
+        min-width: 1px;
+        min-height: 3px;
+        border-radius: 3px 3px 0 0;
+        background: color-mix(in oklab, var(--color-warning) 27%, transparent);
+      }
+      .curve__bar--rank {
+        background: var(--color-warning);
+      }
+      .curve-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+        margin: -0.75rem 0 0.75rem;
+      }
+      .curve-legend__key {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .curve-legend__swatch {
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 2px;
+        background: var(--color-warning);
+      }
+      .season-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+      }
+    `,
+  ],
   imports: [
+    AdminActivityIcon,
     AdminProgressionDeliveries,
     AdminProgressionForecast,
     AdminProgressionRewards,
@@ -121,285 +243,302 @@ function rankLevel(rank: GuildRank): number {
     DataTableCell,
     Dialog,
     ErrorState,
+    Icon,
     Loading,
     PageHeader,
-    PageStack,
     SearchableSelect,
-    StatusChip,
   ],
   template: `
     <app-page-header
       [title]="t('admin.progression.title')"
-      [subtitle]="t('admin.progression.hint')"
-    />
+      [subtitle]="t('admin.progression.subtitle')"
+    >
+      @if (progressionSettings()) {
+        <button type="submit" form="progression-settings-form" class="btn btn--primary"
+          [disabled]="progressionSaving() || achievementsChannelInvalid()">
+          <app-icon name="check" size="1.125rem" />
+          {{ t('common.save') }}
+        </button>
+      }
+    </app-page-header>
 
     @if (progressionLoading()) {
       <app-loading variant="detail" />
-    } @else if (progressionSettings(); as settings) {
-      <app-page-stack>
-        <section class="card p-5">
-          <form class="grid gap-6" (submit)="saveProgressionSettings($event)">
-            <p class="text-xs" style="color: var(--color-text-secondary)">
-              {{ t('validation.requiredLegend') }}
-            </p>
-
-            <div class="grid gap-4">
-              <div>
-                <h3 class="section-title section-title--sm">{{ t('admin.progression.curve') }}</h3>
-                <p class="hint">{{ t('admin.progression.curveHint') }}</p>
-              </div>
-              <div class="grid gap-4 sm:grid-cols-3">
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpBase') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="1" required
-                      aria-describedby="progression-help-xp-base"
-                      [value]="progressionDraft().xp_base"
-                      (input)="updateProgressionNumber('xp_base', $event)" />
-                  </label>
-                  <p id="progression-help-xp-base" class="hint">{{ t('admin.progression.helpXpBase') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpExponent') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="1" step="0.1" required
-                      aria-describedby="progression-help-xp-exponent"
-                      [value]="progressionDraft().xp_exponent"
-                      (input)="updateProgressionNumber('xp_exponent', $event)" />
-                  </label>
-                  <p id="progression-help-xp-exponent" class="hint">{{ t('admin.progression.helpXpExponent') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.maxLevel') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="1" required
-                      aria-describedby="progression-help-max-level"
-                      [value]="progressionDraft().max_level"
-                      (input)="updateProgressionNumber('max_level', $event)" />
-                  </label>
-                  <p id="progression-help-max-level" class="hint">{{ t('admin.progression.helpMaxLevel') }}</p>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid gap-4">
-              <div>
-                <h3 class="section-title section-title--sm">{{ t('admin.progression.rates') }}</h3>
-                <p class="hint">{{ t('admin.progression.ratesHint') }}</p>
-              </div>
-              <div class="grid gap-4 sm:grid-cols-3">
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpMessage') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-xp-message"
-                      [value]="progressionDraft().xp_message"
-                      (input)="updateProgressionNumber('xp_message', $event)" />
-                  </label>
-                  <p id="progression-help-xp-message" class="hint">{{ t('admin.progression.helpXpMessage') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpEventCreate') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-xp-event-create"
-                      [value]="progressionDraft().xp_event_create"
-                      (input)="updateProgressionNumber('xp_event_create', $event)" />
-                  </label>
-                  <p id="progression-help-xp-event-create" class="hint">{{ t('admin.progression.helpXpEventCreate') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpFightAttendance') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-xp-fight-attendance"
-                      [value]="progressionDraft().xp_fight_attendance"
-                      (input)="updateProgressionNumber('xp_fight_attendance', $event)" />
-                  </label>
-                  <p id="progression-help-xp-fight-attendance" class="hint">{{ t('admin.progression.helpXpFightAttendance') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpEventComplete') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-xp-event-complete"
-                      [value]="progressionDraft().xp_event_complete"
-                      (input)="updateProgressionNumber('xp_event_complete', $event)" />
-                  </label>
-                  <p id="progression-help-xp-event-complete" class="hint">{{ t('admin.progression.helpXpEventComplete') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.xpVod') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-xp-vod"
-                      [value]="progressionDraft().xp_vod"
-                      (input)="updateProgressionNumber('xp_vod', $event)" />
-                  </label>
-                  <p id="progression-help-xp-vod" class="hint">{{ t('admin.progression.helpXpVod') }}</p>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid gap-4">
-              <div>
-                <h3 class="section-title section-title--sm">{{ t('admin.progression.messageLimits') }}</h3>
-                <p class="hint">{{ t('admin.progression.messageLimitsHint') }}</p>
-              </div>
-              <div class="grid gap-4 sm:grid-cols-3">
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.cooldown') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-cooldown"
-                      [value]="progressionDraft().message_cooldown_secs"
-                      (input)="updateProgressionNumber('message_cooldown_secs', $event)" />
-                  </label>
-                  <p id="progression-help-cooldown" class="hint">{{ t('admin.progression.helpCooldown') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.minChars') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="0" required
-                      aria-describedby="progression-help-min-chars"
-                      [value]="progressionDraft().message_min_chars"
-                      (input)="updateProgressionNumber('message_min_chars', $event)" />
-                  </label>
-                  <p id="progression-help-min-chars" class="hint">{{ t('admin.progression.helpMinChars') }}</p>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid gap-4">
-              <div>
-                <h3 class="section-title section-title--sm">{{ t('admin.progression.moderation') }}</h3>
-                <p class="hint">{{ t('admin.progression.moderationHint') }}</p>
-              </div>
-              <div class="grid gap-4 sm:grid-cols-3">
-                <div class="grid content-start gap-1.5">
-                  <label class="grid gap-1.5">
-                    <span class="label">
-                      {{ t('admin.progression.warnThreshold') }}
-                      <span style="color: var(--color-error)" aria-hidden="true">*</span>
-                    </span>
-                    <input class="input mono" type="number" min="1" required
-                      aria-describedby="progression-help-warn-threshold"
-                      [value]="progressionDraft().warn_threshold"
-                      (input)="updateProgressionNumber('warn_threshold', $event)" />
-                  </label>
-                  <p id="progression-help-warn-threshold" class="hint">{{ t('admin.progression.helpWarnThreshold') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5 sm:col-span-2">
-                  <label class="grid gap-1.5">
-                    <span class="label">{{ t('admin.progression.vodForum') }}</span>
-                    <app-searchable-select
-                      class="block"
-                      [options]="forumChannelOptions()"
-                      [value]="progressionDraft().vod_forum_channel_id"
-                      [emptyLabel]="t('admin.discord.placeholder')"
-                      [searchPlaceholder]="t('common.search')"
-                      [noMatchesLabel]="t('picker.noMatches')"
-                      [emptyOptionsLabel]="t('picker.empty')"
-                      [ariaLabel]="t('admin.progression.vodForum')"
-                      (valueChange)="setVodForumChannel($event)"
-                    />
-                  </label>
-                  <p class="hint">{{ t('admin.progression.helpVodForum') }}</p>
-                </div>
-                <div class="grid content-start gap-1.5 sm:col-span-2 sm:col-start-2">
-                  <label class="grid gap-1.5">
-                    <span class="label">{{ t('admin.progression.achievementsChannel') }}</span>
-                    <app-searchable-select
-                      class="block"
-                      [options]="achievementChannelOptions()"
-                      [value]="progressionDraft().discord_achievements_channel_id"
-                      [emptyLabel]="t('admin.discord.placeholder')"
-                      [searchPlaceholder]="t('common.search')"
-                      [noMatchesLabel]="t('picker.noMatches')"
-                      [emptyOptionsLabel]="t('picker.empty')"
-                      [ariaLabel]="t('admin.progression.achievementsChannel')"
-                      (valueChange)="setAchievementsChannel($event)"
-                    />
-                  </label>
-                  <p class="hint">{{ t('admin.progression.helpAchievementsChannel') }}</p>
-                  @if (achievementsChannelInvalid()) {
-                    <p class="hint" role="alert" style="color: var(--color-error)">
-                      {{ t('admin.progression.snowflakeInvalid') }}
-                    </p>
-                  }
-                </div>
-              </div>
-            </div>
-
+    } @else if (progressionSettings()) {
+      <div class="act-stack">
+        <section id="progression-seasons" class="act-panel" aria-labelledby="progression-seasons-title">
+          <div class="act-panel__head">
             <div>
-              <button type="submit" class="btn btn--primary"
-                [disabled]="progressionSaving() || achievementsChannelInvalid()">
-                {{ t('admin.progression.save') }}
-              </button>
+              <h2 id="progression-seasons-title" class="act-panel__title">{{ t('admin.progression.seasons') }}</h2>
+              <p class="act-panel__hint">{{ t('admin.progression.seasonsHint') }}</p>
             </div>
-          </form>
+            <button type="button" class="btn btn--soft btn--sm" (click)="openSeasonDialog(null)">
+              <app-icon name="plus" size="1rem" />
+              {{ t('admin.progression.createSeason') }}
+            </button>
+          </div>
+          @for (row of seasonRows(); track row.season.id) {
+            <div class="act-row">
+              <div class="act-row__text">
+                <p class="act-row__title">{{ row.season.name }}</p>
+                <p class="act-row__hint">
+                  {{ t('admin.progression.seasonRange', {
+                    start: formatDate(row.season.starts_at),
+                    end: formatDate(row.season.ends_at),
+                  }) }}
+                </p>
+              </div>
+              <div class="act-row__control">
+                <span [class]="seasonTone(row.state)">{{ t(seasonLabel(row.state)) }}</span>
+                <div class="season-actions">
+                  @if (!row.season.is_active) {
+                    <button type="button" class="btn btn--ghost btn--sm"
+                      [attr.aria-label]="t('admin.progression.activateNamed', { name: row.season.name })"
+                      (click)="activateSeason(row.season.id)">
+                      {{ t('admin.progression.activate') }}
+                    </button>
+                  }
+                  <button type="button" class="btn btn--soft btn--sm"
+                    [attr.aria-label]="t('admin.progression.editNamed', { name: row.season.name })"
+                    (click)="openSeasonDialog(row.season)">
+                    {{ t('common.edit') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          } @empty {
+            <div class="act-row">
+              <div class="act-row__text">
+                <p class="act-row__title">{{ t('admin.progression.noSeason') }}</p>
+                <p class="act-row__hint">{{ t('admin.progression.noSeasonHint') }}</p>
+              </div>
+            </div>
+          }
         </section>
 
-        @if (settings.level_preview.length > 0) {
-          <section class="card p-5">
-            <div class="mb-3">
-              <h3 class="section-title section-title--sm">{{ t('admin.progression.preview') }}</h3>
-              <p class="hint">{{ t('admin.progression.levelsHint') }}</p>
-            </div>
-            <app-data-table
-              [columns]="levelColumns"
-              [rows]="settings.level_preview"
-              [trackBy]="trackLevel"
-              [ariaLabel]="t('admin.progression.preview')"
-              [hideSearch]="true"
-              [hidePageSize]="true"
-              [pageSize]="20"
-              [syncUrl]="false"
-              mobileLayout="stack"
-              emptyIcon="sparkles"
-            >
-              <ng-template dataTableCell="xp" let-row>
-                <span class="num">{{ row.xp }}</span>
-              </ng-template>
-            </app-data-table>
-          </section>
-        }
+        <form id="progression-settings-form" class="act-stack" (submit)="saveProgressionSettings($event)">
+          <p class="hint">{{ t('validation.requiredLegend') }}</p>
 
-        <section class="card p-5">
-          <form class="grid gap-4" (submit)="saveGuildRanks($event)">
-            <div>
-              <h3 class="section-title section-title--sm">{{ t('admin.progression.ranksTitle') }}</h3>
-              <p class="hint">{{ t('admin.progression.ranksHint') }}</p>
+          <section class="act-panel" aria-labelledby="progression-actions-title">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="progression-actions-title" class="act-panel__title">{{ t('admin.progression.xpPerAction') }}</h2>
+                <p class="act-panel__hint">{{ t('admin.progression.xpPerActionHint') }}</p>
+              </div>
+            </div>
+            @for (row of actionRows; track row.field) {
+              <label class="act-row">
+                <span class="act-row__text">
+                  <span class="act-row__title">
+                    {{ t(row.title, { secs: progressionDraft().message_cooldown_secs }) }}
+                    <span class="act-required" aria-hidden="true">*</span>
+                  </span>
+                  <span class="act-row__hint" [id]="'progression-help-' + row.field">{{ t(row.help) }}</span>
+                </span>
+                <span class="act-row__control">
+                  @if (row.icon === 'swords') {
+                    <app-icon class="act-row__icon" name="swords" size="1rem" />
+                  } @else {
+                    <app-admin-activity-icon class="act-row__icon" [name]="row.icon" />
+                  }
+                  <input class="act-field" type="number" min="0" required
+                    [attr.aria-describedby]="'progression-help-' + row.field"
+                    [value]="progressionDraft()[row.field]"
+                    (input)="updateProgressionNumber(row.field, $event)" />
+                  <span class="act-unit">{{ t('admin.progression.xpUnit') }}</span>
+                </span>
+              </label>
+            }
+          </section>
+
+          <section class="act-panel" aria-labelledby="progression-curve-title">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="progression-curve-title" class="act-panel__title">{{ t('admin.progression.curve') }}</h2>
+                <p class="act-panel__hint">{{ t('admin.progression.curveChartHint') }}</p>
+              </div>
+            </div>
+            <ul class="curve" role="img" [attr.aria-label]="curveLabel()">
+              @for (bar of curveBars(); track bar.level) {
+                <li class="curve__bar" [class.curve__bar--rank]="bar.rank" [style.height.%]="bar.height"
+                  [attr.title]="t('admin.progression.curveBar', { level: bar.level, xp: formatInt(bar.xp) })"></li>
+              }
+            </ul>
+            <div class="curve-legend">
+              <span class="hint curve-legend__key">
+                <span class="curve-legend__swatch" aria-hidden="true"></span>
+                {{ t('admin.progression.curveRankKey') }}
+              </span>
+              <span class="hint">{{ t('admin.progression.curveHint') }}</span>
+            </div>
+            <label class="act-row">
+              <span class="act-row__text">
+                <span class="act-row__title">
+                  {{ t('admin.progression.maxLevel') }}
+                  <span class="act-required" aria-hidden="true">*</span>
+                </span>
+                <span id="progression-help-max-level" class="act-row__hint">{{ t('admin.progression.helpMaxLevel') }}</span>
+              </span>
+              <span class="act-row__control">
+                <input class="act-field" type="number" min="1" required
+                  aria-describedby="progression-help-max-level"
+                  [value]="progressionDraft().max_level"
+                  (input)="updateProgressionNumber('max_level', $event)" />
+              </span>
+            </label>
+            <label class="act-row">
+              <span class="act-row__text">
+                <span class="act-row__title">
+                  {{ t('admin.progression.baseXp') }}
+                  <span class="act-required" aria-hidden="true">*</span>
+                </span>
+                <span id="progression-help-xp-base" class="act-row__hint">{{ t('admin.progression.helpXpBase') }}</span>
+              </span>
+              <span class="act-row__control">
+                <input class="act-field" type="number" min="1" required
+                  aria-describedby="progression-help-xp-base"
+                  [value]="progressionDraft().xp_base"
+                  (input)="updateProgressionNumber('xp_base', $event)" />
+                <span class="act-unit">{{ t('admin.progression.xpUnit') }}</span>
+              </span>
+            </label>
+            <label class="act-row">
+              <span class="act-row__text">
+                <span class="act-row__title">
+                  {{ t('admin.progression.growth') }}
+                  <span class="act-required" aria-hidden="true">*</span>
+                </span>
+                <span id="progression-help-xp-exponent" class="act-row__hint">{{ t('admin.progression.helpXpExponent') }}</span>
+              </span>
+              <span class="act-row__control">
+                <input class="act-field" type="number" min="1" step="0.1" required
+                  aria-describedby="progression-help-xp-exponent"
+                  [value]="progressionDraft().xp_exponent"
+                  (input)="updateProgressionNumber('xp_exponent', $event)" />
+              </span>
+            </label>
+          </section>
+
+          <section class="act-panel" aria-labelledby="progression-messages-title">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="progression-messages-title" class="act-panel__title">{{ t('admin.progression.messageLimits') }}</h2>
+                <p class="act-panel__hint">{{ t('admin.progression.messageLimitsHint') }}</p>
+              </div>
+            </div>
+            <label class="act-row">
+              <span class="act-row__text">
+                <span class="act-row__title">
+                  {{ t('admin.progression.cooldown') }}
+                  <span class="act-required" aria-hidden="true">*</span>
+                </span>
+                <span id="progression-help-cooldown" class="act-row__hint">{{ t('admin.progression.helpCooldown') }}</span>
+              </span>
+              <span class="act-row__control">
+                <input class="act-field" type="number" min="0" required
+                  aria-describedby="progression-help-cooldown"
+                  [value]="progressionDraft().message_cooldown_secs"
+                  (input)="updateProgressionNumber('message_cooldown_secs', $event)" />
+              </span>
+            </label>
+            <label class="act-row">
+              <span class="act-row__text">
+                <span class="act-row__title">
+                  {{ t('admin.progression.minChars') }}
+                  <span class="act-required" aria-hidden="true">*</span>
+                </span>
+                <span id="progression-help-min-chars" class="act-row__hint">{{ t('admin.progression.helpMinChars') }}</span>
+              </span>
+              <span class="act-row__control">
+                <input class="act-field" type="number" min="0" required
+                  aria-describedby="progression-help-min-chars"
+                  [value]="progressionDraft().message_min_chars"
+                  (input)="updateProgressionNumber('message_min_chars', $event)" />
+              </span>
+            </label>
+          </section>
+
+          <section class="act-panel" aria-labelledby="progression-moderation-title">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="progression-moderation-title" class="act-panel__title">{{ t('admin.progression.moderation') }}</h2>
+                <p class="act-panel__hint">{{ t('admin.progression.moderationHint') }}</p>
+              </div>
+            </div>
+            <label class="act-row">
+              <span class="act-row__text">
+                <span class="act-row__title">
+                  {{ t('admin.progression.warnThreshold') }}
+                  <span class="act-required" aria-hidden="true">*</span>
+                </span>
+                <span id="progression-help-warn-threshold" class="act-row__hint">{{ t('admin.progression.helpWarnThreshold') }}</span>
+              </span>
+              <span class="act-row__control">
+                <input class="act-field" type="number" min="1" required
+                  aria-describedby="progression-help-warn-threshold"
+                  [value]="progressionDraft().warn_threshold"
+                  (input)="updateProgressionNumber('warn_threshold', $event)" />
+              </span>
+            </label>
+            <div class="act-row">
+              <div class="act-row__text">
+                <p id="progression-vod-forum-label" class="act-row__title">{{ t('admin.progression.vodForum') }}</p>
+                <p class="act-row__hint">{{ t('admin.progression.helpVodForum') }}</p>
+              </div>
+              <div class="act-row__control">
+                <app-searchable-select
+                  class="act-field--wide block"
+                  [options]="forumChannelOptions()"
+                  [value]="progressionDraft().vod_forum_channel_id"
+                  [emptyLabel]="t('admin.discord.placeholder')"
+                  [searchPlaceholder]="t('common.search')"
+                  [noMatchesLabel]="t('picker.noMatches')"
+                  [emptyOptionsLabel]="t('picker.empty')"
+                  [ariaLabel]="t('admin.progression.vodForum')"
+                  (valueChange)="setVodForumChannel($event)"
+                />
+              </div>
+            </div>
+            <div class="act-row">
+              <div class="act-row__text">
+                <p class="act-row__title">{{ t('admin.progression.achievementsChannel') }}</p>
+                <p class="act-row__hint">{{ t('admin.progression.helpAchievementsChannel') }}</p>
+                @if (achievementsChannelInvalid()) {
+                  <p class="act-row__hint" role="alert" style="color: var(--color-error)">
+                    {{ t('admin.progression.snowflakeInvalid') }}
+                  </p>
+                }
+              </div>
+              <div class="act-row__control">
+                <app-searchable-select
+                  class="act-field--wide block"
+                  [options]="achievementChannelOptions()"
+                  [value]="progressionDraft().discord_achievements_channel_id"
+                  [emptyLabel]="t('admin.discord.placeholder')"
+                  [searchPlaceholder]="t('common.search')"
+                  [noMatchesLabel]="t('picker.noMatches')"
+                  [emptyOptionsLabel]="t('picker.empty')"
+                  [ariaLabel]="t('admin.progression.achievementsChannel')"
+                  (valueChange)="setAchievementsChannel($event)"
+                />
+              </div>
+            </div>
+          </section>
+        </form>
+
+        <section class="act-panel" aria-labelledby="progression-ranks-title">
+          <form class="act-panel__body" (submit)="saveGuildRanks($event)">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="progression-ranks-title" class="act-panel__title">{{ t('admin.progression.ranksTitle') }}</h2>
+                <p class="act-panel__hint">{{ t('admin.progression.ranksHint') }}</p>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm"
+                [disabled]="guildRanks().length >= maxGuildRanks"
+                (click)="openRankDialog(null)">
+                <app-icon name="plus" size="1rem" />
+                {{ t('admin.progression.rankAdd') }}
+              </button>
             </div>
             <app-data-table
               [columns]="rankColumns"
@@ -421,26 +560,22 @@ function rankLevel(rank: GuildRank): number {
               </ng-template>
               <ng-template dataTableCell="actions" let-row>
                 <div class="flex justify-end">
-                  <button type="button" class="btn btn--outline btn--sm"
+                  <button type="button" class="btn btn--ghost btn--sm"
                     [attr.aria-label]="t('admin.progression.editNamed', { name: row.rank.name })"
                     (click)="openRankDialog(row.index)">
+                    <app-icon name="edit" size="1rem" />
                     {{ t('common.edit') }}
                   </button>
                 </div>
               </ng-template>
             </app-data-table>
             @if (rankError(); as error) {
-              <p id="rank-list-error" class="hint" role="alert" style="color: var(--color-error)">
+              <p id="rank-list-error" class="hint mt-3" role="alert" style="color: var(--color-error)">
                 {{ t(error, { max: savedMaxLevel() }) }}
               </p>
             }
-            <div class="flex flex-wrap items-center gap-3">
-              <button type="button" class="btn btn--outline"
-                [disabled]="guildRanks().length >= maxGuildRanks"
-                (click)="openRankDialog(null)">
-                {{ t('admin.progression.rankAdd') }}
-              </button>
-              <button type="submit" class="btn btn--primary"
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+              <button type="submit" class="btn btn--soft"
                 [disabled]="rankSaving() || rankError() !== null"
                 [attr.aria-describedby]="rankError() ? 'rank-list-error' : null">
                 {{ t('admin.progression.rankSave') }}
@@ -457,59 +592,6 @@ function rankLevel(rank: GuildRank): number {
           (applyBase)="applySuggestedBase($event)"
         />
 
-        <section class="card p-5">
-          <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 class="section-title section-title--sm">{{ t('admin.progression.seasons') }}</h3>
-              <p class="hint">{{ t('admin.progression.seasonsHint') }}</p>
-            </div>
-            <button type="button" class="btn btn--primary" (click)="openSeasonDialog(null)">
-              {{ t('admin.progression.createSeason') }}
-            </button>
-          </div>
-          <app-data-table
-            [columns]="seasonColumns"
-            [rows]="progressionSeasons()"
-            [trackBy]="trackSeason"
-            [ariaLabel]="t('admin.progression.seasons')"
-            [hideSearch]="true"
-            [hidePageSize]="true"
-            [pageSize]="20"
-            [syncUrl]="false"
-            mobileLayout="stack"
-            emptyIcon="sparkles"
-          >
-            <ng-template dataTableCell="starts_at" let-row>
-              {{ formatDateTime(row.starts_at) }}
-            </ng-template>
-            <ng-template dataTableCell="ends_at" let-row>
-              {{ formatDateTime(row.ends_at) }}
-            </ng-template>
-            <ng-template dataTableCell="status" let-row>
-              @if (row.is_active) {
-                <app-status-chip value="active" [toneOverride]="'success'" [label]="t('admin.progression.active')" />
-              } @else {
-                <app-status-chip value="inactive" [label]="t('admin.progression.inactive')" />
-              }
-            </ng-template>
-            <ng-template dataTableCell="actions" let-row>
-              <div class="flex flex-wrap justify-end gap-2">
-                @if (!row.is_active) {
-                  <button type="button" class="btn btn--outline btn--sm"
-                    (click)="activateSeason(row.id)">
-                    {{ t('admin.progression.activate') }}
-                  </button>
-                }
-                <button type="button" class="btn btn--outline btn--sm"
-                  [attr.aria-label]="t('admin.progression.editNamed', { name: row.name })"
-                  (click)="openSeasonDialog(row)">
-                  {{ t('common.edit') }}
-                </button>
-              </div>
-            </ng-template>
-          </app-data-table>
-        </section>
-
         <app-admin-progression-rewards
           [seasons]="progressionSeasons()"
           [seasonId]="passSeasonId()"
@@ -525,7 +607,7 @@ function rankLevel(rank: GuildRank): number {
             [discordRoles]="discordRoles()"
           />
         }
-      </app-page-stack>
+      </div>
 
       @if (rankDialog(); as dialog) {
         <app-dialog
@@ -584,7 +666,7 @@ function rankLevel(rank: GuildRank): number {
           </form>
           <div dialogFooter class="flex w-full flex-wrap items-center justify-between gap-2">
             @if (dialog.index !== null && dialog.index > 0) {
-              <button type="button" class="btn btn--outline" (click)="removeRankFromDialog()">
+              <button type="button" class="btn btn--danger" (click)="removeRankFromDialog()">
                 {{ t('admin.progression.rankRemove', { name: dialog.name }) }}
               </button>
             } @else {
@@ -668,9 +750,11 @@ export class AdminProgression {
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+  private readonly dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   private readonly deliveries = viewChild(AdminProgressionDeliveries);
 
   protected readonly maxGuildRanks = MAX_GUILD_RANKS;
+  protected readonly actionRows = ACTION_ROWS;
   protected readonly progressionLoading = signal(true);
   protected readonly progressionSaving = signal(false);
   protected readonly progressionSettings = signal<ProgressionSettings | null>(null);
@@ -689,11 +773,71 @@ export class AdminProgression {
   /** The backend validates rank and reward levels against the saved cap, not the draft. */
   protected readonly savedMaxLevel = computed(() => this.progressionSettings()?.max_level ?? 50);
 
+  /** The live season first, then upcoming seasons (soonest first), then the rest (newest first). */
+  protected readonly seasonRows = computed<SeasonRow[]>(() => {
+    const now = Date.now();
+    const rows = this.progressionSeasons().map((season): SeasonRow => {
+      const start = new Date(season.starts_at).getTime();
+      const end = new Date(season.ends_at).getTime();
+      const state: SeasonState = season.is_active
+        ? 'live'
+        : start > now
+          ? 'upcoming'
+          : end < now
+            ? 'ended'
+            : 'inactive';
+      return { season, state };
+    });
+    const order: Record<SeasonState, number> = { live: 0, upcoming: 1, inactive: 2, ended: 3 };
+    return rows.sort((a, b) => {
+      const byState = order[a.state] - order[b.state];
+      if (byState !== 0) {
+        return byState;
+      }
+      const diff = new Date(a.season.starts_at).getTime() - new Date(b.season.starts_at).getTime();
+      return a.state === 'upcoming' ? diff : -diff;
+    });
+  });
+
   protected readonly rankRows = computed<RankRow[]>(() => {
     const draft = this.progressionDraft();
     return this.guildRanks().map((rank, index) => {
       const level = rankLevel(rank);
       return { rank, index, level, xp: threshold(level, draft.xp_base, draft.xp_exponent) };
+    });
+  });
+
+  /** XP needed for each level under the draft curve; rank start levels are highlighted. */
+  protected readonly curveBars = computed<CurveBar[]>(() => {
+    const draft = this.progressionDraft();
+    const maxLevel = Math.max(1, Math.min(Math.trunc(draft.max_level) || 1, 1000));
+    const step = Math.max(1, Math.ceil(maxLevel / MAX_CURVE_BARS));
+    const rankLevels = new Set(this.guildRanks().map(rankLevel));
+    const levels: number[] = [];
+    for (let level = 1; level <= maxLevel; level += step) {
+      levels.push(level);
+    }
+    if (levels.at(-1) !== maxLevel) {
+      levels.push(maxLevel);
+    }
+    const xps = levels.map((level) => threshold(level, draft.xp_base, draft.xp_exponent));
+    const top = Math.max(1, ...xps);
+    return levels.map((level, i) => ({
+      level,
+      xp: xps[i],
+      height: (xps[i] / top) * 100,
+      rank: step === 1
+        ? rankLevels.has(level)
+        : [...rankLevels].some((rank) => rank >= level && rank < level + step),
+    }));
+  });
+
+  protected readonly curveLabel = computed(() => {
+    const bars = this.curveBars();
+    const last = bars.at(-1);
+    return this.t('admin.progression.curveChartLabel', {
+      max: last?.level ?? 1,
+      xp: this.formatInt(last?.xp ?? 0),
     });
   });
 
@@ -758,11 +902,6 @@ export class AdminProgression {
     return value !== '' && !isSnowflake(value);
   });
 
-  protected readonly levelColumns: readonly DataTableColumn<ProgressionLevel>[] = [
-    { key: 'level', label: 'admin.progression.level' },
-    { key: 'xp', label: 'admin.progression.xpNeeded', align: 'right' },
-  ];
-
   protected readonly rankColumns: readonly DataTableColumn<RankRow>[] = [
     { key: 'name', label: 'admin.progression.rankName', accessor: (row) => row.rank.name },
     { key: 'min_level', label: 'admin.progression.rankMinLevel', align: 'right', accessor: (row) => row.level },
@@ -771,17 +910,7 @@ export class AdminProgression {
     { key: 'actions', label: 'common.actions', align: 'right' },
   ];
 
-  protected readonly seasonColumns: readonly DataTableColumn<ProgressionSeasonView>[] = [
-    { key: 'name', label: 'admin.progression.seasonName' },
-    { key: 'starts_at', label: 'admin.progression.startsAt' },
-    { key: 'ends_at', label: 'admin.progression.endsAt' },
-    { key: 'status', label: 'common.status' },
-    { key: 'actions', label: 'common.actions', align: 'right' },
-  ];
-
-  protected readonly trackLevel = (row: ProgressionLevel) => row.level;
   protected readonly trackRank = (row: RankRow) => row.index;
-  protected readonly trackSeason = (row: ProgressionSeasonView) => row.id;
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
@@ -814,9 +943,17 @@ export class AdminProgression {
     }
   }
 
-  protected updateProgressionNumber(field: keyof ProgressionDraft, event: Event): void {
+  protected updateProgressionNumber(field: DraftNumberField, event: Event): void {
     const value = Number((event.target as HTMLInputElement).value);
     this.progressionDraft.update((draft) => ({ ...draft, [field]: value }));
+  }
+
+  protected seasonLabel(state: SeasonState): TranslationKey {
+    return SEASON_STATE_LABELS[state];
+  }
+
+  protected seasonTone(state: SeasonState): string {
+    return `act-tag ${SEASON_STATE_TONES[state]}`;
   }
 
   protected forumChannelOptions() {
@@ -990,6 +1127,9 @@ export class AdminProgression {
 
   protected async saveProgressionSettings(submit: SubmitEvent): Promise<void> {
     submit.preventDefault();
+    if (this.progressionSaving() || this.achievementsChannelInvalid()) {
+      return;
+    }
     this.progressionSaving.set(true);
     try {
       const draft = this.progressionDraft();
@@ -1021,11 +1161,9 @@ export class AdminProgression {
     }
   }
 
-  protected formatDateTime(iso: string): string {
+  protected formatDate(iso: string): string {
     const date = new Date(iso);
-    return Number.isNaN(date.getTime())
-      ? iso
-      : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    return Number.isNaN(date.getTime()) ? iso : this.dateFormat.format(date);
   }
 
   protected openSeasonDialog(season: ProgressionSeasonView | null): void {

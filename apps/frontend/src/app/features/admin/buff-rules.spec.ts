@@ -7,6 +7,7 @@ import {
   canChangeAssignment,
   createDefinitionRequest,
   draftFromDefinition,
+  effectMultiplier,
   emptyDefinitionDraft,
   endOfLocalDayIso,
   filterAssignments,
@@ -79,6 +80,17 @@ describe('assignLimits', () => {
     expect(valueWithinLimits(-5, limits)).toBe(false);
     expect(valueWithinLimits(10.5, limits)).toBe(false);
     expect(valueWithinLimits(Number.NaN, limits)).toBe(false);
+  });
+});
+
+describe('effectMultiplier', () => {
+  it('reads a signed percent as the multiplier it applies', () => {
+    expect(effectMultiplier('25', 'en')).toBe('×1.25');
+    expect(effectMultiplier(10, 'en')).toBe('×1.10');
+    expect(effectMultiplier('-25', 'en')).toBe('×0.75');
+    expect(effectMultiplier('2.5', 'en')).toBe('×1.025');
+    expect(effectMultiplier(-150, 'en')).toBe('×0.00');
+    expect(effectMultiplier('5', 'it')).toBe('×1,05');
   });
 });
 
