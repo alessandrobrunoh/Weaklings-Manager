@@ -12,9 +12,12 @@
 - Balances: `app-filter-bar` with a search box and a segmented Balance switch (All / In debt / In credit). The `app-data-table` is client-side, sortable on every numeric column, with a totals row that adds up the members in the current view.
 - Entries: server-paged `app-data-table` with its own search and reason filter, URL-synced (`reason` filter key).
 - Batches: `app-data-table` of immutable imports, with delete for officers.
+- Import dialog: one textarea that accepts either rows copied from the game (tab, comma or semicolon separated, quoted fields, optional header that may reorder the columns, thousand separators in amounts) or JSON (an array of `Date`/`Player`/`Reason`/`Amount` objects, `occurred_at`/`player_name` keys, positional arrays, or `{ "rows": [...] }`). The format is detected from the first non-space character (`[` or `{` means JSON). `app-albion-log-preview` shows the detected format, the ready count, each bad line or item and the first rows; the import button stays disabled until every row parses. Parsing lives in `shared/utils/albion-log-import.ts`.
+- Manual entry dialog: the date is an `app-datetime-input` (minute precision); editing an imported entry keeps its seconds unless the minute changes.
 
 ## Invariants
 
+- Imported timestamps are read as UTC (Albion writes them without a zone) and sent as RFC 3339; the import mirrors the server limits (at most 1,000 rows, player and reason up to 64 characters, no zero amounts).
 - All members are fetched once (up to 1,000 balances) on every load. The summary band and the balances table both derive from that list; the table never pages on the server.
 - Debt is a negative net. "Settle debt" is shown only for negative nets and only with `siphoned.ingest` and `bank.transactions.create`; it creates a bank transaction through a confirmed quote.
 - Summary figures are computed over every member. The balances totals row is computed over the members currently shown.
@@ -26,4 +29,4 @@ Refresh reloads the balances and the batch timestamp. Ingest, entry saves, entry
 
 ## Verification
 
-Run `npm test --prefix apps/frontend` from the repository root. This feature has no spec file yet.
+Run `npm test --prefix apps/frontend` from the repository root. The import parser is covered by `shared/utils/albion-log-import.spec.ts` and its preview by `shared/components/albion-log-preview/albion-log-preview.spec.ts`; the page itself has no spec file yet.

@@ -22,9 +22,10 @@ import {
   type DataTableColumn,
   type DataTablePageChange,
 } from '../../shared/components/data-table/data-table';
+import { AlbionLogPreview } from '../../shared/components/albion-log-preview/albion-log-preview';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
-import { Dialog } from '../../shared/components/dialog/dialog';
 import { DateInput } from '../../shared/components/date-input/date-input';
+import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
@@ -32,19 +33,23 @@ import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Select, type SelectOption } from '../../shared/components/select/select';
+import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
+import { isAlbionLogReady, parseAlbionLog } from '../../shared/utils/albion-log-import';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 import { ECONOMY_PAGE_STYLES } from '../admin/economy-page.styles';
 import { BankLogEntryDialog } from './bank-log-entry-dialog';
 import { BankLogFillDialog } from './bank-log-fill-dialog';
-import { parsePastedJson } from './pasted-json';
 
 type ImportTone = 'default' | 'warning' | 'danger';
 
 /** Days of silver log the game keeps. */
 const GAME_LOG_DAYS = 28;
+
+/** Server limits of `POST /api/bank/log/import` (`MAX_ROWS_PER_IMPORT`, reason length). */
+const IMPORT_MAX_ROWS = 5000;
+const IMPORT_MAX_REASON = 255;
 
 const BANK_LOG_CATEGORIES: readonly BankLogCategory[] = [
   'payout',
@@ -125,36 +130,31 @@ function emptyPageChange(): DataTablePageChange {
   selector: 'app-bank-log',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AlbionLogPreview,
     DataTable,
     DataTableCell,
+    DateInput,
     Dialog,
     EmptyState,
     ErrorState,
     Icon,
     Loading,
     Menu,
-    DateInput,
     PageHeader,
     PageStack,
     RouterLink,
+    Select,
     StatusChip,
     SummaryBand,
     BankLogEntryDialog,
     BankLogFillDialog,
   ],
   styles: [ECONOMY_PAGE_STYLES, `
-    Select,
     :host {
       display: block;
       min-width: 0;
       color: var(--color-text);
     }
-    .bank-log__open {
-      color: var(--color-warning);
-      font-weight: 600;
-    }
-    .bank-log__nowrap {
-      white-space: nowrap;
     /* Toolbar fields hold custom controls: fill the field and keep room for the leading icon. */
     .eco-field > app-select,
     .eco-field > app-date-input {
@@ -167,6 +167,12 @@ function emptyPageChange(): DataTablePageChange {
       padding-inline-start: 2.375rem;
       font-weight: 600;
     }
+    .bank-log__open {
+      color: var(--color-warning);
+      font-weight: 600;
+    }
+    .bank-log__nowrap {
+      white-space: nowrap;
     }
     .bank-log__strong {
       font-weight: 600;
@@ -613,18 +619,16 @@ function emptyPageChange(): DataTablePageChange {
               name="log_rows"
               rows="10"
               required
+              spellcheck="false"
               [value]="importText()"
               (input)="onImportInput($event)"
-              [attr.aria-describedby]="importParse().error ? 'bank-log-import-hint bank-log-import-error' : 'bank-log-import-hint'"
-              placeholder='[{"Date":"2026-11-16 23:10:00","Player":"Galvdon","Reason":"Withdrawal","Amount":"-7414881"}]'
+              [attr.aria-describedby]="importParse().format ? 'bank-log-import-hint bank-log-import-formats bank-log-import-status' : 'bank-log-import-hint bank-log-import-formats'"
+              placeholder='[{"Date":"2026-11-16 23:10:00","Player":"Galvdon","Reason":"Withdrawal","Amount":"-7414881"}]&#10;"Date"&#9;"Player"&#9;"Reason"&#9;"Amount"&#10;"2026-11-16 23:10:00"&#9;"Galvdon"&#9;"Withdrawal"&#9;"-7,414,881"'
             ></textarea>
           </label>
           <p id="bank-log-import-hint" class="hint">{{ t('bankLog.import.hint') }}</p>
-          @if (importParse().error; as error) {
-            <p id="bank-log-import-error" class="hint" role="alert">{{ error }}</p>
-          } @else if (importParse().rows.length > 0) {
-            <p class="hint" role="status">{{ t('bankLog.import.ready', { count: importParse().rows.length }) }}</p>
-          }
+          <p id="bank-log-import-formats" class="hint">{{ t('logImport.formatsHint') }}</p>
+          <app-albion-log-preview [result]="importParse()" statusId="bank-log-import-status" />
         </form>
         <div dialogFooter>
           <button type="button" class="btn btn--ghost" (click)="closeImport()">{{ t('common.cancel') }}</button>
@@ -695,10 +699,6 @@ export class BankLog {
   protected readonly periodOptions = computed<SelectOption[]>(() =>
     PERIOD_OPTIONS.map((option) => ({ value: option.id, label: this.t(option.labelKey) })),
   );
-
-  /** Table filters, sent to the API with the period. */
-  protected readonly search = signal('');
-  protected readonly statusFilter = signal<BankLogStatus | ''>('');
   protected readonly statusOptions = computed<SelectOption[]>(() => [
     { value: '', label: this.t('bankLog.filters.allStatuses') },
     ...BANK_LOG_STATUSES.map((status) => ({ value: status, label: this.statusLabel(status) })),
@@ -707,6 +707,10 @@ export class BankLog {
     { value: '', label: this.t('bankLog.filters.allCategories') },
     ...BANK_LOG_CATEGORIES.map((category) => ({ value: category, label: this.categoryLabel(category) })),
   ]);
+
+  /** Table filters, sent to the API with the period. */
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<BankLogStatus | ''>('');
   protected readonly categoryFilter = signal<BankLogCategory | ''>('');
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -745,10 +749,11 @@ export class BankLog {
 
   protected readonly trackEntry = (row: BankLogEntry): unknown => row.id;
 
-  protected readonly importParse = computed(() => this.parseImport(this.importText()));
-  protected readonly importReady = computed(
-    () => !this.importParse().error && this.importParse().rows.length > 0,
+  /** The pasted log, JSON or rows, parsed on every keystroke for the preview. */
+  protected readonly importParse = computed(() =>
+    parseAlbionLog(this.importText(), { maxRows: IMPORT_MAX_ROWS, maxReasonLength: IMPORT_MAX_REASON }),
   );
+  protected readonly importReady = computed(() => isAlbionLogReady(this.importParse()));
 
   protected readonly hasImported = computed(() => Boolean(this.summary()?.import.last_import_at));
 
@@ -1135,13 +1140,19 @@ export class BankLog {
 
   private async submitImport(): Promise<void> {
     const parsed = this.importParse();
-    if (parsed.error || parsed.rows.length === 0) {
+    if (!isAlbionLogReady(parsed)) {
       return;
     }
+    const rows: BankLogImportRow[] = parsed.rows.map((row) => ({
+      Date: row.date,
+      Player: row.player,
+      Reason: row.reason,
+      Amount: row.amount,
+    }));
     const ok = await this.mutate(
       () =>
         firstValueFrom(
-          this.api.post<BankLogImportResult>('api/bank/log/import', { rows: parsed.rows }),
+          this.api.post<BankLogImportResult>('api/bank/log/import', { rows }),
         ),
       (result) =>
         this.t('bankLog.import.success', {
@@ -1284,54 +1295,5 @@ export class BankLog {
 
   private errorMessage(error: unknown): string {
     return error instanceof Error && error.message ? error.message : this.t('common.error');
-  }
-
-  /** Parses the pasted game export. Errors are returned translated, ready to show. */
-  private parseImport(text: string): { rows: BankLogImportRow[]; error: string | null } {
-    const trimmed = text.trim();
-    if (!trimmed) {
-      return { rows: [], error: null };
-    }
-    let parsed: unknown;
-    try {
-      parsed = parsePastedJson(trimmed);
-    } catch {
-      return { rows: [], error: this.t('bankLog.import.invalidJson') };
-    }
-    if (!Array.isArray(parsed)) {
-      return { rows: [], error: this.t('bankLog.import.notArray') };
-    }
-    const rows: BankLogImportRow[] = [];
-    for (const [index, item] of parsed.entries()) {
-      const row = this.toImportRow(item);
-      if (!row) {
-        return { rows: [], error: this.t('bankLog.import.badRow', { index: index + 1 }) };
-      }
-      rows.push(row);
-    }
-    return { rows, error: null };
-  }
-
-  private toImportRow(item: unknown): BankLogImportRow | null {
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-      return null;
-    }
-    const record = item as Record<string, unknown>;
-    const date = record['Date'];
-    const player = record['Player'];
-    const reason = record['Reason'];
-    const amount = record['Amount'];
-    if (typeof date !== 'string' || typeof player !== 'string' || typeof reason !== 'string') {
-      return null;
-    }
-    let amountText: string;
-    if (typeof amount === 'number' && Number.isFinite(amount)) {
-      amountText = String(amount);
-    } else if (typeof amount === 'string' && amount.trim() !== '') {
-      amountText = amount.trim();
-    } else {
-      return null;
-    }
-    return { Date: date, Player: player, Reason: reason, Amount: amountText };
   }
 }
