@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BuildRole, BuildSummary, CompBuildEntry } from '../../core/models/api.models';
-import { COMP_PARTY_SIZE, groupPartySeats, partyRoleMix, simulateCompParties } from './comp-parties';
+import {
+  COMP_PARTY_SIZE,
+  groupPartySeats,
+  partyRoleMix,
+  seatsByRole,
+  simulateCompParties,
+  withPendingQuantities,
+} from './comp-parties';
 
 function build(id: number, name: string, role: BuildRole): BuildSummary {
   return {
@@ -92,5 +99,27 @@ describe('groupPartySeats and partyRoleMix', () => {
       { role: 'healer', count: 2 },
       { role: 'dps', count: 5 },
     ]);
+  });
+});
+
+describe('seatsByRole', () => {
+  it('groups seats in role order and adds empty sections only for the roles asked for', () => {
+    const seats = simulateCompParties([entry(1, 'Bow', 'dps', 2), entry(2, 'Hammer', 'tank', 1)]).flatMap(
+      (party) => party.seats,
+    );
+    const sections = seatsByRole(seats, ['tank', 'healer']);
+    expect(sections.map((section) => [section.role, section.seats.length])).toEqual([
+      ['tank', 1],
+      ['healer', 0],
+      ['dps', 2],
+    ]);
+  });
+});
+
+describe('withPendingQuantities', () => {
+  it('applies unsaved quantities and drops builds stepped to zero', () => {
+    const builds = [entry(1, 'Bow', 'dps', 2), entry(2, 'Hammer', 'tank', 1)];
+    const result = withPendingQuantities(builds, new Map([[1, 5], [2, 0]]));
+    expect(result.map((item) => [item.build_id, item.quantity])).toEqual([[1, 5]]);
   });
 });

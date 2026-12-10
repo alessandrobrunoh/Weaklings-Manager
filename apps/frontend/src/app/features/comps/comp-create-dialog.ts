@@ -24,24 +24,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Dialog } from '../../shared/components/dialog/dialog';
-import { EmptyState } from '../../shared/components/empty-state/empty-state';
-import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
-import { Loading } from '../../shared/components/loading/loading';
-import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
-import {
-  BUILD_ROLES,
-  RoleTag,
-  roleGlyph,
-  roleLabelKey,
-} from '../../shared/components/role-tag/role-tag';
+import { roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
 import {
   SearchableSelect,
   type SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
-import { ownershipListParams, type OwnershipScope } from '../../shared/data/ownership-scope';
-import { COMP_PARTY_SIZE } from './comp-parties';
+import { CompBuildPicker } from './comp-build-picker';
+import { categoryIcon } from './comp-card-model';
 import {
   addToComposition,
   compositionTotals,
@@ -54,225 +45,202 @@ import {
   type AddedBuild,
   type CompDraftError,
 } from './comp-create-model';
-import { LIST_FETCH_LIMIT, versionKey } from './comps-list-model';
+import { LIST_FETCH_LIMIT, partyCount } from './comps-list-model';
 import type { FilterCategory } from './list-filter-bar';
 
-type StartMode = 'blank' | 'variant';
+/** "Start from": an empty composition, a copy of a recent one, or a copy of any other one. */
+type StartChoice = 'empty' | 'other' | `copy:${number}`;
+
+/** Recent compositions offered as one-click "Copy …" tiles. */
+const RECENT_COPIES = 2;
 
 /**
  * "New composition" (and "New variant of X").
  *
- * A wide dialog with the build catalog on the left (search, role, weapon icon, version) and the
- * composition being built on the right: quantity steppers and live totals (players, parties of
- * {@link COMP_PARTY_SIZE}, players by role). "Start from" is an explicit choice between a blank
- * composition and a variant of an existing one; for a variant the parent's builds appear as
- * read-only rows and count in the totals, and the builds the officer adds go on top of them.
+ * The basics only: a name, a style (the composition category, as tiles) and where to start from:
+ * empty, or a copy of an existing composition (the two newest as tiles, any other through a
+ * search). "Create & add builds" creates it and the page opens the editor, where the seats are
+ * filled.
  *
- * A build added twice raises its quantity instead of making a second row, and a build present in
- * more than one version (or already in the parent) is flagged before submit. Nothing is validated
- * until the officer tries to create; then a summary at the bottom lists what to fix.
+ * Opened as "New variant of X" (from a card menu) the composition keeps X's builds and must add at
+ * least one more, since a variant is bigger than its parent: the dialog then shows the build
+ * picker and the builds added on top of X, with live totals and warnings for a build present in
+ * several versions or already in X.
+ *
+ * Nothing is validated until the officer tries to create; errors then show next to their field.
  */
 @Component({
   selector: 'app-comp-create-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    Dialog,
-    EmptyState,
-    ErrorState,
-    Icon,
-    Loading,
-    OwnershipScopeToggle,
-    RoleTag,
-    SearchableSelect,
-    WeaponIcon,
-  ],
+  imports: [CompBuildPicker, Dialog, Icon, SearchableSelect, WeaponIcon],
   styles: `
     .cc {
-      display: grid;
-      gap: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
     }
-    .cc-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem 1rem;
-    }
-    .cc-full {
-      grid-column: 1 / -1;
-    }
-    .cc-start {
+    .cc-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+      min-width: 0;
       margin: 0;
       padding: 0;
       border: 0;
-      min-width: 0;
     }
-    .cc-start legend {
+    .cc-label {
+      margin: 0;
       padding: 0;
-      margin-block-end: 0.375rem;
-      font-size: 0.8125rem;
-      font-weight: 500;
-    }
-    .cc-start__options {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-    .cc-choice {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.625rem;
-      padding: 0.625rem 0.75rem;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      cursor: pointer;
-    }
-    .cc-choice:has(input:checked) {
-      border-color: var(--color-primary);
-      background: var(--color-primary-container);
-    }
-    .cc-choice:has(input:focus-visible) {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 1px;
-    }
-    .cc-choice input {
-      margin-block-start: 0.2rem;
-      accent-color: var(--color-primary);
-    }
-    .cc-choice strong {
-      display: block;
-      font-size: 0.875rem;
-      font-weight: 500;
-    }
-    .cc-choice span {
-      display: block;
-      font-size: 0.75rem;
-      line-height: 1.125rem;
-      color: var(--color-text-secondary);
-    }
-    .cc-parent {
-      display: grid;
-      gap: 0.5rem;
-      margin-block-start: 0.625rem;
-    }
-    .cc-note {
-      margin: 0;
-      font-size: 0.8125rem;
-      line-height: 1.25rem;
-      color: var(--color-text-secondary);
-    }
-    .cc-panes {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 1rem;
-    }
-    .cc-pane {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-    }
-    .cc-pane__head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.625rem 0.75rem;
-      border-bottom: 1px solid var(--color-border);
-    }
-    .cc-pane__title {
-      margin: 0;
       font-size: 0.875rem;
       font-weight: 600;
-      color: var(--color-text-heading);
+      color: var(--color-text-secondary);
     }
-    .cc-pane__filters {
+    .cc-input {
+      width: 100%;
+      min-height: 3rem;
+      font-size: 1rem;
+    }
+    .cc-tiles {
       display: grid;
-      gap: 0.5rem;
-      padding: 0.625rem 0.75rem;
-      border-bottom: 1px solid var(--color-border);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+      gap: 0.625rem;
     }
-    .cc-pane__row {
+    .cc-tiles--start {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+    }
+    .cc-tile {
+      position: relative;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      gap: 0.5rem 0.75rem;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 2.75rem;
+      padding: 0.5rem 0.875rem;
+      border: 1px solid transparent;
+      border-radius: var(--radius-buttons, 0.75rem);
+      background: var(--color-surface-2);
+      color: var(--color-text-secondary);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+    .cc-tiles--start .cc-tile {
+      justify-content: flex-start;
+      text-align: start;
+    }
+    .cc-tile:hover {
+      color: var(--color-text);
+    }
+    .cc-tile span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cc-tile input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .cc-tile:has(input:checked),
+    .cc-tile--static {
+      border-color: var(--color-text-muted);
+      color: var(--color-text);
+    }
+    .cc-tiles--style .cc-tile:has(input:checked) {
+      border-color: var(--color-primary);
+      background: color-mix(in oklab, var(--color-primary) 16%, var(--color-surface-2));
+    }
+    .cc-tile:has(input:focus-visible) {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .cc-hint {
+      margin: 0;
+      font-size: 0.8125rem;
+      color: var(--color-text-muted);
+    }
+    .cc-error {
+      margin: 0;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--color-error);
+    }
+    .cc-variant {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.25rem;
+    }
+    @media (min-width: 48rem) {
+      .cc-variant {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+    }
+    .cc-variant app-comp-build-picker {
+      --cbp-list-height: 16rem;
+    }
+    .cc-added {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+    .cc-added h3 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
     }
     .cc-list {
-      height: 22rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
       margin: 0;
       padding: 0;
-      overflow-y: auto;
       list-style: none;
     }
-    .cc-list > li + li {
-      border-top: 1px solid var(--color-border);
-    }
     .cc-item {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      display: flex;
       align-items: center;
-      gap: 0.25rem 0.625rem;
-      padding: 0.5rem 0.75rem;
-    }
-    .cc-item--inherited {
+      gap: 0.625rem;
+      min-height: 3rem;
+      padding: 0.375rem 0.5rem;
+      border-radius: var(--radius-md, 0.75rem);
       background: var(--color-surface-2);
     }
     .cc-item__name {
+      flex: 1 1 auto;
       min-width: 0;
       font-size: 0.875rem;
-      font-weight: 500;
+      font-weight: 600;
       overflow-wrap: anywhere;
     }
-    .cc-item__ver {
+    .cc-item__name small {
       margin-inline-start: 0.375rem;
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      font-weight: 400;
-      color: var(--color-text-secondary);
-    }
-    .cc-item__meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.125rem 0.5rem;
-      font-size: 0.75rem;
-      line-height: 1.125rem;
-      color: var(--color-text-secondary);
-    }
-    .cc-item__tail {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.375rem;
-    }
-    .cc-count {
-      min-width: 1.5rem;
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      color: var(--color-text-secondary);
-      text-align: center;
+      font-weight: 500;
+      color: var(--color-text-muted);
     }
     .cc-stepper {
       display: inline-flex;
       align-items: center;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
     }
-    .cc-step {
+    .cc-step,
+    .cc-icon-btn {
+      display: inline-grid;
+      place-items: center;
       width: 2rem;
       height: 2rem;
       border: 0;
-      border-radius: var(--radius-sm);
-      background: transparent;
-      color: var(--color-text);
+      border-radius: var(--radius-sm, 0.5rem);
+      background: none;
+      color: var(--color-text-secondary);
       font-size: 1.125rem;
-      line-height: 1;
       cursor: pointer;
     }
-    .cc-step:hover:not(:disabled) {
-      background: var(--color-surface-hover);
+    .cc-step:hover:not(:disabled),
+    .cc-icon-btn:hover {
+      background: var(--color-surface);
+      color: var(--color-text);
     }
     .cc-step:disabled {
       opacity: 0.45;
@@ -281,403 +249,158 @@ type StartMode = 'blank' | 'variant';
     .cc-step:focus-visible,
     .cc-icon-btn:focus-visible {
       outline: 2px solid var(--color-primary);
-      outline-offset: -2px;
+      outline-offset: 1px;
     }
     .cc-qty {
       min-width: 1.75rem;
-      font-family: var(--font-mono);
-      font-size: 0.875rem;
-      font-weight: 600;
       text-align: center;
-    }
-    .cc-icon-btn {
-      display: inline-grid;
-      place-items: center;
-      width: 2rem;
-      height: 2rem;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: transparent;
-      color: var(--color-text-secondary);
-      cursor: pointer;
-    }
-    .cc-icon-btn:hover {
-      background: var(--color-surface-hover);
-      color: var(--color-error);
-    }
-    .cc-group {
-      margin: 0;
-      padding: 0.375rem 0.75rem;
-      background: var(--color-surface-2);
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--color-text-secondary);
-    }
-    .cc-totals {
-      display: grid;
-      grid-template-columns: repeat(2, auto) minmax(0, 1fr);
-      gap: 0.25rem 1.5rem;
-      margin: 0;
-      padding: 0.625rem 0.75rem;
-      border-top: 1px solid var(--color-border);
-      background: var(--color-surface-2);
-      border-radius: 0 0 var(--radius-md) var(--radius-md);
-    }
-    .cc-totals dt {
-      font-size: 0.75rem;
-      color: var(--color-text-secondary);
-    }
-    .cc-totals dd {
-      margin: 0;
-      font-size: 0.875rem;
-      font-weight: 600;
-    }
-    .cc-totals dd small {
-      font-weight: 400;
-      font-size: 0.75rem;
-      color: var(--color-text-secondary);
+      font-weight: 700;
     }
     .cc-warn {
       margin: 0;
-      padding: 0.5rem 0.75rem 0.5rem 1.75rem;
-      border-top: 1px solid var(--color-border);
-      font-size: 0.8125rem;
-      line-height: 1.25rem;
-      color: var(--color-text);
-      list-style: disc;
-    }
-    .cc-summary {
       padding: 0.75rem 1rem;
-      border: 1px solid var(--color-error);
-      border-radius: var(--radius-md);
-      background: var(--color-surface-2);
+      border-radius: var(--radius-md, 0.75rem);
+      background: color-mix(in oklab, var(--color-warning) 12%, transparent);
+      color: var(--color-warning);
       font-size: 0.8125rem;
-    }
-    .cc-summary strong {
-      display: block;
-      margin-block-end: 0.25rem;
-      font-weight: 600;
-    }
-    .cc-summary ul {
-      margin: 0;
-      padding-inline-start: 1.125rem;
-    }
-    .cc-field-error {
-      margin: 0.25rem 0 0;
-      font-size: 0.75rem;
-      color: var(--color-error);
-    }
-    .cc-panes-toggle {
-      display: none;
+      list-style: none;
     }
     .cc-foot {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem 1rem;
-      width: 100%;
-    }
-    .cc-foot__totals {
-      font-size: 0.8125rem;
-      color: var(--color-text-secondary);
-    }
-    .cc-foot__totals strong {
-      color: var(--color-text);
-      font-weight: 600;
-    }
-    .cc-foot__actions {
-      display: flex;
+      justify-content: flex-end;
       gap: 0.625rem;
-      margin-inline-start: auto;
-    }
-    @media (max-width: 47.9375rem) {
-      .cc-grid,
-      .cc-start__options {
-        grid-template-columns: 1fr;
-      }
-      .cc-panes {
-        grid-template-columns: 1fr;
-      }
-      .cc-panes-toggle {
-        display: flex;
-        gap: 0.25rem;
-        padding: 0.25rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-      }
-      .cc-panes-toggle button {
-        flex: 1 1 0;
-        min-height: 2.25rem;
-        border: 0;
-        border-radius: var(--radius-sm);
-        background: transparent;
-        color: var(--color-text-secondary);
-        font: inherit;
-        font-size: 0.8125rem;
-        cursor: pointer;
-      }
-      .cc-panes-toggle button[aria-pressed='true'] {
-        background: var(--color-primary-container);
-        color: var(--color-text);
-        font-weight: 600;
-      }
-      .cc-panes-toggle button:focus-visible {
-        outline: 2px solid var(--color-primary);
-        outline-offset: -2px;
-      }
-      .cc-pane--hidden {
-        display: none;
-      }
-      .cc-list {
-        height: 18rem;
-      }
+      width: 100%;
     }
   `,
   template: `
-    <app-dialog [title]="title()" [subtitle]="t('compCreate.subtitle')" size="xl" (closed)="closed.emit()">
+    <app-dialog [title]="title()" [subtitle]="subtitle()" [size]="isVariant() ? 'lg' : 'md'" (closed)="closed.emit()">
       <form id="comp-create-form" class="cc" novalidate (submit)="onSubmit($event)">
-        <div class="cc-grid">
-          <label>
-            <span class="label">{{ t('common.name') }}</span>
-            <input
-              class="input"
-              type="text"
-              autocomplete="off"
-              required
-              [value]="name()"
-              [attr.aria-invalid]="errorFor('name') ? 'true' : null"
-              [attr.aria-describedby]="errorFor('name') ? 'cc-name-error' : null"
-              (input)="name.set($any($event.target).value)"
-            />
-            @if (errorFor('name'); as error) {
-              <p id="cc-name-error" class="cc-field-error">{{ message(error) }}</p>
-            }
-          </label>
-          <label>
-            <span class="label">{{ t('common.category') }}</span>
-            <select
-              class="select"
-              required
-              [value]="categoryId()"
-              [attr.aria-invalid]="errorFor('category') ? 'true' : null"
-              [attr.aria-describedby]="errorFor('category') ? 'cc-category-error' : null"
-              (change)="categoryId.set($any($event.target).value)"
-            >
-              <option value="">{{ t('comps.selectCategory') }}</option>
-              @for (category of categories(); track category.id) {
-                <option [value]="category.id">{{ category.name }}</option>
-              }
-            </select>
-            @if (errorFor('category'); as error) {
-              <p id="cc-category-error" class="cc-field-error">{{ message(error) }}</p>
-            }
-          </label>
-          <label class="cc-full">
-            <span class="label">{{ t('common.description') }}</span>
-            <textarea
-              class="textarea"
-              rows="2"
-              [value]="description()"
-              (input)="description.set($any($event.target).value)"
-            ></textarea>
-          </label>
+        <div class="cc-field">
+          <label class="cc-label" for="cc-name">{{ t('common.name') }}</label>
+          <input
+            id="cc-name"
+            class="input cc-input"
+            type="text"
+            autocomplete="off"
+            required
+            [attr.aria-invalid]="errorFor('name') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('name') ? 'cc-name-error' : null"
+            [value]="name()"
+            (input)="name.set($any($event.target).value)"
+          />
+          @if (errorFor('name'); as error) {
+            <p id="cc-name-error" class="cc-error" role="alert">{{ message(error) }}</p>
+          }
         </div>
 
-        <fieldset class="cc-start">
-          <legend>{{ t('compCreate.startFrom.legend') }}</legend>
-          <div class="cc-start__options">
-            <label class="cc-choice">
-              <input
-                type="radio"
-                name="cc-start"
-                value="blank"
-                [checked]="mode() === 'blank'"
-                (change)="setMode('blank')"
-              />
-              <span>
-                <strong>{{ t('compCreate.startFrom.blank') }}</strong>
-                <span>{{ t('compCreate.startFrom.blankHint') }}</span>
-              </span>
-            </label>
-            <label class="cc-choice">
-              <input
-                type="radio"
-                name="cc-start"
-                value="variant"
-                [checked]="mode() === 'variant'"
-                (change)="setMode('variant')"
-              />
-              <span>
-                <strong>{{ t('compCreate.startFrom.variant') }}</strong>
-                <span>{{ t('compCreate.startFrom.variantHint') }}</span>
-              </span>
-            </label>
-          </div>
-          @if (mode() === 'variant') {
-            <div class="cc-parent">
-              <span class="label">{{ t('compCreate.startFrom.parent') }}</span>
-              <app-searchable-select
-                [options]="parentOptions()"
-                [value]="parentId()"
-                [allowEmpty]="false"
-                [loading]="optionsLoading()"
-                [ariaLabel]="t('compCreate.startFrom.parent')"
-                [searchPlaceholder]="t('common.search')"
-                [emptyOptionsLabel]="t('compCreate.startFrom.noParents')"
-                (valueChange)="setParent($event)"
-              />
-              @if (errorFor('parent'); as error) {
-                <p class="cc-field-error">{{ message(error) }}</p>
-              }
-              @if (parentLoadFailed()) {
-                <p class="cc-field-error">{{ t('compCreate.startFrom.loadFailed') }}</p>
+        <fieldset class="cc-field">
+          <legend class="cc-label">{{ t('compCreate.style') }}</legend>
+          @if (categories().length === 0) {
+            <p class="cc-hint">{{ t('compsList.cat.emptyComps') }}</p>
+          } @else {
+            <div class="cc-tiles cc-tiles--style">
+              @for (category of categories(); track category.id) {
+                <label class="cc-tile">
+                  <input
+                    type="radio"
+                    name="cc-style"
+                    [value]="category.id"
+                    [checked]="categoryId() === category.id"
+                    (change)="categoryId.set(category.id)"
+                  />
+                  <app-icon [name]="styleIcon(category)" size="1rem" />
+                  <span>{{ category.name }}</span>
+                </label>
               }
             </div>
           }
+          @if (errorFor('category'); as error) {
+            <p class="cc-error" role="alert">{{ message(error) }}</p>
+          }
         </fieldset>
 
-        <div class="cc-panes-toggle" role="group" [attr.aria-label]="t('compCreate.pane.label')">
-          <button type="button" [attr.aria-pressed]="pane() === 'catalog'" (click)="pane.set('catalog')">
-            {{ t('compCreate.pane.catalog') }}
-          </button>
-          <button type="button" [attr.aria-pressed]="pane() === 'composition'" (click)="pane.set('composition')">
-            {{ t('compCreate.pane.composition', { count: totals().players }) }}
-          </button>
-        </div>
-
-        <div class="cc-panes">
-          <!-- Catalog -->
-          <section class="cc-pane" [class.cc-pane--hidden]="pane() !== 'catalog'" [attr.aria-labelledby]="'cc-catalog-title'">
-            <div class="cc-pane__head">
-              <h3 id="cc-catalog-title" class="cc-pane__title">{{ t('compCreate.catalog.title') }}</h3>
-            </div>
-            <div class="cc-pane__filters" role="search">
-              <label>
-                <span class="sr-only">{{ t('comps.searchBuilds') }}</span>
-                <input
-                  type="search"
-                  class="input"
-                  autocomplete="off"
-                  [placeholder]="t('comps.searchBuilds')"
-                  [value]="search()"
-                  (input)="onSearch($event)"
-                />
+        @if (!isVariant()) {
+          <fieldset class="cc-field">
+            <legend class="cc-label">{{ t('compCreate.startFrom.legend') }}</legend>
+            <div class="cc-tiles cc-tiles--start">
+              <label class="cc-tile">
+                <input type="radio" name="cc-start" value="empty" [checked]="start() === 'empty'" (change)="setStart('empty')" />
+                <app-icon name="plus" size="1rem" />
+                <span>{{ t('compCreate.startFrom.empty') }}</span>
               </label>
-              <div class="cc-pane__row">
-                <app-ownership-scope-toggle [scope]="scope()" (scopeChange)="setScope($event)" />
-                <label class="flex items-center gap-2 text-sm">
-                  <span class="text-secondary">{{ t('common.role') }}</span>
-                  <select class="select select--sm" [value]="roleFilter()" (change)="onRole($event)">
-                    <option value="all">{{ t('compDetail.add.allRoles') }}</option>
-                    @for (role of roles; track role) {
-                      <option [value]="role">{{ t(roleKey(role)) }}</option>
-                    }
-                  </select>
+              @for (comp of recentComps(); track comp.id) {
+                <label class="cc-tile">
+                  <input
+                    type="radio"
+                    name="cc-start"
+                    [value]="'copy:' + comp.id"
+                    [checked]="start() === 'copy:' + comp.id"
+                    (change)="setStart('copy:' + comp.id)"
+                  />
+                  <app-icon name="list" size="1rem" />
+                  <span>{{ t('compCreate.startFrom.copy', { name: comp.name }) }}</span>
                 </label>
-              </div>
-            </div>
-            <div [attr.aria-busy]="catalogLoading()">
-              @if (catalogLoading() && catalog().length === 0) {
-                <div class="py-8"><app-loading [label]="t('common.loading')" /></div>
-              } @else if (catalogFailed()) {
-                <app-error-state
-                  [message]="t('compDetail.add.loadFailed')"
-                  [retryLabel]="t('common.retry')"
-                  (retry)="loadCatalog()"
-                />
-              } @else if (catalog().length === 0) {
-                <app-empty-state
-                  icon="package"
-                  [message]="t('comps.noBuildsAvailable')"
-                  [hint]="t('compDetail.add.emptyHint')"
-                />
-              } @else {
-                <ul class="cc-list" [attr.aria-label]="t('compDetail.add.listLabel')">
-                  @for (entry of catalog(); track entry.build.id) {
-                    @let b = entry.build;
-                    <li class="cc-item">
-                      <app-weapon-icon size="sm" [weaponKey]="b.weapon_key" [fallback]="glyph(b.role)" />
-                      <div style="min-width: 0">
-                        <span class="cc-item__name">{{ b.name }}</span>
-                        <span class="cc-item__ver">
-                          v{{ b.version }}@if (entry.latest) { · {{ t('compsList.versions.latest') }} }
-                        </span>
-                        <div class="cc-item__meta">
-                          <app-role-tag [role]="b.role" />
-                          <span>{{ b.category_name || t('comps.noCategory') }} · {{ b.created_by_username }}</span>
-                        </div>
-                      </div>
-                      <span class="cc-item__tail">
-                        @if (quantityOf(b.id); as qty) {
-                          <span class="cc-count" [attr.title]="t('compCreate.catalog.inComposition', { count: qty })">
-                            ×{{ qty }}
-                          </span>
-                        }
-                        <button
-                          type="button"
-                          class="btn btn--outline btn--sm"
-                          [attr.aria-label]="t('compCreate.catalog.addNamed', { name: b.name, version: b.version })"
-                          (click)="add(b)"
-                        >
-                          <app-icon name="plus" size="0.875rem" />
-                          {{ t('common.add') }}
-                        </button>
-                      </span>
-                    </li>
-                  }
-                </ul>
+              }
+              @if (allComps().length > recentComps().length) {
+                <label class="cc-tile">
+                  <input type="radio" name="cc-start" value="other" [checked]="start() === 'other'" (change)="setStart('other')" />
+                  <app-icon name="search" size="1rem" />
+                  <span>{{ t('compCreate.startFrom.other') }}</span>
+                </label>
               }
             </div>
-          </section>
+            @if (start() === 'other') {
+              <app-searchable-select
+                [options]="sourceOptions()"
+                [value]="otherSourceId()"
+                [allowEmpty]="false"
+                [loading]="optionsLoading()"
+                [ariaLabel]="t('compCreate.startFrom.source')"
+                [searchPlaceholder]="t('common.search')"
+                [emptyOptionsLabel]="t('compCreate.startFrom.noParents')"
+                (valueChange)="setOtherSource($event)"
+              />
+            }
+            @if (sourceDetail(); as source) {
+              <p class="cc-hint">{{ copySummary(source) }}</p>
+            }
+            @if (sourceError(); as error) {
+              <p class="cc-error" role="alert">{{ error }}</p>
+            }
+          </fieldset>
+        } @else {
+          <section class="cc-field" aria-labelledby="cc-start-label">
+            <h3 class="cc-label" id="cc-start-label">{{ t('compCreate.startFrom.legend') }}</h3>
+            <div class="cc-tiles cc-tiles--start">
+              <div class="cc-tile cc-tile--static">
+                <app-icon name="list" size="1rem" />
+                <span>{{ t('compCreate.startFrom.expand', { name: parent()?.name ?? '' }) }}</span>
+              </div>
+            </div>
+            <p class="cc-hint">{{ t('compCreate.startFrom.variantHint') }}</p>
+            @if (parentLoadFailed()) {
+              <p class="cc-error" role="alert">{{ t('compCreate.startFrom.loadFailed') }}</p>
+            }
 
-          <!-- Composition -->
-          <section class="cc-pane" [class.cc-pane--hidden]="pane() !== 'composition'" [attr.aria-labelledby]="'cc-comp-title'">
-            <div class="cc-pane__head">
-              <h3 id="cc-comp-title" class="cc-pane__title">{{ t('compCreate.comp.title') }}</h3>
-              @if (errorFor('builds'); as error) {
-                <span class="cc-field-error" style="margin: 0">{{ message(error) }}</span>
-              }
-            </div>
-            @if (inherited().length === 0 && added().length === 0) {
-              <div class="cc-list">
-                <app-empty-state
-                  icon="users"
-                  [message]="t('compCreate.comp.empty')"
-                  [hint]="t('compDetail.empty.hint')"
-                />
-              </div>
-            } @else {
-              <ul class="cc-list" [attr.aria-label]="t('compCreate.comp.title')">
-                @if (inherited().length > 0) {
-                  <li><p class="cc-group">{{ t('compCreate.comp.inherited', { name: parentName() }) }}</p></li>
-                  @for (entry of inherited(); track entry.build_id) {
-                    @let b = entry.build;
-                    <li class="cc-item cc-item--inherited">
-                      <app-weapon-icon size="sm" [weaponKey]="b.weapon_key" [fallback]="glyph(b.role)" />
-                      <div style="min-width: 0">
-                        <span class="cc-item__name">{{ b.name }}</span>
-                        <span class="cc-item__ver">v{{ b.version }}</span>
-                        <div class="cc-item__meta"><app-role-tag [role]="b.role" /></div>
-                      </div>
-                      <span class="cc-count">×{{ entry.quantity }}</span>
-                    </li>
-                  }
-                }
-                @if (added().length > 0) {
-                  @if (inherited().length > 0) {
-                    <li><p class="cc-group">{{ t('compCreate.comp.additions') }}</p></li>
-                  }
-                  @for (entry of added(); track entry.build.id) {
-                    @let b = entry.build;
-                    <li class="cc-item">
-                      <app-weapon-icon size="sm" [weaponKey]="b.weapon_key" [fallback]="glyph(b.role)" />
-                      <div style="min-width: 0">
-                        <span class="cc-item__name">{{ b.name }}</span>
-                        <span class="cc-item__ver">v{{ b.version }}</span>
-                        <div class="cc-item__meta"><app-role-tag [role]="b.role" /></div>
-                      </div>
-                      <span class="cc-item__tail">
+            <div class="cc-variant">
+              <app-comp-build-picker
+                [role]="pickerRole()"
+                [seatCounts]="addedCounts()"
+                (pick)="add($event)"
+                (roleChange)="pickerRole.set($event)"
+              />
+              <div class="cc-added">
+                <h3>{{ t('compCreate.comp.additions') }}</h3>
+                @if (added().length === 0) {
+                  <p class="cc-hint">{{ t('compCreate.comp.empty') }}</p>
+                } @else {
+                  <ul class="cc-list">
+                    @for (entry of added(); track entry.build.id) {
+                      @let b = entry.build;
+                      <li class="cc-item">
+                        <app-weapon-icon size="sm" [weaponKey]="b.weapon_key" [fallback]="glyph(b.role)" />
+                        <span class="cc-item__name">{{ b.name }}<small>v{{ b.version }} · {{ t(roleKey(b.role)) }}</small></span>
                         <span class="cc-stepper" role="group" [attr.aria-label]="t('compDetail.quantity.of', { name: b.name })">
                           <button
                             type="button"
@@ -706,73 +429,37 @@ type StartMode = 'blank' | 'variant';
                         >
                           <app-icon name="close" size="0.875rem" />
                         </button>
-                      </span>
-                    </li>
-                  }
+                      </li>
+                    }
+                  </ul>
                 }
-              </ul>
-            }
-            @if (warnings().length > 0) {
-              <ul class="cc-warn" [attr.aria-label]="t('compCreate.warn.label')">
-                @for (warning of warnings(); track warning) {
-                  <li>{{ warning }}</li>
+                <p class="cc-hint">{{ totalsText() }}</p>
+                @if (warnings().length > 0) {
+                  <ul class="cc-warn" [attr.aria-label]="t('compCreate.warn.label')">
+                    @for (warning of warnings(); track warning) {
+                      <li>{{ warning }}</li>
+                    }
+                  </ul>
                 }
-              </ul>
-            }
-            <dl class="cc-totals">
-              <div>
-                <dt>{{ t('compDetail.stat.players') }}</dt>
-                <dd>
-                  {{ totals().players }}
-                  @if (totals().inheritedPlayers > 0) {
-                    <small>({{ t('compCreate.totals.fromParent', { count: totals().inheritedPlayers }) }})</small>
-                  }
-                </dd>
+                @if (errorFor('builds'); as error) {
+                  <p class="cc-error" role="alert">{{ message(error) }}</p>
+                }
               </div>
-              <div>
-                <dt>{{ t('compCreate.totals.parties', { size: partySize }) }}</dt>
-                <dd>
-                  {{ totals().parties }}
-                  @if (totals().partialParty > 0) {
-                    <small>({{ t('compCreate.totals.lastParty', { count: totals().partialParty, size: partySize }) }})</small>
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt>{{ t('compDetail.roleBreakdown') }}</dt>
-                <dd>{{ mixText() }}</dd>
-              </div>
-            </dl>
+            </div>
           </section>
-        </div>
+        }
 
         <p class="sr-only" role="status" aria-live="polite">{{ announcement() }}</p>
-
-        @if (submitted() && errors().length > 0) {
-          <div class="cc-summary" role="alert" tabindex="-1">
-            <strong>{{ t('compCreate.summary.title') }}</strong>
-            <ul>
-              @for (error of errors(); track error.field) {
-                <li>{{ message(error) }}</li>
-              }
-            </ul>
-          </div>
-        }
       </form>
 
       <div dialogFooter class="cc-foot">
-        <span class="cc-foot__totals" aria-hidden="true">
-          <strong>{{ totals().players }}</strong> {{ t('compDetail.stat.players').toLowerCase() }}
-          · <strong>{{ totals().parties }}</strong> {{ t('compDetail.stat.parties').toLowerCase() }}
-        </span>
-        <span class="cc-foot__actions">
-          <button type="button" class="btn btn--ghost" (click)="closed.emit()">
-            {{ t('common.cancel') }}
-          </button>
-          <button type="submit" class="btn btn--primary" form="comp-create-form" [disabled]="saving()">
-            {{ t('comps.createComp') }}
-          </button>
-        </span>
+        <button type="button" class="btn btn--ghost" (click)="closed.emit()">
+          {{ t('common.cancel') }}
+        </button>
+        <button type="submit" class="btn btn--primary" form="comp-create-form" [disabled]="saving() || copyLoading()">
+          <app-icon name="arrow-right" size="1rem" />
+          {{ isVariant() ? t('compCreate.submitVariant') : t('compCreate.submit') }}
+        </button>
       </div>
     </app-dialog>
   `,
@@ -782,7 +469,7 @@ export class CompCreateDialog implements OnInit {
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
-  /** Composition categories to file the new composition under. */
+  /** Composition categories ("styles") to file the new composition under. */
   readonly categories = input.required<readonly FilterCategory[]>();
   /** Opens the dialog as "a variant of this composition", with the parent already chosen. */
   readonly parent = input<CompSummary | null>(null);
@@ -791,39 +478,31 @@ export class CompCreateDialog implements OnInit {
   readonly created = output<CompDetail>();
   readonly closed = output<void>();
 
-  protected readonly roles = BUILD_ROLES;
   protected readonly roleKey = roleLabelKey;
   protected readonly glyph = roleGlyph;
-  protected readonly partySize = COMP_PARTY_SIZE;
+  protected readonly styleIcon = categoryIcon;
 
   protected readonly name = signal('');
-  protected readonly categoryId = signal('');
-  protected readonly description = signal('');
-  protected readonly mode = signal<StartMode>('blank');
-  protected readonly parentId = signal('');
+  protected readonly categoryId = signal<number | null>(null);
+  protected readonly start = signal<StartChoice>('empty');
+  protected readonly otherSourceId = signal('');
+  protected readonly sourceDetail = signal<CompDetail | null>(null);
+  protected readonly sourceLoadFailed = signal(false);
   protected readonly parentDetail = signal<CompDetail | null>(null);
   protected readonly parentLoadFailed = signal(false);
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
-  protected readonly pane = signal<'catalog' | 'composition'>('catalog');
   protected readonly announcement = signal('');
+  protected readonly pickerRole = signal<BuildRole | null>(null);
 
-  // ---- catalog
-  protected readonly search = signal('');
-  protected readonly scope = signal<OwnershipScope>('mine');
-  protected readonly roleFilter = signal<BuildRole | 'all'>('all');
-  protected readonly catalogLoading = signal(false);
-  protected readonly catalogFailed = signal(false);
-  private readonly catalogRows = signal<readonly BuildSummary[]>([]);
-
-  // ---- composition
   protected readonly added = signal<readonly AddedBuild[]>([]);
-  private readonly allComps = signal<readonly CompSummary[]>([]);
+  protected readonly allComps = signal<readonly CompSummary[]>([]);
   protected readonly optionsLoading = signal(false);
 
-  private searchTimer: ReturnType<typeof setTimeout> | null = null;
-  private catalogSeq = 0;
+  private sourceSeq = 0;
   private parentSeq = 0;
+
+  protected readonly isVariant = computed(() => this.parent() !== null);
 
   protected readonly title = computed(() => {
     const parent = this.parent();
@@ -832,30 +511,25 @@ export class CompCreateDialog implements OnInit {
       : this.t('compCreate.title');
   });
 
-  /** Catalog rows: name order, newest version first within a name, the newest flagged "latest". */
-  protected readonly catalog = computed(() => {
-    const locale = this.translate.locale();
-    const sorted = [...this.catalogRows()].sort(
-      (left, right) =>
-        left.name.localeCompare(right.name, locale) ||
-        // Versions of one build must sit next to each other for the "latest" flag below.
-        versionKey(left).localeCompare(versionKey(right)) ||
-        right.version - left.version,
-    );
-    const sizes = new Map<string, number>();
-    for (const build of sorted) {
-      sizes.set(versionKey(build), (sizes.get(versionKey(build)) ?? 0) + 1);
+  protected readonly subtitle = computed(() =>
+    this.isVariant() ? this.t('compCreate.subtitleVariant') : this.t('compCreate.subtitle'),
+  );
+
+  /** The newest compositions (one per name), offered as one-click copy tiles. */
+  protected readonly recentComps = computed(() => {
+    const seen = new Set<string>();
+    const recent: CompSummary[] = [];
+    for (const comp of [...this.allComps()].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+      const key = comp.name.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      recent.push(comp);
+      if (recent.length === RECENT_COPIES) break;
     }
-    return sorted.map((build, index) => ({
-      build,
-      // Only a build with several versions needs its newest one pointed out.
-      latest:
-        (index === 0 || versionKey(sorted[index - 1]) !== versionKey(build)) &&
-        (sizes.get(versionKey(build)) ?? 0) > 1,
-    }));
+    return recent;
   });
 
-  protected readonly parentOptions = computed<SearchableSelectOption[]>(() =>
+  protected readonly sourceOptions = computed<SearchableSelectOption[]>(() =>
     [...this.allComps()]
       .sort((left, right) => left.name.localeCompare(right.name, this.translate.locale()) || right.version - left.version)
       .map((comp) => ({
@@ -865,17 +539,48 @@ export class CompCreateDialog implements OnInit {
       })),
   );
 
-  protected readonly inherited = computed(() =>
-    this.mode() === 'variant' ? (this.parentDetail()?.builds ?? []) : [],
-  );
-  protected readonly parentName = computed(() => this.parentDetail()?.name ?? '');
-  protected readonly totals = computed(() => compositionTotals(this.inherited(), this.added()));
+  /** The composition being copied, if any. */
+  private readonly sourceId = computed<number | null>(() => {
+    const start = this.start();
+    if (start.startsWith('copy:')) {
+      return Number(start.slice('copy:'.length));
+    }
+    if (start === 'other' && this.otherSourceId()) {
+      return Number(this.otherSourceId());
+    }
+    return null;
+  });
 
-  protected readonly mixText = computed(() => {
-    const mix = this.totals().mix;
-    return mix.length === 0
-      ? '—'
-      : roleMixText(mix, (role) => this.t(roleLabelKey(role)));
+  /** A copy source is chosen but its builds have not arrived yet. */
+  protected readonly copyLoading = computed(
+    () => this.sourceId() !== null && !this.sourceDetail() && !this.sourceLoadFailed(),
+  );
+
+  protected readonly sourceError = computed<string | null>(() => {
+    if (!this.submitted() || this.start() === 'empty') {
+      return null;
+    }
+    if (this.sourceId() === null) {
+      return this.t('compCreate.err.source');
+    }
+    return this.sourceLoadFailed() ? this.t('compCreate.err.sourceFailed') : null;
+  });
+
+  protected readonly addedCounts = computed(
+    () => new Map(this.added().map((entry) => [entry.build.id, entry.quantity])),
+  );
+
+  private readonly inherited = computed(() => this.parentDetail()?.builds ?? []);
+  private readonly totals = computed(() => compositionTotals(this.inherited(), this.added()));
+
+  protected readonly totalsText = computed(() => {
+    const totals = this.totals();
+    const mix = totals.mix.length === 0 ? '' : ` · ${roleMixText(totals.mix, (role) => this.t(roleLabelKey(role)))}`;
+    return `${this.t('compCreate.totals.summary', {
+      players: totals.players,
+      parent: totals.inheritedPlayers,
+      parties: totals.parties,
+    })}${mix}`;
   });
 
   protected readonly warnings = computed<string[]>(() => {
@@ -887,35 +592,29 @@ export class CompCreateDialog implements OnInit {
       }),
     );
     for (const entry of overlapWithParent(this.added(), this.inherited())) {
-      out.push(this.t('compCreate.warn.inParent', { name: entry.build.name, parent: this.parentName() }));
+      out.push(this.t('compCreate.warn.inParent', { name: entry.build.name, parent: this.parent()?.name ?? '' }));
     }
     return out;
   });
 
-  protected readonly errors = computed<CompDraftError[]>(() => {
-    const categoryId = Number(this.categoryId());
-    const parentId = Number(this.parentId());
-    return validateCompDraft(
+  protected readonly errors = computed<CompDraftError[]>(() =>
+    validateCompDraft(
       {
         name: this.name(),
-        categoryId: categoryId > 0 ? categoryId : null,
-        variant: this.mode() === 'variant',
-        parentId: parentId > 0 ? parentId : null,
+        categoryId: this.categoryId(),
+        variant: this.isVariant(),
+        parentId: this.parent()?.id ?? null,
         buildCount: this.added().length,
       },
       this.allComps().map((comp) => comp.name),
-    );
-  });
+    ),
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
-      this.catalogSeq += 1;
+      this.sourceSeq += 1;
       this.parentSeq += 1;
-      if (this.searchTimer !== null) {
-        clearTimeout(this.searchTimer);
-      }
     });
-    void this.loadCatalog();
     void this.loadComps();
   }
 
@@ -923,9 +622,8 @@ export class CompCreateDialog implements OnInit {
   ngOnInit(): void {
     const parent = this.parent();
     if (parent) {
-      this.mode.set('variant');
-      this.categoryId.set(String(parent.category_id));
-      this.setParent(String(parent.id));
+      this.categoryId.set(parent.category_id);
+      void this.loadParent(parent.id);
     }
   }
 
@@ -950,15 +648,29 @@ export class CompCreateDialog implements OnInit {
     }
   }
 
-  protected quantityOf(buildId: number): number {
-    return this.added().find((entry) => entry.build.id === buildId)?.quantity ?? 0;
+  protected copySummary(source: CompDetail): string {
+    const players = source.builds.reduce((sum, entry) => sum + entry.quantity, 0);
+    return this.t('compCreate.startFrom.copySummary', {
+      players,
+      parties: partyCount(players),
+      builds: source.builds.length,
+    });
+  }
+
+  protected setStart(choice: string): void {
+    this.start.set(choice as StartChoice);
+    void this.loadSource();
+  }
+
+  protected setOtherSource(id: string): void {
+    this.otherSourceId.set(id);
+    void this.loadSource();
   }
 
   protected add(build: BuildSummary): void {
     this.added.update((list) => addToComposition(list, build));
-    this.announcement.set(
-      this.t('compCreate.announce.added', { name: build.name, count: this.quantityOf(build.id) }),
-    );
+    const count = this.added().find((entry) => entry.build.id === build.id)?.quantity ?? 0;
+    this.announcement.set(this.t('compCreate.announce.added', { name: build.name, count }));
   }
 
   protected changeQuantity(buildId: number, quantity: number): void {
@@ -971,95 +683,20 @@ export class CompCreateDialog implements OnInit {
     );
   }
 
-  protected setMode(mode: StartMode): void {
-    this.mode.set(mode);
-    if (mode === 'blank') {
-      this.parentId.set('');
-      this.parentDetail.set(null);
-      this.parentLoadFailed.set(false);
-    }
-  }
-
-  protected setParent(id: string): void {
-    this.parentId.set(id);
-    this.parentDetail.set(null);
-    this.parentLoadFailed.set(false);
-    const comp = this.allComps().find((candidate) => String(candidate.id) === id);
-    if (comp && !this.categoryId()) {
-      this.categoryId.set(String(comp.category_id));
-    }
-    if (id) {
-      void this.loadParent(Number(id));
-    }
-  }
-
-  protected onSearch(event: Event): void {
-    this.search.set((event.target as HTMLInputElement).value);
-    if (this.searchTimer !== null) {
-      clearTimeout(this.searchTimer);
-    }
-    this.searchTimer = setTimeout(() => {
-      this.searchTimer = null;
-      void this.loadCatalog();
-    }, 250);
-  }
-
-  protected setScope(scope: OwnershipScope): void {
-    if (scope === this.scope()) {
-      return;
-    }
-    this.scope.set(scope);
-    void this.loadCatalog();
-  }
-
-  protected onRole(event: Event): void {
-    this.roleFilter.set((event.target as HTMLSelectElement).value as BuildRole | 'all');
-    void this.loadCatalog();
-  }
-
-  protected onSubmit(event: SubmitEvent): void {
+  protected onSubmit(event: Event): void {
     event.preventDefault();
     this.submitted.set(true);
-    if (this.errors().length > 0) {
+    if (this.errors().length > 0 || this.sourceError() !== null) {
+      return;
+    }
+    if (this.sourceId() !== null && !this.sourceDetail()) {
+      // The copy is still loading; the officer can submit again in a moment.
       return;
     }
     void this.create();
   }
 
-  protected async loadCatalog(): Promise<void> {
-    const seq = ++this.catalogSeq;
-    this.catalogLoading.set(true);
-    this.catalogFailed.set(false);
-    try {
-      const query = this.search().trim();
-      const role = this.roleFilter();
-      const response = await firstValueFrom(
-        this.api.get<PaginatedData<BuildSummary>>('api/comps/builds', {
-          page: 1,
-          limit: 200,
-          sort: 'name',
-          order: 'asc',
-          q: query || undefined,
-          role: role === 'all' ? undefined : role,
-          ...ownershipListParams(this.scope()),
-        }),
-      );
-      if (seq === this.catalogSeq) {
-        this.catalogRows.set(response.items);
-      }
-    } catch {
-      if (seq === this.catalogSeq) {
-        this.catalogRows.set([]);
-        this.catalogFailed.set(true);
-      }
-    } finally {
-      if (seq === this.catalogSeq) {
-        this.catalogLoading.set(false);
-      }
-    }
-  }
-
-  /** Every composition: the parent choices, and the names a new one must not collide with. */
+  /** Every composition: the copy sources, and the names a new one must not collide with. */
   private async loadComps(): Promise<void> {
     this.optionsLoading.set(true);
     try {
@@ -1079,6 +716,30 @@ export class CompCreateDialog implements OnInit {
     }
   }
 
+  private async loadSource(): Promise<void> {
+    const seq = ++this.sourceSeq;
+    const id = this.sourceId();
+    this.sourceDetail.set(null);
+    this.sourceLoadFailed.set(false);
+    if (id === null) {
+      return;
+    }
+    const summary = this.allComps().find((comp) => comp.id === id);
+    if (summary && this.categoryId() === null) {
+      this.categoryId.set(summary.category_id);
+    }
+    try {
+      const detail = await firstValueFrom(this.api.get<CompDetail>(`api/comps/${id}`));
+      if (seq === this.sourceSeq) {
+        this.sourceDetail.set(detail);
+      }
+    } catch {
+      if (seq === this.sourceSeq) {
+        this.sourceLoadFailed.set(true);
+      }
+    }
+  }
+
   private async loadParent(id: number): Promise<void> {
     const seq = ++this.parentSeq;
     try {
@@ -1094,17 +755,19 @@ export class CompCreateDialog implements OnInit {
   }
 
   private async create(): Promise<void> {
+    const parent = this.parent();
+    const source = this.sourceDetail();
     const request: CreateCompRequest = {
       name: this.name().trim(),
       category_id: Number(this.categoryId()),
-      builds: this.added().map((entry) => ({ build_id: entry.build.id, quantity: entry.quantity })),
+      builds: parent
+        ? this.added().map((entry) => ({ build_id: entry.build.id, quantity: entry.quantity }))
+        : (source?.builds ?? []).map((entry) => ({ build_id: entry.build_id, quantity: entry.quantity })),
     };
-    const description = this.description().trim();
-    if (description) {
-      request.description = description;
-    }
-    if (this.mode() === 'variant') {
-      request.parent_id = Number(this.parentId());
+    if (parent) {
+      request.parent_id = parent.id;
+    } else if (source?.description) {
+      request.description = source.description;
     }
     this.saving.set(true);
     try {

@@ -9,7 +9,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -26,87 +25,341 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
-import type { EntityMenuItem } from '../../shared/components/entity-header/entity-header';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
-import { roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
+import { roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { ownershipListParams, type OwnershipScope } from '../../shared/data/ownership-scope';
 import { canChangeAuthored } from './comp-access';
-import { roleMixText } from './comp-create-model';
+import { categoryTone, relativeAge, weaponPreview, type WeaponPreview } from './comp-card-model';
+import { COMP_PILL_STYLES, roleColorVar, roleIcon } from './comp-styles';
 import {
   activeFilterCount,
   compareGroups,
   compMatches,
-  formatListDate,
   groupVersions,
   LIST_FETCH_LIMIT,
   NO_FILTERS,
-  partyCount,
   roleMixOf,
   winRateOf,
   type CompTypeFilter,
   type ListFilters,
   type ListSort,
-  type ListSortKey,
   type RoleCount,
   type VersionGroup,
 } from './comps-list-model';
 import { ListArchiveDialog } from './list-archive-dialog';
 import { ListFilterBar, type FilterCategory } from './list-filter-bar';
-import { LIST_TABLE_STYLES } from './list-table-styles';
-import { Menu } from '../../shared/components/menu/menu';
 
-/** Simultaneous per-row requests (win rate and role mix); keeps a long list from flooding the API. */
+/** Simultaneous per-card requests (detail and performance); keeps a long list from flooding the API. */
 const ENRICH_CONCURRENCY = 6;
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
+const SKELETON_CARDS = [0, 1, 2, 3];
 
-/** One visible table row: the newest version of a composition, or an older version revealed under it. */
-interface CompRow {
-  readonly comp: CompSummary;
-  readonly group: VersionGroup<CompSummary>;
-  readonly older: boolean;
+/** What a card shows beyond the list payload, from the composition's detail. */
+interface CardDetail {
+  readonly mix: readonly RoleCount[];
+  readonly preview: WeaponPreview;
 }
 
+/** Sort choices of the card grid, as `key-direction`. */
+const SORT_OPTIONS = ['name-asc', 'updated-desc', 'size-desc', 'size-asc', 'author-asc'] as const;
+type SortOption = (typeof SORT_OPTIONS)[number];
+
+const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
+  'name-asc': 'compCards.sort.name',
+  'updated-desc': 'compCards.sort.newest',
+  'size-desc': 'compCards.sort.largest',
+  'size-asc': 'compCards.sort.smallest',
+  'author-asc': 'compCards.sort.author',
+};
+
 /**
- * The compositions list (`/comps`).
+ * The compositions grid (`/comps`).
  *
- * A dense table with one row per composition: the newest version up front with its version, older
- * versions one click away, variants marked "Variant of X", and the facts an officer scans for
- * (category, players, role mix, win rate, date, author). Rows are real links; Clone, New variant and
- * Archive live in the row menu.
+ * Style (category) pills with counts over a grid of cards, one per composition (its newest
+ * version): name, style and player pills, a role mix bar with its legend, the builds as weapon
+ * icons, and a footer with how often it was used, when it was created and an Edit link. The whole
+ * card links to the composition; Clone, New variant and Archive live in the card menu. Search,
+ * Mine / Everyone, type, sort and the archive sit in the filter bar under the pills.
  *
- * Win rate and role mix are not in the list payload, so they are fetched per visible composition
- * (two requests each, six at a time) and fill in as they arrive. A backend field on the list would
- * remove both.
+ * Role mix, weapons and usage are not in the list payload, so they are fetched per visible card
+ * (two requests each, six at a time) and fill in as they arrive.
  */
 @Component({
   selector: 'app-comps-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    NgTemplateOutlet,
-    RouterLink,
-    EmptyState,
-    ErrorState,
-    Icon,
-    ListArchiveDialog,
-    ListFilterBar,
-    Menu,
+  imports: [RouterLink, EmptyState, ErrorState, Icon, ListArchiveDialog, ListFilterBar, Menu, WeaponIcon],
+  styles: [
+    COMP_PILL_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      .cl-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.625rem;
+      }
+      .cl-pill {
+        min-height: 2.375rem;
+        padding: 0.5rem 1rem;
+        border: 0;
+        border-radius: var(--radius-pills, 999px);
+        background: var(--color-surface);
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .cl-pill:hover {
+        color: var(--color-text);
+      }
+      .cl-pill[aria-pressed='true'] {
+        background: var(--color-text);
+        color: var(--color-bg);
+      }
+      .cl-pill:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+      .cl-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+        gap: 1.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .cl-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 1.125rem;
+        min-width: 0;
+        padding: 1.75rem;
+        border-radius: var(--radius-2xl, 1.25rem);
+        background: var(--color-surface);
+        transition: background-color 120ms ease;
+      }
+      .cl-card:hover {
+        background: var(--color-surface-hover, var(--color-surface-2));
+      }
+      .cl-card:focus-within {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+      @media (max-width: 40rem) {
+        .cl-card {
+          padding: 1.25rem;
+        }
+      }
+      .cl-card--archived {
+        opacity: 0.75;
+      }
+      .cl-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+      }
+      .cl-name {
+        flex: 1 1 12rem;
+        min-width: 0;
+        margin: 0;
+        font-size: 1.375rem;
+        font-weight: 800;
+        line-height: 1.2;
+        color: var(--color-text-heading, var(--color-text));
+        overflow-wrap: anywhere;
+      }
+      .cl-link {
+        color: inherit;
+        text-decoration: none;
+      }
+      .cl-link:focus-visible {
+        outline: none;
+      }
+      .cl-link::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+      .cl-sub {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+        margin: -0.625rem 0 0;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--color-text-muted);
+      }
+      .cl-sub a {
+        position: relative;
+        z-index: 1;
+        color: var(--color-text-secondary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .cl-mix {
+        display: flex;
+        gap: 2px;
+        height: 0.375rem;
+      }
+      .cl-mix > span {
+        min-width: 0.25rem;
+        border-radius: 2px;
+        background: var(--cl-role);
+      }
+      .cl-mix--empty {
+        border-radius: 2px;
+        background: var(--color-surface-2);
+      }
+      .cl-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.375rem 1rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .cl-legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--color-text-secondary);
+      }
+      .cl-legend app-icon {
+        color: var(--cl-role);
+      }
+      .cl-icons {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 2.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .cl-icons app-weapon-icon {
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: var(--radius-sm, 0.5rem);
+      }
+      .cl-more {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--color-text-muted);
+      }
+      .cl-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+        margin-top: auto;
+        padding-top: 1.125rem;
+        border-top: 1px solid var(--color-border);
+      }
+      .cl-usage {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--color-text-muted);
+      }
+      .cl-actions {
+        position: relative;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .cl-edit {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-height: 2.25rem;
+        padding: 0 0.5rem;
+        border-radius: var(--radius-sm, 0.5rem);
+        color: var(--color-text);
+        font-size: 0.875rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .cl-edit:hover {
+        background: var(--color-surface-2);
+      }
+      .cl-edit:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+      .cl-skel {
+        display: block;
+        border-radius: var(--radius-sm);
+        background: var(--color-surface-2);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .cl-skel {
+          animation: cl-pulse 1.4s ease-in-out infinite;
+        }
+      }
+      @keyframes cl-pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .cl-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        font-size: 0.875rem;
+        color: var(--color-text-secondary);
+      }
+    `,
   ],
-  styles: [LIST_TABLE_STYLES],
   template: `
+    @if (pillCategories().length > 0) {
+      <div class="cl-pills" role="group" [attr.aria-label]="t('compCards.stylesLabel')">
+        <button
+          type="button"
+          class="cl-pill"
+          [attr.aria-pressed]="filters().categoryId === null"
+          (click)="patchFilters({ categoryId: null })"
+        >
+          {{ t('compCards.all', { count: categoryCounts().total }) }}
+        </button>
+        @for (category of pillCategories(); track category.id) {
+          <button
+            type="button"
+            class="cl-pill"
+            [attr.aria-pressed]="filters().categoryId === category.id"
+            (click)="patchFilters({ categoryId: category.id })"
+          >
+            {{ category.name }} {{ categoryCounts().byId.get(category.id) ?? 0 }}
+          </button>
+        }
+      </div>
+    }
+
     <app-list-filter-bar
       [searchLabel]="t('compsList.searchLabel')"
       [searchPlaceholder]="t('compsList.searchPlaceholder')"
       [query]="filters().query"
       [scope]="scope()"
-      [categories]="categories()"
-      [categoryId]="filters().categoryId"
+      [showCategory]="false"
       [canShowArchived]="canArchiveAny()"
       [showArchived]="showArchived()"
       [activeCount]="panelFilterCount()"
       (queryChange)="patchFilters({ query: $event })"
       (scopeChange)="setScope($event)"
-      (categoryIdChange)="patchFilters({ categoryId: $event })"
       (showArchivedChange)="setShowArchived($event)"
       (clear)="clearFilters()"
     >
@@ -118,231 +371,180 @@ interface CompRow {
           <option value="variants">{{ t('compsList.type.variants') }}</option>
         </select>
       </label>
+      <label class="filter-field">
+        <span class="filter-field__label">{{ t('compCards.sort.label') }}</span>
+        <select class="select select--sm" [value]="sortOption()" (change)="onSort($event)">
+          @for (option of sortOptions; track option) {
+            <option [value]="option" [selected]="option === sortOption()">{{ t(sortLabel(option)) }}</option>
+          }
+        </select>
+      </label>
     </app-list-filter-bar>
 
     <p class="sr-only" role="status" aria-live="polite">{{ resultSummary() }}</p>
 
-    <ng-template #sortHeader let-key let-label="label">
-      <button
-        type="button"
-        class="lt-sort"
-        [attr.data-active]="sort().key === key"
-        (click)="sortBy(key)"
-      >
-        {{ label }}
-        <span class="lt-sort__arrow" aria-hidden="true">{{ arrow(key) }}</span>
-      </button>
-    </ng-template>
-
-    <div class="mt-3">
-      @if (failed()) {
-        <app-error-state
-          [message]="t('compsList.error.load')"
-          [retryLabel]="t('common.retry')"
-          (retry)="reload()"
-        />
-      } @else if (!loading() && rows().length === 0) {
-        @if (comps().length === 0) {
-          <app-empty-state
-            icon="package"
-            [message]="showArchived() ? t('compsList.empty.noArchived') : t('compsList.empty.none')"
-            [hint]="
-              showArchived()
-                ? undefined
-                : scope() === 'mine'
-                  ? t('comps.scope.emptyMine')
-                  : t('compsList.empty.noneHint')
-            "
-          >
-            @if (canCreate() && !showArchived()) {
-              <button type="button" class="btn btn--primary btn--sm" (click)="createRequested.emit()">
-                <app-icon name="plus" size="0.875rem" />
-                {{ t('comps.createComp') }}
-              </button>
-            }
-          </app-empty-state>
-        } @else {
-          <app-empty-state
-            icon="search"
-            [message]="t('compsList.empty.noMatch')"
-            [hint]="t('compsList.empty.noMatchHint')"
-          >
-            <button type="button" class="btn btn--outline btn--sm" (click)="clearFilters()">
-              {{ t('ui.filters.clear') }}
+    @if (failed()) {
+      <app-error-state
+        [message]="t('compsList.error.load')"
+        [retryLabel]="t('common.retry')"
+        (retry)="reload()"
+      />
+    } @else if (loading()) {
+      <ul class="cl-grid" aria-hidden="true">
+        @for (n of skeleton; track n) {
+          <li class="cl-card">
+            <span class="cl-skel" style="width: 55%; height: 1.75rem"></span>
+            <span class="cl-skel" style="height: 0.375rem"></span>
+            <span class="cl-skel" style="width: 70%; height: 1rem"></span>
+            <span class="cl-skel" style="width: 60%; height: 2.25rem"></span>
+          </li>
+        }
+      </ul>
+    } @else if (groups().length === 0) {
+      @if (comps().length === 0) {
+        <app-empty-state
+          icon="package"
+          [message]="showArchived() ? t('compsList.empty.noArchived') : t('compsList.empty.none')"
+          [hint]="
+            showArchived()
+              ? undefined
+              : scope() === 'mine'
+                ? t('comps.scope.emptyMine')
+                : t('compsList.empty.noneHint')
+          "
+        >
+          @if (canCreate() && !showArchived()) {
+            <button type="button" class="btn btn--primary btn--sm" (click)="createRequested.emit()">
+              <app-icon name="plus" size="0.875rem" />
+              {{ t('compCards.new') }}
             </button>
-          </app-empty-state>
-        }
+          }
+        </app-empty-state>
       } @else {
-        <div class="lt" [attr.aria-busy]="loading()">
-          <table class="lt-table" role="table" [attr.aria-label]="t('comps.title')">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader" [attr.aria-sort]="ariaSort('name')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'name', label: t('compsList.col.name') }"
-                  />
-                </th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('category')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'category', label: t('common.category') }"
-                  />
-                </th>
-                <th role="columnheader" class="lt-num" [attr.aria-sort]="ariaSort('size')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'size', label: t('compsList.col.players') }"
-                  />
-                </th>
-                <th role="columnheader">{{ t('compsList.col.roles') }}</th>
-                <th role="columnheader" class="lt-num">{{ t('compsList.col.winRate') }}</th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('updated')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'updated', label: t('compsList.col.created') }"
-                  />
-                </th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('author')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'author', label: t('compsList.col.author') }"
-                  />
-                </th>
-                <th role="columnheader" class="lt-actions"><span class="sr-only">{{ t('common.actions') }}</span></th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              @if (loading()) {
-                @for (n of skeleton; track n) {
-                  <tr class="lt-row lt-row--skeleton" role="row" aria-hidden="true">
-                    <td class="lt-c-name" role="cell"><span class="lt-skel" style="width: 60%"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 5rem"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 3rem"></span></td>
-                    <td class="lt-c-roles" role="cell"><span class="lt-skel" style="width: 8rem"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 2.5rem"></span></td>
-                    <td class="lt-c-updated" role="cell"><span class="lt-skel" style="width: 4.5rem"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 4rem"></span></td>
-                    <td class="lt-actions" role="cell"></td>
-                  </tr>
-                }
-              } @else {
-                @for (row of rows(); track row.comp.id) {
-                  @let c = row.comp;
-                  <tr class="lt-row" [class.lt-row--older]="row.older" role="row">
-                    <td class="lt-c-name" role="cell">
-                      <div class="lt-name__text">
-                        <a class="lt-link" [routerLink]="['/comps', c.id]">{{ c.name }}</a>
-                        <span class="lt-version">{{ versionLabel(row) }}</span>
-                        @if (c.archived_at) {
-                          <span class="chip chip--neutral text-xs ms-1">{{ t('comps.archived') }}</span>
-                        }
-                        @if (!row.older || c.parent_id !== null) {
-                          <div class="lt-sub">
-                            @if (!row.older && row.group.older.length > 0) {
-                              <button
-                                type="button"
-                                class="lt-versions lt-above"
-                                [attr.aria-expanded]="isExpanded(row.group.key)"
-                                [attr.aria-label]="t('compsList.versions.toggle', { name: c.name })"
-                                (click)="toggleVersions(row.group)"
-                              >
-                                <span class="lt-versions__chevron" aria-hidden="true">
-                                  <app-icon name="chevron-right" size="0.75rem" />
-                                </span>
-                                {{ olderLabel(row.group.older.length) }}
-                              </button>
-                            }
-                            @if (c.parent_id !== null) {
-                              <span>
-                                @if (parentOf(c); as parent) {
-                                  {{ t('compsList.variantOfPrefix') }}
-                                  <a class="lt-above" [routerLink]="['/comps', parent.id]">{{ parent.name }}</a>
-                                } @else {
-                                  {{ t('compsList.variant') }}
-                                }
-                              </span>
-                            }
-                          </div>
-                        }
-                      </div>
-                    </td>
-                    <td role="cell">
-                      @if (c.category_name) {
-                        {{ c.category_name }}
-                      } @else {
-                        <span class="lt-empty-cell">{{ t('comps.noCategory') }}</span>
-                      }
-                    </td>
-                    <td class="lt-num" role="cell">
-                      <span>{{ t('compsList.playersCount', { count: c.total_quantity }) }}</span>
-                      <span class="lt-muted lt-stack">
-                        {{ sizeSub(c) }}
-                      </span>
-                    </td>
-                    <td class="lt-c-roles" role="cell">
-                      @let mix = mixFor(c.id);
-                      @if (mix === 'pending') {
-                        <span class="lt-skel" style="width: 9rem" aria-hidden="true"></span>
-                        <span class="sr-only">{{ t('common.loading') }}</span>
-                      } @else if (mix === 'error') {
-                        <span class="lt-empty-cell" [attr.title]="t('compsList.roles.unavailable')">—</span>
-                      } @else if (mix.length === 0) {
-                        <span class="lt-empty-cell">{{ t('compsList.roles.none') }}</span>
-                      } @else {
-                        {{ mixText(mix) }}
-                      }
-                    </td>
-                    <td class="lt-num" role="cell">
-                      @let perf = perfFor(c.id);
-                      @if (perf === 'pending') {
-                        <span class="lt-skel" style="width: 2.5rem; margin-inline-start: auto" aria-hidden="true"></span>
-                        <span class="sr-only">{{ t('common.loading') }}</span>
-                      } @else if (perf === 'error') {
-                        <span class="lt-empty-cell" [attr.title]="t('compsList.winRate.unavailable')">—</span>
-                      } @else if (winRate(perf); as win) {
-                        <span class="lt-mobile-label">{{ t('compsList.col.winRate') }}</span>
-                        <strong style="font-weight: 600">{{ formatRate(win.rate) }}</strong>
-                        <span class="lt-muted lt-stack">
-                          {{ t('compsList.winRate.battles', { count: win.battles }) }}
-                        </span>
-                      } @else {
-                        <span class="lt-muted">{{ t('compsList.winRate.none') }}</span>
-                      }
-                    </td>
-                    <td class="lt-c-updated lt-muted" role="cell">{{ date(c.created_at) }}</td>
-                    <td class="lt-muted" role="cell">{{ c.created_by_username }}</td>
-                    <td class="lt-actions" role="cell">
-                      <app-menu
-                        [items]="menuItems(c)"
-                        [label]="t('compsList.menu.label', { name: c.name })"
-                        (itemSelect)="onMenu($event, c)"
-                      />
-                    </td>
-                  </tr>
-                }
-              }
-            </tbody>
-          </table>
-        </div>
-
-        @if (!loading()) {
-          <div class="lt-footer">
-            <span>{{ t('comps.showingCount', { shown: comps().length, total: total() }) }}</span>
-            @if (comps().length < total()) {
-              <button
-                type="button"
-                class="btn btn--outline btn--sm"
-                [disabled]="loadingMore()"
-                (click)="loadMore()"
-              >
-                {{ t('comps.loadMore') }}
-              </button>
-            }
-          </div>
-        }
+        <app-empty-state
+          icon="search"
+          [message]="t('compsList.empty.noMatch')"
+          [hint]="t('compsList.empty.noMatchHint')"
+        >
+          <button type="button" class="btn btn--soft btn--sm" (click)="clearFilters()">
+            {{ t('ui.filters.clear') }}
+          </button>
+        </app-empty-state>
       }
-    </div>
+    } @else {
+      <ul class="cl-grid" [attr.aria-label]="t('comps.title')">
+        @for (group of groups(); track group.key) {
+          @let c = group.latest;
+          @let detail = detailFor(c.id);
+          <li class="cl-card" [class.cl-card--archived]="!!c.archived_at">
+            <div class="cl-top">
+              <h2 class="cl-name">
+                <a class="cl-link" [routerLink]="['/comps', c.id]">{{ c.name }}</a>
+              </h2>
+              <span class="cp-pill" [attr.data-tone]="tone(c)">{{ c.category_name || t('comps.noCategory') }}</span>
+              <span class="cp-pill">
+                <app-icon name="users" size="0.875rem" />
+                {{ t('compsList.playersCount', { count: c.total_quantity }) }}
+              </span>
+            </div>
+
+            @if (group.older.length > 0 || c.parent_id !== null || c.archived_at) {
+              <p class="cl-sub">
+                @if (group.older.length > 0) {
+                  <span>v{{ c.version }} · {{ olderLabel(group.older.length) }}</span>
+                }
+                @if (c.parent_id !== null) {
+                  <span>
+                    @if (parentOf(c); as parent) {
+                      {{ t('compsList.variantOfPrefix') }}
+                      <a [routerLink]="['/comps', parent.id]">{{ parent.name }}</a>
+                    } @else {
+                      {{ t('compsList.variant') }}
+                    }
+                  </span>
+                }
+                @if (c.archived_at) {
+                  <span>{{ t('comps.archived') }}</span>
+                }
+              </p>
+            }
+
+            @if (detail === 'pending') {
+              <span class="cl-skel" style="height: 0.375rem" aria-hidden="true"></span>
+              <span class="cl-skel" style="width: 65%; height: 1rem" aria-hidden="true"></span>
+              <span class="cl-skel" style="width: 55%; height: 2.25rem" aria-hidden="true"></span>
+              <span class="sr-only">{{ t('common.loading') }}</span>
+            } @else if (detail === 'error') {
+              <div class="cl-mix cl-mix--empty" aria-hidden="true"></div>
+              <p class="cl-usage">{{ t('compsList.roles.unavailable') }}</p>
+            } @else if (detail.mix.length === 0) {
+              <div class="cl-mix cl-mix--empty" aria-hidden="true"></div>
+              <p class="cl-usage">{{ t('comps.noBuilds') }}</p>
+            } @else {
+              <div class="cl-mix" aria-hidden="true">
+                @for (entry of detail.mix; track entry.role) {
+                  <span [style.flex-grow]="entry.count" [style.--cl-role]="roleColor(entry.role)"></span>
+                }
+              </div>
+              <ul class="cl-legend" [attr.aria-label]="t('compDetail.roleBreakdown')">
+                @for (entry of detail.mix; track entry.role) {
+                  <li [style.--cl-role]="roleColor(entry.role)">
+                    <app-icon [name]="icon(entry.role)" size="0.875rem" />
+                    {{ entry.count }} {{ t(roleKey(entry.role)) }}
+                  </li>
+                }
+              </ul>
+              <ul class="cl-icons" [attr.aria-label]="t('compCards.buildsLabel', { name: c.name })">
+                @for (item of detail.preview.shown; track item.buildId) {
+                  <li>
+                    <app-weapon-icon [weaponKey]="item.weaponKey" [fallback]="glyph(item.role)" [alt]="item.name" />
+                  </li>
+                }
+                @if (detail.preview.more > 0) {
+                  <li class="cl-more">
+                    <span aria-hidden="true">+{{ detail.preview.more }}</span>
+                    <span class="sr-only">{{ t('compCards.moreBuilds', { count: detail.preview.more }) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+
+            <div class="cl-foot">
+              <span class="cl-usage">{{ footerText(c) }}</span>
+              <span class="cl-actions">
+                @if (canEdit(c)) {
+                  <a
+                    class="cl-edit"
+                    [routerLink]="['/comps', c.id]"
+                    [queryParams]="{ edit: 1 }"
+                    [attr.aria-label]="t('compCards.editNamed', { name: c.name })"
+                  >
+                    <app-icon name="edit" size="0.875rem" />
+                    {{ t('compDetail.action.edit') }}
+                  </a>
+                }
+                @if (menuItems(c).length > 0) {
+                  <app-menu
+                    [items]="menuItems(c)"
+                    [label]="t('compsList.menu.label', { name: c.name })"
+                    (itemSelect)="onMenu($event, c)"
+                  />
+                }
+              </span>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <div class="cl-footer">
+        <span>{{ t('comps.showingCount', { shown: comps().length, total: total() }) }}</span>
+        @if (comps().length < total()) {
+          <button type="button" class="btn btn--soft btn--sm" [disabled]="loadingMore()" (click)="loadMore()">
+            {{ t('comps.loadMore') }}
+          </button>
+        }
+      </div>
+    }
 
     @if (pendingArchive(); as pending) {
       <app-list-archive-dialog
@@ -360,14 +562,19 @@ export class CompsList {
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
-  /** Composition categories, for the category facet. */
+  /** Composition categories, for the style pills. */
   readonly categories = input<readonly FilterCategory[]>([]);
   /** The empty state's action: the officer wants to create a composition. */
   readonly createRequested = output<void>();
-  /** A row's "New variant": the officer wants to create a variant of this composition. */
+  /** A card's "New variant": the officer wants to create a variant of this composition. */
   readonly variantRequested = output<CompSummary>();
 
-  protected readonly skeleton = SKELETON_ROWS;
+  protected readonly skeleton = SKELETON_CARDS;
+  protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly roleKey = roleLabelKey;
+  protected readonly roleColor = roleColorVar;
+  protected readonly icon = roleIcon;
+  protected readonly glyph = roleGlyph;
 
   protected readonly comps = signal<readonly CompSummary[]>([]);
   protected readonly total = signal(0);
@@ -380,12 +587,13 @@ export class CompsList {
   protected readonly showArchived = signal(false);
   protected readonly filters = signal<ListFilters>(NO_FILTERS);
   protected readonly sort = signal<ListSort>({ key: 'name', direction: 'asc' });
-  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
   protected readonly pendingArchive = signal<{ id: number; name: string } | null>(null);
 
   private readonly perf = signal<Readonly<Record<number, CompPerformanceView | 'error'>>>({});
-  private readonly mix = signal<Readonly<Record<number, readonly RoleCount[] | 'error'>>>({});
+  private readonly details = signal<Readonly<Record<number, CardDetail | 'error'>>>({});
   private readonly requested = new Set<number>();
+  /** When the list was loaded; "created 2 days ago" is measured from here. */
+  private loadedAt = Date.now();
   private loadedPage = 1;
   /** Bumped on every reload so answers to superseded requests are dropped. */
   private generation = 0;
@@ -398,6 +606,33 @@ export class CompsList {
   );
 
   private readonly byId = computed(() => new Map(this.comps().map((comp) => [comp.id, comp])));
+
+  protected readonly sortOption = computed<SortOption>(() => {
+    const sort = this.sort();
+    const option = `${sort.key}-${sort.direction}`;
+    return (SORT_OPTIONS as readonly string[]).includes(option) ? (option as SortOption) : 'name-asc';
+  });
+
+  /** Groups matching every filter but the category: what the pills count. */
+  private readonly groupsAnyCategory = computed(() => {
+    const filters = { ...this.filters(), categoryId: null };
+    return groupVersions(this.comps().filter((comp) => compMatches(comp, filters)));
+  });
+
+  protected readonly categoryCounts = computed(() => {
+    const byId = new Map<number, number>();
+    for (const group of this.groupsAnyCategory()) {
+      byId.set(group.latest.category_id, (byId.get(group.latest.category_id) ?? 0) + 1);
+    }
+    return { total: this.groupsAnyCategory().length, byId };
+  });
+
+  /** Categories with at least one composition, plus the selected one so it can be cleared. */
+  protected readonly pillCategories = computed(() => {
+    const counts = this.categoryCounts().byId;
+    const selected = this.filters().categoryId;
+    return this.categories().filter((category) => counts.has(category.id) || category.id === selected);
+  });
 
   protected readonly groups = computed<VersionGroup<CompSummary>[]>(() => {
     const filters = this.filters();
@@ -412,17 +647,12 @@ export class CompsList {
     );
   });
 
-  protected readonly rows = computed<CompRow[]>(() => {
-    const open = this.expanded();
-    return this.groups().flatMap((group) => [
-      { comp: group.latest, group, older: false },
-      ...(open.has(group.key) ? group.older.map((comp) => ({ comp, group, older: true })) : []),
-    ]);
-  });
-
-  /** Filters inside the collapsible panel (everything but the always-visible search). */
+  /** Filters inside the collapsible panel (everything but the search and the pills). */
   protected readonly panelFilterCount = computed(
-    () => activeFilterCount(this.filters()) + (this.showArchived() ? 1 : 0),
+    () =>
+      activeFilterCount({ ...this.filters(), categoryId: null }) +
+      (this.sortOption() !== 'name-asc' ? 1 : 0) +
+      (this.showArchived() ? 1 : 0),
   );
 
   protected readonly resultSummary = computed(() =>
@@ -431,9 +661,9 @@ export class CompsList {
 
   constructor() {
     void this.load();
-    // Fill in win rate and role mix for the rows on screen, top first.
+    // Fill in role mix, weapons and usage for the cards on screen, top first.
     effect(() => {
-      const ids = this.rows().map((row) => row.comp.id);
+      const ids = this.groups().map((group) => group.latest.id);
       untracked(() => void this.enrich(ids));
     });
   }
@@ -449,6 +679,7 @@ export class CompsList {
 
   protected clearFilters(): void {
     this.filters.set(NO_FILTERS);
+    this.sort.set({ key: 'name', direction: 'asc' });
     if (this.showArchived()) {
       this.setShowArchived(false);
     }
@@ -456,6 +687,16 @@ export class CompsList {
 
   protected onType(event: Event): void {
     this.patchFilters({ type: (event.target as HTMLSelectElement).value as CompTypeFilter });
+  }
+
+  protected onSort(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as SortOption;
+    const [key, direction] = value.split('-') as [ListSort['key'], ListSort['direction']];
+    this.sort.set({ key, direction });
+  }
+
+  protected sortLabel(option: SortOption): TranslationKey {
+    return SORT_LABEL_KEYS[option];
   }
 
   protected setScope(scope: OwnershipScope): void {
@@ -471,44 +712,8 @@ export class CompsList {
     void this.load();
   }
 
-  protected sortBy(key: ListSortKey): void {
-    this.sort.update((current) => ({
-      key,
-      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
-    }));
-  }
-
-  protected arrow(key: ListSortKey): string {
-    const sort = this.sort();
-    return sort.key !== key ? '' : sort.direction === 'asc' ? '▲' : '▼';
-  }
-
-  protected ariaSort(key: ListSortKey): 'ascending' | 'descending' | 'none' {
-    const sort = this.sort();
-    return sort.key !== key ? 'none' : sort.direction === 'asc' ? 'ascending' : 'descending';
-  }
-
-  protected isExpanded(key: string): boolean {
-    return this.expanded().has(key);
-  }
-
-  protected toggleVersions(group: VersionGroup<CompSummary>): void {
-    this.expanded.update((current) => {
-      const next = new Set(current);
-      if (next.has(group.key)) {
-        next.delete(group.key);
-      } else {
-        next.add(group.key);
-      }
-      return next;
-    });
-  }
-
-  protected versionLabel(row: CompRow): string {
-    const version = `v${row.comp.version}`;
-    return !row.older && row.group.older.length > 0
-      ? `${version} · ${this.t('compsList.versions.latest')}`
-      : version;
+  protected tone(comp: CompSummary): string {
+    return categoryTone({ id: comp.category_id, name: comp.category_name });
   }
 
   protected olderLabel(count: number): string {
@@ -519,45 +724,46 @@ export class CompsList {
     return comp.parent_id === null ? null : (this.byId().get(comp.parent_id) ?? null);
   }
 
-  protected sizeSub(comp: CompSummary): string {
-    const builds = this.t(comp.build_count === 1 ? 'compsList.buildsOne' : 'compsList.buildsMany', {
-      count: comp.build_count,
-    });
-    const parties = partyCount(comp.total_quantity);
-    return parties === 0
-      ? builds
-      : `${builds} · ${this.t(parties === 1 ? 'compsList.partiesOne' : 'compsList.partiesMany', { count: parties })}`;
+  protected detailFor(id: number): CardDetail | 'pending' | 'error' {
+    return this.details()[id] ?? 'pending';
   }
 
-  protected mixFor(id: number): readonly RoleCount[] | 'pending' | 'error' {
-    return this.mix()[id] ?? 'pending';
+  /** "Used in 12 events · 58% win rate · created 2 days ago"; parts without data are left out. */
+  protected footerText(comp: CompSummary): string {
+    const parts: string[] = [];
+    const perf = this.perf()[comp.id];
+    if (perf && perf !== 'error') {
+      const events = perf.events_with_battles;
+      parts.push(
+        events === 0
+          ? this.t('compCards.unused')
+          : this.t(events === 1 ? 'compCards.usedOne' : 'compCards.usedEvents', { count: events }),
+      );
+      const win = winRateOf(perf);
+      if (win) {
+        parts.push(this.t('compCards.winRate', { rate: `${Math.round(win.rate)}%` }));
+      }
+    }
+    parts.push(
+      this.t('compCards.created', {
+        age: relativeAge(comp.created_at, this.loadedAt, this.translate.locale()),
+      }),
+    );
+    return parts.join(' · ');
   }
 
-  protected mixText(mix: readonly RoleCount[]): string {
-    return roleMixText(mix, (role) => this.t(roleLabelKey(role)));
+  protected canEdit(comp: CompSummary): boolean {
+    return canChangeAuthored(
+      comp,
+      this.auth.profile()?.user_id,
+      this.auth.hasPermission('comps.comps.edit'),
+      this.auth.hasPermission('comps.comps.manage'),
+    );
   }
 
-  protected perfFor(id: number): CompPerformanceView | 'pending' | 'error' {
-    return this.perf()[id] ?? 'pending';
-  }
-
-  protected winRate(
-    perf: CompPerformanceView | 'pending' | 'error',
-  ): { rate: number; battles: number } | null {
-    return typeof perf === 'string' ? null : winRateOf(perf);
-  }
-
-  protected formatRate(rate: number): string {
-    return `${new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 1 }).format(rate)}%`;
-  }
-
-  protected date(value: string): string {
-    return formatListDate(value, this.translate.locale());
-  }
-
-  protected menuItems(comp: CompSummary): EntityMenuItem[] {
+  protected menuItems(comp: CompSummary): MenuItem[] {
     const busy = this.saving();
-    const items: EntityMenuItem[] = [];
+    const items: MenuItem[] = [];
     if (this.canCreate()) {
       items.push({ id: 'clone', label: this.t('common.clone'), disabled: busy });
       items.push({ id: 'variant', label: this.t('compsList.menu.newVariant'), disabled: busy });
@@ -659,12 +865,12 @@ export class CompsList {
         return;
       }
       this.loadedPage = 1;
+      this.loadedAt = Date.now();
       this.comps.set(data.items);
       this.total.set(data.total_items);
       this.perf.set({});
-      this.mix.set({});
+      this.details.set({});
       this.requested.clear();
-      this.expanded.set(new Set());
     } catch {
       if (generation === this.generation) {
         this.failed.set(true);
@@ -715,7 +921,7 @@ export class CompsList {
     }
   }
 
-  /** Fetches win rate and role mix for compositions not asked about yet, a few at a time. */
+  /** Fetches detail and performance for compositions not asked about yet, a few at a time. */
   private async enrich(ids: readonly number[]): Promise<void> {
     const generation = this.generation;
     const queue = ids.filter((id) => !this.requested.has(id));
@@ -744,9 +950,9 @@ export class CompsList {
       return;
     }
     this.perf.update((current) => ({ ...current, [id]: performance }));
-    this.mix.update((current) => ({
+    this.details.update((current) => ({
       ...current,
-      [id]: detail ? roleMixOf(detail.builds) : 'error',
+      [id]: detail ? { mix: roleMixOf(detail.builds), preview: weaponPreview(detail.builds) } : 'error',
     }));
   }
 
