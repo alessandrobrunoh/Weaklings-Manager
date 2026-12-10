@@ -1458,6 +1458,48 @@ export interface BattleSummary {
    * never recompute it.
    */
   outcome?: 'victory' | 'defeat' | 'draw' | 'unknown';
+  /** The caller's own line in the battle. Set only by `GET /api/battles/me`. */
+  personal?: PersonalBattleStats | null;
+}
+
+/** One player's stat line in a stored battle. */
+export interface PersonalBattleStats {
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+}
+
+/** Mode of a battle sync refresh run. */
+export type BattleRefreshMode = 'normal' | 'force';
+
+/** Answer of `POST /api/battles/refresh`. */
+export type BattleRefreshOutcome = 'started' | 'already_running' | 'cooldown' | 'unavailable';
+
+/** One battle sync run, running or finished. */
+export interface BattleRefreshRun {
+  mode: BattleRefreshMode;
+  trigger: 'schedule' | 'manual';
+  started_at: string;
+  finished_at?: string | null;
+  phase: string;
+  stored: number;
+  refreshed: number;
+  failed: number;
+  pages_scanned: number;
+  fights_seeded: number;
+  repaired: number;
+  error?: string | null;
+}
+
+/** Refresh state of the tenant's battle sync (`GET`/`POST /api/battles/refresh`). */
+export interface BattleRefreshStatus {
+  outcome?: BattleRefreshOutcome | null;
+  available: boolean;
+  running: boolean;
+  current?: BattleRefreshRun | null;
+  last?: BattleRefreshRun | null;
+  retry_after_seconds?: number | null;
+  force_retry_after_seconds?: number | null;
 }
 
 export interface BattlePlayer {

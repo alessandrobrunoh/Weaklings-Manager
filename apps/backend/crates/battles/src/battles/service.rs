@@ -30,7 +30,7 @@ use backend_identity::albion::service::AlbionLinkService;
 
 use super::models::{
     BattleDetail, BattleFightMetadata, BattleGuildSummary, BattleKillEvent, BattleSummary,
-    LinkedEvent,
+    LinkedEvent, PersonalBattleStats,
 };
 use super::outcome::{self, BattleOutcome, GuildLine};
 use super::{evidence, evidence_writer};
@@ -41,9 +41,14 @@ use backend_entities::battles::{
     PlayerLossEstimate,
 };
 
-/// Upper bound on how many upstream battle-list pages `/me` will scan before
-/// giving up. Keeps the endpoint from scanning `AlbionBB`'s entire history.
-const MY_BATTLES_MAX_UPSTREAM_PAGES: u64 = 5;
+/// Minimum total players of a battle the sync worker stores, the same threshold the battle
+/// list and its catalog use, so the two never disagree about which battles exist.
+pub const SYNC_MIN_PLAYERS: i64 = 10;
+
+/// A stored snapshot counts as final once it was fetched this long after the battle ended:
+/// kills reach the upstream up to about fifteen minutes late. Matches the sync worker's settle
+/// window.
+const SNAPSHOT_FINAL_AFTER: chrono::Duration = chrono::Duration::minutes(30);
 
 /// Minimum number of players from the configured guild required for a battle to
 /// be considered relevant to the Weaklings wrapper. `1` means any battle with
@@ -127,16 +132,6 @@ impl BattlesService {
             tracing::warn!(error = %error, "failed to attach canonical Fight metadata to battle list");
         }
         Ok(page)
-    }
-
-    /// Ids of every battle in the guild's cached catalog, newest first.
-    ///
-    /// Unlike [`Self::list_guild_battles`] this fetches no per-battle detail, so the sync
-    /// worker can find older battles that were never stored without hydrating a whole page.
-    pub async fn catalog_battle_ids(&self) -> Result<Vec<i64>, AppError> {
-        let mut catalog = self.guild_catalog(10).await?;
-        catalog.sort_by(|a, b| b.start_time.cmp(&a.start_time));
-        Ok(catalog.into_iter().map(|battle| battle.battle_id).collect())
     }
 
     /// Re-derives a stored battle's enemy facts, loss estimate and fight statistics from the
@@ -347,6 +342,118 @@ impl BattlesService {
         Ok(battle)
     }
 
+    /// Battle detail with Albion Data loss estimates, from the stored snapshot when it is final.
+    ///
+    /// A snapshot fetched at least [`SNAPSHOT_FINAL_AFTER`] after the battle ended holds every
+    /// kill, so it is served as it is: no upstream request, no re-persisting. Every other
+    /// battle goes through [`Self::fetch_and_store_battle`]. The detail page, the battle group
+    /// page and the event page all read battles through here, and each used to cost a kill
+    /// feed walk and a price lookup per battle on every view.
+    ///
+    /// # Errors
+    /// Returns the upstream error when the battle has to be fetched and the fetch fails.
+    pub async fn get_battle_detail_with_losses(
+        &self,
+        db: &DatabaseConnection,
+        battle_id: i64,
+        albiondata: &AlbionDataService,
+    ) -> Result<BattleDetail, AppError> {
+        match self.stored_final_detail(db, battle_id).await {
+            Ok(Some(battle)) => return Ok(battle),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(battle_id, error = %error, "could not read the stored battle, fetching it");
+            }
+        }
+        self.fetch_and_store_battle(db, battle_id, albiondata).await
+    }
+
+    /// The stored snapshot of a battle as a [`BattleDetail`], when that snapshot is final.
+    async fn stored_final_detail(
+        &self,
+        db: &DatabaseConnection,
+        battle_id: i64,
+    ) -> Result<Option<BattleDetail>, AppError> {
+        let Some(snapshot) = GuildBattleSnapshotEntity::find()
+            .filter(GuildBattleSnapshotColumn::BattleId.eq(battle_id))
+            .one(db)
+            .await?
+        else {
+            return Ok(None);
+        };
+        if !snapshot_is_final(&snapshot) {
+            return Ok(None);
+        }
+        let parsed = (
+            serde_json::from_str::<Vec<BattleGuildSummary>>(&snapshot.guilds_json),
+            serde_json::from_str::<Vec<backend_entities::battles::BattlePlayer>>(
+                &snapshot.players_json,
+            ),
+            serde_json::from_str::<Vec<BattleKillEvent>>(&snapshot.kills_json),
+        );
+        let (Ok(guilds), Ok(players), Ok(kills)) = parsed else {
+            return Ok(None);
+        };
+        // A battle with kills stored with an empty feed lost its kill feed to an upstream
+        // error; fetch it again rather than serve it without kills.
+        if kills.is_empty() && snapshot.total_kills > 0 {
+            return Ok(None);
+        }
+        let start_time = snapshot.start_time.to_rfc3339();
+        let mut battle = BattleDetail {
+            summary: BattleSummary {
+                battle_id,
+                end_time: snapshot
+                    .end_time
+                    .map_or_else(|| start_time.clone(), |end| end.to_rfc3339()),
+                start_time,
+                total_players: snapshot.total_players,
+                total_kills: snapshot.total_kills,
+                total_fame: snapshot.total_fame,
+                guilds,
+                fight: None,
+                outcome: None,
+                personal: None,
+            },
+            players,
+            kills,
+            estimated_losses: serde_json::from_str(&snapshot.losses_json).unwrap_or_default(),
+            linked_event: None,
+        };
+        battle.summary.outcome = Some(
+            outcome::battle_outcome(
+                &guild_lines(&battle.summary.guilds),
+                battle.summary.total_fame,
+                &self.side,
+            )
+            .outcome,
+        );
+        battle.linked_event = match find_linked_event(db, battle_id).await {
+            Ok(linked_event) => linked_event,
+            Err(error) => {
+                tracing::warn!(battle_id, error = %error, "failed to resolve linked event for battle");
+                None
+            }
+        };
+        // Storing a battle attached a newly linked event to its Fight; keep doing that when the
+        // battle is served from storage instead.
+        if let Err(error) = ensure_canonical_fight_for(
+            db,
+            battle_id,
+            battle.linked_event.as_ref().map(|event| event.id),
+            snapshot.start_time,
+            snapshot.end_time,
+        )
+        .await
+        {
+            tracing::warn!(battle_id, error = %error, "failed to ensure the Fight of a stored battle");
+        }
+        let classifier = RoleClassifier::load(db).await.unwrap_or_default();
+        stamp_detail_sides(&mut battle, &self.side);
+        stamp_player_roles(&mut battle.players, &battle.kills, &classifier);
+        Ok(Some(battle))
+    }
+
     /// Fetches battle detail and enriches it with Albion Data loss estimates.
     ///
     /// The kill feed carries victim equipment in the preserved raw JSON. We price those item types
@@ -359,8 +466,11 @@ impl BattlesService {
     /// after the core fetch, each already documented at its own call site — splitting it into
     /// helpers would only scatter that step-by-step narrative this function exists to keep
     /// readable in one place, the same tradeoff `evidence_writer::persist_evidence` makes.
+    ///
+    /// # Errors
+    /// Returns the upstream error of the detail or kill feed.
     #[allow(clippy::too_many_lines)]
-    pub async fn get_battle_detail_with_losses(
+    pub async fn fetch_and_store_battle(
         &self,
         db: &DatabaseConnection,
         battle_id: i64,
@@ -561,14 +671,15 @@ impl BattlesService {
         Ok(battle)
     }
 
-    /// Lists battles the calling user participated in.
+    /// Lists battles the calling user participated in, from the stored battles only.
     ///
-    /// Pages through the configured guild's battles (capped at
-    /// `MY_BATTLES_MAX_UPSTREAM_PAGES` upstream pages), fetches each battle's
-    /// detail, and keeps only those whose players list contains the linked
-    /// Albion player name. `AlbionBB`'s battle-detail player list currently does
-    /// not expose the player id, so name matching is the most reliable signal
-    /// available here. The resulting set is paginated locally.
+    /// Reads the player's rows in `battle_player_stats` (matched on the linked Albion player
+    /// id, or on the name for rows stored without an id) and the stored snapshots of those
+    /// battles. It makes no upstream request: this used to page through five uncached
+    /// upstream list pages on every call, so opening the profile (and the personal battles
+    /// tab, which then asked for every battle's detail) ran into the Albion API's 429. The
+    /// sync worker stores every guild battle, so the stored set is the same list, and each
+    /// summary carries the player's own kills, deaths and kill fame in `personal`.
     #[allow(clippy::too_many_arguments)]
     pub async fn list_my_battles(
         &self,
@@ -589,46 +700,253 @@ impl BattlesService {
                 )
             })?;
 
-        let linked_name = link.albion_player_name.to_lowercase();
-        let mut matched: Vec<BattleSummary> = Vec::new();
-        for upstream_page in 1..=MY_BATTLES_MAX_UPSTREAM_PAGES {
-            let filters = AlbionBbBattlesFilters {
-                search: None,
-                guild_id: Some(self.guild_id.clone()),
-                min_players: Some(10),
-                min_guild_players: Some(DEFAULT_MIN_GUILD_PLAYERS),
-                page: Some(upstream_page),
-            };
-            let (raw_battles, meta) = self
-                .albionbb
-                .get_battles(self.server.as_deref(), &filters)
-                .await?;
-
-            for raw in &raw_battles {
-                // The list call above just cached every battle's detail.
-                let detail = self
-                    .albionbb
-                    .get_battle(self.server.as_deref(), raw.id)
-                    .await?;
-                if detail
-                    .players
-                    .iter()
-                    .any(|p| p.name.to_lowercase() == linked_name)
-                {
-                    matched.push(BattleSummary::from(&detail.summary));
-                }
-            }
-            if meta.exhausted {
-                break;
-            }
-        }
-
+        let matched = stored_battles_of_player(
+            db,
+            &link.albion_player_id,
+            &link.albion_player_name,
+        )
+        .await?;
         let mut page = filter_sort_page_battles(
             matched, &self.side, search, outcome, sort, order, pagination,
         )?;
         self.stamp_outcomes(&mut page.items);
+        if let Err(error) = attach_fight_metadata(db, &mut page.items).await {
+            tracing::warn!(error = %error, "failed to attach canonical Fight metadata to personal battles");
+        }
         Ok(page)
     }
+
+    /// Ids and end times of the battles on one upstream list page of the guild, newest first,
+    /// and whether that page was the last one.
+    ///
+    /// Uncached on purpose: the sync worker reads the newest page every tick to find new
+    /// battles. The entries prime the shared detail cache, so storing them costs only their
+    /// kill feeds.
+    ///
+    /// # Errors
+    /// Returns the upstream error.
+    pub async fn upstream_battle_page(
+        &self,
+        page: u64,
+    ) -> Result<(Vec<UpstreamBattleRef>, bool), AppError> {
+        let filters = AlbionBbBattlesFilters {
+            search: None,
+            guild_id: Some(self.guild_id.clone()),
+            min_players: Some(SYNC_MIN_PLAYERS),
+            min_guild_players: Some(DEFAULT_MIN_GUILD_PLAYERS),
+            page: Some(page),
+        };
+        let (battles, meta) = self
+            .albionbb
+            .get_battles(self.server.as_deref(), &filters)
+            .await?;
+        let refs = battles
+            .into_iter()
+            .map(|battle| UpstreamBattleRef {
+                battle_id: battle.id,
+                ended_at: chrono::DateTime::parse_from_rfc3339(&battle.end_time)
+                    .ok()
+                    .map(|ended| ended.with_timezone(&chrono::Utc)),
+            })
+            .collect();
+        Ok((refs, meta.exhausted))
+    }
+
+    /// Whether the upstream recently answered 429 and asked us to wait.
+    #[must_use]
+    pub fn upstream_rate_limited(&self) -> bool {
+        self.albionbb.is_rate_limited()
+    }
+
+    /// Fetches a battle again from the upstream, bypassing the shared caches, and stores it.
+    ///
+    /// For battles whose stored snapshot may be partial (taken before every kill arrived) and
+    /// for the admin-forced refresh.
+    ///
+    /// # Errors
+    /// Returns the upstream error of the detail or kill feed.
+    pub async fn refetch_battle(
+        &self,
+        db: &DatabaseConnection,
+        battle_id: i64,
+        albiondata: &AlbionDataService,
+    ) -> Result<BattleDetail, AppError> {
+        self.albionbb
+            .forget_battle(self.server.as_deref(), battle_id);
+        self.fetch_and_store_battle(db, battle_id, albiondata).await
+    }
+
+    /// Gives every stored battle that has no canonical Fight its seeded Fight.
+    ///
+    /// A Fight is created when a battle is stored, but only after the snapshot row is saved
+    /// and never retried: a failure there (or a snapshot stored before Fights existed) left a
+    /// stored battle that no Fight, fights list or Intel view ever showed, because the sync
+    /// worker skips battles it already stored. Returns how many Fights were created.
+    ///
+    /// # Errors
+    /// Returns a database error from listing the battles; a failure on one battle is logged
+    /// and skipped.
+    pub async fn seed_missing_fights(
+        db: &DatabaseConnection,
+        limit: u64,
+    ) -> Result<usize, AppError> {
+        use sea_orm::sea_query::{Alias, Expr, JoinType, Order, Query};
+
+        let backend = db.get_database_backend();
+        let missing = Query::select()
+            .columns([
+                (Alias::new("s"), Alias::new("battle_id")),
+                (Alias::new("s"), Alias::new("start_time")),
+                (Alias::new("s"), Alias::new("end_time")),
+            ])
+            .from_as(Alias::new("guild_battle_snapshots"), Alias::new("s"))
+            .join_as(
+                JoinType::LeftJoin,
+                Alias::new("fight_battles"),
+                Alias::new("fb"),
+                Expr::col((Alias::new("fb"), Alias::new("battle_id")))
+                    .equals((Alias::new("s"), Alias::new("battle_id"))),
+            )
+            .and_where(Expr::col((Alias::new("fb"), Alias::new("battle_id"))).is_null())
+            .order_by((Alias::new("s"), Alias::new("start_time")), Order::Desc)
+            .limit(limit)
+            .to_owned();
+        let rows = db.query_all(backend.build(&missing)).await?;
+        let mut seeded = 0;
+        for row in rows {
+            let (Ok(battle_id), Ok(started_at)) = (
+                row.try_get_by_index::<i64>(0),
+                row.try_get_by_index::<chrono::DateTime<chrono::FixedOffset>>(1),
+            ) else {
+                continue;
+            };
+            let ended_at = row
+                .try_get_by_index::<Option<chrono::DateTime<chrono::FixedOffset>>>(2)
+                .ok()
+                .flatten();
+            let event_id = match find_linked_event(db, battle_id).await {
+                Ok(event) => event.map(|event| event.id),
+                Err(error) => {
+                    tracing::warn!(battle_id, error = %error, "could not resolve the event of a stored battle");
+                    None
+                }
+            };
+            match ensure_canonical_fight_for(db, battle_id, event_id, started_at, ended_at).await {
+                Ok(()) => seeded += 1,
+                Err(error) => {
+                    tracing::warn!(battle_id, error = %error, "could not seed the Fight of a stored battle");
+                }
+            }
+        }
+        Ok(seeded)
+    }
+}
+
+/// A battle as the upstream list page names it: enough for the sync worker to decide whether
+/// to store or refresh it.
+#[derive(Debug, Clone, Copy)]
+pub struct UpstreamBattleRef {
+    /// Upstream battle id.
+    pub battle_id: i64,
+    /// End time, when the upstream gave a parseable one.
+    pub ended_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// The player's stored battles, as summaries carrying the player's own line.
+///
+/// Matches `battle_player_stats` on the player id, and on the lowercased name for rows stored
+/// without an id (gameinfo always sends ids, older rows may not have them).
+async fn stored_battles_of_player(
+    db: &DatabaseConnection,
+    player_id: &str,
+    player_name: &str,
+) -> Result<Vec<BattleSummary>, AppError> {
+    use backend_entities::battles_evidence::battle_player_stat;
+    use sea_orm::sea_query::{Expr, Func};
+    use sea_orm::{Condition, QuerySelect};
+
+    let player_id = player_id.trim();
+    let player_name = player_name.trim().to_lowercase();
+    if player_id.is_empty() && player_name.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut by_id = Condition::any();
+    if !player_id.is_empty() {
+        by_id = by_id.add(battle_player_stat::Column::PlayerId.eq(player_id));
+    }
+    if !player_name.is_empty() {
+        by_id = by_id.add(
+            Expr::expr(Func::lower(Expr::col(battle_player_stat::Column::PlayerName)))
+                .eq(player_name),
+        );
+    }
+    let lines = battle_player_stat::Entity::find()
+        .select_only()
+        .column(battle_player_stat::Column::BattleId)
+        .column(battle_player_stat::Column::Kills)
+        .column(battle_player_stat::Column::Deaths)
+        .column(battle_player_stat::Column::KillFame)
+        .filter(by_id)
+        .into_tuple::<(i64, i32, i32, i64)>()
+        .all(db)
+        .await?;
+    let mut personal: HashMap<i64, PersonalBattleStats> = HashMap::new();
+    for (battle_id, kills, deaths, kill_fame) in lines {
+        // One row per battle and player key; a player stored once by id and once by name in
+        // the same battle would otherwise be counted twice.
+        personal.entry(battle_id).or_insert(PersonalBattleStats {
+            kills: i64::from(kills),
+            deaths: i64::from(deaths),
+            kill_fame,
+        });
+    }
+    if personal.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let battle_ids = personal.keys().copied().collect::<Vec<_>>();
+    let mut summaries = Vec::with_capacity(battle_ids.len());
+    for chunk in battle_ids.chunks(500) {
+        let rows = GuildBattleSnapshotEntity::find()
+            .select_only()
+            .column(GuildBattleSnapshotColumn::BattleId)
+            .column(GuildBattleSnapshotColumn::StartTime)
+            .column(GuildBattleSnapshotColumn::EndTime)
+            .column(GuildBattleSnapshotColumn::TotalPlayers)
+            .column(GuildBattleSnapshotColumn::TotalKills)
+            .column(GuildBattleSnapshotColumn::TotalFame)
+            .column(GuildBattleSnapshotColumn::GuildsJson)
+            .filter(GuildBattleSnapshotColumn::BattleId.is_in(chunk.to_vec()))
+            .into_tuple::<(
+                i64,
+                chrono::DateTime<chrono::FixedOffset>,
+                Option<chrono::DateTime<chrono::FixedOffset>>,
+                i64,
+                i64,
+                i64,
+                String,
+            )>()
+            .all(db)
+            .await?;
+        for (battle_id, start, end, total_players, total_kills, total_fame, guilds_json) in rows {
+            let guilds = serde_json::from_str::<Vec<BattleGuildSummary>>(&guilds_json)
+                .unwrap_or_default();
+            let start_time = start.to_rfc3339();
+            summaries.push(BattleSummary {
+                battle_id,
+                end_time: end.map_or_else(|| start_time.clone(), |end| end.to_rfc3339()),
+                start_time,
+                total_players,
+                total_kills,
+                total_fame,
+                guilds,
+                fight: None,
+                outcome: None,
+                personal: personal.get(&battle_id).cloned(),
+            });
+        }
+    }
+    Ok(summaries)
 }
 
 /// Marks which guilds of a battle fight on the tenant's side.
@@ -814,6 +1132,7 @@ mod filter_tests {
             guilds,
             fight: None,
             outcome: None,
+            personal: None,
         }
     }
 
@@ -1021,7 +1340,23 @@ async fn persist_battle_snapshot(
     row.losses_json = Set(serialize_snapshot(&battle.estimated_losses)?);
     row.fetched_at = Set(chrono::Utc::now().into());
     row.save(db).await.map_err(AppError::Database)?;
-    ensure_canonical_fight(db, battle, start_time, end_time).await
+    ensure_canonical_fight_for(
+        db,
+        battle.summary.battle_id,
+        battle.linked_event.as_ref().map(|event| event.id),
+        start_time,
+        end_time,
+    )
+    .await
+}
+
+/// Whether a stored snapshot holds the battle's final state: fetched at least
+/// [`SNAPSHOT_FINAL_AFTER`] after the battle ended. A snapshot without an end time is never
+/// final.
+fn snapshot_is_final(snapshot: &backend_entities::battles::Model) -> bool {
+    snapshot
+        .end_time
+        .is_some_and(|ended| snapshot.fetched_at - ended >= SNAPSHOT_FINAL_AFTER)
 }
 
 /// Attaches `event_id` to `fight_id` if it isn't attributed to an event yet.
@@ -1057,15 +1392,13 @@ async fn attach_event_to_fight<C: ConnectionTrait>(
 /// check, but only one `fight_battle` insert can win the unique constraint.
 /// The loser cleans up the canonical `Fight` row it already inserted (instead
 /// of leaving it orphaned) and attaches the event to the winner's fight.
-async fn ensure_canonical_fight(
+async fn ensure_canonical_fight_for(
     db: &DatabaseConnection,
-    battle: &BattleDetail,
+    battle_id: i64,
+    event_id: Option<i64>,
     started_at: chrono::DateTime<chrono::FixedOffset>,
     ended_at: Option<chrono::DateTime<chrono::FixedOffset>>,
 ) -> Result<(), AppError> {
-    let battle_id = battle.summary.battle_id;
-    let event_id = battle.linked_event.as_ref().map(|event| event.id);
-
     let txn = db.begin().await.map_err(AppError::Database)?;
 
     if let Some(segment) = fight_battle::Entity::find()
@@ -1405,4 +1738,166 @@ async fn find_linked_event(
             call_to_arms: row.call_to_arms,
             regear: row.regear,
         }))
+}
+
+#[cfg(test)]
+mod stored_battle_tests {
+    use super::*;
+    use backend_entities::battles_evidence::battle_player_stat;
+
+    async fn insert_snapshot(
+        db: &DatabaseConnection,
+        battle_id: i64,
+        ended_minutes_ago: i64,
+        fetched_minutes_ago: i64,
+        kills_json: &str,
+    ) {
+        let now = chrono::Utc::now();
+        let ended = now - chrono::Duration::minutes(ended_minutes_ago);
+        backend_entities::battles::ActiveModel {
+            battle_id: Set(battle_id),
+            start_time: Set((ended - chrono::Duration::minutes(10)).fixed_offset()),
+            end_time: Set(Some(ended.fixed_offset())),
+            total_players: Set(20),
+            total_kills: Set(1),
+            total_fame: Set(1000),
+            guilds_json: Set("[]".to_string()),
+            players_json: Set("[]".to_string()),
+            kills_json: Set(kills_json.to_string()),
+            losses_json: Set(
+                serde_json::to_string(&BattleLossEstimate::default()).expect("loss estimate")
+            ),
+            fetched_at: Set((now - chrono::Duration::minutes(fetched_minutes_ago)).fixed_offset()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("snapshot");
+    }
+
+    async fn insert_player_line(
+        db: &DatabaseConnection,
+        battle_id: i64,
+        player_id: Option<&str>,
+        name: &str,
+        kills: i32,
+    ) {
+        battle_player_stat::ActiveModel {
+            battle_id: Set(battle_id),
+            player_key: Set(player_id.map_or_else(
+                || format!("name:{}", name.to_lowercase()),
+                |id| format!("id:{id}"),
+            )),
+            player_id: Set(player_id.map(str::to_string)),
+            player_name: Set(name.to_string()),
+            identity_source: Set(if player_id.is_some() {
+                "player_id"
+            } else {
+                "name_only"
+            }
+            .to_string()),
+            guild_id: Set("guild-1".to_string()),
+            guild_name: Set("Guild One".to_string()),
+            alliance_name: Set(None),
+            is_friendly: Set(true),
+            kills: Set(kills),
+            deaths: Set(1),
+            kill_fame: Set(500),
+            death_fame: Set(0),
+            item_power: Set(1300.0),
+            main_hand_item_id: Set(None),
+            role: Set(None),
+            role_confidence: Set(None),
+            created_at: Set(chrono::Utc::now().fixed_offset()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("player line");
+    }
+
+    #[tokio::test]
+    async fn the_personal_list_reads_the_stored_battles_of_the_player() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        insert_snapshot(&db, 1, 600, 500, "[]").await;
+        insert_snapshot(&db, 2, 300, 200, "[]").await;
+        insert_snapshot(&db, 3, 100, 50, "[]").await;
+        insert_player_line(&db, 1, Some("me-id"), "Kay", 3).await;
+        // Stored before ids were available: matched on the name, case-insensitively.
+        insert_player_line(&db, 2, None, "KAY", 1).await;
+        insert_player_line(&db, 3, Some("someone-else"), "Other", 9).await;
+
+        let mut battles = stored_battles_of_player(&db, "me-id", "kay")
+            .await
+            .expect("query");
+        battles.sort_by_key(|battle| battle.battle_id);
+
+        assert_eq!(
+            battles.iter().map(|battle| battle.battle_id).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+        assert_eq!(battles[0].personal.as_ref().map(|line| line.kills), Some(3));
+        assert_eq!(battles[1].personal.as_ref().map(|line| line.kills), Some(1));
+    }
+
+    #[tokio::test]
+    async fn a_stored_battle_without_a_fight_gets_one_once() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        insert_snapshot(&db, 42, 100, 50, "[]").await;
+
+        assert_eq!(
+            BattlesService::seed_missing_fights(&db, 10).await.expect("seed"),
+            1
+        );
+        let segment = fight_battle::Entity::find()
+            .filter(fight_battle::Column::BattleId.eq(42))
+            .one(&db)
+            .await
+            .expect("query");
+        assert!(segment.is_some(), "the battle now belongs to a Fight");
+        assert_eq!(
+            BattlesService::seed_missing_fights(&db, 10).await.expect("seed"),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_final_snapshot_is_served_without_the_upstream() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        // Ended 100 minutes ago, fetched 50 minutes later: final. No kills recorded either,
+        // but the snapshot says one kill happened, so it must be fetched again.
+        insert_snapshot(&db, 7, 100, 50, "[]").await;
+        // Same, with its kill feed stored.
+        let kill = r#"[{"event_id": 1, "time": "2026-01-01T00:00:00Z",
+            "killer": {"id": "a", "name": "A", "guild_id": null, "guild_name": null},
+            "victim": {"id": "b", "name": "B", "guild_id": null, "guild_name": null},
+            "killer_item_power": 0.0, "victim_item_power": 0.0, "total_kill_fame": 10,
+            "raw": {}}]"#;
+        insert_snapshot(&db, 8, 100, 50, kill).await;
+        // Fetched while the battle was still settling: not final.
+        insert_snapshot(&db, 9, 100, 95, kill).await;
+
+        // Nothing listens on this port: any upstream call would fail.
+        let service = BattlesService::new(
+            AlbionBbService::new(
+                backend_albion_data::albionbb::client::AlbionBbApiClient::new(
+                    Some("http://127.0.0.1:9".to_string()),
+                    None,
+                ),
+            ),
+            "guild-1".to_string(),
+            &[],
+            &[],
+            "eu".to_string(),
+        );
+
+        assert!(service.stored_final_detail(&db, 7).await.expect("read").is_none());
+        let served = service
+            .stored_final_detail(&db, 8)
+            .await
+            .expect("read")
+            .expect("served from storage");
+        assert_eq!(served.kills.len(), 1);
+        assert!(service.stored_final_detail(&db, 9).await.expect("read").is_none());
+    }
 }

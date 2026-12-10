@@ -1,15 +1,19 @@
 //! `Battles` routing module.
 //!
-//! Three endpoints, all gated on `fights.view`. They used to be session-only,
+//! The read endpoints are gated on `fights.view`. They used to be session-only,
 //! which meant any authenticated member could read the guild's full killboard
 //! history while the equivalent `/api/fights` endpoints required a permission.
 //! - `GET /` — list battles of the configured Weaklings guild (paginated).
 //! - `GET /{battle_id}` — full detail (battle + kills).
 //! - `GET /me` — battles the calling user participated in.
+//! - `GET /refresh` — refresh state of the tenant's battle sync (`fights.view`).
+//! - `POST /refresh` — run the battle sync now (`fights.edit`); `?force=true` re-walks the
+//!   whole catalog and re-derives every stored battle (`admin.settings.manage`).
 
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query},
+    http::StatusCode,
     routing::get,
 };
 use sea_orm::DatabaseConnection;
@@ -17,6 +21,7 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use super::models::BattleDetail;
+use super::refresh::{BattleRefreshHub, BattleRefreshStatus, RefreshMode, RefreshOutcome};
 use super::service::BattlesService;
 use crate::battles::schemas::{ApiResponsePaginatedBattles, PaginatedBattleSummary};
 use backend_albion_data::albiondata::service::AlbionDataService;
@@ -38,7 +43,98 @@ pub fn router() -> Router {
     Router::new()
         .route("/", get(list_battles))
         .route("/me", get(list_my_battles))
+        .route(
+            "/refresh",
+            get(get_refresh_status).post(request_refresh),
+        )
         .route("/{battle_id}", get(get_battle))
+}
+
+/// Query parameters for `POST /refresh`.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct RefreshQuery {
+    /// `true` for the admin-only forced refresh. Defaults to a normal refresh.
+    pub force: Option<bool>,
+}
+
+/// Refresh state of the tenant's battle sync.
+#[utoipa::path(
+    get,
+    path = "/api/battles/refresh",
+    tag = "battles",
+    summary = "Get the battle sync refresh state",
+    description = "Whether a sync run is in progress (with its phase and counters), the last \
+        finished run, and how long until a normal or forced refresh is accepted again. Poll it \
+        after `POST /api/battles/refresh` and reload the battle list once `running` is false.",
+    security(("session_cookie" = ["fights.view"])),
+    responses(
+        (status = 200, description = "Refresh state", body = crate::battles::schemas::ApiResponseBattleRefreshStatus),
+        (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
+        (status = 403, description = "Missing the fights.view permission", body = ProblemDetails)
+    )
+)]
+pub async fn get_refresh_status(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(hub): Extension<BattleRefreshHub>,
+    Extension(CurrentTenantId(tenant_id)): Extension<CurrentTenantId>,
+) -> Result<Json<ApiResponse<BattleRefreshStatus>>, AppError> {
+    user.require(&perms, Permission::FightsView).await?;
+    Ok(Json(ApiResponse::new(hub.status(&tenant_id))))
+}
+
+/// Run the battle sync now.
+#[utoipa::path(
+    post,
+    path = "/api/battles/refresh",
+    tag = "battles",
+    summary = "Refresh battles now",
+    description = "Wakes the tenant's battle-sync worker. A normal refresh (`fights.edit`) \
+        stores new battles, refetches recent and partial ones and continues the backfill. \
+        `force=true` (`admin.settings.manage`) walks the whole upstream catalog bypassing the \
+        caches, stores or refetches every missing, recent or partial battle, seeds missing \
+        fights and re-derives every stored battle. One run at a time per tenant; a normal \
+        refresh is accepted every 5 minutes and a forced one every 15. The body says whether \
+        the run `started`, one is `already_running`, the request hit the `cooldown` (see \
+        `retry_after_seconds` / `force_retry_after_seconds`) or the tenant has no worker \
+        (`unavailable`).",
+    security(("session_cookie" = ["fights.edit", "admin.settings.manage"])),
+    params(RefreshQuery),
+    responses(
+        (status = 202, description = "The refresh started", body = crate::battles::schemas::ApiResponseBattleRefreshStatus),
+        (status = 200, description = "Not started: already running, cooling down or unavailable", body = crate::battles::schemas::ApiResponseBattleRefreshStatus),
+        (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
+        (status = 403, description = "Missing fights.edit, or admin.settings.manage for force", body = ProblemDetails)
+    )
+)]
+pub async fn request_refresh(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(hub): Extension<BattleRefreshHub>,
+    Extension(CurrentTenantId(tenant_id)): Extension<CurrentTenantId>,
+    Query(query): Query<RefreshQuery>,
+) -> Result<(StatusCode, Json<ApiResponse<BattleRefreshStatus>>), AppError> {
+    let mode = if query.force.unwrap_or(false) {
+        user.require(&perms, Permission::AdminSettingsManage).await?;
+        RefreshMode::Force
+    } else {
+        user.require(&perms, Permission::FightsEdit).await?;
+        RefreshMode::Normal
+    };
+    let status = hub.request(&tenant_id, mode);
+    tracing::info!(
+        tenant_id,
+        user_id = %user.id,
+        ?mode,
+        outcome = ?status.outcome,
+        "battle refresh requested"
+    );
+    let code = if status.outcome == Some(RefreshOutcome::Started) {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    Ok((code, Json(ApiResponse::new(status))))
 }
 
 /// Query parameters for listing battles.

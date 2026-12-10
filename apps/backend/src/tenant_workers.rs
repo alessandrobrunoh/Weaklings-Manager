@@ -7,6 +7,7 @@ use sea_orm::DatabaseConnection;
 
 use backend_albion_data::albionbb::service::AlbionBbService;
 use backend_albion_data::albiondata::service::AlbionDataService;
+use backend_battles::battles::refresh::BattleRefreshHub;
 use backend_identity::tenant::TenantWorkerSpawner;
 
 /// Starts `event_sessions`, `bank_log_reminder`, `member_stats_sync` and `battle_sync` for a tenant, holding what starting
@@ -17,6 +18,8 @@ pub struct TenantWorkers {
     pub albionbb_service: AlbionBbService,
     /// Albion Data client both workers use.
     pub albiondata_service: AlbionDataService,
+    /// Where `POST /api/battles/refresh` wakes the battle-sync worker.
+    pub battle_refresh_hub: BattleRefreshHub,
 }
 
 impl TenantWorkerSpawner for TenantWorkers {
@@ -49,6 +52,7 @@ impl TenantWorkerSpawner for TenantWorkers {
             tenant_id.to_owned(),
             control,
             stop,
+            &self.battle_refresh_hub,
         );
     }
 }

@@ -1,4 +1,4 @@
-import type { FightListItem } from '../../core/models/api.models';
+import type { BattleSummary, FightListItem } from '../../core/models/api.models';
 
 /** Headline numbers of the Battles page, summed over the rows currently loaded (one page). */
 export interface BattleScopeStats {
@@ -25,6 +25,28 @@ export function emptyScopeStats(): BattleScopeStats {
     victories: 0,
     defeats: 0,
   };
+}
+
+/**
+ * Folds the caller's own line of each battle on the page (`personal`, sent by
+ * `GET /api/battles/me`) into scope stats. Battles without that line are skipped. No request
+ * per battle: the page used to fetch every battle's detail to find the player in it.
+ */
+export function buildPersonalScopeStats(battles: readonly BattleSummary[]): BattleScopeStats {
+  return battles.reduce<BattleScopeStats>((stats, battle) => {
+    const line = battle.personal;
+    if (!line) return stats;
+    return {
+      ...stats,
+      battles: stats.battles + 1,
+      players: stats.players + 1,
+      kills: stats.kills + line.kills,
+      deaths: stats.deaths + line.deaths,
+      fame: stats.fame + line.kill_fame,
+      victories: stats.victories + (battle.outcome === 'victory' ? 1 : 0),
+      defeats: stats.defeats + (battle.outcome === 'defeat' ? 1 : 0),
+    };
+  }, emptyScopeStats());
 }
 
 /** Folds the fights of the current page into scope stats. Deaths are used when the API sends them. */

@@ -74,6 +74,20 @@ where
             .map(|entry| entry.value.clone())
     }
 
+    /// Returns the last value stored for `key`, even when its TTL has run out.
+    ///
+    /// For graceful degradation: when a refetch fails (an upstream answering 429, say), the
+    /// caller can serve the stale value instead of an error. Expired entries survive until the
+    /// map is full or the key is replaced or removed.
+    pub fn get_stale(&self, key: &K) -> Option<V> {
+        lock(&self.entries).get(key).map(|entry| entry.value.clone())
+    }
+
+    /// Drops the entry for `key`, so the next lookup fetches it again.
+    pub fn remove(&self, key: &K) {
+        lock(&self.entries).remove(key);
+    }
+
     /// Stores `value` for `ttl`, replacing any previous entry for `key`.
     pub fn insert(&self, key: K, value: V, ttl: Duration) {
         let mut entries = lock(&self.entries);
@@ -187,6 +201,17 @@ mod tests {
             assert_eq!(value, 7);
         }
         assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn an_expired_entry_is_still_served_as_stale_until_removed() {
+        let cache: TtlCache<&str, u32> = TtlCache::new(8);
+        cache.insert("a", 3, Duration::from_millis(1));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        assert_eq!(cache.get(&"a"), None, "expired for a normal lookup");
+        assert_eq!(cache.get_stale(&"a"), Some(3), "still there as a fallback");
+        cache.remove(&"a");
+        assert_eq!(cache.get_stale(&"a"), None);
     }
 
     #[tokio::test]
