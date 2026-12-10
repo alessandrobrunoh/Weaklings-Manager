@@ -198,8 +198,8 @@ type LifecycleAction = 'start' | 'cancel' | 'uncancel' | 'stop' | 'archive' | 'u
       color: var(--color-success);
     }
     .ev-pill--special {
-      background: color-mix(in srgb, var(--color-iris-violet, var(--color-info)) 14%, transparent);
-      color: var(--color-iris-violet, var(--color-info));
+      background: color-mix(in srgb, var(--color-special) 14%, transparent);
+      color: var(--color-special);
     }
     .ev-pill--bare {
       padding: 0;

@@ -131,8 +131,8 @@ export function tabState(tab: Pick<SplitIslandTab, 'occupied' | 'open_splits'>):
       color: var(--color-info);
     }
     .tabs-location__tile--hideout {
-      background: color-mix(in srgb, var(--color-special, var(--color-iris-violet)) 14%, transparent);
-      color: var(--color-special, var(--color-iris-violet));
+      background: color-mix(in srgb, var(--color-special) 14%, transparent);
+      color: var(--color-special);
     }
     .tabs-location__text {
       flex: 1;

@@ -33,7 +33,7 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 const COLUMN_TONES = [
   'var(--color-primary)',
   'var(--color-info)',
-  'var(--color-special, var(--color-iris-violet, var(--color-info)))',
+  'var(--color-special)',
   'var(--color-success)',
   'var(--color-warning)',
 ] as const;

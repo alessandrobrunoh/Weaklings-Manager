@@ -359,9 +359,9 @@
 }
 
 .sd-chip--special {
-  border-color: color-mix(in srgb, var(--color-special, var(--color-iris-violet)) 28%, transparent);
-  background: color-mix(in srgb, var(--color-special, var(--color-iris-violet)) 14%, transparent);
-  color: var(--color-special, var(--color-iris-violet));
+  border-color: color-mix(in srgb, var(--color-special) 28%, transparent);
+  background: color-mix(in srgb, var(--color-special) 14%, transparent);
+  color: var(--color-special);
 }
 
 .sd-chip--success {

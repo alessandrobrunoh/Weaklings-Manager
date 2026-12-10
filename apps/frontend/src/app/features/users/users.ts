@@ -244,7 +244,7 @@ const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
       --chip-tone: var(--color-primary);
     }
     .role-chip--special {
-      --chip-tone: var(--color-special, var(--color-iris-violet, var(--color-info)));
+      --chip-tone: var(--color-special);
     }
     .role-chip--info {
       --chip-tone: var(--color-info);

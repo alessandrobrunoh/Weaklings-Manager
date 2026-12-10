@@ -37,7 +37,7 @@ export const COMP_PILL_STYLES = `
     --cp-tone: var(--color-success);
   }
   .cp-pill[data-tone='special'] {
-    --cp-tone: var(--color-special, var(--color-iris-violet));
+    --cp-tone: var(--color-special);
   }
 `;
 
