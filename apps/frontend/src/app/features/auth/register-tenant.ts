@@ -1,5 +1,5 @@
 import { AUTH_LAYOUT_STYLES } from './auth-layout.styles';
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -16,8 +16,9 @@ import { AuthService } from '../../core/services/auth.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-logo';
+import { AuthArt } from './auth-art';
 
 const REGIONS = [
   { id: 'europe', labelKey: 'register.region.europe' as const },
@@ -35,30 +36,16 @@ const STEP_COUNT = 3;
   selector: 'app-register-tenant',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [AUTH_LAYOUT_STYLES],
-  imports: [Checkbox, Loading, RouterLink, WeaklingsLogo],
+  imports: [AuthArt, Checkbox, Icon, Loading, RouterLink],
   template: `
     <div class="auth-page">
-      <main class="auth-main">
-        <section class="auth-card" aria-labelledby="register-title">
-          <header class="auth-head">
-            <app-weaklings-logo [compact]="true" />
-            <p class="auth-brand">{{ t('app.title') }}</p>
-            <h1 id="register-title" class="auth-title">{{ t('register.title') }}</h1>
-            <p class="auth-hint">{{ t('register.subtitle') }}</p>
-          </header>
+      <app-auth-art class="auth-art" [compact]="true" />
 
-          @if (alreadyRegistered()) {
-            <p class="auth-alert auth-alert--neutral">{{ t('register.already') }}</p>
-            <div class="auth-foot">
-              <a routerLink="/dashboard" class="btn btn--primary w-full no-underline">
-                {{ t('nav.dashboard') }}
-              </a>
-            </div>
-          } @else if (!guildId) {
-            <p class="auth-alert" role="alert">{{ t('register.missingGuild') }}</p>
-          } @else {
+      <main class="auth-panel">
+        <section class="auth-content" aria-labelledby="register-title">
+          @if (inWizard()) {
             <div class="auth-steps">
-              <p class="auth-steps__label">{{ t('register.step', { current: step(), total: stepCount }) }}</p>
+              <p class="auth-eyebrow">{{ t('register.step', { current: step(), total: stepCount }) }}</p>
               <ol class="auth-steps__bar" aria-hidden="true">
                 @for (n of stepNumbers; track n) {
                   <li
@@ -68,10 +55,32 @@ const STEP_COUNT = 3;
                 }
               </ol>
             </div>
+          }
+          <header class="auth-head">
+            <h1 id="register-title" class="auth-title">{{ t('register.title') }}</h1>
+            <p class="auth-hint">{{ t('register.subtitle') }}</p>
+          </header>
 
+          @if (alreadyRegistered()) {
+            <div class="auth-banner auth-banner--info" role="status">
+              <app-icon name="info" size="1.125rem" />
+              <p class="auth-banner__body m-0">{{ t('register.already') }}</p>
+            </div>
+            <div>
+              <a routerLink="/dashboard" class="btn btn--primary auth-cta no-underline">
+                {{ t('nav.dashboard') }}
+                <app-icon name="arrow-right" size="1.125rem" />
+              </a>
+            </div>
+          } @else if (!guildId) {
+            <div class="auth-banner" role="alert">
+              <app-icon name="alert" size="1.125rem" />
+              <p class="auth-banner__body m-0">{{ t('register.missingGuild') }}</p>
+            </div>
+          } @else {
             @if (step() === 1) {
               <form class="auth-stack" ngNativeValidate (submit)="nextFromWelcome($event)">
-                <p class="auth-hint">{{ t('register.welcome') }}</p>
+                <p class="auth-meta">{{ t('register.welcome') }}</p>
                 <p class="auth-meta">
                   {{ t('register.discordServer') }}: <span class="num">{{ guildId }}</span>
                 </p>
@@ -95,56 +104,70 @@ const STEP_COUNT = 3;
                   <legend class="label">
                     {{ t('register.kind') }} <span class="auth-required" aria-hidden="true">*</span>
                   </legend>
-                  <label class="auth-choice" for="kind-guild">
-                    <input
-                      class="radio"
-                      type="radio"
-                      name="kind"
-                      id="kind-guild"
-                      value="guild"
-                      required
-                      [checked]="kind() === 'guild'"
-                      (change)="kind.set('guild')"
-                    />
-                    <span>{{ t('register.kind.guild') }}</span>
-                  </label>
-                  <label class="auth-choice" for="kind-alliance">
-                    <input
-                      class="radio"
-                      type="radio"
-                      name="kind"
-                      id="kind-alliance"
-                      value="alliance"
-                      [checked]="kind() === 'alliance'"
-                      (change)="kind.set('alliance')"
-                    />
-                    <span>{{ t('register.kind.alliance') }}</span>
-                  </label>
+                  <div class="auth-tiles">
+                    <label class="auth-tile" for="kind-guild">
+                      <input
+                        type="radio"
+                        name="kind"
+                        id="kind-guild"
+                        value="guild"
+                        required
+                        [checked]="kind() === 'guild'"
+                        (change)="kind.set('guild')"
+                      />
+                      <span class="auth-tile__head" aria-hidden="true">
+                        <span class="auth-tile__icon"><app-icon name="shield" size="1.125rem" /></span>
+                        <app-icon class="auth-tile__check" name="check" size="1.125rem" />
+                      </span>
+                      <span class="auth-tile__title">{{ t('register.kind.guild') }}</span>
+                      <span class="auth-tile__hint">{{ t('register.kind.guild_hint') }}</span>
+                    </label>
+                    <label class="auth-tile" for="kind-alliance">
+                      <input
+                        type="radio"
+                        name="kind"
+                        id="kind-alliance"
+                        value="alliance"
+                        [checked]="kind() === 'alliance'"
+                        (change)="kind.set('alliance')"
+                      />
+                      <span class="auth-tile__head" aria-hidden="true">
+                        <span class="auth-tile__icon"><app-icon name="users" size="1.125rem" /></span>
+                        <app-icon class="auth-tile__check" name="check" size="1.125rem" />
+                      </span>
+                      <span class="auth-tile__title">{{ t('register.kind.alliance') }}</span>
+                      <span class="auth-tile__hint">{{ t('register.kind.alliance_hint') }}</span>
+                    </label>
+                  </div>
                 </fieldset>
                 @if (kind() === 'alliance') {
                   <p class="hint">{{ t('register.memberGuildsAfterAlliance') }}</p>
                 }
-                <div class="auth-actions">
-                  <button type="submit" class="btn btn--primary">{{ t('common.next') }}</button>
+                <div class="auth-actions auth-actions--split">
+                  <button type="submit" class="btn btn--primary btn--lg">
+                    {{ t('common.next') }}
+                    <app-icon name="arrow-right" size="1rem" />
+                  </button>
                 </div>
               </form>
             } @else if (step() === 2 && kind() === 'alliance') {
               <form class="auth-stack" ngNativeValidate (submit)="nextFromAlliance($event)">
                 <fieldset class="auth-choices">
                   <legend class="label">{{ t('register.region') }}</legend>
-                  @for (region of regions; track region.id) {
-                    <label class="auth-choice" [attr.for]="'alliance-region-' + region.id">
-                      <input
-                        class="radio"
-                        type="radio"
-                        name="alliance-region"
-                        [id]="'alliance-region-' + region.id"
-                        [checked]="regionId() === region.id"
-                        (change)="selectRegion(region.id)"
-                      />
-                      <span>{{ t(region.labelKey) }}</span>
-                    </label>
-                  }
+                  <div class="auth-pills">
+                    @for (region of regions; track region.id) {
+                      <label class="auth-pill" [attr.for]="'alliance-region-' + region.id">
+                        <input
+                          type="radio"
+                          name="alliance-region"
+                          [id]="'alliance-region-' + region.id"
+                          [checked]="regionId() === region.id"
+                          (change)="selectRegion(region.id)"
+                        />
+                        <span>{{ t(region.labelKey) }}</span>
+                      </label>
+                    }
+                  </div>
                 </fieldset>
                 <label class="auth-field" for="albion-alliance-search">
                   <span class="label">{{ t('register.albionAlliance') }}</span>
@@ -173,28 +196,46 @@ const STEP_COUNT = 3;
                         >
                           <span class="auth-row__name">{{ alliance.name }}</span>
                           <span class="auth-row__meta num">{{ alliance.id }}</span>
+                          @if (pickedAlliance()?.id === alliance.id) {
+                            <span class="auth-row__chevron" aria-hidden="true">
+                              <app-icon name="check" size="1.125rem" />
+                            </span>
+                          }
                         </button>
                       </li>
                     }
                   </ul>
                 }
                 @if (pickedAlliance() && attachableGuilds().length === 0 && !searching()) {
-                  <p class="hint" role="status">{{ t('register.allianceNeedsGuilds') }}</p>
+                  <div class="auth-banner auth-banner--info" role="status">
+                    <app-icon name="info" size="1.125rem" />
+                    <p class="auth-banner__body m-0">{{ t('register.allianceNeedsGuilds') }}</p>
+                  </div>
                 }
-                @for (guild of attachableGuilds(); track guild.id) {
-                  <app-checkbox
-                    [inputId]="'member-' + guild.id"
-                    [label]="guild.name"
-                    [checked]="selectedMemberIds().includes(guild.id)"
-                    (checkedChange)="toggleMember(guild.id)"
-                  />
+                @if (attachableGuilds().length) {
+                  <fieldset class="auth-choices">
+                    <legend class="label">{{ t('register.memberGuilds') }}</legend>
+                    @for (guild of attachableGuilds(); track guild.id) {
+                      <app-checkbox
+                        [inputId]="'member-' + guild.id"
+                        [label]="guild.name"
+                        [checked]="selectedMemberIds().includes(guild.id)"
+                        (checkedChange)="toggleMember(guild.id)"
+                      />
+                    }
+                  </fieldset>
                 }
-                <div class="auth-actions">
-                  <button type="button" class="btn btn--ghost" (click)="step.set(1)">
+                <div class="auth-actions auth-actions--split">
+                  <button type="button" class="btn btn--ghost btn--lg" (click)="step.set(1)">
                     {{ t('common.prev') }}
                   </button>
-                  <button type="submit" class="btn btn--primary" [disabled]="selectedMemberIds().length === 0">
+                  <button
+                    type="submit"
+                    class="btn btn--primary btn--lg"
+                    [disabled]="selectedMemberIds().length === 0"
+                  >
                     {{ t('common.next') }}
+                    <app-icon name="arrow-right" size="1rem" />
                   </button>
                 </div>
               </form>
@@ -205,21 +246,22 @@ const STEP_COUNT = 3;
                   <legend class="label">
                     {{ t('register.region') }} <span class="auth-required" aria-hidden="true">*</span>
                   </legend>
-                  @for (region of regions; track region.id) {
-                    <label class="auth-choice" [attr.for]="'region-' + region.id">
-                      <input
-                        class="radio"
-                        type="radio"
-                        name="region"
-                        required
-                        [id]="'region-' + region.id"
-                        [value]="region.id"
-                        [checked]="regionId() === region.id"
-                        (change)="selectRegion(region.id)"
-                      />
-                      <span>{{ t(region.labelKey) }}</span>
-                    </label>
-                  }
+                  <div class="auth-pills">
+                    @for (region of regions; track region.id) {
+                      <label class="auth-pill" [attr.for]="'region-' + region.id">
+                        <input
+                          type="radio"
+                          name="region"
+                          required
+                          [id]="'region-' + region.id"
+                          [value]="region.id"
+                          [checked]="regionId() === region.id"
+                          (change)="selectRegion(region.id)"
+                        />
+                        <span>{{ t(region.labelKey) }}</span>
+                      </label>
+                    }
+                  </div>
                 </fieldset>
                 <label class="auth-field" for="albion-guild-search">
                   <span class="label">{{ t('register.albionGuild') }}</span>
@@ -249,17 +291,23 @@ const STEP_COUNT = 3;
                         >
                           <span class="auth-row__name">{{ guild.name }}</span>
                           <span class="auth-row__meta num">{{ guild.id }}</span>
+                          @if (pickedGuild()?.id === guild.id) {
+                            <span class="auth-row__chevron" aria-hidden="true">
+                              <app-icon name="check" size="1.125rem" />
+                            </span>
+                          }
                         </button>
                       </li>
                     }
                   </ul>
                 }
-                <div class="auth-actions">
-                  <button type="button" class="btn btn--ghost" (click)="step.set(1)">
+                <div class="auth-actions auth-actions--split">
+                  <button type="button" class="btn btn--ghost btn--lg" (click)="step.set(1)">
                     {{ t('common.prev') }}
                   </button>
-                  <button type="submit" class="btn btn--primary" [disabled]="!pickedGuild()">
+                  <button type="submit" class="btn btn--primary btn--lg" [disabled]="!pickedGuild()">
                     {{ t('common.next') }}
+                    <app-icon name="arrow-right" size="1rem" />
                   </button>
                 </div>
               </form>
@@ -294,15 +342,24 @@ const STEP_COUNT = 3;
                     </div>
                   }
                 </dl>
-                <p class="hint">{{ t('register.superadminHint') }}</p>
+                <p class="auth-note">
+                  <app-icon name="shield-check" size="0.9375rem" />
+                  <span>{{ t('register.superadminHint') }}</span>
+                </p>
                 @if (error()) {
-                  <p class="auth-alert" role="alert">{{ error() }}</p>
+                  <div class="auth-banner" role="alert">
+                    <app-icon name="alert" size="1.125rem" />
+                    <p class="auth-banner__body m-0">{{ error() }}</p>
+                  </div>
                 }
-                <div class="auth-actions">
-                  <button type="button" class="btn btn--ghost" (click)="step.set(2)">
+                <div class="auth-actions auth-actions--split">
+                  <button type="button" class="btn btn--ghost btn--lg" (click)="step.set(2)">
                     {{ t('common.prev') }}
                   </button>
-                  <button type="submit" class="btn btn--primary" [disabled]="submitting()">
+                  <button type="submit" class="btn btn--primary btn--lg" [disabled]="submitting()">
+                    @if (submitting()) {
+                      <app-icon name="loader" size="1rem" />
+                    }
                     {{ submitting() ? t('common.loading') : t('register.submit') }}
                   </button>
                 </div>
@@ -341,6 +398,8 @@ export class RegisterTenant implements OnInit {
   protected readonly alreadyRegistered = signal(false);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** The step progress shows only while the wizard itself is on screen. */
+  protected readonly inWizard = computed(() => !this.alreadyRegistered() && this.guildId !== '');
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) => this.translate.t(key, params);
 

@@ -4,12 +4,13 @@ import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/services/auth.service';
 import { TranslateService } from '../../core/services/translate.service';
-import type { TenantChoice } from '../../core/models/api.models';
+import { discordGuildIconUrl, type TenantChoice } from '../../core/models/api.models';
 import type { TranslationKey } from '../../i18n/en';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-logo';
+import { AuthArt } from './auth-art';
+import { serverInitial } from './server-initial';
 
 /**
  * Public post-OAuth page: pick which registered Discord server to enter
@@ -19,14 +20,14 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
   selector: 'app-choose-server',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [AUTH_LAYOUT_STYLES],
-  imports: [EmptyState, Icon, Loading, WeaklingsLogo],
+  imports: [AuthArt, EmptyState, Icon, Loading],
   template: `
     <div class="auth-page">
-      <main class="auth-main">
-        <section class="auth-card" aria-labelledby="choose-server-title">
+      <app-auth-art class="auth-art" [compact]="true" />
+
+      <main class="auth-panel">
+        <section class="auth-content" aria-labelledby="choose-server-title">
           <header class="auth-head">
-            <app-weaklings-logo [compact]="true" />
-            <p class="auth-brand">{{ t('app.title') }}</p>
             <h1 id="choose-server-title" class="auth-title">{{ t('auth.choose_server_title') }}</h1>
             <p class="auth-hint">{{ t('auth.choose_server_subtitle') }}</p>
           </header>
@@ -35,12 +36,10 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
             <app-loading variant="lines" [rows]="3" [label]="t('common.loading')" />
           } @else if (tenants().length === 0) {
             <app-empty-state icon="shield" [message]="t('auth.choose_server_empty')" [compact]="true" />
-            <div class="auth-foot">
-              <button type="button" class="btn btn--primary w-full" (click)="auth.login()">
-                <app-icon name="discord" />
-                {{ t('auth.login_discord') }}
-              </button>
-            </div>
+            <button type="button" class="btn btn--discord auth-cta" (click)="auth.login()">
+              <app-icon name="discord" size="1.375rem" />
+              {{ t('auth.login_discord') }}
+            </button>
           } @else {
             <ul class="auth-list" [attr.aria-label]="t('auth.choose_server_title')">
               @for (tenant of tenants(); track tenant.id) {
@@ -49,11 +48,19 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
                     type="button"
                     class="auth-row"
                     [disabled]="submitting() !== null"
+                    [attr.aria-busy]="submitting() === tenant.id ? 'true' : null"
                     (click)="choose(tenant)"
                   >
+                    <span class="auth-row__icon" aria-hidden="true">
+                      @if (iconUrl(tenant); as src) {
+                        <img [src]="src" alt="" />
+                      } @else {
+                        {{ initial(tenant.name) }}
+                      }
+                    </span>
                     <span class="auth-row__name">{{ tenant.name }}</span>
                     <span class="auth-row__chevron" aria-hidden="true">
-                      <app-icon name="chevron-right" size="1rem" />
+                      <app-icon [name]="submitting() === tenant.id ? 'loader' : 'chevron-right'" size="1.125rem" />
                     </span>
                   </button>
                 </li>
@@ -62,7 +69,10 @@ import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-
           }
 
           @if (failed()) {
-            <p class="auth-alert mt-4" role="alert">{{ t('auth.choose_server_error') }}</p>
+            <div class="auth-banner" role="alert">
+              <app-icon name="alert" size="1.125rem" />
+              <p class="auth-banner__body m-0">{{ t('auth.choose_server_error') }}</p>
+            </div>
           }
         </section>
       </main>
@@ -79,6 +89,7 @@ export class ChooseServer implements OnInit {
   protected readonly failed = signal(false);
   protected readonly translate = inject(TranslateService);
   protected t = (key: TranslationKey) => this.translate.t(key);
+  protected readonly initial = serverInitial;
 
   async ngOnInit(): Promise<void> {
     try {
@@ -88,6 +99,10 @@ export class ChooseServer implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected iconUrl(tenant: TenantChoice): string | null {
+    return discordGuildIconUrl(tenant.id, tenant.icon_hash);
   }
 
   protected async choose(tenant: TenantChoice): Promise<void> {

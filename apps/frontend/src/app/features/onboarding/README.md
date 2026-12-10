@@ -7,10 +7,11 @@
 ## Interface
 
 - Page header with the title and an intro line; no header actions (the invite lives on step 1).
-- Requirements card: three short checks before starting.
-- Wizard card: a numbered progress indicator (five dots, each a 44px button labelled "Go to step n: title", plus a progress bar and "Step n of 5" text) and one step panel at a time with a title, an explanation and the step's action. Back and Next move through the steps; the last step ends in "Open the dashboard".
-- Step actions: 1 invite link (or an error with retry), 2 registerable guild list (loading skeleton, error with retry, empty state, or rows), 4 links to the admin feature, role and Discord pages. Steps 3 and 5 are explanation only.
-- FAQ as native disclosures.
+- Drawn in the auth pages' visual language (16px-radius panels, big rounded rows, one red action, the Discord button for the invite). From 80rem the wizard sits on the left and a side column holds the requirements and the FAQ; below that they stack.
+- Wizard panel: a "Setup steps" eyebrow, a progress bar with "Step n of 5" text, a numbered stepper (five 44px buttons labelled "Go to step n: title"; vertical with the step titles from 48rem, a row of dots on phones; done steps show a green check, the current one is red) and one step panel at a time with an icon, a title, an explanation and the step's action. Back (ghost) and Next (primary) move through the steps; the last step ends in "Open the dashboard".
+- Step actions: 1 invite link (`btn--discord`, or an error with retry), 2 registerable guild list (loading skeleton, error with retry, empty state, or rows), 4 soft links to the admin feature, role and Discord pages. Steps 3 and 5 are explanation only.
+- Requirements panel: three short checks before starting.
+- FAQ panel as native disclosures with a rotating chevron.
 - Text comes from translation keys in all five locales. Load failures show `addServer.guildsError` or `addServer.inviteUnavailable`, never raw API text.
 
 ## Invariants

@@ -12,73 +12,91 @@ import type { TranslationKey } from '../../i18n/en';
 import { Icon } from '../../shared/components/icon/icon';
 import { Select, type SelectOption } from '../../shared/components/select/select';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
-import { WeaklingsLogo } from '../../shared/components/weaklings-logo/weaklings-logo';
+import { AuthArt } from './auth-art';
 
 /**
- * Public login landing page.
+ * Public login landing page ("Member · Login", KWlZM).
  *
- * Shown to unauthenticated visitors. After a successful Discord login the
- * backend redirects to `/dashboard`, so this page only triggers the OAuth
- * flow via `AuthService.login()` and offers theme/language controls.
+ * Split screen: the guild logo on the left, the welcome copy and the Discord button on the
+ * right. After a successful Discord login the backend redirects to `next` (or `/dashboard`),
+ * so this page only starts the OAuth flow via `AuthService.login()`. Theme and language stay
+ * reachable from a small bar in the panel's top-right corner.
  *
- * If a logged-in user lands here, they are sent straight to `/dashboard`.
+ * If a logged-in user lands here, they are sent straight on.
  */
 @Component({
   selector: 'app-login',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [AUTH_LAYOUT_STYLES],
-  imports: [Icon, Select, TooltipDirective, WeaklingsLogo],
+  imports: [AuthArt, Icon, Select, TooltipDirective],
   template: `
     <div class="auth-page">
-      <div class="auth-bar">
-        <app-select
-          class="w-auto"
-          [value]="translate.language()"
-          [options]="languageOptions()"
-          [ariaLabel]="t('language.label')"
-          [appTooltip]="t('language.label')"
-          tooltipPosition="bottom"
-          (valueChange)="onLanguageChange($event)"
-        />
-        <button
-          type="button"
-          class="btn btn--ghost btn--icon"
-          (click)="theme.toggle()"
-          [appTooltip]="theme.isDark() ? t('theme.toggleLight') : t('theme.toggleDark')"
-          tooltipPosition="bottom"
-          [attr.aria-label]="t('theme.toggle')"
-        >
-          <app-icon [name]="theme.isDark() ? 'moon' : 'sun'" />
-        </button>
-      </div>
+      <app-auth-art class="auth-art" />
 
-      <main class="auth-main">
-        <section class="auth-card" aria-labelledby="login-title">
-          <header class="auth-head">
-            <app-weaklings-logo [compact]="true" />
-            <p class="auth-brand">{{ t('app.title') }}</p>
-            <h1 id="login-title" class="auth-title">{{ t('auth.login_title') }}</h1>
-            <p class="auth-hint">{{ t('auth.login_subtitle') }}</p>
-          </header>
+      <main class="auth-panel">
+        <div class="auth-bar">
+          <app-select
+            class="w-auto"
+            [value]="translate.language()"
+            [options]="languageOptions()"
+            [ariaLabel]="t('language.label')"
+            [appTooltip]="t('language.label')"
+            tooltipPosition="bottom"
+            (valueChange)="onLanguageChange($event)"
+          />
+          <button
+            type="button"
+            class="btn btn--ghost btn--icon"
+            (click)="theme.toggle()"
+            [appTooltip]="theme.isDark() ? t('theme.toggleLight') : t('theme.toggleDark')"
+            tooltipPosition="bottom"
+            [attr.aria-label]="t('theme.toggle')"
+          >
+            <app-icon [name]="theme.isDark() ? 'moon' : 'sun'" />
+          </button>
+        </div>
 
-          <div class="auth-stack">
-            @if (noTenant()) {
-              <p class="auth-alert" role="alert">{{ t('auth.no_tenant') }}</p>
-            }
-            @if (sessionUnreachable()) {
-              <div class="auth-stack">
-                <p class="auth-alert" role="alert">{{ t('auth.session_unreachable') }}</p>
-                <button type="button" class="btn btn--outline w-full" (click)="retrySession()">
-                  {{ t('common.retry') }}
-                </button>
+        <section class="auth-content" aria-labelledby="login-title">
+          <h1 id="login-title" class="auth-title">{{ t('auth.login_title') }}</h1>
+          <p class="auth-hint">{{ t('auth.login_subtitle') }}</p>
+
+          @if (noTenant()) {
+            <div class="auth-banner auth-banner--warning" role="alert">
+              <app-icon name="alert" size="1.125rem" />
+              <p class="auth-banner__body m-0">{{ t('auth.no_tenant') }}</p>
+            </div>
+          }
+          @if (sessionUnreachable()) {
+            <div class="auth-banner" role="alert">
+              <app-icon name="alert" size="1.125rem" />
+              <div class="auth-banner__body">
+                <p class="m-0">{{ t('auth.session_unreachable') }}</p>
+                <div>
+                  <button type="button" class="btn btn--soft btn--sm" (click)="retrySession()">
+                    <app-icon name="refresh" size="0.875rem" />
+                    {{ t('common.retry') }}
+                  </button>
+                </div>
               </div>
-            }
+            </div>
+          }
 
-            <button type="button" class="btn btn--primary w-full" (click)="login()">
-              <app-icon name="discord" />
-              {{ t('auth.login_discord') }}
+          <button type="button" class="btn btn--discord auth-cta" (click)="login()">
+            <app-icon name="discord" size="1.375rem" />
+            {{ t('auth.login_discord') }}
+          </button>
+
+          <p class="auth-note">
+            <app-icon name="shield-check" size="0.9375rem" />
+            <span>{{ t('auth.login_note') }}</span>
+          </p>
+
+          <p class="auth-alt">
+            <span>{{ t('auth.login_leader_prompt') }}</span>
+            <button type="button" class="auth-link" (click)="addServer()">
+              {{ t('auth.login_leader_cta') }}
             </button>
-          </div>
+          </p>
         </section>
       </main>
     </div>
@@ -114,6 +132,14 @@ export class Login {
   protected login(): void {
     const next = this.route.snapshot.queryParamMap.get('next');
     this.auth.login(next && next.startsWith('/') ? next : undefined);
+  }
+
+  /**
+   * Guild leaders sign in the same way and land on the "Add a server" guide. A visitor
+   * without a registered server is sent on to the no-server list by the tenant guard.
+   */
+  protected addServer(): void {
+    this.auth.login('/add-server');
   }
 
   protected async retrySession(): Promise<void> {

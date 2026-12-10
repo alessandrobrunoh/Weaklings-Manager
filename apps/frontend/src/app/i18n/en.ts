@@ -355,7 +355,11 @@ export const en = {
 
   // Auth
   'auth.login_discord': 'Continue with Discord',
-  'auth.login_subtitle': 'Sign in to manage your guild.',
+  'auth.login_subtitle': 'Log in with Discord to see your events, builds and silver.',
+  'auth.login_note': 'You sign in with your Discord account. We never see your password.',
+  'auth.login_leader_prompt': 'Leading a guild?',
+  'auth.login_leader_cta': 'Add your Discord server',
+  'auth.art_tagline': 'Albion Online · Guild manager',
   'auth.logout_confirm': 'Sign out of your account?',
   'auth.unauthorized': 'You need to sign in to view this page.',
   'auth.session_expired': 'Your session has expired. Please sign in again.',
@@ -3476,6 +3480,8 @@ export const en = {
   'register.kind': 'What is this Discord for?',
   'register.kind.guild': 'Guild',
   'register.kind.alliance': 'Alliance',
+  'register.kind.guild_hint': 'One in-game guild runs this Discord.',
+  'register.kind.alliance_hint': 'An alliance hub over guild Discords already set up here.',
   'register.allianceNeedsGuilds': 'Register every member guild Discord first. Alliance setup unlocks after those tenants exist.',
   'register.memberGuilds': 'Member guilds',
   'register.albionAlliance': 'Albion alliance',
@@ -4900,7 +4906,7 @@ export const en = {
   'users.block.reversible': 'You can unblock them at any time.',
   'users.link.searchLabel': 'Search the guild roster',
   // design/auth
-  'auth.login_title': 'Sign in',
+  'auth.login_title': 'Welcome back',
   'register.step': 'Step {current} of {total}',
   'register.discordServer': 'Discord server ID',
   'register.submitFailed': 'The server could not be registered. Check the details and try again.',

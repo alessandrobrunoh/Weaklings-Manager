@@ -71,6 +71,6 @@ describe('ChooseServer', () => {
 
     expect(rows().length).toBe(0);
     expect((fixture.nativeElement as HTMLElement).querySelector('app-empty-state')).not.toBeNull();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.btn--primary')).not.toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.btn--discord')).not.toBeNull();
   });
 });

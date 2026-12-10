@@ -65,7 +65,7 @@ describe('NeedsTenant', () => {
       );
       expect(invite).not.toBeNull();
       expect(invite?.target).toBe('_blank');
-      expect(invite?.classList).toContain('btn--outline');
+      expect(invite?.classList).toContain('btn--soft');
     });
   });
 
