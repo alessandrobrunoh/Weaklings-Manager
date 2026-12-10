@@ -237,7 +237,6 @@ export const GUILD_NAV_SECTIONS: NavSection[] = [
       },
       { path: '/tabs', icon: 'archive', labelKey: 'nav.tabs', featureKey: 'splits.paid' },
       { path: '/comps', icon: 'layers', labelKey: 'nav.comps', featureKey: 'comps' },
-      { path: '/users', icon: 'users', labelKey: 'nav.users' },
     ],
   },
   {

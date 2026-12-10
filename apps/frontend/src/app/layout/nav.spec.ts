@@ -101,7 +101,8 @@ describe('filterNavSections', () => {
       );
       const paths = visible.flatMap((section) => section.items.map((item) => item.path));
       expect(paths).toContain('/dashboard');
-      expect(paths).toContain('/users');
+      // Members lives only in the admin console, not in the Guild menu.
+      expect(paths).not.toContain('/users');
       expect(paths).toContain('/admin');
       expect(paths).toContain('/bank');
       expect(paths).not.toContain('/warns');
