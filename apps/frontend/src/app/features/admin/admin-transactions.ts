@@ -19,9 +19,7 @@ import { DataTable, type DataTableColumn } from '../../shared/components/data-ta
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
-import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
-import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
@@ -31,7 +29,49 @@ import {
 } from '../../shared/components/search-dialog/search-dialog';
 import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
+import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { ECONOMY_PAGE_STYLES } from './economy-page.styles';
+
+/** What a ledger row is about, read from its type, split and status. */
+export type TransactionKind = 'split' | 'regear' | 'donation' | 'manual' | 'other';
+
+const KIND_LABEL: Readonly<Record<TransactionKind, TranslationKey>> = {
+  split: 'admin.transactions.kind.split',
+  regear: 'admin.transactions.kind.regear',
+  donation: 'admin.transactions.kind.donation',
+  manual: 'admin.transactions.kind.manual',
+  other: 'admin.transactions.kind.other',
+};
+
+const KIND_TONE: Readonly<Record<TransactionKind, string>> = {
+  split: 'success',
+  regear: 'info',
+  donation: 'special',
+  manual: 'neutral',
+  other: 'warning',
+};
+
+export function transactionKind(row: Pick<TransactionView, 'type' | 'status' | 'split_id'>): TransactionKind {
+  const type = (row.type ?? '').toLowerCase();
+  if (row.status === 'donated' || type.includes('donation')) {
+    return 'donation';
+  }
+  if (type.startsWith('split') || row.split_id) {
+    return 'split';
+  }
+  if (type.includes('regear')) {
+    return 'regear';
+  }
+  if (type === 'manual_adjustment' || type === 'manual') {
+    return 'manual';
+  }
+  return 'other';
+}
+
+/** Period presets of the date filter, in days back from today. */
+type PeriodId = 'all' | '7' | '30' | '90' | 'custom';
+const PERIOD_DAYS: Readonly<Record<'7' | '30' | '90', number>> = { '7': 7, '30': 30, '90': 90 };
+const PERIOD_IDS: readonly PeriodId[] = ['all', '7', '30', '90', 'custom'];
 
 const STATUSES: readonly TransactionStatus[] = [
   'pending',
@@ -80,6 +120,9 @@ function localDay(iso: string | null | undefined): string {
  * this page reads the whole ledger once and applies the member, type, status and date filters,
  * the sort and the totals on the client. That keeps the filters and the period totals exact
  * across pages. The filter state is mirrored to the URL, so a finance KPI can deep-link here.
+ *
+ * Layout: header with "Add transaction", one filter row (search, type, status, period), the
+ * period totals in one line, then the table (member, what, amount, status, payer, when).
  */
 @Component({
   selector: 'app-admin-transactions',
@@ -89,9 +132,7 @@ function localDay(iso: string | null | undefined): string {
     DataTableCell,
     DataTableFooterCell,
     Dialog,
-    FilterBar,
     Icon,
-    Loading,
     Menu,
     PageHeader,
     Select,
@@ -99,140 +140,197 @@ function localDay(iso: string | null | undefined): string {
     RouterLink,
     SearchDialog,
     StatusChip,
-    Stat,
-    SummaryBand,
   ],
+  styles: [COMPACT_FEATURE_STYLES, ECONOMY_PAGE_STYLES, `
+    .tx-table {
+      padding: 0.25rem 0.5rem;
+      overflow: hidden;
+    }
+    .tx-what {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-inline-size: 0;
+    }
+    .tx-what__text {
+      overflow: hidden;
+      color: var(--color-text-secondary);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tx-what__text a {
+      color: inherit;
+      text-decoration: underline;
+      text-decoration-color: var(--color-border-strong);
+      text-underline-offset: 0.2em;
+    }
+    .tx-what__text a:hover {
+      color: var(--color-text);
+    }
+    .tx-member {
+      color: var(--color-text);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tx-muted {
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+    }
+    .tx-totals {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1.25rem;
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+    }
+    .tx-totals strong {
+      color: var(--color-text);
+      font-variant-numeric: tabular-nums;
+    }
+  `],
   template: `
     <app-page-header [title]="t('admin.transactions.title')" [subtitle]="t('admin.transactions.hint')">
       @if (canCreate()) {
         <button type="button" class="btn btn--primary" (click)="openCreate()">
+          <app-icon name="plus" size="1rem" />
           {{ t('admin.transactions.create') }}
         </button>
       }
     </app-page-header>
 
     <app-page-stack>
-      @if (loading()) {
-        <app-loading variant="summary" [label]="t('common.loading')" />
-      } @else if (!loadFailed()) {
-        <app-summary-band [ariaLabel]="t('admin.transactions.summary.label')">
-          <app-stat
-            [label]="t('admin.transactions.summary.outstanding')"
-            [value]="formatAmount(summary().outstanding)"
-            tone="warning"
-            [hint]="t('admin.transactions.summary.outstandingHint', { count: summary().outstandingCount })"
+      <div class="eco-toolbar" role="search" [attr.aria-label]="t('admin.transactions.filters.label')">
+        <label class="eco-field eco-field--search">
+          <span class="sr-only">{{ t('admin.transactions.filters.member') }}</span>
+          <app-icon class="eco-field__icon" name="search" size="1rem" />
+          <input
+            class="input"
+            type="search"
+            [value]="memberQuery()"
+            [attr.placeholder]="t('admin.transactions.filters.memberPlaceholder')"
+            (input)="onMemberInput($event)"
           />
-          <app-stat
-            [label]="t('admin.transactions.summary.paid')"
-            [value]="formatAmount(summary().paid)"
-            [hint]="t('admin.transactions.summary.paidHint', { count: summary().paidCount })"
-          />
-          <app-stat
-            [label]="t('admin.transactions.summary.donated')"
-            [value]="formatAmount(summary().donated)"
-            [hint]="t('admin.transactions.summary.donatedHint', { count: summary().donatedCount })"
-          />
-        </app-summary-band>
-      }
-
-      <app-filter-bar
-        [searchLabel]="t('admin.transactions.filters.member')"
-        [searchPlaceholder]="t('admin.transactions.filters.memberPlaceholder')"
-        [query]="memberQuery()"
-        [activeCount]="activeFilterCount()"
-        (queryChange)="onMemberChange($event)"
-        (clear)="clearFilters()"
-      >
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('common.status') }}</span>
-          <select class="select select--sm" (change)="onStatusFilter($event)">
+        </label>
+        <label class="eco-field">
+          <span class="sr-only">{{ t('admin.transactions.fields.type') }}</span>
+          <app-icon class="eco-field__icon" name="filter" size="1rem" />
+          <select class="select" (change)="onTypeFilter($event)">
+            <option value="" [selected]="!typeFilter()">{{ t('admin.transactions.filters.allTypes') }}</option>
+            @for (type of typeOptions(); track type) {
+              <option [value]="type" [selected]="typeFilter() === type">{{ typeLabel(type) }}</option>
+            }
+          </select>
+        </label>
+        <label class="eco-field">
+          <span class="sr-only">{{ t('common.status') }}</span>
+          <app-icon class="eco-field__icon" name="circle-dot" size="1rem" />
+          <select class="select" (change)="onStatusFilter($event)">
             <option value="" [selected]="!statusFilter()">{{ t('admin.transactions.filters.allStatuses') }}</option>
             @for (status of statuses; track status) {
               <option [value]="status" [selected]="statusFilter() === status">{{ statusLabel(status) }}</option>
             }
           </select>
         </label>
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('admin.transactions.fields.type') }}</span>
-          <select class="select select--sm" (change)="onTypeFilter($event)">
-            <option value="" [selected]="!typeFilter()">{{ t('admin.transactions.filters.allTypes') }}</option>
-            @for (type of typeOptions(); track type) {
-              <option [value]="type" [selected]="typeFilter() === type">{{ type }}</option>
+        <label class="eco-field">
+          <span class="sr-only">{{ t('admin.transactions.filters.period') }}</span>
+          <app-icon class="eco-field__icon" name="calendar" size="1rem" />
+          <select class="select" (change)="onPeriodFilter($event)">
+            @for (option of periodOptions(); track option.id) {
+              <option [value]="option.id" [selected]="period() === option.id">{{ option.label }}</option>
             }
           </select>
         </label>
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('admin.transactions.filters.dateFrom') }}</span>
-          <input class="input input--sm" type="date" [value]="dateFrom()" (change)="onDateFilter('from', $event)" />
-        </label>
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('admin.transactions.filters.dateTo') }}</span>
-          <input class="input input--sm" type="date" [value]="dateTo()" (change)="onDateFilter('to', $event)" />
-        </label>
-      </app-filter-bar>
+        @if (period() === 'custom') {
+          <label class="eco-field eco-field--date">
+            <span class="sr-only">{{ t('admin.transactions.filters.dateFrom') }}</span>
+            <input class="input" type="date" [value]="dateFrom()" [max]="dateTo() || null" (change)="onDateFilter('from', $event)" />
+          </label>
+          <label class="eco-field eco-field--date">
+            <span class="sr-only">{{ t('admin.transactions.filters.dateTo') }}</span>
+            <input class="input" type="date" [value]="dateTo()" [min]="dateFrom() || null" (change)="onDateFilter('to', $event)" />
+          </label>
+        }
+        @if (activeFilterCount() > 0) {
+          <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
+            {{ t('common.clearFilters') }}
+          </button>
+        }
+      </div>
 
-      <app-data-table
-        [columns]="columns()"
-        [rows]="filtered()"
-        [loading]="loading()"
-        [error]="loadFailed()"
-        (retry)="load()"
-        [trackBy]="trackById"
-        [hideSearch]="true"
-        [syncUrl]="false"
-        [bordered]="true"
-        [stickyFirstColumn]="true"
-        [pageSize]="25"
-        [ariaLabel]="t('admin.transactions.tableLabel')"
-        [footerLabel]="t('admin.transactions.totalRow')"
-        emptyIcon="bank"
-        [emptyLabel]="emptyKey()"
-      >
-        <ng-template dataTableCell="to_username" let-row>
-          <span class="font-medium">{{ rowName(row) }}</span>
-        </ng-template>
-        <ng-template dataTableCell="amount" let-row>
-          <span class="num font-semibold" [style.color]="amountColor(row.amount)">{{ formatSignedAmount(row.amount) }}</span>
-        </ng-template>
-        <ng-template dataTableCell="status" let-row>
-          <app-status-chip
-            [value]="row.status"
-            [label]="statusLabel(row.status)"
-            [icon]="statusIcon(row.status)"
-          />
-        </ng-template>
-        <ng-template dataTableCell="split_id" let-row>
-          @if (row.split_id) {
-            <a class="text-primary no-underline hover:underline" [routerLink]="['/splits', row.split_id]">
-              #{{ row.split_id }}
-            </a>
-          } @else {
-            <span style="color: var(--color-text-secondary)">&mdash;</span>
-          }
-        </ng-template>
-        <ng-template dataTableCell="created_at" let-row>
-          <div class="whitespace-nowrap">
-            <div class="text-xs font-medium text-[var(--color-text)]">
-              {{ formatDateDay(row.created_at) }}
+      @if (!loading() && !loadFailed()) {
+        <p class="tx-totals" aria-live="polite">
+          <span>{{ t('admin.transactions.summary.outstanding') }}: <strong>{{ formatAmount(summary().outstanding) }}</strong></span>
+          <span>{{ t('admin.transactions.summary.paid') }}: <strong>{{ formatAmount(summary().paid) }}</strong></span>
+          <span>{{ t('admin.transactions.summary.donated') }}: <strong>{{ formatAmount(summary().donated) }}</strong></span>
+        </p>
+      }
+
+      <div class="card tx-table">
+        <app-data-table
+          [columns]="columns()"
+          [rows]="filtered()"
+          [loading]="loading()"
+          [error]="loadFailed()"
+          (retry)="load()"
+          [trackBy]="trackById"
+          [hideSearch]="true"
+          [syncUrl]="false"
+          [stickyFirstColumn]="true"
+          [pageSize]="25"
+          [ariaLabel]="t('admin.transactions.tableLabel')"
+          [footerLabel]="t('admin.transactions.totalRow')"
+          emptyIcon="bank"
+          [emptyLabel]="emptyKey()"
+        >
+          <ng-template dataTableCell="to_username" let-row>
+            <span class="tx-member">{{ rowName(row) }}</span>
+          </ng-template>
+          <ng-template dataTableCell="what" let-row>
+            @let kind = kindOf(row);
+            <div class="tx-what">
+              <span class="eco-tag eco-tag--{{ kindTone[kind] }}">{{ t(kindLabel[kind]) }}</span>
+              <span class="tx-what__text">
+                @if (row.split_id) {
+                  <a [routerLink]="['/splits', row.split_id]">{{ t('admin.transactions.splitRef', { id: row.split_id }) }}</a>
+                } @else {
+                  {{ typeLabel(row.type) }}
+                }
+              </span>
             </div>
-            <div class="text-xs text-[var(--color-text-tertiary)] mt-0.5">
-              {{ formatDateTime(row.created_at) }}
-            </div>
-          </div>
-        </ng-template>
-        <ng-template dataTableCell="actions" let-row>
-          <div class="flex items-center justify-end">
-            <app-menu
-              [items]="rowMenu(row)"
-              [label]="t('admin.transactions.rowMenu', { name: rowName(row) })"
-              (itemSelect)="onRowAction(row, $event)"
+          </ng-template>
+          <ng-template dataTableCell="amount" let-row>
+            <span [class]="amountClass(row.amount)">{{ formatSignedAmount(row.amount) }}</span>
+          </ng-template>
+          <ng-template dataTableCell="status" let-row>
+            <app-status-chip
+              [value]="row.status"
+              [label]="statusLabel(row.status)"
+              [icon]="statusIcon(row.status)"
             />
-          </div>
-        </ng-template>
-        <ng-template dataTableFooterCell="amount">
-          <span class="num font-semibold" [style.color]="amountColor(netTotal())">{{ formatSignedAmount(netTotal()) }}</span>
-        </ng-template>
-      </app-data-table>
+          </ng-template>
+          <ng-template dataTableCell="from" let-row>
+            <span class="tx-muted">{{ row.from_label || t('admin.transactions.fields.guildBankLabel') }}</span>
+          </ng-template>
+          <ng-template dataTableCell="created_at" let-row>
+            <time class="tx-muted" [attr.datetime]="row.created_at" [attr.title]="formatDateTime(row.created_at)">
+              {{ formatDateDay(row.created_at) }}
+            </time>
+          </ng-template>
+          <ng-template dataTableCell="actions" let-row>
+            <div class="flex items-center justify-end">
+              <app-menu
+                [items]="rowMenu(row)"
+                [label]="t('admin.transactions.rowMenu', { name: rowName(row) })"
+                (itemSelect)="onRowAction(row, $event)"
+              />
+            </div>
+          </ng-template>
+          <ng-template dataTableFooterCell="amount">
+            <span [class]="amountClass(netTotal())">{{ formatSignedAmount(netTotal()) }}</span>
+          </ng-template>
+        </app-data-table>
+      </div>
     </app-page-stack>
 
     @if (createOpen()) {
@@ -263,7 +361,7 @@ function localDay(iso: string | null | undefined): string {
               <div class="input flex flex-1 items-center bg-[var(--color-surface-1)] truncate">
                 <span class="truncate">{{ newToUserName() || t('admin.transactions.fields.pickUser') }}</span>
               </div>
-              <button type="button" class="btn btn--outline btn--sm" (click)="openRosterSearch('create-to')">
+              <button type="button" class="btn btn--soft btn--sm" (click)="openRosterSearch('create-to')">
                 {{ t('admin.transactions.fields.pick') }}
               </button>
             </div>
@@ -281,7 +379,7 @@ function localDay(iso: string | null | undefined): string {
               <div class="input flex flex-1 items-center bg-[var(--color-surface-1)] truncate">
                 <span class="truncate">{{ newFromUserName() || t('admin.transactions.fields.guildBankLabel') }}</span>
               </div>
-              <button type="button" class="btn btn--outline btn--sm" (click)="openRosterSearch('create-from')">
+              <button type="button" class="btn btn--soft btn--sm" (click)="openRosterSearch('create-from')">
                 {{ t('admin.transactions.fields.pick') }}
               </button>
               @if (newFromUserId()) {
@@ -381,7 +479,7 @@ function localDay(iso: string | null | undefined): string {
               <div class="input flex flex-1 items-center bg-[var(--color-surface-1)] truncate">
                 <span class="truncate">{{ editToUserName() }}</span>
               </div>
-              <button type="button" class="btn btn--outline btn--sm" (click)="openRosterSearch('edit-to')">
+              <button type="button" class="btn btn--soft btn--sm" (click)="openRosterSearch('edit-to')">
                 {{ t('admin.transactions.fields.pick') }}
               </button>
             </div>
@@ -399,7 +497,7 @@ function localDay(iso: string | null | undefined): string {
               <div class="input flex flex-1 items-center bg-[var(--color-surface-1)] truncate">
                 <span class="truncate">{{ editFromUserName() || t('admin.transactions.fields.guildBankLabel') }}</span>
               </div>
-              <button type="button" class="btn btn--outline btn--sm" (click)="openRosterSearch('edit-from')">
+              <button type="button" class="btn btn--soft btn--sm" (click)="openRosterSearch('edit-from')">
                 {{ t('admin.transactions.fields.pick') }}
               </button>
               @if (editFromUserId()) {
@@ -560,8 +658,28 @@ export class AdminTransactions {
   protected readonly typeFilter = signal(this.entry('type'));
   protected readonly dateFrom = signal(this.entry('from'));
   protected readonly dateTo = signal(this.entry('to'));
+  /** Date preset; `custom` uses the from/to dates, `all` drops the date filter. */
+  protected readonly period = signal<PeriodId>(this.entryPeriod());
 
-  protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
+  protected readonly kindLabel = KIND_LABEL;
+  protected readonly kindTone = KIND_TONE;
+
+  protected readonly periodOptions = computed(() =>
+    PERIOD_IDS.map((id) => ({ id, label: this.t(`admin.transactions.period.${id}` as TranslationKey) })),
+  );
+
+  /** The local-day window the rows are filtered by. A preset counts back from today. */
+  private readonly range = computed<{ from: string; to: string }>(() => {
+    const period = this.period();
+    if (period === '7' || period === '30' || period === '90') {
+      const from = new Date();
+      from.setDate(from.getDate() - PERIOD_DAYS[period]);
+      return { from: localDay(from.toISOString()), to: '' };
+    }
+    return { from: this.dateFrom(), to: this.dateTo() };
+  });
+
+  protected t =(key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
   protected readonly trackById = (row: TransactionView): number => row.id;
@@ -575,8 +693,8 @@ export class AdminTransactions {
     const member = this.memberQuery().trim().toLowerCase();
     const status = this.statusFilter();
     const type = this.typeFilter();
-    const from = this.dateFrom();
-    const to = this.dateTo();
+    const { from, to } = this.range();
+    const id = member.replace(/^#/, '');
     return this.ledger().filter((row) => {
       if (status && row.status !== status) {
         return false;
@@ -585,8 +703,8 @@ export class AdminTransactions {
         return false;
       }
       if (member) {
-        const names = [row.to_username, row.to_label].map((name) => (name ?? '').toLowerCase());
-        if (!names.some((name) => name.includes(member))) {
+        const names = [row.to_username, row.to_label, row.type].map((name) => (name ?? '').toLowerCase());
+        if (!names.some((name) => name.includes(member)) && String(row.id) !== id) {
           return false;
         }
       }
@@ -652,8 +770,7 @@ export class AdminTransactions {
         this.memberQuery().trim(),
         this.statusFilter(),
         this.typeFilter(),
-        this.dateFrom(),
-        this.dateTo(),
+        this.range().from || this.range().to,
       ].filter(Boolean).length,
   );
 
@@ -666,9 +783,15 @@ export class AdminTransactions {
   protected readonly columns = computed<DataTableColumn<TransactionView>[]>(() => [
     {
       key: 'to_username',
-      label: 'admin.transactions.fields.to',
+      label: 'admin.transactions.filters.member',
       sortable: true,
       accessor: (row) => this.rowName(row),
+    },
+    {
+      key: 'what',
+      label: 'admin.transactions.fields.what',
+      sortable: true,
+      accessor: (row) => `${transactionKind(row)} ${row.type}`,
     },
     {
       key: 'amount',
@@ -683,8 +806,8 @@ export class AdminTransactions {
       sortable: true,
       accessor: (row) => row.status,
     },
-    { key: 'split_id', label: 'admin.transactions.fields.splitId', accessor: (row) => row.split_id },
-    { key: 'created_at', label: 'common.date', sortable: true, accessor: (row) => row.created_at },
+    { key: 'from', label: 'admin.transactions.fields.from', sortable: true, accessor: (row) => row.from_label },
+    { key: 'created_at', label: 'admin.transactions.fields.when', sortable: true, accessor: (row) => row.created_at },
     { key: 'actions', label: 'common.actions', align: 'right' },
   ]);
 
@@ -728,6 +851,44 @@ export class AdminTransactions {
     this.syncUrl();
   }
 
+  protected onMemberInput(event: Event): void {
+    this.onMemberChange((event.target as HTMLInputElement).value);
+  }
+
+  protected onPeriodFilter(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as PeriodId;
+    if (!PERIOD_IDS.includes(value)) {
+      return;
+    }
+    this.period.set(value);
+    if (value !== 'custom') {
+      this.dateFrom.set('');
+      this.dateTo.set('');
+    }
+    this.syncUrl();
+  }
+
+  protected kindOf(row: TransactionView): TransactionKind {
+    return transactionKind(row);
+  }
+
+  /** The ledger type in words; unknown types fall back to their key with spaces. */
+  protected typeLabel(type: string | null | undefined): string {
+    switch (type) {
+      case 'split_credit':
+      case 'split':
+        return this.t('bank.type.splitCredit');
+      case 'split_donation':
+        return this.t('bank.type.splitDonation');
+      case 'manual_adjustment':
+        return this.t('bank.type.manualAdjustment');
+      case 'siphoned_settlement':
+        return this.t('bank.type.siphonedSettlement');
+      default:
+        return (type ?? '').replace(/_/g, ' ') || '—';
+    }
+  }
+
   protected onStatusFilter(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     this.statusFilter.set(STATUSES.includes(value as TransactionStatus) ? (value as TransactionStatus) : '');
@@ -753,6 +914,7 @@ export class AdminTransactions {
     this.memberQuery.set('');
     this.statusFilter.set('');
     this.typeFilter.set('');
+    this.period.set('all');
     this.dateFrom.set('');
     this.dateTo.set('');
     this.syncUrl();
@@ -1068,16 +1230,19 @@ export class AdminTransactions {
     }).format(Number.isFinite(numeric) ? numeric : 0);
   }
 
-  /** Colour follows the direction of the money; the sign carries the same meaning in text. */
-  protected amountColor(value: number | string | null | undefined): string {
+  /**
+   * Colour follows the member's side of the row: green when the member is credited, red when
+   * they pay the Guild Bank back. The sign carries the same meaning in text.
+   */
+  protected amountClass(value: number | string | null | undefined): string {
     const numeric = Number(value ?? 0);
-    if (numeric < 0) {
-      return 'var(--color-success)';
-    }
     if (numeric > 0) {
-      return 'var(--color-info)';
+      return 'eco-in';
     }
-    return 'var(--color-text-secondary)';
+    if (numeric < 0) {
+      return 'eco-out';
+    }
+    return 'tx-muted';
   }
 
   protected formatDateDay(iso: string | null | undefined): string {
@@ -1130,6 +1295,14 @@ export class AdminTransactions {
     return this.t(keyMap[status]);
   }
 
+  private entryPeriod(): PeriodId {
+    const period = this.entry('period') as PeriodId;
+    if (PERIOD_IDS.includes(period)) {
+      return period;
+    }
+    return this.entry('from') || this.entry('to') ? 'custom' : 'all';
+  }
+
   private entryStatus(): TransactionStatus | '' {
     const status = this.entry('status');
     return STATUSES.includes(status as TransactionStatus) ? (status as TransactionStatus) : '';
@@ -1143,8 +1316,9 @@ export class AdminTransactions {
         search: this.memberQuery().trim() || null,
         status: this.statusFilter() || null,
         type: this.typeFilter() || null,
-        from: this.dateFrom() || null,
-        to: this.dateTo() || null,
+        period: this.period() === 'all' || this.period() === 'custom' ? null : this.period(),
+        from: this.period() === 'custom' ? this.dateFrom() || null : null,
+        to: this.period() === 'custom' ? this.dateTo() || null : null,
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,

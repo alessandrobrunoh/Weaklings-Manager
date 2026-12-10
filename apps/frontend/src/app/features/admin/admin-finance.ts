@@ -17,12 +17,11 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Chart, type ChartTableRow } from '../../shared/components/chart/chart';
-import { chartChrome, chartPalette } from '../../shared/components/chart/chart-theme';
+import { chartPalette } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
 import { ErrorState } from '../../shared/components/error-state/error-state';
-import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import type { MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
@@ -34,10 +33,38 @@ import {
   SummaryBand,
 } from '../../shared/components/summary-band/summary-band';
 import { downloadCsv, toCsv } from '../../shared/utils/csv';
+import { ECONOMY_PAGE_STYLES } from './economy-page.styles';
+
+/** One headline figure card. */
+interface FinanceKpi {
+  readonly key: string;
+  readonly label: string;
+  /** Compact figure ("414.9M"), signed for money in and out. */
+  readonly value: string;
+  /** The exact amount, for the tooltip. */
+  readonly full: string;
+  readonly detail: string;
+  /** Movement against the previous window, arrow included. */
+  readonly delta?: string;
+  /** `eco-in`, `eco-out` or empty. */
+  readonly valueClass: string;
+}
+
+interface MoneyLine {
+  readonly key: string;
+  readonly label: string;
+  readonly amount: number;
+}
+
+interface MoneySide {
+  readonly key: 'in' | 'out';
+  readonly title: string;
+  readonly lines: readonly MoneyLine[];
+}
 
 /** Preset windows, plus the escape hatch to arbitrary dates. */
 type PeriodId = '7' | '30' | '90' | 'custom';
-type SectionTabId = 'all' | 'position' | 'taxes' | 'flow' | 'combat' | 'origin' | 'members';
+type SectionTabId = 'position' | 'taxes' | 'combat' | 'origin' | 'members';
 type OriginView = 'sources' | 'destinations' | 'types';
 
 const PRESET_DAYS: Readonly<Record<Exclude<PeriodId, 'custom'>, number>> = {
@@ -223,7 +250,10 @@ function toDateInput(date: Date): string {
  *   is fetched twice — once for the selected window and once for the window
  *   immediately before it, which is what makes period-over-period deltas possible.
  *
- * Each section tab shows one summary band and then one chart or one table.
+ * Layout: the period switch, four figure cards (owed to members, came in, paid out, guild
+ * fees kept), the in-vs-out bar chart, the money in / money out breakdowns, then detail tabs
+ * (taxes, bank position, losses, ledger breakdown, member ledger) that each show one summary
+ * band and one chart or one table.
  */
 @Component({
   selector: 'app-admin-finance',
@@ -234,7 +264,6 @@ function toDateInput(date: Date): string {
     DataTableCell,
     DataTableFooterCell,
     ErrorState,
-    Icon,
     Loading,
     PageHeader,
     PageStack,
@@ -243,31 +272,13 @@ function toDateInput(date: Date): string {
     SummaryBand,
     Tabs,
   ],
-  styles: [COMPACT_FEATURE_STYLES, `
-    .fin-toolbar {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-      padding: var(--card-padding);
-    }
-    .fin-controls {
+  styles: [COMPACT_FEATURE_STYLES, ECONOMY_PAGE_STYLES, `
+    .fin-range {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem 1.25rem;
-    }
-    .fin-control {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
+      gap: 0.5rem 1rem;
       min-inline-size: 0;
-    }
-    .fin-control__label {
-      color: var(--color-text-secondary);
-      font-size: var(--ui-text-xs);
-      font-weight: 600;
     }
     .fin-dates {
       display: flex;
@@ -277,6 +288,84 @@ function toDateInput(date: Date): string {
     }
     .fin-date {
       inline-size: 9.5rem;
+    }
+    .fin-kpi__delta {
+      color: var(--color-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fin-chart {
+      display: grid;
+      gap: 1.125rem;
+      min-inline-size: 0;
+      padding: 1.5rem;
+    }
+    .fin-chart__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+    }
+    .fin-chart__title {
+      display: grid;
+      gap: 0.25rem;
+      min-inline-size: 0;
+    }
+    .fin-chart__tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
+    }
+    .fin-legend {
+      display: flex;
+      gap: 0.875rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+      font-weight: 500;
+    }
+    .fin-legend li {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    .fin-legend__swatch {
+      inline-size: 0.625rem;
+      block-size: 0.625rem;
+      border-radius: 3px;
+    }
+
+    .fin-money {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .fin-money__list {
+      margin: 0;
+      padding: 0 0 0.5rem;
+    }
+    .fin-money__row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.875rem 0;
+    }
+    .fin-money__row + .fin-money__row {
+      border-top: 1px solid var(--color-border);
+    }
+    .fin-money__row dt {
+      color: var(--color-text);
+      font-size: var(--ui-text-md);
+      font-weight: 600;
+    }
+    .fin-money__row dd {
+      margin: 0;
     }
 
     .fin-section {
@@ -379,37 +468,20 @@ function toDateInput(date: Date): string {
       [menuLabel]="t('ui.menu.moreActions')"
       (menuSelect)="onHeaderMenu($event)"
     >
-      <button type="button" class="btn btn--outline btn--sm" [disabled]="!summary()" (click)="exportCsv()">
-        <app-icon name="list" size="0.875rem" />
+      <button type="button" class="btn btn--soft" [disabled]="!summary()" (click)="exportCsv()">
         {{ t('bank.finance.exportCsv') }}
       </button>
     </app-page-header>
 
     <app-page-stack>
-      <div class="card fin-toolbar">
-        <div class="fin-controls">
-          <div class="fin-control">
-            <span class="fin-control__label">{{ t('bank.finance.periodLabel') }}</span>
-            <app-tabs
-              variant="segmented"
-              [options]="periodOptions()"
-              [active]="period()"
-              [ariaLabel]="t('bank.finance.periodLabel')"
-              (activeChange)="onPeriodChange($event)"
-            />
-          </div>
-          <div class="fin-control">
-            <span class="fin-control__label">{{ t('bank.finance.granularityLabel') }}</span>
-            <app-tabs
-              variant="segmented"
-              [options]="granularityOptions()"
-              [active]="granularity()"
-              [ariaLabel]="t('bank.finance.granularityLabel')"
-              (activeChange)="onGranularityChange($event)"
-            />
-          </div>
-        </div>
-
+      <div class="fin-range">
+        <app-tabs
+          variant="segmented"
+          [options]="periodOptions()"
+          [active]="period()"
+          [ariaLabel]="t('bank.finance.periodLabel')"
+          (activeChange)="onPeriodChange($event)"
+        />
         @if (period() === 'custom') {
           <div class="fin-dates">
             <label class="filter-field">
@@ -435,26 +507,96 @@ function toDateInput(date: Date): string {
             </label>
           </div>
         }
-
-        <p class="hint" aria-live="polite">
-          @if (busy()) {
-            {{ t('bank.finance.reloading') }}
-          } @else if (report(); as r) {
-            <strong>{{ formatDate(r.from) }} → {{ formatDate(r.to) }}</strong>
-            · {{ trackedWindowLabel() }}
-            · {{ t('bank.finance.vsPrevious', { days: rangeDays() }) }}
-          }
-        </p>
+        @if (report()) {
+          <p class="hint">{{ t('bank.finance.vsPrevious', { days: rangeDays() }) }}</p>
+        }
       </div>
 
-      <app-tabs
-        [options]="sectionTabs()"
-        [active]="activeSection()"
-        [ariaLabel]="t('common.overview')"
-        (activeChange)="onSectionChange($event)"
-      />
-
       @if (summary(); as bank) {
+        <!-- The four figures: what the bank owes (whole ledger), then the selected window. -->
+        <section class="eco-kpis" [attr.aria-label]="t('bank.finance.ariaLabel')">
+          @for (kpi of kpis(); track kpi.key) {
+            <article class="card eco-kpi">
+              <h2 class="eco-kpi__label">{{ kpi.label }}</h2>
+              <p class="eco-kpi__value" [class]="kpi.valueClass" [attr.title]="kpi.full">{{ kpi.value }}</p>
+              <p class="eco-kpi__detail">
+                {{ kpi.detail }}
+                @if (kpi.delta) {
+                  · <span class="fin-kpi__delta">{{ kpi.delta }}</span>
+                }
+              </p>
+            </article>
+          }
+        </section>
+
+        @if (report(); as r) {
+          <!-- In vs out over the selected window -->
+          <article class="card fin-chart" aria-labelledby="fin-inout-title">
+            <header class="fin-chart__head">
+              <div class="fin-chart__title">
+                <h2 class="eco-card__title" id="fin-inout-title">{{ t('bank.finance.inVsOut') }}</h2>
+                <p class="eco-card__hint" aria-live="polite">
+                  @if (busy()) {
+                    {{ t('bank.finance.reloading') }}
+                  } @else {
+                    {{ formatDate(r.from) }} → {{ formatDate(r.to) }} · {{ trackedWindowLabel() }}
+                  }
+                </p>
+              </div>
+              <div class="fin-chart__tools">
+                <ul class="fin-legend" aria-hidden="true">
+                  <li><span class="fin-legend__swatch" [style.background]="inOutColors().in"></span>{{ t('bank.finance.lootCreated') }}</li>
+                  <li><span class="fin-legend__swatch" [style.background]="inOutColors().out"></span>{{ t('bank.finance.memberOutflow') }}</li>
+                </ul>
+                <app-tabs
+                  variant="segmented"
+                  [options]="granularityOptions()"
+                  [active]="granularity()"
+                  [ariaLabel]="t('bank.finance.granularityLabel')"
+                  (activeChange)="onGranularityChange($event)"
+                />
+              </div>
+            </header>
+            @if (hasTrends()) {
+              <app-chart
+                [option]="inOutOption()"
+                height="14rem"
+                [stale]="busy()"
+                [label]="t('bank.finance.inVsOut')"
+                [tableHead]="flowTableHead()"
+                [tableRows]="flowTableRows()"
+              />
+            } @else {
+              <p class="hint fin-empty">{{ t('bank.finance.noChartData') }}</p>
+            }
+          </article>
+
+          <!-- Where the window's money came from and went -->
+          <div class="fin-money">
+            @for (side of moneySides(); track side.key) {
+              <section class="card eco-card" [attr.aria-labelledby]="'fin-money-' + side.key">
+                <header class="eco-card__head">
+                  <h2 class="eco-card__title" [id]="'fin-money-' + side.key">{{ side.title }}</h2>
+                </header>
+                <dl class="fin-money__list">
+                  @for (line of side.lines; track line.key) {
+                    <div class="fin-money__row">
+                      <dt>{{ line.label }}</dt>
+                      <dd [class]="side.key === 'in' ? 'eco-in' : 'eco-out'">{{ formatCompact(line.amount) }}</dd>
+                    </div>
+                  }
+                </dl>
+              </section>
+            }
+          </div>
+        }
+
+        <app-tabs
+          [options]="sectionTabs()"
+          [active]="activeSection()"
+          [ariaLabel]="t('bank.finance.moreDetail')"
+          (activeChange)="onSectionChange($event)"
+        />
         <!-- Bank position: whole ledger, independent of the period -->
         @if (show('position')) {
           <section class="fin-section" aria-labelledby="fin-position-title">
@@ -531,56 +673,6 @@ function toDateInput(date: Date): string {
                     [label]="t('bank.finance.splitEconomicsChartTitle')"
                     [tableHead]="splitEconomicsTableHead()"
                     [tableRows]="splitEconomicsTableRows()"
-                  />
-                } @else {
-                  <p class="hint fin-empty">{{ t('bank.finance.noChartData') }}</p>
-                }
-              </article>
-            </section>
-          }
-
-          <!-- Silver flow in the selected window -->
-          @if (show('flow')) {
-            <section class="fin-section" aria-labelledby="fin-flow-title">
-              <header class="fin-section__head">
-                <div>
-                  <h2 class="section-title" id="fin-flow-title">
-                    {{ t('bank.finance.flowTitle') }}
-                    <span class="fin-scope">{{ t('bank.finance.scopeWindow') }}</span>
-                  </h2>
-                  <p class="hint">{{ t('bank.finance.flowDescription') }}</p>
-                </div>
-              </header>
-
-              <app-summary-band [ariaLabel]="t('bank.finance.flowTitle')">
-                @for (stat of flowStats(); track stat.key) {
-                  <app-stat
-                    [label]="stat.label"
-                    [value]="stat.value"
-                    [hint]="stat.detail"
-                    [tone]="stat.tone"
-                    [delta]="stat.delta ?? ''"
-                  />
-                }
-              </app-summary-band>
-
-              <nav class="fin-jump" [attr.aria-label]="t('bank.finance.flowTitle')">
-                <a [routerLink]="'/admin/transactions'" [queryParams]="{ status: 'pending' }">{{ t('bank.finance.viewTransactions') }}</a>
-              </nav>
-
-              <article class="card fin-card">
-                <header class="fin-card__head">
-                  <h3 class="section-title section-title--sm">{{ flowCardTitle() }}</h3>
-                  <p class="hint">{{ flowCardDescription() }}</p>
-                </header>
-                @if (hasTrends()) {
-                  <app-chart
-                    [option]="flowOption()"
-                    height="19rem"
-                    [stale]="busy()"
-                    [label]="flowCardTitle()"
-                    [tableHead]="flowTableHead()"
-                    [tableRows]="flowTableRows()"
                   />
                 } @else {
                   <p class="hint fin-empty">{{ t('bank.finance.noChartData') }}</p>
@@ -831,7 +923,7 @@ export class AdminFinance {
 
   protected readonly period = signal<PeriodId>('30');
   protected readonly granularity = signal<'day' | 'week'>('day');
-  protected readonly activeSection = signal<SectionTabId>('all');
+  protected readonly activeSection = signal<SectionTabId>('taxes');
   protected readonly originView = signal<OriginView>('sources');
   protected readonly customFrom = signal(toDateInput(new Date(Date.now() - 30 * MS_PER_DAY)));
   protected readonly customTo = signal(toDateInput(new Date()));
@@ -846,13 +938,11 @@ export class AdminFinance {
   ]);
 
   protected readonly sectionTabs = computed<ReadonlyArray<TabOption & { id: SectionTabId }>>(() => [
-    { id: 'all', label: this.t('bank.finance.navAll'), icon: 'dashboard' },
-    { id: 'taxes', label: this.t('bank.finance.navTaxes'), icon: 'coins' },
-    { id: 'position', label: this.t('bank.finance.navPosition'), icon: 'bank' },
-    { id: 'flow', label: this.t('bank.finance.navFlow'), icon: 'activity' },
-    { id: 'combat', label: this.t('bank.finance.navCombat'), icon: 'shield' },
-    { id: 'origin', label: this.t('bank.finance.navOrigin'), icon: 'scan' },
-    { id: 'members', label: this.t('bank.finance.navMembers'), icon: 'users' },
+    { id: 'taxes', label: this.t('bank.finance.navTaxes') },
+    { id: 'position', label: this.t('bank.finance.navPosition') },
+    { id: 'combat', label: this.t('bank.finance.navCombat') },
+    { id: 'origin', label: this.t('bank.finance.navOrigin') },
+    { id: 'members', label: this.t('bank.finance.navMembers') },
   ]);
 
   protected onSectionChange(id: string): void {
@@ -868,10 +958,9 @@ export class AdminFinance {
     }
   }
 
-  /** A section shows on the overview tab and on its own tab. */
-  protected show(id: Exclude<SectionTabId, 'all'>): boolean {
-    const active = this.activeSection();
-    return active === 'all' || active === id;
+  /** The detail tabs below the overview show one section at a time. */
+  protected show(id: SectionTabId): boolean {
+    return this.activeSection() === id;
   }
 
   protected readonly periodOptions = computed<TabOption[]>(() => [
@@ -905,7 +994,6 @@ export class AdminFinance {
   });
 
   private readonly palette = computed(() => chartPalette(this.theme.isDark()));
-  private readonly chrome = computed(() => chartChrome(this.theme.isDark()));
 
   constructor() {
     void this.loadFinance();
@@ -1147,52 +1235,102 @@ export class AdminFinance {
     ];
   });
 
-  /** Window-scoped flow, each figure carrying its movement against the prior window. */
-  protected readonly flowStats = computed<FinanceStat[]>(() => {
-    const economy = this.report()?.economy;
-    if (!economy) {
+  /**
+   * The four headline figures. "Owed to members" is the whole ledger's open liability; the
+   * other three read the selected window and say how they moved against the window before.
+   * "Came in" and "Paid out" are the totals the money cards below break down.
+   */
+  protected readonly kpis = computed<FinanceKpi[]>(() => {
+    const bank = this.summary();
+    if (!bank) {
       return [];
     }
-    const previous = this.previousReport()?.economy;
-    return [
+    const owed = toNumber(bank.outstanding_total);
+    const kpis: FinanceKpi[] = [
       {
-        key: 'loot',
-        label: this.t('bank.finance.lootCreated'),
-        value: this.formatAmount(economy.loot_in),
-        detail:
-          this.granularity() === 'day'
-            ? this.t('bank.finance.perDay', { value: this.formatCompact(this.avgLoot()) })
-            : this.t('bank.finance.perWeek', { value: this.formatCompact(this.avgLoot()) }),
-        tone: 'success',
-        delta: this.buildDelta(economy.loot_in, previous?.loot_in),
+        key: 'owed',
+        label: this.t('bank.finance.owedToMembers'),
+        value: this.formatCompact(owed),
+        full: this.formatAmount(owed),
+        detail: this.t('bank.finance.creditsOwed', { count: bank.outstanding_count }),
+        valueClass: '',
+      },
+    ];
+    const economy = this.report()?.economy;
+    if (!economy) {
+      return kpis;
+    }
+    const previous = this.previousReport()?.economy;
+    const cameIn = this.cameInOf(economy);
+    const tax = economy.split_tax_total ?? 0;
+    kpis.push(
+      {
+        key: 'in',
+        label: this.t('bank.finance.cameIn'),
+        value: `+${this.formatCompact(cameIn)}`,
+        full: this.formatAmount(cameIn),
+        detail: this.t('bank.finance.cameInDetail', {
+          loot: this.formatCompact(economy.loot_in),
+          donated: this.formatCompact(economy.bank_donated ?? 0),
+        }),
+        delta: this.buildDelta(cameIn, previous ? this.cameInOf(previous) : undefined),
+        valueClass: 'eco-in',
       },
       {
-        key: 'outflow',
-        label: this.t('bank.finance.memberOutflow'),
-        value: this.formatAmount(economy.outflow_total),
+        key: 'out',
+        label: this.t('bank.finance.paidOut'),
+        value: `−${this.formatCompact(economy.outflow_total)}`,
+        full: this.formatAmount(economy.outflow_total),
         detail: this.t('bank.finance.outflowSplit', {
           splits: this.formatCompact(economy.outflow_splits),
           regear: this.formatCompact(economy.outflow_regear),
         }),
-        tone: 'default',
         delta: this.buildDelta(economy.outflow_total, previous?.outflow_total),
+        valueClass: 'eco-out',
       },
       {
-        key: 'net',
-        label: this.t('bank.finance.netCashFlow'),
-        value: this.formatSigned(economy.net),
-        detail: this.t('bank.finance.netDetail'),
-        tone: economy.net >= 0 ? 'success' : 'danger',
-        delta: this.buildDelta(economy.net, previous?.net),
+        key: 'fees',
+        label: this.t('bank.finance.feesKept'),
+        value: this.formatCompact(tax),
+        full: this.formatAmount(tax),
+        detail: this.t('bank.finance.guildTaxEarnedDetail', {
+          pct: economy.split_avg_fee_pct ?? 0,
+          pending: this.formatCompact(economy.split_pending_tax_total ?? 0),
+        }),
+        delta: this.buildDelta(tax, previous?.split_tax_total),
+        valueClass: '',
       },
-      {
-        key: 'pending',
-        label: this.t('bank.finance.bankPending'),
-        value: this.formatAmount(economy.bank_pending),
-        detail: this.t('bank.finance.bankPendingDetail'),
-        tone: economy.bank_pending > 0 ? 'warning' : 'default',
-        delta: this.buildDelta(economy.bank_pending, previous?.bank_pending),
-      },
+    );
+    return kpis;
+  });
+
+  /** Loot created by splits plus what members donated back, in the window. */
+  private cameInOf(economy: GuildReport['economy']): number {
+    return economy.loot_in + (economy.bank_donated ?? 0);
+  }
+
+  /** "Money in" and "Money out": the lines that add up to the "Came in" and "Paid out" figures. */
+  protected readonly moneySides = computed<MoneySide[]>(() => {
+    const economy = this.report()?.economy;
+    if (!economy) {
+      return [];
+    }
+    const inLines: MoneyLine[] = [
+      { key: 'loot', label: this.t('bank.finance.lootCreated'), amount: economy.loot_in },
+    ];
+    if (economy.bank_donated !== undefined) {
+      inLines.push({ key: 'donated', label: this.t('bank.finance.donatedBack'), amount: economy.bank_donated });
+    }
+    const outLines: MoneyLine[] = [
+      { key: 'splits', label: this.t('bank.finance.splitEarnings'), amount: economy.outflow_splits },
+      { key: 'regear', label: this.t('bank.finance.regearPaid'), amount: economy.outflow_regear },
+    ];
+    if (economy.outflow_other !== 0) {
+      outLines.push({ key: 'other', label: this.t('bank.finance.otherOutflow'), amount: economy.outflow_other });
+    }
+    return [
+      { key: 'in', title: this.t('bank.finance.moneyIn'), lines: inLines },
+      { key: 'out', title: this.t('bank.finance.moneyOut'), lines: outLines },
     ];
   });
 
@@ -1304,26 +1442,6 @@ export class AdminFinance {
     }
     return Math.min(999, Math.round((tax / regear) * 100));
   });
-
-  protected readonly avgLoot = computed(() => {
-    const trends = this.trends();
-    if (trends.length === 0) {
-      return 0;
-    }
-    return Math.round(trends.reduce((acc, bucket) => acc + bucket.loot_in, 0) / trends.length);
-  });
-
-  protected readonly flowCardTitle = computed(() =>
-    this.granularity() === 'day'
-      ? this.t('bank.finance.dailyFlow')
-      : this.t('bank.finance.weeklyFlow'),
-  );
-
-  protected readonly flowCardDescription = computed(() =>
-    this.granularity() === 'day'
-      ? this.t('bank.finance.dailyFlowDescription')
-      : this.t('bank.finance.weeklyFlowDescription'),
-  );
 
   protected readonly timeColumnLabel = computed(() =>
     this.granularity() === 'day'
@@ -1465,22 +1583,49 @@ export class AdminFinance {
     };
   }
 
-  /** Vertical gradient under a line, fading to nothing at the baseline. */
-  private areaFill(color: string): Record<string, unknown> {
+  /** Green for loot coming in, red for silver paid out, from the validated chart palette. */
+  protected readonly inOutColors = computed(() => {
+    const palette = this.palette();
+    return { in: palette.regearPaid, out: palette.negativeSeries };
+  });
+
+  /** Paired bars per day or week: loot created against member outflow. */
+  protected readonly inOutOption = computed<EChartsOption>(() => {
+    const trends = this.trends();
+    const colors = this.inOutColors();
+    const zoomable = trends.length > 31;
     return {
-      color: {
-        type: 'linear',
-        x: 0,
-        y: 0,
-        x2: 0,
-        y2: 1,
-        colorStops: [
-          { offset: 0, color: `${color}3d` },
-          { offset: 1, color: `${color}00` },
-        ],
-      },
+      aria: { enabled: true },
+      grid: this.baseGrid(zoomable ? 46 : 8),
+      tooltip: this.axisTooltip(),
+      xAxis: { type: 'category', data: this.weekLabels() },
+      yAxis: { type: 'value', axisLabel: this.valueAxisLabel() },
+      dataZoom: zoomable
+        ? [
+            { type: 'inside', filterMode: 'none' },
+            { type: 'slider', height: 18, bottom: 6, filterMode: 'none' },
+          ]
+        : undefined,
+      series: [
+        {
+          name: this.t('bank.finance.lootCreated'),
+          type: 'bar',
+          data: trends.map((bucket) => bucket.loot_in),
+          itemStyle: { color: colors.in, borderRadius: [4, 4, 0, 0] },
+          barMaxWidth: 44,
+          barGap: '10%',
+          barCategoryGap: '24%',
+        },
+        {
+          name: this.t('bank.finance.memberOutflow'),
+          type: 'bar',
+          data: trends.map((bucket) => bucket.outflow),
+          itemStyle: { color: colors.out, borderRadius: [4, 4, 0, 0] },
+          barMaxWidth: 44,
+        },
+      ],
     };
-  }
+  });
 
   protected readonly splitEconomicsOption = computed<EChartsOption>(() => {
     const trends = this.trends();
@@ -1517,53 +1662,6 @@ export class AdminFinance {
           data: trends.map((b) => b.repair_cost ?? 0),
           itemStyle: { color: palette.silverLost, borderRadius: [4, 4, 0, 0] },
           barMaxWidth: 22,
-        },
-      ],
-    };
-  });
-
-  protected readonly flowOption = computed<EChartsOption>(() => {
-    const trends = this.trends();
-    const palette = this.palette();
-    const surface = this.chrome().surface;
-    const zoomable = trends.length > 10;
-    const marker = (color: string) => ({ color, borderColor: surface, borderWidth: 2 });
-
-    return {
-      aria: { enabled: true },
-      grid: this.baseGrid(zoomable ? 46 : 8),
-      legend: { top: 0, left: 0 },
-      tooltip: this.axisTooltip(),
-      xAxis: { type: 'category', boundaryGap: false, data: this.weekLabels() },
-      yAxis: { type: 'value', axisLabel: this.valueAxisLabel() },
-      dataZoom: zoomable
-        ? [
-            { type: 'inside', filterMode: 'none' },
-            { type: 'slider', height: 18, bottom: 6, filterMode: 'none' },
-          ]
-        : undefined,
-      series: [
-        {
-          name: this.t('bank.finance.lootCreated'),
-          type: 'line',
-          data: trends.map((bucket) => bucket.loot_in),
-          symbol: 'circle',
-          symbolSize: 8,
-          lineStyle: { width: 2, color: palette.lootIn },
-          itemStyle: marker(palette.lootIn),
-          areaStyle: this.areaFill(palette.lootIn),
-          emphasis: { focus: 'series' },
-        },
-        {
-          name: this.t('bank.finance.memberOutflow'),
-          type: 'line',
-          data: trends.map((bucket) => bucket.outflow),
-          symbol: 'circle',
-          symbolSize: 8,
-          lineStyle: { width: 2, color: palette.outflow },
-          itemStyle: marker(palette.outflow),
-          areaStyle: this.areaFill(palette.outflow),
-          emphasis: { focus: 'series' },
         },
       ],
     };
