@@ -181,6 +181,20 @@ export const routes: Routes = [
           import('./features/comps/compositions').then((m) => m.Compositions),
       },
       {
+        path: 'builds/new',
+        canActivate: [permissionGuard('comps.builds.create')],
+        loadComponent: () =>
+          import('./features/comps/build-create-page').then((m) => m.BuildCreatePage),
+      },
+      {
+        path: 'builds/:buildId/edit',
+        loadComponent: () =>
+          import('./features/comps/build-editor').then((m) => m.BuildEditorPage),
+        canDeactivate: [
+          (component: import('./features/comps/build-editor').BuildEditorPage) => component.canLeave(),
+        ],
+      },
+      {
         path: 'builds/:buildId',
         loadComponent: () =>
           import('./features/comps/comp-build-detail').then((m) => m.CompBuildDetailPage),
