@@ -177,6 +177,9 @@ describe('AdminDiscord', () => {
     expect(Object.keys(settingsBody ?? {}).some((key) => key.includes('applications'))).toBe(false);
     expect(settingsBody).toHaveProperty('discord_auto_role_id', 'role-member');
     expect(settingsBody).toHaveProperty('discord_alliance_role_id', '');
+    // Language and time zone belong to the General page and are left untouched here.
+    expect(settingsBody).not.toHaveProperty('discord_locale');
+    expect(settingsBody).not.toHaveProperty('discord_event_timezone');
 
     expect(api.put).toHaveBeenCalledWith('api/admin/autorole', {
       discord_auto_role_id: 'role-member',

@@ -31,7 +31,6 @@ import {
   SearchableSelect,
   type SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select';
-import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 
 export interface AuditLog {
@@ -45,50 +44,90 @@ export interface AuditLog {
   created_at: string;
 }
 
-const ACTION_FILTERS = [
-  'WITHDRAW_REQUESTED',
-  'WITHDRAW_ACCEPTED',
-  'WITHDRAW_REJECTED',
-  'TRANSACTION_CREATED',
-  'EVENT_CREATED',
-  'REGEAR_REQUESTED',
-  'REGEAR_ACCEPTED',
-  'REGEAR_REJECTED',
-  'REGEAR_EXTRACTED',
-  'REGEAR_SETTINGS_SET',
-  'WARN_ISSUE',
-  'WARN_REVOKE',
-  'WARN_ESCALATION_ACK',
-  'WARN_ESCALATION_OPEN',
-  'PROGRESSION_SETTINGS_SET',
-  'PROGRESSION_SEASON_CREATE',
-  'PROGRESSION_SEASON_UPDATE',
-  'PROGRESSION_SEASON_ACTIVATE',
-  'PROGRESSION_ADJUST',
-  'GUILD_SETTINGS_SET',
-  'AUTOROLE_SET',
-  'ROLE_CREATE',
-  'ROLE_UPDATE',
-  'ROLE_DELETE',
-] as const;
+/** Plain-language sentence of each known action code; unknown codes show the raw code. */
+const ACTION_LABELS = {
+  WITHDRAW_REQUESTED: 'audit.act.WITHDRAW_REQUESTED',
+  WITHDRAW_ACCEPTED: 'audit.act.WITHDRAW_ACCEPTED',
+  WITHDRAW_REJECTED: 'audit.act.WITHDRAW_REJECTED',
+  TRANSACTION_CREATED: 'audit.act.TRANSACTION_CREATED',
+  EVENT_CREATED: 'audit.act.EVENT_CREATED',
+  REGEAR_REQUESTED: 'audit.act.REGEAR_REQUESTED',
+  REGEAR_ACCEPTED: 'audit.act.REGEAR_ACCEPTED',
+  REGEAR_REJECTED: 'audit.act.REGEAR_REJECTED',
+  REGEAR_EXTRACTED: 'audit.act.REGEAR_EXTRACTED',
+  REGEAR_SETTINGS_SET: 'audit.act.REGEAR_SETTINGS_SET',
+  WARN_ISSUE: 'audit.act.WARN_ISSUE',
+  WARN_REVOKE: 'audit.act.WARN_REVOKE',
+  WARN_ESCALATION_ACK: 'audit.act.WARN_ESCALATION_ACK',
+  WARN_ESCALATION_OPEN: 'audit.act.WARN_ESCALATION_OPEN',
+  PROGRESSION_SETTINGS_SET: 'audit.act.PROGRESSION_SETTINGS_SET',
+  PROGRESSION_SEASON_CREATE: 'audit.act.PROGRESSION_SEASON_CREATE',
+  PROGRESSION_SEASON_UPDATE: 'audit.act.PROGRESSION_SEASON_UPDATE',
+  PROGRESSION_SEASON_ACTIVATE: 'audit.act.PROGRESSION_SEASON_ACTIVATE',
+  PROGRESSION_ADJUST: 'audit.act.PROGRESSION_ADJUST',
+  GUILD_SETTINGS_SET: 'audit.act.GUILD_SETTINGS_SET',
+  AUTOROLE_SET: 'audit.act.AUTOROLE_SET',
+  ROLE_CREATE: 'audit.act.ROLE_CREATE',
+  ROLE_UPDATE: 'audit.act.ROLE_UPDATE',
+  ROLE_DELETE: 'audit.act.ROLE_DELETE',
+} as const satisfies Record<string, TranslationKey>;
 
-const ENTITY_FILTERS = [
-  'TRANSACTION',
-  'EVENT',
-  'REGEAR_DEATH',
-  'REGEAR_SETTINGS',
-  'PROGRESSION_SETTINGS',
-  'PROGRESSION_SEASON',
-  'PROGRESSION_ACCOUNT',
-  'USER_WARN',
-  'WARN_ESCALATION',
-  'GUILD_SETTINGS',
-  'ROLE',
-] as const;
+type ChipTone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
+
+/** The design's "Area" chip: label and tone of each target type the API filters on. */
+const ENTITY_AREAS = {
+  TRANSACTION: { label: 'audit.entity.TRANSACTION', tone: 'success' },
+  EVENT: { label: 'audit.entity.EVENT', tone: 'error' },
+  REGEAR_DEATH: { label: 'audit.entity.REGEAR_DEATH', tone: 'warning' },
+  REGEAR_SETTINGS: { label: 'audit.entity.REGEAR_SETTINGS', tone: 'warning' },
+  PROGRESSION_SETTINGS: { label: 'audit.entity.PROGRESSION_SETTINGS', tone: 'info' },
+  PROGRESSION_SEASON: { label: 'audit.entity.PROGRESSION_SEASON', tone: 'info' },
+  PROGRESSION_ACCOUNT: { label: 'audit.entity.PROGRESSION_ACCOUNT', tone: 'info' },
+  USER_WARN: { label: 'audit.entity.USER_WARN', tone: 'warning' },
+  WARN_ESCALATION: { label: 'audit.entity.WARN_ESCALATION', tone: 'warning' },
+  GUILD_SETTINGS: { label: 'audit.entity.GUILD_SETTINGS', tone: 'neutral' },
+  ROLE: { label: 'audit.entity.ROLE', tone: 'info' },
+} as const satisfies Record<string, { label: TranslationKey; tone: ChipTone }>;
+
+const ACTION_FILTERS = Object.keys(ACTION_LABELS) as (keyof typeof ACTION_LABELS)[];
+const ENTITY_FILTERS = Object.keys(ENTITY_AREAS) as (keyof typeof ENTITY_AREAS)[];
+
+/** Period presets; `custom` shows the from/to date inputs. */
+type Period = 'any' | 'today' | '7d' | '30d' | 'custom';
+
+const PERIODS: readonly { value: Period; label: TranslationKey }[] = [
+  { value: 'any', label: 'audit.period.any' },
+  { value: 'today', label: 'audit.period.today' },
+  { value: '7d', label: 'audit.period.7d' },
+  { value: '30d', label: 'audit.period.30d' },
+  { value: 'custom', label: 'audit.period.custom' },
+];
+
+const PERIOD_DAYS: Record<'today' | '7d' | '30d', number> = { today: 1, '7d': 7, '30d': 30 };
 
 /** Debounce for the search box, so typing does not fire one request per key. */
 const SEARCH_DEBOUNCE_MS = 300;
 
+function isPeriod(value: string | null): value is Period {
+  return PERIODS.some((period) => period.value === value);
+}
+
+/** `YYYY-MM-DD` of the local day `daysBack` days before today. */
+function localDay(daysBack: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() - daysBack);
+  const month = String(day.getMonth() + 1).padStart(2, '0');
+  const date = String(day.getDate()).padStart(2, '0');
+  return `${day.getFullYear()}-${month}-${date}`;
+}
+
+/**
+ * Audit log: every change made by people or the bot.
+ *
+ * Filters (actor, area, action, period, plus a search) above one server-paged table of
+ * when, who, what and area. "What" is the action in plain words with its target; each row's
+ * recorded details open in a dialog.
+ */
 @Component({
   selector: 'app-audit',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,28 +136,41 @@ const SEARCH_DEBOUNCE_MS = 300;
       display: block;
       min-width: 0;
     }
-    .audit-page {
-      display: flex;
-      min-width: 0;
-      flex-direction: column;
-      gap: var(--page-gap, 1rem);
-    }
-    .audit-page > app-page-stack {
-      min-width: 0;
-    }
     .audit-link {
-      color: var(--color-primary);
+      color: var(--color-text-secondary);
+      font-weight: 500;
       text-decoration: none;
     }
     .audit-link:hover {
+      color: var(--color-text);
       text-decoration: underline;
     }
-    .audit-action {
+    .audit-who {
+      color: var(--color-text-secondary);
+      font-weight: 500;
+    }
+    .audit-what {
+      display: grid;
+      gap: 0.125rem;
+      min-width: 0;
+    }
+    .audit-what__text {
+      color: var(--color-text);
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+    .audit-what__target {
+      color: var(--color-text-muted);
+      font-size: var(--ui-text-sm);
+    }
+    .audit-code {
       font-family: var(--font-mono);
       font-size: var(--ui-text-sm);
       overflow-wrap: anywhere;
     }
     .audit-time {
+      color: var(--color-text);
+      font-weight: 600;
       white-space: nowrap;
     }
     .audit-facts {
@@ -144,7 +196,8 @@ const SEARCH_DEBOUNCE_MS = 300;
       overflow: auto;
       padding: 0.75rem;
       border: 1px solid var(--color-border);
-      border-radius: var(--radius-sm);
+      border-radius: var(--radius-inputs);
+      background: var(--color-surface-2);
       font-family: var(--font-mono);
       font-size: var(--ui-text-sm);
       white-space: pre-wrap;
@@ -160,70 +213,71 @@ const SEARCH_DEBOUNCE_MS = 300;
     JsonPipe,
     Icon,
     RouterLink,
-    TooltipDirective,
     FilterBar,
     SearchableSelect,
     Dialog,
   ],
   template: `
-    <div class="audit-page">
-      <app-page-header [title]="t('audit.title')" [subtitle]="t('audit.subtitle')">
-        <button
-          type="button"
-          class="btn btn--outline btn--sm"
-          [disabled]="loading()"
-          (click)="refreshNow()"
-          [appTooltip]="t('common.refreshNow')"
-          tooltipPosition="bottom"
-        >
-          <app-icon name="refresh" size="0.875rem" />
-          {{ t('common.refreshNow') }}
-        </button>
-      </app-page-header>
+    <app-page-header [title]="t('audit.title')" [subtitle]="t('audit.subtitle')">
+      <button type="button" class="btn btn--soft" [disabled]="loading()" (click)="refreshNow()">
+        <app-icon name="refresh" size="1rem" />
+        {{ t('common.refreshNow') }}
+      </button>
+    </app-page-header>
 
-      <app-page-stack>
-        <app-filter-bar
-          [searchLabel]="t('audit.filter.search')"
-          [searchPlaceholder]="t('audit.filter.searchPlaceholder')"
-          [query]="search()"
-          [activeCount]="activeFacetCount()"
-          (queryChange)="onSearch($event)"
-          (clear)="clearFilters()"
-        >
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('audit.filter.action') }}</span>
-            <select class="select select--sm" [value]="actionFilter()" (change)="onActionChange($event)">
-              <option value="">{{ t('audit.filter.allActions') }}</option>
-              @for (value of actionFilters; track value) {
-                <option [value]="value">{{ value }}</option>
-              }
-            </select>
-          </label>
+    <app-page-stack>
+      <app-filter-bar
+        [searchLabel]="t('audit.filter.search')"
+        [searchPlaceholder]="t('audit.filter.searchPlaceholder')"
+        [query]="search()"
+        [activeCount]="activeFacetCount()"
+        (queryChange)="onSearch($event)"
+        (clear)="clearFilters()"
+      >
+        <div class="filter-field">
+          <span class="filter-field__label">{{ t('audit.who') }}</span>
+          <app-searchable-select
+            [options]="actorOptions()"
+            [value]="actorFilter()"
+            [emptyLabel]="t('audit.filter.anyActor')"
+            [searchPlaceholder]="t('common.search')"
+            [noMatchesLabel]="t('picker.noMatches')"
+            [emptyOptionsLabel]="t('picker.empty')"
+            [ariaLabel]="t('audit.filter.actor')"
+            (valueChange)="onActorChange($event)"
+          />
+        </div>
 
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('audit.filter.entity') }}</span>
-            <select class="select select--sm" [value]="entityFilter()" (change)="onEntityChange($event)">
-              <option value="">{{ t('audit.filter.allEntities') }}</option>
-              @for (value of entityFilters; track value) {
-                <option [value]="value">{{ value }}</option>
-              }
-            </select>
-          </label>
+        <label class="filter-field">
+          <span class="filter-field__label">{{ t('audit.area') }}</span>
+          <select class="select select--sm" [value]="entityFilter()" (change)="onEntityChange($event)">
+            <option value="">{{ t('audit.filter.allAreas') }}</option>
+            @for (value of entityFilters; track value) {
+              <option [value]="value">{{ t(entityAreas[value].label) }}</option>
+            }
+          </select>
+        </label>
 
-          <div class="filter-field">
-            <span class="filter-field__label">{{ t('audit.filter.actor') }}</span>
-            <app-searchable-select
-              [options]="actorOptions()"
-              [value]="actorFilter()"
-              [emptyLabel]="t('audit.filter.anyActor')"
-              [searchPlaceholder]="t('common.search')"
-              [noMatchesLabel]="t('picker.noMatches')"
-              [emptyOptionsLabel]="t('picker.empty')"
-              [ariaLabel]="t('audit.filter.actor')"
-              (valueChange)="onActorChange($event)"
-            />
-          </div>
+        <label class="filter-field">
+          <span class="filter-field__label">{{ t('audit.filter.action') }}</span>
+          <select class="select select--sm" [value]="actionFilter()" (change)="onActionChange($event)">
+            <option value="">{{ t('audit.filter.allActions') }}</option>
+            @for (value of actionFilters; track value) {
+              <option [value]="value">{{ t(actionLabels[value]) }}</option>
+            }
+          </select>
+        </label>
 
+        <label class="filter-field">
+          <span class="filter-field__label">{{ t('audit.filter.period') }}</span>
+          <select class="select select--sm" [value]="period()" (change)="onPeriodChange($event)">
+            @for (option of periods; track option.value) {
+              <option [value]="option.value">{{ t(option.label) }}</option>
+            }
+          </select>
+        </label>
+
+        @if (period() === 'custom') {
           <label class="filter-field">
             <span class="filter-field__label">{{ t('audit.filter.from') }}</span>
             <input type="date" class="input input--sm" [value]="dateFrom()" (change)="onDateChange('from', $event)" />
@@ -233,76 +287,94 @@ const SEARCH_DEBOUNCE_MS = 300;
             <span class="filter-field__label">{{ t('audit.filter.to') }}</span>
             <input type="date" class="input input--sm" [value]="dateTo()" (change)="onDateChange('to', $event)" />
           </label>
+        }
 
-          @if (dateFrom() || dateTo()) {
-            <p class="hint">{{ t('audit.filter.dateHint') }}</p>
-          }
-        </app-filter-bar>
+        @if (period() !== 'any') {
+          <p class="hint">{{ t('audit.filter.dateHint') }}</p>
+        }
+      </app-filter-bar>
 
-        <app-data-table
-          [columns]="columns"
-          [rows]="visibleLogs()"
-          [loading]="loading()"
-          [error]="loadFailed()"
-          (retry)="load()"
-          [trackBy]="trackById"
-          [serverMode]="true"
-          [hideSearch]="true"
-          [totalItems]="totalItems()"
-          [pageSize]="20"
-          [ariaLabel]="t('audit.title')"
-          mobileLayout="stack"
-          emptyIcon="activity"
-          exportFileName="audit-log"
-          [exportRows]="exportAll"
-          (pageChange)="onTableChange($event)"
-        >
-          <ng-template dataTableCell="created_at" let-row>
-            <time class="audit-time num" [attr.datetime]="row.created_at">{{ row.created_at | date: 'short' }}</time>
-          </ng-template>
-          <ng-template dataTableCell="user" let-row>
-            @if (row.user_id) {
-              <a class="audit-link" [routerLink]="['/users', row.user_id]">{{ actorName(row) }}</a>
-            } @else {
-              <span class="hint">{{ t('audit.system') }}</span>
-            }
-          </ng-template>
-          <ng-template dataTableCell="action" let-row>
-            <code class="audit-action">{{ row.action }}</code>
-          </ng-template>
-          <ng-template dataTableCell="entity" let-row>
-            <span>{{ targetLabel(row) }}</span>
-          </ng-template>
-          <ng-template dataTableCell="details" let-row>
-            @if (row.details) {
-              <button type="button" class="btn btn--ghost btn--sm" (click)="selected.set(row)">
-                {{ t('audit.details') }}
-              </button>
-            }
-          </ng-template>
-        </app-data-table>
-      </app-page-stack>
-
-      @if (selected(); as row) {
-        <app-dialog [title]="t('audit.detailsTitle')" size="lg" (closed)="selected.set(null)">
-          <dl class="audit-facts">
-            <dt>{{ t('audit.date') }}</dt>
-            <dd>{{ row.created_at | date: 'medium' }}</dd>
-            <dt>{{ t('audit.actor') }}</dt>
-            <dd>{{ row.user_id ? actorName(row) : t('audit.system') }}</dd>
-            <dt>{{ t('audit.action') }}</dt>
-            <dd><code class="audit-action">{{ row.action }}</code></dd>
-            <dt>{{ t('audit.target') }}</dt>
-            <dd>{{ targetLabel(row) }}</dd>
-          </dl>
-          @if (row.details) {
-            <pre class="audit-json">{{ row.details | json }}</pre>
+      <app-data-table
+        [columns]="columns"
+        [rows]="visibleLogs()"
+        [loading]="loading()"
+        [error]="loadFailed()"
+        (retry)="load()"
+        [trackBy]="trackById"
+        [serverMode]="true"
+        [hideSearch]="true"
+        [totalItems]="totalItems()"
+        [pageSize]="20"
+        [ariaLabel]="t('audit.title')"
+        mobileLayout="stack"
+        emptyIcon="activity"
+        exportFileName="audit-log"
+        [exportRows]="exportAll"
+        (pageChange)="onTableChange($event)"
+      >
+        <ng-template dataTableCell="created_at" let-row>
+          <time class="audit-time" [attr.datetime]="row.created_at" [attr.title]="row.created_at | date: 'medium'">
+            {{ relativeTime(row.created_at) }}
+          </time>
+        </ng-template>
+        <ng-template dataTableCell="user" let-row>
+          @if (row.user_id) {
+            <a class="audit-link" [routerLink]="['/users', row.user_id]">{{ actorName(row) }}</a>
           } @else {
-            <p class="hint">{{ t('audit.noDetails') }}</p>
+            <span class="audit-who">{{ t('audit.system') }}</span>
           }
-        </app-dialog>
-      }
-    </div>
+        </ng-template>
+        <ng-template dataTableCell="action" let-row>
+          <span class="audit-what">
+            @if (actionLabel(row.action); as label) {
+              <span class="audit-what__text">{{ label }}</span>
+            } @else {
+              <code class="audit-code">{{ row.action }}</code>
+            }
+            @if (targetLabel(row) !== '-') {
+              <span class="audit-what__target">{{ targetLabel(row) }}</span>
+            }
+          </span>
+        </ng-template>
+        <ng-template dataTableCell="entity" let-row>
+          @if (areaOf(row); as area) {
+            <span class="chip" [class]="'chip--' + area.tone">{{ t(area.label) }}</span>
+          } @else if (row.entity_type) {
+            <span class="chip chip--neutral">{{ row.entity_type }}</span>
+          }
+        </ng-template>
+        <ng-template dataTableCell="details" let-row>
+          @if (row.details) {
+            <button type="button" class="btn btn--ghost btn--sm" (click)="selected.set(row)">
+              {{ t('audit.details') }}
+            </button>
+          }
+        </ng-template>
+      </app-data-table>
+    </app-page-stack>
+
+    @if (selected(); as row) {
+      <app-dialog [title]="t('audit.detailsTitle')" size="lg" (closed)="selected.set(null)">
+        <dl class="audit-facts">
+          <dt>{{ t('audit.when') }}</dt>
+          <dd>{{ row.created_at | date: 'medium' }}</dd>
+          <dt>{{ t('audit.who') }}</dt>
+          <dd>{{ row.user_id ? actorName(row) : t('audit.system') }}</dd>
+          <dt>{{ t('audit.what') }}</dt>
+          <dd>
+            {{ actionLabel(row.action) }}
+            <code class="audit-code">{{ row.action }}</code>
+          </dd>
+          <dt>{{ t('audit.target') }}</dt>
+          <dd>{{ targetLabel(row) }}</dd>
+        </dl>
+        @if (row.details) {
+          <pre class="audit-json">{{ row.details | json }}</pre>
+        } @else {
+          <p class="hint">{{ t('audit.noDetails') }}</p>
+        }
+      </app-dialog>
+    }
   `,
 })
 export class Audit {
@@ -315,6 +387,9 @@ export class Audit {
 
   protected readonly actionFilters = ACTION_FILTERS;
   protected readonly entityFilters = ENTITY_FILTERS;
+  protected readonly actionLabels = ACTION_LABELS;
+  protected readonly entityAreas = ENTITY_AREAS;
+  protected readonly periods = PERIODS;
 
   protected readonly logs = signal<AuditLog[]>([]);
   protected readonly totalItems = signal(0);
@@ -331,17 +406,14 @@ export class Audit {
   protected readonly actorFilter = signal(this.initialParams.get('actor') ?? '');
   protected readonly dateFrom = signal(this.initialParams.get('from') ?? '');
   protected readonly dateTo = signal(this.initialParams.get('to') ?? '');
+  /** A shared link with only `from`/`to` opens on the custom range. */
+  protected readonly period = signal<Period>(this.initialPeriod());
 
   protected readonly activeFacetCount = computed(
     () =>
-      [
-        this.search(),
-        this.actionFilter(),
-        this.entityFilter(),
-        this.actorFilter(),
-        this.dateFrom(),
-        this.dateTo(),
-      ].filter((value) => value.trim() !== '').length,
+      [this.search(), this.actionFilter(), this.entityFilter(), this.actorFilter()].filter(
+        (value) => value.trim() !== '',
+      ).length + (this.period() === 'any' ? 0 : 1),
   );
 
   protected readonly actorOptions = computed<SearchableSelectOption[]>(() =>
@@ -352,13 +424,26 @@ export class Audit {
     () => new Map(this.members().map((member) => [member.id, member.username])),
   );
 
+  /** Inclusive local-day range of the chosen period; empty strings mean open-ended. */
+  private readonly range = computed(() => {
+    const period = this.period();
+    if (period === 'any') {
+      return { from: '', to: '' };
+    }
+    if (period === 'custom') {
+      return { from: this.dateFrom(), to: this.dateTo() };
+    }
+    return { from: localDay(PERIOD_DAYS[period] - 1), to: '' };
+  });
+
   /**
-   * The API has no date-range parameter, so the date facets narrow the rows already loaded
-   * for the current page. The filter bar hint says so.
+   * The API has no date-range parameter, so the period narrows the rows already loaded for the
+   * current page. The filter bar says so.
    */
   protected readonly visibleLogs = computed(() => {
-    const from = this.dateFrom() ? Date.parse(`${this.dateFrom()}T00:00:00`) : null;
-    const to = this.dateTo() ? Date.parse(`${this.dateTo()}T23:59:59.999`) : null;
+    const { from: fromDay, to: toDay } = this.range();
+    const from = fromDay ? Date.parse(`${fromDay}T00:00:00`) : null;
+    const to = toDay ? Date.parse(`${toDay}T23:59:59.999`) : null;
     if (from === null && to === null) {
       return this.logs();
     }
@@ -383,26 +468,27 @@ export class Audit {
   protected readonly columns: readonly DataTableColumn<AuditLog>[] = [
     {
       key: 'created_at',
-      label: 'audit.date',
+      label: 'audit.when',
       sortable: true,
       accessor: (log) => log.created_at,
     },
     {
       key: 'user',
-      label: 'audit.actor',
+      label: 'audit.who',
       sortable: true,
       accessor: (log) => String(log.user_id || ''),
       exportValue: (log) => this.actorName(log),
     },
     {
       key: 'action',
-      label: 'audit.action',
+      label: 'audit.what',
       sortable: true,
       accessor: (log) => log.action,
+      exportValue: (log) => log.action,
     },
     {
       key: 'entity',
-      label: 'audit.target',
+      label: 'audit.area',
       sortable: true,
       accessor: (log) => log.entity_type || '',
       exportValue: (log) => this.targetLabel(log),
@@ -441,15 +527,55 @@ export class Audit {
     return this.memberNames().get(log.user_id) ?? this.t('audit.userId', { id: log.user_id });
   }
 
+  /** The action in plain words, or `null` for a code this page does not know yet. */
+  protected actionLabel(action: string): string | null {
+    const key = (ACTION_LABELS as Record<string, TranslationKey>)[action];
+    return key ? this.t(key) : null;
+  }
+
+  protected areaOf(log: AuditLog): { label: TranslationKey; tone: ChipTone } | null {
+    if (!log.entity_type) {
+      return null;
+    }
+    return (ENTITY_AREAS as Record<string, { label: TranslationKey; tone: ChipTone }>)[log.entity_type] ?? null;
+  }
+
   protected targetLabel(log: AuditLog): string {
     const parts: string[] = [];
     if (log.entity_type) {
-      parts.push(`${log.entity_type}${log.entity_id != null ? ` #${log.entity_id}` : ''}`);
+      const area = this.areaOf(log);
+      const name = area ? this.t(area.label) : log.entity_type;
+      parts.push(`${name}${log.entity_id != null ? ` #${log.entity_id}` : ''}`);
     }
     if (log.split_id != null) {
       parts.push(this.t('audit.splitId', { id: log.split_id }));
     }
     return parts.length ? parts.join(' · ') : '-';
+  }
+
+  /** "3 min ago", "yesterday", then a short date once the entry is a week old. */
+  protected relativeTime(value: string): string {
+    const time = Date.parse(value);
+    if (Number.isNaN(time)) {
+      return value;
+    }
+    const locale = this.translate.locale();
+    const seconds = Math.round((time - Date.now()) / 1000);
+    const abs = Math.abs(seconds);
+    const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+    if (abs < 60) {
+      return format.format(seconds, 'second');
+    }
+    if (abs < 3600) {
+      return format.format(Math.round(seconds / 60), 'minute');
+    }
+    if (abs < 86_400) {
+      return format.format(Math.round(seconds / 3600), 'hour');
+    }
+    if (abs < 7 * 86_400) {
+      return format.format(Math.round(seconds / 86_400), 'day');
+    }
+    return new Date(time).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
   }
 
   protected onSearch(value: string): void {
@@ -478,6 +604,16 @@ export class Audit {
     this.applyServerFilters();
   }
 
+  protected onPeriodChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.period.set(isPeriod(value) ? value : 'any');
+    if (this.period() !== 'custom') {
+      this.dateFrom.set('');
+      this.dateTo.set('');
+    }
+    this.syncUrl();
+  }
+
   protected onDateChange(which: 'from' | 'to', event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     if (which === 'from') {
@@ -497,6 +633,7 @@ export class Audit {
     this.actionFilter.set('');
     this.entityFilter.set('');
     this.actorFilter.set('');
+    this.period.set('any');
     this.dateFrom.set('');
     this.dateTo.set('');
     this.applyServerFilters();
@@ -507,6 +644,14 @@ export class Audit {
     void this.load();
   }
 
+  private initialPeriod(): Period {
+    const value = this.initialParams.get('period');
+    if (isPeriod(value)) {
+      return value;
+    }
+    return this.initialParams.get('from') || this.initialParams.get('to') ? 'custom' : 'any';
+  }
+
   /** Filters that the server understands restart at page 1 and reload. */
   private applyServerFilters(): void {
     this.tableQuery.update((query) => ({ ...query, page: 1 }));
@@ -515,6 +660,7 @@ export class Audit {
   }
 
   private syncUrl(): void {
+    const custom = this.period() === 'custom';
     void this.router.navigate([], {
       relativeTo: this.route,
       replaceUrl: true,
@@ -524,8 +670,9 @@ export class Audit {
         action: this.actionFilter() || null,
         entity: this.entityFilter() || null,
         actor: this.actorFilter() || null,
-        from: this.dateFrom() || null,
-        to: this.dateTo() || null,
+        period: this.period() === 'any' ? null : this.period(),
+        from: (custom && this.dateFrom()) || null,
+        to: (custom && this.dateTo()) || null,
         page: null,
       },
     });
@@ -548,10 +695,7 @@ export class Audit {
     const query = this.tableQuery();
     return fetchAllPages((page, limit) =>
       firstValueFrom(
-        this.api.get<PaginatedData<AuditLog>>(
-          'api/audit',
-          this.logParams(query, page, limit),
-        ),
+        this.api.get<PaginatedData<AuditLog>>('api/audit', this.logParams(query, page, limit)),
       ),
     );
   };

@@ -6,7 +6,6 @@ import type {
   AutoRoleSettingsView,
   DiscordChannelKind,
   DiscordChannelView,
-  DiscordLocale,
   DiscordRoleView,
   GuildSettingsView,
   UpdateAutoRoleRequest,
@@ -18,17 +17,18 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { ErrorState } from '../../shared/components/error-state/error-state';
+import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
 import { Select } from '../../shared/components/select/select';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import {
   channelSelectOptions,
   roleSelectOptions,
   tagSelectOptions,
 } from '../../shared/discord/discord-options';
+import { ADMIN_SETTINGS_STYLES } from './admin-settings.styles';
 
 interface DiscordSettingsDraft {
   discord_events_channel_id: string;
@@ -49,15 +49,15 @@ interface DiscordSettingsDraft {
   discord_split_not_completed_tag_id: string;
   discord_split_lost_tag_id: string;
   discord_event_voice_category_id: string;
-  discord_event_timezone: string;
   default_split_fee: string;
   market_tax_percent: string;
   city_split_fee: string;
   hideout_split_fee: string;
   discord_bank_log_channel_id: string;
   bank_log_seller_accounts: string;
-  discord_locale: DiscordLocale;
 }
+
+type DraftKey = keyof DiscordSettingsDraft;
 
 /** Read-only reminder state of the Albion bank log, shown beside its fields and never sent back. */
 interface BankLogStatus {
@@ -67,6 +67,27 @@ interface BankLogStatus {
 
 /** Whether the bot could read the server's channels and roles on the last attempt. */
 type ConnectionState = 'checking' | 'connected' | 'disconnected';
+
+/** A setting row whose control is a Discord channel picker. */
+interface ChannelField {
+  readonly key: DraftKey;
+  readonly label: TranslationKey;
+  readonly hint?: TranslationKey;
+  readonly kinds: DiscordChannelKind[];
+}
+
+/** A setting row whose control is a forum tag picker. */
+interface TagField {
+  readonly key: DraftKey;
+  readonly label: TranslationKey;
+}
+
+/** A percentage setting of the split economics. */
+interface FeeField {
+  readonly key: DraftKey;
+  readonly label: TranslationKey;
+  readonly hint?: TranslationKey;
+}
 
 const EMPTY_GUILD_SETTINGS_DRAFT: DiscordSettingsDraft = {
   discord_events_channel_id: '',
@@ -87,29 +108,68 @@ const EMPTY_GUILD_SETTINGS_DRAFT: DiscordSettingsDraft = {
   discord_split_not_completed_tag_id: '',
   discord_split_lost_tag_id: '',
   discord_event_voice_category_id: '',
-  discord_event_timezone: 'Europe/Rome',
   default_split_fee: '15',
   market_tax_percent: '6',
   city_split_fee: '15',
   hideout_split_fee: '15',
   discord_bank_log_channel_id: '',
   bank_log_seller_accounts: '',
-  discord_locale: 'auto',
 };
 
-const EVENT_TAG_FIELDS = [
+/** The design's "Channels" card: every text channel the bot posts to. */
+const CHANNEL_FIELDS: readonly ChannelField[] = [
+  {
+    key: 'discord_events_channel_id',
+    label: 'admin.discord.eventsChannel',
+    hint: 'admin.discord.eventsChannelHint',
+    kinds: ['text'],
+  },
+  {
+    key: 'discord_battles_channel_id',
+    label: 'admin.discord.battlesChannel',
+    hint: 'admin.discord.battlesChannelHint',
+    kinds: ['text'],
+  },
+  {
+    key: 'discord_flash_mass_channel_id',
+    label: 'admin.discord.flashMassChannel',
+    hint: 'admin.discord.flashMassChannelHint',
+    kinds: ['text'],
+  },
+  {
+    key: 'discord_transaction_spam_channel_id',
+    label: 'admin.discord.transactionSpamChannel',
+    hint: 'admin.discord.transactionSpamChannelHint',
+    kinds: ['text'],
+  },
+  {
+    key: 'discord_audit_log_channel_id',
+    label: 'admin.discord.auditLogChannel',
+    hint: 'admin.discord.auditLogChannelHint',
+    kinds: ['text'],
+  },
+];
+
+const EVENT_TAG_FIELDS: readonly TagField[] = [
   { key: 'discord_event_scheduled_tag_id', label: 'events.status.scheduled' },
   { key: 'discord_event_live_tag_id', label: 'events.status.live' },
   { key: 'discord_event_cta_tag_id', label: 'events.call_to_arms' },
   { key: 'discord_event_flash_tag_id', label: 'events.flashMass' },
-] as const;
+];
 
-const SPLIT_TAG_FIELDS = [
-  'discord_split_pending_tag_id',
-  'discord_split_completed_tag_id',
-  'discord_split_not_completed_tag_id',
-  'discord_split_lost_tag_id',
-] as const;
+const SPLIT_TAG_FIELDS: readonly TagField[] = [
+  { key: 'discord_split_pending_tag_id', label: 'admin.discord.splitPendingTag' },
+  { key: 'discord_split_completed_tag_id', label: 'admin.discord.splitCompletedTag' },
+  { key: 'discord_split_not_completed_tag_id', label: 'admin.discord.splitNotCompletedTag' },
+  { key: 'discord_split_lost_tag_id', label: 'admin.discord.splitLostTag' },
+];
+
+const FEE_FIELDS: readonly FeeField[] = [
+  { key: 'default_split_fee', label: 'admin.split.defaultFee', hint: 'admin.split.defaultFeeHint' },
+  { key: 'market_tax_percent', label: 'admin.split.marketTax', hint: 'admin.split.marketTaxHint' },
+  { key: 'city_split_fee', label: 'admin.split.cityFee', hint: 'admin.split.locationFeeHint' },
+  { key: 'hideout_split_fee', label: 'admin.split.hideoutFee', hint: 'admin.split.locationFeeHint' },
+];
 
 const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
   missing_channel: 'admin.bankLog.reminderError.missingChannel',
@@ -119,525 +179,392 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
 };
 
 /**
- * Discord integration settings: connection state, the channels the bot posts to,
- * the split forum, notification copies and the roles it assigns. One form, one save.
+ * Discord settings: where the bot posts and which roles it uses.
+ *
+ * A connection banner, then cards of setting rows (label and hint on the left, picker on the
+ * right): channels, event announcements, loot splits, the Albion bank log and roles. One form,
+ * one Save in the header. The guild's message language and time zone live on the General page.
  */
 @Component({
   selector: 'app-admin-discord',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, Loading, PageHeader, PageStack, RouterLink, SearchableSelect, Select, StatusChip],
-  styles: `
-    .discord-save-bar {
-      position: sticky;
-      bottom: 0;
-      z-index: 2;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.75rem 1rem;
-      background: var(--color-surface);
-      border-top: 1px solid var(--color-border);
-    }
-    .discord-field-grid {
-      display: grid;
-      gap: 1rem;
-    }
-    @media (min-width: 40rem) {
-      .discord-field-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+  imports: [ErrorState, Icon, Loading, PageHeader, PageStack, RouterLink, SearchableSelect, Select],
+  styles: [
+    ADMIN_SETTINGS_STYLES,
+    `
+      .discord-form {
+        display: grid;
+        gap: var(--page-gap, 2rem);
       }
-      .discord-field-wide {
-        grid-column: 1 / -1;
+      .fee-input {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
       }
-    }
-  `,
+      .fee-input .input {
+        font-variant-numeric: tabular-nums;
+      }
+      .fee-input__unit {
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .reminder-warning {
+        margin: 0;
+        padding: 0.75rem 1rem;
+        border: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent);
+        border-radius: var(--radius-inputs);
+        background: color-mix(in srgb, var(--color-warning) 7%, transparent);
+        color: var(--color-text);
+        font-size: 0.875rem;
+      }
+      .text-link {
+        color: var(--color-primary);
+        font-size: 0.875rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .text-link:hover {
+        text-decoration: underline;
+      }
+    `,
+  ],
   template: `
-    <app-page-header [title]="t('admin.discord.title')" [subtitle]="t('admin.discord.hint')" />
+    <app-page-header [title]="t('admin.discord.title')" [subtitle]="t('admin.discord.hint')">
+      @if (canManageDiscordSettings() || canManageAutoRole()) {
+        <button
+          type="submit"
+          form="discord-form"
+          class="btn btn--primary"
+          [disabled]="saving() || pageLoading() || loadError()"
+        >
+          <app-icon name="check" size="1.125rem" />
+          {{ t('admin.discord.save') }}
+        </button>
+      }
+    </app-page-header>
 
     <app-page-stack>
-    @if (pageLoading()) {
-      <app-loading variant="detail" />
-    } @else if (loadError()) {
-      <app-error-state [message]="t('admin.discord.loadFailed')" [retryLabel]="t('common.retry')" (retry)="reload()" />
-    } @else {
-      <form class="flex flex-col gap-[var(--page-gap,1.5rem)]" (submit)="save($event)">
+      @if (pageLoading()) {
+        <app-loading variant="detail" />
+      } @else if (loadError()) {
+        <app-error-state [message]="t('admin.discord.loadFailed')" [retryLabel]="t('common.retry')" (retry)="reload()" />
+      } @else {
         @if (canManageDiscordSettings() || canManageAutoRole()) {
-          <section class="card p-5" aria-labelledby="discord-connection-title">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="grid max-w-2xl gap-1">
-                <h2 id="discord-connection-title" class="section-title">{{ t('admin.discord.sectionConnection') }}</h2>
-                <p class="hint">{{ t('admin.discord.connectionHint') }}</p>
-              </div>
-              <app-status-chip
-                [value]="connection()"
-                [toneOverride]="connectionTone()"
-                [label]="connectionLabel()"
-              />
+          <section
+            class="banner"
+            [class.banner--success]="connection() === 'connected'"
+            [class.banner--warning]="connection() === 'disconnected'"
+            aria-labelledby="discord-connection-title"
+          >
+            <h2 id="discord-connection-title" class="sr-only">{{ t('admin.discord.sectionConnection') }}</h2>
+            <app-icon class="banner__icon" [name]="connectionIcon()" size="1.375rem" />
+            <div class="banner__body" role="status" aria-live="polite">
+              <p class="banner__title">{{ connectionLabel() }}</p>
+              <p class="banner__text">{{ connectionText() }}</p>
             </div>
             @if (connection() === 'disconnected') {
-              <div class="mt-4 flex flex-wrap items-center gap-3">
-                <p class="hint max-w-2xl" role="status">{{ t('admin.discord.connectionFailed') }}</p>
-                <button type="button" class="btn btn--outline btn--sm" [disabled]="catalogLoading()" (click)="retryConnection()">
-                  {{ t('common.retry') }}
-                </button>
-              </div>
+              <button type="button" class="btn btn--soft" [disabled]="catalogLoading()" (click)="retryConnection()">
+                <app-icon name="refresh" size="1rem" />
+                {{ t('common.retry') }}
+              </button>
             }
           </section>
         }
 
-        @if (canManageDiscordSettings()) {
-          <section class="card p-5" aria-labelledby="discord-language-title">
-            <h2 id="discord-language-title" class="section-title">{{ t('admin.discord.sectionLanguage') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionLanguageHint') }}</p>
-            <label class="block max-w-xl">
-              <span class="label">{{ t('admin.discord.locale') }}</span>
-              <app-select class="mt-1" [options]="localeOptions()"
-                [value]="guildSettingsDraft().discord_locale"
-                [ariaLabel]="t('admin.discord.locale')"
-                (valueChange)="setLocale($event)" />
-              <span class="hint mt-1 block">{{ t('admin.discord.localeHint') }}</span>
-            </label>
-          </section>
+        <form id="discord-form" class="discord-form" (submit)="save($event)">
+          @if (canManageDiscordSettings()) {
+            <section class="set-card" aria-labelledby="discord-channels-title">
+              <div class="set-head">
+                <h2 id="discord-channels-title" class="set-head__title">{{ t('admin.discord.sectionChannels') }}</h2>
+              </div>
+              @for (field of channelFields; track field.key) {
+                <div class="set-row">
+                  <div class="set-row__text">
+                    <span class="set-row__label">{{ t(field.label) }}</span>
+                    @if (field.hint) {
+                      <p class="set-row__hint">{{ t(field.hint) }}</p>
+                    }
+                  </div>
+                  <div class="set-row__control">
+                    <app-searchable-select
+                      [options]="channelOptions(field.kinds, draft()[field.key])"
+                      [value]="draft()[field.key]"
+                      [emptyLabel]="t('admin.discord.placeholder')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t(field.label)"
+                      (valueChange)="setDraftValue(field.key, $event)"
+                    />
+                  </div>
+                </div>
+              }
+            </section>
 
-          <section class="card p-5" aria-labelledby="discord-events-title">
-            <h2 id="discord-events-title" class="section-title">{{ t('admin.discord.sectionEvents') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionEventsHint') }}</p>
-            <div class="discord-field-grid">
-              <label>
-                <span class="label">{{ t('admin.discord.eventsChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], guildSettingsDraft().discord_events_channel_id)"
-                  [value]="guildSettingsDraft().discord_events_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.eventsChannel')"
-                  (valueChange)="setDraftValue('discord_events_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.eventsChannelHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.battlesChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], guildSettingsDraft().discord_battles_channel_id)"
-                  [value]="guildSettingsDraft().discord_battles_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.battlesChannel')"
-                  (valueChange)="setDraftValue('discord_battles_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.battlesChannelHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.flashMassChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], guildSettingsDraft().discord_flash_mass_channel_id)"
-                  [value]="guildSettingsDraft().discord_flash_mass_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.flashMassChannel')"
-                  (valueChange)="setDraftValue('discord_flash_mass_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.flashMassChannelHint') }}</span>
-              </label>
-              <label class="discord-field-wide">
-                <span class="label">{{ t('events.discordDelivery.label') }}</span>
-                <app-select class="mt-1" [options]="eventDeliveryOptions()"
-                  [value]="guildSettingsDraft().discord_event_delivery"
-                  [ariaLabel]="t('events.discordDelivery.label')"
-                  (valueChange)="setEventDelivery($event)" />
-              </label>
-              <label class="discord-field-wide">
-                <span class="label">{{ t('events.discordDelivery.forum') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['forum'], guildSettingsDraft().discord_events_forum_channel_id)"
-                  [value]="guildSettingsDraft().discord_events_forum_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('events.discordDelivery.forum')"
-                  (valueChange)="setDraftValue('discord_events_forum_channel_id', $event)"
-                />
-              </label>
-              @for (tagField of eventTagFields; track tagField.key) {
-                <label>
-                  <span class="label">{{ t(tagField.label) }}</span>
+            <section class="set-card" aria-labelledby="discord-events-title">
+              <div class="set-head">
+                <div>
+                  <h2 id="discord-events-title" class="set-head__title">{{ t('admin.discord.sectionEvents') }}</h2>
+                  <p class="set-head__hint">{{ t('admin.discord.sectionEventsHint') }}</p>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span id="discord-delivery-label" class="set-row__label">{{ t('events.discordDelivery.label') }}</span>
+                </div>
+                <div class="set-row__control">
+                  <app-select
+                    [options]="eventDeliveryOptions()"
+                    [value]="draft().discord_event_delivery"
+                    [ariaLabelledBy]="'discord-delivery-label'"
+                    (valueChange)="setEventDelivery($event)"
+                  />
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('events.discordDelivery.forum') }}</span>
+                </div>
+                <div class="set-row__control">
                   <app-searchable-select
-                    class="mt-1 block"
-                    [options]="tagOptions(guildSettingsDraft()[tagField.key])"
-                    [value]="guildSettingsDraft()[tagField.key]"
+                    [options]="channelOptions(['forum'], draft().discord_events_forum_channel_id)"
+                    [value]="draft().discord_events_forum_channel_id"
                     [emptyLabel]="t('admin.discord.placeholder')"
                     [searchPlaceholder]="t('common.search')"
                     [noMatchesLabel]="t('picker.noMatches')"
                     [emptyOptionsLabel]="t('picker.empty')"
                     [loading]="catalogLoading()"
-                    [ariaLabel]="t(tagField.label)"
-                    (valueChange)="setDraftValue(tagField.key, $event)"
+                    [ariaLabel]="t('events.discordDelivery.forum')"
+                    (valueChange)="setDraftValue('discord_events_forum_channel_id', $event)"
                   />
-                </label>
-              }
-              <label class="discord-field-wide">
-                <span class="label">{{ t('admin.discord.eventTimezone') }}</span>
-                <input
-                  class="input mt-1"
-                  type="text"
-                  maxlength="64"
-                  autocomplete="off"
-                  [value]="guildSettingsDraft().discord_event_timezone"
-                  (input)="updateDraftField('discord_event_timezone', $event)"
-                  [attr.aria-label]="t('admin.discord.eventTimezone')"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.eventTimezoneHint') }}</span>
-              </label>
-            </div>
-          </section>
-
-          <section class="card p-5" aria-labelledby="discord-voice-title">
-            <h2 id="discord-voice-title" class="section-title">{{ t('admin.discord.sectionVoice') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionVoiceHint') }}</p>
-            <label class="block max-w-xl">
-              <span class="label">{{ t('admin.discord.eventVoiceCategory') }}</span>
-              <app-searchable-select
-                class="mt-1 block"
-                [options]="channelOptions(['category'], guildSettingsDraft().discord_event_voice_category_id)"
-                [value]="guildSettingsDraft().discord_event_voice_category_id"
-                [emptyLabel]="t('admin.discord.placeholder')"
-                [searchPlaceholder]="t('common.search')"
-                [noMatchesLabel]="t('picker.noMatches')"
-                [emptyOptionsLabel]="t('picker.empty')"
-                [loading]="catalogLoading()"
-                [ariaLabel]="t('admin.discord.eventVoiceCategory')"
-                (valueChange)="setDraftValue('discord_event_voice_category_id', $event)"
-              />
-              <span class="hint mt-1 block">{{ t('admin.discord.eventVoiceCategoryHint') }}</span>
-            </label>
-          </section>
-
-          <section class="card p-5" aria-labelledby="discord-splits-title">
-            <h2 id="discord-splits-title" class="section-title">{{ t('admin.discord.sectionSplits') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionSplitsHint') }}</p>
-            <div class="discord-field-grid">
-              <label class="discord-field-wide">
-                <span class="label">{{ t('admin.discord.splitsForumChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['forum'], guildSettingsDraft().discord_splits_forum_channel_id)"
-                  [value]="guildSettingsDraft().discord_splits_forum_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.splitsForumChannel')"
-                  (valueChange)="setDraftValue('discord_splits_forum_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.splitsForumChannelHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.splitPendingTag') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="tagOptions(guildSettingsDraft().discord_split_pending_tag_id)"
-                  [value]="guildSettingsDraft().discord_split_pending_tag_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [disabled]="!guildSettingsDraft().discord_splits_forum_channel_id"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.splitPendingTag')"
-                  (valueChange)="setDraftValue('discord_split_pending_tag_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.splitTagHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.splitCompletedTag') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="tagOptions(guildSettingsDraft().discord_split_completed_tag_id)"
-                  [value]="guildSettingsDraft().discord_split_completed_tag_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [disabled]="!guildSettingsDraft().discord_splits_forum_channel_id"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.splitCompletedTag')"
-                  (valueChange)="setDraftValue('discord_split_completed_tag_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.splitTagHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.splitNotCompletedTag') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="tagOptions(guildSettingsDraft().discord_split_not_completed_tag_id)"
-                  [value]="guildSettingsDraft().discord_split_not_completed_tag_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [disabled]="!guildSettingsDraft().discord_splits_forum_channel_id"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.splitNotCompletedTag')"
-                  (valueChange)="setDraftValue('discord_split_not_completed_tag_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.splitTagHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.splitLostTag') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="tagOptions(guildSettingsDraft().discord_split_lost_tag_id)"
-                  [value]="guildSettingsDraft().discord_split_lost_tag_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [disabled]="!guildSettingsDraft().discord_splits_forum_channel_id"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.splitLostTag')"
-                  (valueChange)="setDraftValue('discord_split_lost_tag_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.splitTagHint') }}</span>
-              </label>
-              <label class="discord-field-wide">
-                <span class="label">{{ t('admin.split.defaultFee') }}</span>
-                <div class="mt-1 flex max-w-xs items-center gap-2">
-                  <input
-                    class="input mono"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    inputmode="decimal"
-                    [value]="guildSettingsDraft().default_split_fee"
-                    [attr.aria-describedby]="'admin-split-default-fee-hint'"
-                    (input)="updateDraftField('default_split_fee', $event)"
-                  />
-                  <span class="font-mono text-xs">%</span>
-                </div>
-                <span id="admin-split-default-fee-hint" class="hint mt-1 block">
-                  {{ t('admin.split.defaultFeeHint') }}
-                </span>
-              </label>
-              <label class="discord-field-wide">
-                <span class="label">{{ t('admin.split.marketTax') }}</span>
-                <div class="mt-1 flex max-w-xs items-center gap-2">
-                  <input
-                    class="input mono"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    inputmode="decimal"
-                    [value]="guildSettingsDraft().market_tax_percent"
-                    [attr.aria-describedby]="'admin-split-market-tax-hint'"
-                    (input)="updateDraftField('market_tax_percent', $event)"
-                  />
-                  <span class="font-mono text-xs">%</span>
-                </div>
-                <span id="admin-split-market-tax-hint" class="hint mt-1 block">
-                  {{ t('admin.split.marketTaxHint') }}
-                </span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.split.cityFee') }}</span>
-                <div class="mt-1 flex max-w-xs items-center gap-2">
-                  <input
-                    class="input mono"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    inputmode="decimal"
-                    [value]="guildSettingsDraft().city_split_fee"
-                    [attr.aria-describedby]="'admin-split-location-fee-hint'"
-                    (input)="updateDraftField('city_split_fee', $event)"
-                  />
-                  <span class="font-mono text-xs">%</span>
-                </div>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.split.hideoutFee') }}</span>
-                <div class="mt-1 flex max-w-xs items-center gap-2">
-                  <input
-                    class="input mono"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    inputmode="decimal"
-                    [value]="guildSettingsDraft().hideout_split_fee"
-                    [attr.aria-describedby]="'admin-split-location-fee-hint'"
-                    (input)="updateDraftField('hideout_split_fee', $event)"
-                  />
-                  <span class="font-mono text-xs">%</span>
-                </div>
-              </label>
-              <p id="admin-split-location-fee-hint" class="hint discord-field-wide">
-                {{ t('admin.split.locationFeeHint') }}
-              </p>
-            </div>
-          </section>
-
-          <section class="card p-5" aria-labelledby="discord-bank-log-title">
-            <h2 id="discord-bank-log-title" class="section-title">{{ t('admin.bankLog.title') }}</h2>
-            <div class="discord-field-grid mt-4">
-              <label>
-                <span class="label">{{ t('admin.bankLog.reminderChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], guildSettingsDraft().discord_bank_log_channel_id)"
-                  [value]="guildSettingsDraft().discord_bank_log_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.bankLog.reminderChannel')"
-                  (valueChange)="setDraftValue('discord_bank_log_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.bankLog.reminderChannelHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.bankLog.sellerAccounts') }}</span>
-                <input
-                  class="input mt-1"
-                  type="text"
-                  maxlength="500"
-                  autocomplete="off"
-                  placeholder="WeaklingsGM"
-                  [value]="guildSettingsDraft().bank_log_seller_accounts"
-                  [attr.aria-describedby]="'admin-bank-log-sellers-hint'"
-                  (input)="updateDraftField('bank_log_seller_accounts', $event)"
-                />
-                <span id="admin-bank-log-sellers-hint" class="hint mt-1 block">{{ t('admin.bankLog.sellerAccountsHint') }}</span>
-              </label>
-              <div class="discord-field-wide grid gap-2">
-                @if (bankLogStatus().reminderError; as code) {
-                  <p class="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-container)] p-3 text-sm text-[var(--color-text)]" role="status">
-                    {{ reminderErrorText(code) }}
-                  </p>
-                } @else if (bankLogStatus().remindedOn; as day) {
-                  <p class="hint" role="status">{{ lastReminderText(day) }}</p>
-                }
-                <div>
-                  <a [routerLink]="'/admin/bank-log'">{{ t('admin.bankLog.openLog') }}</a>
                 </div>
               </div>
-            </div>
-          </section>
-
-          <section class="card p-5" aria-labelledby="discord-notifications-title">
-            <h2 id="discord-notifications-title" class="section-title">{{ t('admin.discord.sectionNotifications') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionNotificationsHint') }}</p>
-            <div class="discord-field-grid">
-              <label>
-                <span class="label">{{ t('admin.discord.auditLogChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], guildSettingsDraft().discord_audit_log_channel_id)"
-                  [value]="guildSettingsDraft().discord_audit_log_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.auditLogChannel')"
-                  (valueChange)="setDraftValue('discord_audit_log_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.auditLogChannelHint') }}</span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.discord.transactionSpamChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], guildSettingsDraft().discord_transaction_spam_channel_id)"
-                  [value]="guildSettingsDraft().discord_transaction_spam_channel_id"
-                  [emptyLabel]="t('admin.discord.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.discord.transactionSpamChannel')"
-                  (valueChange)="setDraftValue('discord_transaction_spam_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">{{ t('admin.discord.transactionSpamChannelHint') }}</span>
-              </label>
-            </div>
-          </section>
-        }
-
-        @if (canManageDiscordSettings() || canManageAutoRole()) {
-          <section class="card p-5" aria-labelledby="discord-roles-title">
-            <h2 id="discord-roles-title" class="section-title">{{ t('admin.discord.sectionRoles') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">{{ t('admin.discord.sectionRolesHint') }}</p>
-            <div class="discord-field-grid">
-              @if (canManageAutoRole()) {
-                <label>
-                  <span class="label">{{ t('admin.autorole.title') }}</span>
+              @for (field of eventTagFields; track field.key) {
+                <div class="set-row">
+                  <div class="set-row__text">
+                    <span class="set-row__label">{{ t(field.label) }}</span>
+                  </div>
+                  <div class="set-row__control">
+                    <app-searchable-select
+                      [options]="tagOptions(draft().discord_events_forum_channel_id, draft()[field.key])"
+                      [value]="draft()[field.key]"
+                      [emptyLabel]="t('admin.discord.placeholder')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [disabled]="!draft().discord_events_forum_channel_id"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t(field.label)"
+                      (valueChange)="setDraftValue(field.key, $event)"
+                    />
+                  </div>
+                </div>
+              }
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.discord.eventVoiceCategory') }}</span>
+                  <p class="set-row__hint">{{ t('admin.discord.eventVoiceCategoryHint') }}</p>
+                </div>
+                <div class="set-row__control">
                   <app-searchable-select
-                    class="mt-1 block"
-                    [options]="roleOptions(autoRoleDraft())"
-                    [value]="autoRoleDraft()"
-                    [emptyLabel]="t('admin.autorole.disabled')"
+                    [options]="channelOptions(['category'], draft().discord_event_voice_category_id)"
+                    [value]="draft().discord_event_voice_category_id"
+                    [emptyLabel]="t('admin.discord.placeholder')"
                     [searchPlaceholder]="t('common.search')"
                     [noMatchesLabel]="t('picker.noMatches')"
                     [emptyOptionsLabel]="t('picker.empty')"
                     [loading]="catalogLoading()"
-                    [ariaLabel]="t('admin.autorole.role')"
-                    (valueChange)="autoRoleDraft.set($event)"
+                    [ariaLabel]="t('admin.discord.eventVoiceCategory')"
+                    (valueChange)="setDraftValue('discord_event_voice_category_id', $event)"
                   />
-                  <span class="hint mt-1 block">{{ t('admin.autorole.hint') }}</span>
-                </label>
+                </div>
+              </div>
+            </section>
+
+            <section class="set-card" aria-labelledby="discord-splits-title">
+              <div class="set-head">
+                <div>
+                  <h2 id="discord-splits-title" class="set-head__title">{{ t('admin.discord.sectionSplits') }}</h2>
+                  <p class="set-head__hint">{{ t('admin.discord.sectionSplitsHint') }}</p>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.discord.splitsForumChannel') }}</span>
+                  <p class="set-row__hint">{{ t('admin.discord.splitsForumChannelHint') }}</p>
+                </div>
+                <div class="set-row__control">
+                  <app-searchable-select
+                    [options]="channelOptions(['forum'], draft().discord_splits_forum_channel_id)"
+                    [value]="draft().discord_splits_forum_channel_id"
+                    [emptyLabel]="t('admin.discord.placeholder')"
+                    [searchPlaceholder]="t('common.search')"
+                    [noMatchesLabel]="t('picker.noMatches')"
+                    [emptyOptionsLabel]="t('picker.empty')"
+                    [loading]="catalogLoading()"
+                    [ariaLabel]="t('admin.discord.splitsForumChannel')"
+                    (valueChange)="setDraftValue('discord_splits_forum_channel_id', $event)"
+                  />
+                </div>
+              </div>
+              @for (field of splitTagFields; track field.key) {
+                <div class="set-row">
+                  <div class="set-row__text">
+                    <span class="set-row__label">{{ t(field.label) }}</span>
+                    <p class="set-row__hint">{{ t('admin.discord.splitTagHint') }}</p>
+                  </div>
+                  <div class="set-row__control">
+                    <app-searchable-select
+                      [options]="tagOptions(draft().discord_splits_forum_channel_id, draft()[field.key])"
+                      [value]="draft()[field.key]"
+                      [emptyLabel]="t('admin.discord.placeholder')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [disabled]="!draft().discord_splits_forum_channel_id"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t(field.label)"
+                      (valueChange)="setDraftValue(field.key, $event)"
+                    />
+                  </div>
+                </div>
+              }
+              @for (field of feeFields; track field.key) {
+                <div class="set-row">
+                  <div class="set-row__text">
+                    <label class="set-row__label" [attr.for]="'discord-fee-' + field.key">{{ t(field.label) }}</label>
+                    @if (field.hint) {
+                      <p class="set-row__hint" [id]="'discord-fee-' + field.key + '-hint'">{{ t(field.hint) }}</p>
+                    }
+                  </div>
+                  <div class="set-row__control">
+                    <div class="fee-input">
+                      <input
+                        class="input"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        inputmode="decimal"
+                        [id]="'discord-fee-' + field.key"
+                        [value]="draft()[field.key]"
+                        [attr.aria-describedby]="field.hint ? 'discord-fee-' + field.key + '-hint' : null"
+                        (input)="updateDraftField(field.key, $event)"
+                      />
+                      <span class="fee-input__unit" aria-hidden="true">%</span>
+                    </div>
+                  </div>
+                </div>
+              }
+            </section>
+
+            <section class="set-card" aria-labelledby="discord-bank-log-title">
+              <div class="set-head">
+                <h2 id="discord-bank-log-title" class="set-head__title">{{ t('admin.bankLog.title') }}</h2>
+                <a class="text-link" [routerLink]="'/admin/bank-log'">{{ t('admin.bankLog.openLog') }}</a>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.bankLog.reminderChannel') }}</span>
+                  <p class="set-row__hint">{{ t('admin.bankLog.reminderChannelHint') }}</p>
+                  @if (bankLogStatus().reminderError; as code) {
+                    <p class="reminder-warning mt-2" role="status">{{ reminderErrorText(code) }}</p>
+                  } @else if (bankLogStatus().remindedOn; as day) {
+                    <p class="set-row__hint" role="status">{{ lastReminderText(day) }}</p>
+                  }
+                </div>
+                <div class="set-row__control">
+                  <app-searchable-select
+                    [options]="channelOptions(['text'], draft().discord_bank_log_channel_id)"
+                    [value]="draft().discord_bank_log_channel_id"
+                    [emptyLabel]="t('admin.discord.placeholder')"
+                    [searchPlaceholder]="t('common.search')"
+                    [noMatchesLabel]="t('picker.noMatches')"
+                    [emptyOptionsLabel]="t('picker.empty')"
+                    [loading]="catalogLoading()"
+                    [ariaLabel]="t('admin.bankLog.reminderChannel')"
+                    (valueChange)="setDraftValue('discord_bank_log_channel_id', $event)"
+                  />
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <label class="set-row__label" for="discord-bank-log-sellers">{{ t('admin.bankLog.sellerAccounts') }}</label>
+                  <p id="admin-bank-log-sellers-hint" class="set-row__hint">{{ t('admin.bankLog.sellerAccountsHint') }}</p>
+                </div>
+                <div class="set-row__control set-row__control--wide">
+                  <input
+                    id="discord-bank-log-sellers"
+                    class="input"
+                    type="text"
+                    maxlength="500"
+                    autocomplete="off"
+                    placeholder="WeaklingsGM"
+                    [value]="draft().bank_log_seller_accounts"
+                    aria-describedby="admin-bank-log-sellers-hint"
+                    (input)="updateDraftField('bank_log_seller_accounts', $event)"
+                  />
+                </div>
+              </div>
+            </section>
+          }
+
+          @if (canManageDiscordSettings() || canManageAutoRole()) {
+            <section class="set-card" aria-labelledby="discord-roles-title">
+              <div class="set-head">
+                <div>
+                  <h2 id="discord-roles-title" class="set-head__title">{{ t('admin.discord.sectionRoles') }}</h2>
+                  <p class="set-head__hint">{{ t('admin.discord.sectionRolesHint') }}</p>
+                </div>
+              </div>
+              @if (canManageAutoRole()) {
+                <div class="set-row">
+                  <div class="set-row__text">
+                    <span class="set-row__label">{{ t('admin.autorole.title') }}</span>
+                    <p class="set-row__hint">{{ t('admin.autorole.hint') }}</p>
+                  </div>
+                  <div class="set-row__control">
+                    <app-searchable-select
+                      [options]="roleOptions(autoRoleDraft())"
+                      [value]="autoRoleDraft()"
+                      [emptyLabel]="t('admin.autorole.disabled')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t('admin.autorole.role')"
+                      (valueChange)="autoRoleDraft.set($event)"
+                    />
+                  </div>
+                </div>
               }
               @if (canManageDiscordSettings()) {
-                <label>
-                  <span class="label">{{ t('admin.allianceRole.role') }}</span>
-                  <app-searchable-select
-                    class="mt-1 block"
-                    [options]="roleOptions(allianceRoleDraft())"
-                    [value]="allianceRoleDraft()"
-                    [emptyLabel]="t('admin.allianceRole.disabled')"
-                    [searchPlaceholder]="t('common.search')"
-                    [noMatchesLabel]="t('picker.noMatches')"
-                    [emptyOptionsLabel]="t('picker.empty')"
-                    [loading]="catalogLoading()"
-                    [ariaLabel]="t('admin.allianceRole.role')"
-                    (valueChange)="allianceRoleDraft.set($event)"
-                  />
-                  <span class="hint mt-1 block">{{ t(isAlliance() ? 'admin.allianceRole.hintAlliance' : 'admin.allianceRole.hintGuild') }}</span>
-                </label>
+                <div class="set-row">
+                  <div class="set-row__text">
+                    <span class="set-row__label">{{ t('admin.allianceRole.role') }}</span>
+                    <p class="set-row__hint">{{ t(isAlliance() ? 'admin.allianceRole.hintAlliance' : 'admin.allianceRole.hintGuild') }}</p>
+                  </div>
+                  <div class="set-row__control">
+                    <app-searchable-select
+                      [options]="roleOptions(allianceRoleDraft())"
+                      [value]="allianceRoleDraft()"
+                      [emptyLabel]="t('admin.allianceRole.disabled')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t('admin.allianceRole.role')"
+                      (valueChange)="allianceRoleDraft.set($event)"
+                    />
+                  </div>
+                </div>
               }
-            </div>
-          </section>
-
-          <div class="discord-save-bar">
-            <p class="hint">{{ t('admin.discord.saveHint') }}</p>
-            <button type="submit" class="btn btn--primary" [disabled]="saving()">
-              {{ t('admin.discord.save') }}
-            </button>
-          </div>
-        }
-      </form>
-    }
+            </section>
+          }
+        </form>
+      }
     </app-page-stack>
   `,
 })
@@ -646,6 +573,11 @@ export class AdminDiscord {
   private readonly auth = inject(AuthService);
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
+
+  protected readonly channelFields = CHANNEL_FIELDS;
+  protected readonly eventTagFields = EVENT_TAG_FIELDS;
+  protected readonly splitTagFields = SPLIT_TAG_FIELDS;
+  protected readonly feeFields = FEE_FIELDS;
 
   protected readonly canManageDiscordSettings = computed(() =>
     this.auth.hasPermission('admin.settings.manage'),
@@ -658,33 +590,30 @@ export class AdminDiscord {
   /** Set when settings the form is built from could not be read; the form is hidden so a save cannot overwrite them with blanks. */
   protected readonly loadError = signal(false);
   protected readonly saving = signal(false);
-  protected readonly guildSettingsDraft = signal<DiscordSettingsDraft>({
-    ...EMPTY_GUILD_SETTINGS_DRAFT,
-  });
+  protected readonly draft = signal<DiscordSettingsDraft>({ ...EMPTY_GUILD_SETTINGS_DRAFT });
   protected readonly bankLogStatus = signal<BankLogStatus>({ remindedOn: null, reminderError: null });
   protected readonly discordRoles = signal<DiscordRoleView[]>([]);
   protected readonly discordChannels = signal<DiscordChannelView[]>([]);
   protected readonly autoRoleDraft = signal('');
   protected readonly allianceRoleDraft = signal('');
-  protected readonly isAlliance = computed(
-    () => this.auth.profile()?.tenant_kind === 'alliance',
-  );
+  protected readonly isAlliance = computed(() => this.auth.profile()?.tenant_kind === 'alliance');
   protected readonly pageLoading = computed(
     () =>
       (this.canManageDiscordSettings() && this.guildSettingsLoading()) ||
       (this.canManageAutoRole() && this.autoRoleLoading()),
   );
 
-  protected t = (key: TranslationKey) => this.translate.t(key);
+  protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
+    this.translate.t(key, params);
 
-  protected readonly connectionTone = computed(() => {
+  protected readonly connectionIcon = computed<IconName>(() => {
     switch (this.connection()) {
       case 'connected':
-        return 'success' as const;
+        return 'discord';
       case 'disconnected':
-        return 'warning' as const;
+        return 'alert';
       default:
-        return 'neutral' as const;
+        return 'loader';
     }
   });
 
@@ -698,6 +627,27 @@ export class AdminDiscord {
         return this.t('admin.discord.checking');
     }
   });
+
+  /** What the bot can see is the only connection fact the API gives, so the banner says that. */
+  protected readonly connectionText = computed(() => {
+    switch (this.connection()) {
+      case 'connected':
+        return this.t('admin.discord.catalogCount', {
+          channels: this.discordChannels().length,
+          roles: this.discordRoles().length,
+        });
+      case 'disconnected':
+        return this.t('admin.discord.connectionFailed');
+      default:
+        return this.t('admin.discord.connectionHint');
+    }
+  });
+
+  protected readonly eventDeliveryOptions = computed(() => [
+    { value: 'calendar', label: this.t('events.discordDelivery.calendar') },
+    { value: 'message', label: this.t('events.discordDelivery.message') },
+    { value: 'forum', label: this.t('events.discordDelivery.forum') },
+  ]);
 
   constructor() {
     void this.loadAll();
@@ -719,6 +669,11 @@ export class AdminDiscord {
     return roleSelectOptions(this.discordRoles(), selectedId);
   }
 
+  /** Tags of the given forum channel; event tags come from the events forum, split tags from the split forum. */
+  protected tagOptions(forumId: string, selectedId: string) {
+    return tagSelectOptions(this.discordChannels(), forumId, selectedId);
+  }
+
   protected reminderErrorText(code: string): string {
     const key = BANK_LOG_REMINDER_ERROR_KEYS[code];
     return key ? this.t(key) : this.t('admin.bankLog.reminderError.generic');
@@ -733,55 +688,37 @@ export class AdminDiscord {
     return this.translate.t('admin.bankLog.lastReminder', { date });
   }
 
-  protected tagOptions(selectedId: string) {
-    return tagSelectOptions(
-      this.discordChannels(),
-      this.guildSettingsDraft().discord_splits_forum_channel_id,
-      selectedId,
-    );
-  }
-
-  protected readonly eventTagFields = EVENT_TAG_FIELDS;
-  protected readonly eventDeliveryOptions = computed(() => [
-    { value: 'calendar', label: this.t('events.discordDelivery.calendar') },
-    { value: 'message', label: this.t('events.discordDelivery.message') },
-    { value: 'forum', label: this.t('events.discordDelivery.forum') },
-  ]);
-
-  protected readonly localeOptions = computed(() => [
-    { value: 'auto', label: this.t('admin.discord.localeAuto') },
-    { value: 'it', label: this.t('admin.discord.localeIt') },
-    { value: 'en', label: this.t('admin.discord.localeEn') },
-  ]);
-
-  protected setLocale(value: string): void {
-    if (value !== 'auto' && value !== 'it' && value !== 'en') return;
-    this.guildSettingsDraft.update((draft) => ({ ...draft, discord_locale: value }));
-  }
-
   protected setEventDelivery(value: string): void {
     if (value !== 'calendar' && value !== 'message' && value !== 'forum') return;
-    this.guildSettingsDraft.update((draft) => ({ ...draft, discord_event_delivery: value }));
+    this.draft.update((draft) => ({ ...draft, discord_event_delivery: value }));
   }
 
-  protected setDraftValue(field: keyof DiscordSettingsDraft, value: string): void {
-    this.guildSettingsDraft.update((draft) => ({ ...draft, [field]: value }));
+  protected setDraftValue(field: DraftKey, value: string): void {
+    this.draft.update((draft) => ({ ...draft, [field]: value }));
     if (field === 'discord_splits_forum_channel_id') {
-      this.clearInvalidSplitTags(value);
+      this.clearInvalidTags(SPLIT_TAG_FIELDS, value);
+    } else if (field === 'discord_events_forum_channel_id') {
+      this.clearInvalidTags(EVENT_TAG_FIELDS, value);
     }
   }
 
-  private clearInvalidSplitTags(forumId: string): void {
+  protected updateDraftField(field: DraftKey, event: Event): void {
+    const value = (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+    this.draft.update((draft) => ({ ...draft, [field]: value }));
+  }
+
+  /** A tag only exists on its forum, so changing the forum drops tags the new one does not have. */
+  private clearInvalidTags(fields: readonly TagField[], forumId: string): void {
     const valid = new Set(
       this.discordChannels()
         .find((channel) => channel.id === forumId)
         ?.available_tags.map((tag) => tag.id) ?? [],
     );
-    this.guildSettingsDraft.update((draft) => {
+    this.draft.update((draft) => {
       const next = { ...draft };
-      for (const field of SPLIT_TAG_FIELDS) {
-        if (next[field] && !valid.has(next[field])) {
-          next[field] = '';
+      for (const { key } of fields) {
+        if (next[key] && !valid.has(next[key])) {
+          (next as Record<DraftKey, string>)[key] = '';
         }
       }
       return next;
@@ -821,7 +758,7 @@ export class AdminDiscord {
       this.discordChannels.set(channels);
       this.connection.set('connected');
     } catch {
-      // The status row explains the failure and offers a retry; the raw error stays out of the UI.
+      // The banner explains the failure and offers a retry; the raw error stays out of the UI.
       this.connection.set('disconnected');
     } finally {
       this.catalogLoading.set(false);
@@ -832,7 +769,7 @@ export class AdminDiscord {
     this.guildSettingsLoading.set(true);
     try {
       const settings = await firstValueFrom(this.api.get<GuildSettingsView>('api/admin/settings'));
-      this.guildSettingsDraft.set(toDraft(settings));
+      this.draft.set(toDraft(settings));
       this.bankLogStatus.set(toBankLogStatus(settings));
       this.allianceRoleDraft.set(settings.discord_alliance_role_id ?? '');
       if (this.autoRoleLoading() && settings.discord_auto_role_id) {
@@ -845,13 +782,11 @@ export class AdminDiscord {
     }
   }
 
-  protected updateDraftField(field: keyof DiscordSettingsDraft, event: Event): void {
-    const value = (event.target as HTMLInputElement | HTMLTextAreaElement).value;
-    this.guildSettingsDraft.update((draft) => ({ ...draft, [field]: value }));
-  }
-
   protected async save(submit: SubmitEvent): Promise<void> {
     submit.preventDefault();
+    if (this.saving()) {
+      return;
+    }
     this.saving.set(true);
     try {
       const tasks: Promise<void>[] = [];
@@ -876,7 +811,8 @@ export class AdminDiscord {
   }
 
   private async persistGuildSettings(): Promise<void> {
-    const draft = this.guildSettingsDraft();
+    const draft = this.draft();
+    // Language and time zone are edited on the General page; omitting them leaves them unchanged.
     const body: UpdateGuildSettingsRequest = {
       discord_events_channel_id: draft.discord_events_channel_id.trim(),
       discord_battles_channel_id: draft.discord_battles_channel_id.trim(),
@@ -888,7 +824,6 @@ export class AdminDiscord {
       discord_event_live_tag_id: draft.discord_event_live_tag_id.trim(),
       discord_event_cta_tag_id: draft.discord_event_cta_tag_id.trim(),
       discord_event_flash_tag_id: draft.discord_event_flash_tag_id.trim(),
-      discord_event_timezone: draft.discord_event_timezone.trim(),
       discord_audit_log_channel_id: draft.discord_audit_log_channel_id.trim(),
       discord_transaction_spam_channel_id: draft.discord_transaction_spam_channel_id.trim(),
       discord_splits_forum_channel_id: draft.discord_splits_forum_channel_id.trim(),
@@ -899,29 +834,22 @@ export class AdminDiscord {
       discord_event_voice_category_id: draft.discord_event_voice_category_id.trim(),
       discord_bank_log_channel_id: draft.discord_bank_log_channel_id.trim(),
       bank_log_seller_accounts: draft.bank_log_seller_accounts.trim(),
-      discord_locale: draft.discord_locale,
       default_split_fee: Number(draft.default_split_fee),
       market_tax_percent: Number(draft.market_tax_percent),
       city_split_fee: Number(draft.city_split_fee),
       hideout_split_fee: Number(draft.hideout_split_fee),
       discord_alliance_role_id: this.allianceRoleDraft(),
-      ...(this.canManageAutoRole()
-        ? { discord_auto_role_id: this.autoRoleDraft() }
-        : {}),
+      ...(this.canManageAutoRole() ? { discord_auto_role_id: this.autoRoleDraft() } : {}),
     };
-    const updated = await firstValueFrom(
-      this.api.put<GuildSettingsView>('api/admin/settings', body),
-    );
-    this.guildSettingsDraft.set(toDraft(updated));
+    const updated = await firstValueFrom(this.api.put<GuildSettingsView>('api/admin/settings', body));
+    this.draft.set(toDraft(updated));
     this.bankLogStatus.set(toBankLogStatus(updated));
   }
 
   private async loadAutoRole(): Promise<void> {
     this.autoRoleLoading.set(true);
     try {
-      const settings = await firstValueFrom(
-        this.api.get<AutoRoleSettingsView>('api/admin/autorole'),
-      );
+      const settings = await firstValueFrom(this.api.get<AutoRoleSettingsView>('api/admin/autorole'));
       this.autoRoleDraft.set(settings.discord_auto_role_id ?? '');
       if (this.discordRoles().length === 0) {
         try {
@@ -941,12 +869,8 @@ export class AdminDiscord {
   }
 
   private async persistAutoRole(): Promise<void> {
-    const body: UpdateAutoRoleRequest = {
-      discord_auto_role_id: this.autoRoleDraft(),
-    };
-    const updated = await firstValueFrom(
-      this.api.put<AutoRoleSettingsView>('api/admin/autorole', body),
-    );
+    const body: UpdateAutoRoleRequest = { discord_auto_role_id: this.autoRoleDraft() };
+    const updated = await firstValueFrom(this.api.put<AutoRoleSettingsView>('api/admin/autorole', body));
     this.autoRoleDraft.set(updated.discord_auto_role_id ?? '');
   }
 }
@@ -971,14 +895,12 @@ function toDraft(settings: GuildSettingsView): DiscordSettingsDraft {
     discord_split_not_completed_tag_id: settings.discord_split_not_completed_tag_id ?? '',
     discord_split_lost_tag_id: settings.discord_split_lost_tag_id ?? '',
     discord_event_voice_category_id: settings.discord_event_voice_category_id ?? '',
-    discord_event_timezone: settings.discord_event_timezone ?? 'Europe/Rome',
     default_split_fee: String(settings.default_split_fee ?? 15),
     market_tax_percent: String(settings.market_tax_percent ?? 6),
     city_split_fee: String(settings.city_split_fee ?? settings.default_split_fee ?? 15),
     hideout_split_fee: String(settings.hideout_split_fee ?? settings.default_split_fee ?? 15),
     discord_bank_log_channel_id: settings.discord_bank_log_channel_id ?? '',
     bank_log_seller_accounts: settings.bank_log_seller_accounts ?? '',
-    discord_locale: settings.discord_locale ?? 'auto',
   };
 }
 

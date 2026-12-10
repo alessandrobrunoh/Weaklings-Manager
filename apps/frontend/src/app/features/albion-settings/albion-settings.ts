@@ -1,4 +1,4 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { ADMIN_SETTINGS_STYLES } from '../admin/admin-settings.styles';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -54,8 +54,48 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
   selector: 'app-albion-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
-    COMPACT_FEATURE_STYLES,
+    ADMIN_SETTINGS_STYLES,
     `
+    .character-avatar {
+      display: inline-grid;
+      flex-shrink: 0;
+      place-items: center;
+      inline-size: 2.75rem;
+      block-size: 2.75rem;
+      border-radius: 50%;
+      background: var(--color-surface-2);
+      color: var(--color-text);
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .character-actions {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .save-state--ok {
+      color: var(--color-success);
+    }
+    .lookup-card {
+      padding-bottom: 1.5rem;
+    }
+    .lookup-title {
+      margin: 0 0 0.5rem;
+      color: var(--color-text-muted);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .dossier {
+      margin-top: 1.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--color-border);
+    }
+    .table-scroll {
+      overflow-x: auto;
+    }
     .row-link {
       padding: 0;
       border: 0;
@@ -99,85 +139,79 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
     <app-page-stack>
       <!-- Linked character -->
-      <section class="card p-4" aria-labelledby="alb-link-heading">
-        <header class="mb-3">
-          <h2 id="alb-link-heading" class="section-title">{{ t('albionSettings.link.title') }}</h2>
-          <p class="hint mt-1">{{ t('albionSettings.link.helper') }}</p>
-        </header>
+      <section class="set-card" aria-labelledby="alb-link-heading">
+        <div class="set-head">
+          <div>
+            <h2 id="alb-link-heading" class="set-head__title">{{ t('albionSettings.link.title') }}</h2>
+            <p class="set-head__hint">{{ t('albionSettings.link.helper') }}</p>
+          </div>
+        </div>
 
         @if (linkLoading()) {
-          <app-loading variant="table" [rows]="1" [cells]="3" />
+          <div class="pb-4">
+            <app-loading variant="table" [rows]="1" [cells]="3" />
+          </div>
         } @else if (linkLoadFailed()) {
-          <app-error-state
-            [message]="t('common.error')"
-            [retryLabel]="t('common.retry')"
-            (retry)="loadLink()"
-          />
+          <div class="pb-4">
+            <app-error-state
+              [message]="t('common.error')"
+              [retryLabel]="t('common.retry')"
+              (retry)="loadLink()"
+            />
+          </div>
         } @else if (link(); as status) {
           @if (status.linked) {
-            <div class="table-scroll">
-              <table class="table">
-                <caption class="sr-only">{{ t('albionSettings.link.title') }}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{{ t('albionSettings.link.character') }}</th>
-                    <th scope="col">{{ t('albionSettings.link.since') }}</th>
-                    <th scope="col">{{ t('common.status') }}</th>
-                    <th scope="col"><span class="sr-only">{{ t('common.actions') }}</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td class="mono">{{ status.albion_player_name ?? '—' }}</td>
-                    <td>
-                      {{
-                        status.linked_at
-                          ? (status.linked_at | date: 'mediumDate')
-                          : '—'
-                      }}
-                    </td>
-                    <td>
-                      <app-status-chip
-                        value="linked"
-                        toneOverride="success"
-                        icon="check"
-                        [label]="t('albionSettings.link.linkedStatus')"
-                      />
-                    </td>
-                    <td class="text-right">
-                      <app-menu
-                        [items]="linkMenu()"
-                        [label]="t('albionSettings.link.rowActions')"
-                        appearance="ghost"
-                        align="end"
-                        (itemSelect)="onLinkAction($event)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="set-row set-row--switch">
+              <span class="character-avatar" aria-hidden="true">{{ initialOf(status.albion_player_name) }}</span>
+              <div class="set-row__text">
+                <span class="set-row__label">
+                  <span class="sr-only">{{ t('albionSettings.link.character') }}:</span>
+                  {{ status.albion_player_name ?? '—' }}
+                </span>
+                <p class="set-row__hint">
+                  {{ t('albionSettings.link.since') }}
+                  {{ status.linked_at ? (status.linked_at | date: 'mediumDate') : '—' }}
+                </p>
+              </div>
+              <div class="character-actions">
+                <app-status-chip
+                  value="linked"
+                  toneOverride="success"
+                  icon="check"
+                  [label]="t('albionSettings.link.linkedStatus')"
+                />
+                <app-menu
+                  [items]="linkMenu()"
+                  [label]="t('albionSettings.link.rowActions')"
+                  appearance="ghost"
+                  align="end"
+                  (itemSelect)="onLinkAction($event)"
+                />
+              </div>
             </div>
           } @else {
-            <app-empty-state
-              [compact]="true"
-              icon="user-x"
-              [message]="t('albionSettings.link.notLinked')"
-              [hint]="t('albionSettings.link.notLinkedHint')"
-            />
+            <div class="pb-4">
+              <app-empty-state
+                [compact]="true"
+                icon="user-x"
+                [message]="t('albionSettings.link.notLinked')"
+                [hint]="t('albionSettings.link.notLinkedHint')"
+              />
+            </div>
           }
         }
 
         @switch (saveState()) {
           @case ('saving') {
-            <p class="hint mt-3" role="status">{{ t('albionSettings.save.saving') }}</p>
+            <p class="save-state pb-4" role="status">{{ t('albionSettings.save.saving') }}</p>
           }
           @case ('saved') {
-            <p class="hint mt-3" role="status" style="color: var(--color-success)">
+            <p class="save-state save-state--ok pb-4" role="status">
               {{ t('albionSettings.link.unlinked') }}
             </p>
           }
           @case ('failed') {
-            <p class="hint mt-3" role="alert" style="color: var(--color-error)">
+            <p class="set-error pb-4" role="alert">
               {{ t('albionSettings.save.failed') }}
             </p>
           }
@@ -185,13 +219,15 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
       </section>
 
       <!-- Live lookup -->
-      <section class="card p-4" aria-labelledby="alb-lookup-heading">
-        <header class="mb-3">
-          <h2 id="alb-lookup-heading" class="section-title">
-            {{ t('albionSettings.lookup.title') }}
-          </h2>
-          <p class="hint mt-1">{{ t('albionSettings.lookup.hint') }}</p>
-        </header>
+      <section class="set-card lookup-card" aria-labelledby="alb-lookup-heading">
+        <div class="set-head">
+          <div>
+            <h2 id="alb-lookup-heading" class="set-head__title">
+              {{ t('albionSettings.lookup.title') }}
+            </h2>
+            <p class="set-head__hint">{{ t('albionSettings.lookup.hint') }}</p>
+          </div>
+        </div>
 
         <app-filter-bar
           [searchLabel]="t('albionSettings.lookup.searchLabel')"
@@ -224,7 +260,7 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
           } @else {
             <div class="mt-4 grid gap-4 lg:grid-cols-2">
               <div>
-                <h3 class="section-title section-title--sm mb-2">
+                <h3 class="lookup-title">
                   {{ t('albionSettings.lookup.players') }}
                 </h3>
                 @if (found.players.length > 0) {
@@ -268,7 +304,7 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
               </div>
 
               <div>
-                <h3 class="section-title section-title--sm mb-2">
+                <h3 class="lookup-title">
                   {{ t('albionSettings.lookup.guilds') }}
                 </h3>
                 @if (found.guilds.length > 0) {
@@ -304,8 +340,8 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
             </div>
 
             @if (selected(); as player) {
-              <div class="mt-5 border-t pt-4" style="border-color: var(--color-border)">
-                <h3 class="section-title section-title--sm mb-3">{{ player.name }}</h3>
+              <div class="dossier">
+                <h3 class="set-head__title mb-3">{{ player.name }}</h3>
                 <app-summary-band [ariaLabel]="t('albionSettings.lookup.dossierLabel')">
                   <app-stat
                     [label]="t('albionSettings.lookup.killFame')"
@@ -403,6 +439,10 @@ export class AlbionSettings {
       return player.kill_fame === 0 ? '0.00' : '∞';
     }
     return (player.kill_fame / player.death_fame).toFixed(2);
+  }
+
+  protected initialOf(name: string | null | undefined): string {
+    return name?.trim().charAt(0).toUpperCase() || '?';
   }
 
   protected isSelected(id: string): boolean {
