@@ -6,7 +6,11 @@ import type {
   GuildReport,
   IntelAlliance,
   IntelComps,
+  IntelFights,
+  IntelKillboard,
+  IntelMass,
   IntelOverview,
+  IntelRivals,
   IntelPlayer,
   IntelKillers,
   IntelRoster,
@@ -143,6 +147,26 @@ export class IntelService {
   /** Who kills us and whom we kill over a period. Needs `intel.opponents.view`. */
   killers(period: IntelPeriodQuery = {}): Observable<IntelKillers> {
     return this.api.get<IntelKillers>('/api/intel/killers', { ...period });
+  }
+
+  /** Every fight of the period with first blood, healers lost and duration, plus kill timing. */
+  fights(period: IntelPeriodQuery = {}): Observable<IntelFights> {
+    return this.api.get<IntelFights>('/api/intel/fights', { ...period });
+  }
+
+  /** When, how long and who masses: rhythm, sessions, turnout and member presence. */
+  mass(period: IntelPeriodQuery = {}): Observable<IntelMass> {
+    return this.api.get<IntelMass>('/api/intel/mass', { ...period });
+  }
+
+  /** Our record against every enemy guild and alliance met over the period. */
+  rivals(period: IntelPeriodQuery = {}): Observable<IntelRivals> {
+    return this.api.get<IntelRivals>('/api/intel/rivals', { ...period });
+  }
+
+  /** Our kills and deaths over the period: timing, killers, losses and item power. */
+  killboard(period: IntelPeriodQuery = {}): Observable<IntelKillboard> {
+    return this.api.get<IntelKillboard>('/api/intel/killboard', { ...period });
   }
 
   /** Each guild of our side over the period, and our record alone or together. */

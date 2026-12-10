@@ -5,7 +5,10 @@
 //! - **healer share**: our win rate by the share of healers on our side;
 //! - **role mix**: our roles against the opponents' roles, all fights pooled;
 //! - **weapons**: the weapons we bring and the opponents bring, with the result of those fights;
-//! - **role deaths**: how often each of our roles dies per appearance.
+//! - **role deaths**: how often each of our roles dies per appearance;
+//! - **tank count** and **healer edge**: our record by tanks fielded, and by whether our healer
+//!   share beat the opponents';
+//! - **role mix by outcome**: our mean players per role in victories versus defeats.
 //!
 //! Pure: the caller hands one [`CompFight`] per canonical fight with its players already merged
 //! across segments, so this module is tested without a database.
@@ -138,6 +141,79 @@ pub struct CompAnalysis {
     /// The opponents' weapons, most appearances first; the record is ours in those fights.
     pub enemy_weapons: Vec<WeaponRecord>,
     pub role_deaths: Vec<RoleDeaths>,
+    /// Our record by how many tanks we fielded (`0`, `1`, `2`, `3`, `4+`).
+    pub tank_count: Vec<CountBucket>,
+    /// Our record when our healer share was above (`more`), level with (`even`, within one
+    /// percentage point) or below (`fewer`) the opponents'.
+    pub healer_edge: Vec<CountBucket>,
+    /// Our mean players per role in victories and in defeats.
+    pub role_mix_by_outcome: RoleMixByOutcome,
+}
+
+/// A labelled group of fights and our record in them.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct CountBucket {
+    pub bucket: String,
+    #[serde(flatten)]
+    pub record: GroupRecord,
+}
+
+/// Mean players of one role per fight.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct RoleAverage {
+    pub role: String,
+    /// Rounded to one decimal.
+    pub avg: f64,
+}
+
+/// Our mean role mix in victories versus defeats.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema)]
+pub struct RoleMixByOutcome {
+    pub wins: Vec<RoleAverage>,
+    pub losses: Vec<RoleAverage>,
+}
+
+/// Tank-count buckets; the last one is open-ended.
+const TANK_BUCKETS: [&str; 5] = ["0", "1", "2", "3", "4+"];
+/// Healer-edge buckets, in display order.
+const HEALER_EDGE_BUCKETS: [&str; 3] = ["more", "even", "fewer"];
+/// Percentage points within which two healer shares count as even.
+const HEALER_EDGE_TOLERANCE: f64 = 1.0;
+
+/// Mean players per role over `fights` fights, unknown excluded, largest first.
+#[allow(clippy::cast_precision_loss)]
+fn role_averages(counts: HashMap<String, i64>, fights: i64) -> Vec<RoleAverage> {
+    if fights == 0 {
+        return Vec::new();
+    }
+    let mut rows: Vec<RoleAverage> = counts
+        .into_iter()
+        .filter(|(role, count)| *count > 0 && role != ROLE_UNKNOWN)
+        .map(|(role, count)| RoleAverage {
+            role,
+            avg: (count as f64 / fights as f64 * 10.0).round() / 10.0,
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        b.avg
+            .partial_cmp(&a.avg)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.role.cmp(&b.role))
+    });
+    rows
+}
+
+/// Share of healers among players with a known role, as a percentage; `None` without any.
+#[allow(clippy::cast_precision_loss)]
+fn healer_share<'a>(players: impl Iterator<Item = &'a CompPlayer>) -> Option<f64> {
+    let (mut known, mut healers) = (0_usize, 0_usize);
+    for player in players {
+        if player.role != ROLE_UNKNOWN {
+            known += 1;
+            healers += usize::from(player.role == "healer");
+        }
+    }
+    (known > 0).then(|| healers as f64 / known as f64 * 100.0)
 }
 
 impl GroupRecord {
@@ -236,6 +312,11 @@ pub fn analyze(fights: &[CompFight]) -> CompAnalysis {
     let mut our_weapons: HashMap<String, WeaponAcc> = HashMap::new();
     let mut enemy_weapons: HashMap<String, WeaponAcc> = HashMap::new();
     let mut deaths: HashMap<String, (i64, i64)> = HashMap::new();
+    let mut tanks: BTreeMap<usize, GroupRecord> = BTreeMap::new();
+    let mut edge: BTreeMap<usize, GroupRecord> = BTreeMap::new();
+    let mut win_roles: HashMap<String, i64> = HashMap::new();
+    let mut loss_roles: HashMap<String, i64> = HashMap::new();
+    let (mut win_fights, mut loss_fights) = (0_i64, 0_i64);
     let mut counted = 0;
 
     for fight in fights {
@@ -265,6 +346,43 @@ pub fn analyze(fights: &[CompFight]) -> CompAnalysis {
                 .position(|(_, from, to)| share >= *from && share < *to)
             {
                 healer.entry(bucket).or_default().add(fight.outcome);
+            }
+        }
+
+        let tank_count = friendly.iter().filter(|p| p.role == "tank").count();
+        tanks
+            .entry(tank_count.min(TANK_BUCKETS.len() - 1))
+            .or_default()
+            .add(fight.outcome);
+
+        if let (Some(our_share), Some(their_share)) = (
+            healer_share(friendly.iter().copied()),
+            healer_share(fight.players.iter().filter(|p| !p.friendly)),
+        ) {
+            let bucket = if our_share - their_share > HEALER_EDGE_TOLERANCE {
+                0
+            } else if their_share - our_share > HEALER_EDGE_TOLERANCE {
+                2
+            } else {
+                1
+            };
+            edge.entry(bucket).or_default().add(fight.outcome);
+        }
+
+        let outcome_roles = match fight.outcome {
+            BattleOutcome::Victory => {
+                win_fights += 1;
+                Some(&mut win_roles)
+            }
+            BattleOutcome::Defeat => {
+                loss_fights += 1;
+                Some(&mut loss_roles)
+            }
+            BattleOutcome::Draw | BattleOutcome::Unknown => None,
+        };
+        if let Some(roles) = outcome_roles {
+            for player in &friendly {
+                *roles.entry(player.role.clone()).or_default() += 1;
             }
         }
 
@@ -330,6 +448,24 @@ pub fn analyze(fights: &[CompFight]) -> CompAnalysis {
         our_weapons: weapon_records(our_weapons),
         enemy_weapons: weapon_records(enemy_weapons),
         role_deaths,
+        tank_count: tanks
+            .into_iter()
+            .map(|(bucket, record)| CountBucket {
+                bucket: TANK_BUCKETS[bucket].to_owned(),
+                record,
+            })
+            .collect(),
+        healer_edge: edge
+            .into_iter()
+            .map(|(bucket, record)| CountBucket {
+                bucket: HEALER_EDGE_BUCKETS[bucket].to_owned(),
+                record,
+            })
+            .collect(),
+        role_mix_by_outcome: RoleMixByOutcome {
+            wins: role_averages(win_roles, win_fights),
+            losses: role_averages(loss_roles, loss_fights),
+        },
     }
 }
 
@@ -442,6 +578,48 @@ mod tests {
         let dps = a.role_deaths.iter().find(|r| r.role == "dps").unwrap();
         assert_eq!(dps.deaths_per_appearance, Some(1.0));
         assert!(a.role_deaths.iter().all(|r| r.role != "tank"));
+    }
+
+    #[test]
+    fn tanks_healer_edge_and_role_means_split_by_result() {
+        let tank = |friendly| p(friendly, "tank", Some("MAIN_MACE"), 0);
+        let enemy_dps = || p(false, "dps", Some("2H_CLAYMORE"), 0);
+        // Win: 1 tank + ours(5) (1 healer of 6 known = 16.7%) against 2 dps (0% healers).
+        // Loss: 5 tanks + ours(5) against a lone enemy healer (100%).
+        let a = analyze(&[
+            fight(
+                BattleOutcome::Victory,
+                [ours(5), vec![tank(true), enemy_dps(), enemy_dps()]].concat(),
+            ),
+            fight(
+                BattleOutcome::Defeat,
+                [
+                    ours(5),
+                    vec![tank(true), tank(true), tank(true), tank(true), tank(true)],
+                    vec![p(false, "healer", Some("2H_HOLYSTAFF"), 0)],
+                ]
+                .concat(),
+            ),
+        ]);
+        let tanks: Vec<&str> = a.tank_count.iter().map(|b| b.bucket.as_str()).collect();
+        assert_eq!(tanks, ["1", "4+"]);
+        assert_eq!(a.tank_count[1].record.wins, 0);
+        let edge: Vec<&str> = a.healer_edge.iter().map(|b| b.bucket.as_str()).collect();
+        assert_eq!(edge, ["more", "fewer"]);
+        let win_tanks = a
+            .role_mix_by_outcome
+            .wins
+            .iter()
+            .find(|r| r.role == "tank")
+            .unwrap();
+        assert!((win_tanks.avg - 1.0).abs() < f64::EPSILON);
+        let loss_tanks = a
+            .role_mix_by_outcome
+            .losses
+            .iter()
+            .find(|r| r.role == "tank")
+            .unwrap();
+        assert!((loss_tanks.avg - 5.0).abs() < f64::EPSILON);
     }
 
     #[test]

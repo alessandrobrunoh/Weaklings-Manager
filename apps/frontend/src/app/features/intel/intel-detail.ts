@@ -18,6 +18,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import type { ScoutedCompDetail, SimilarityHit } from '../../core/models/api.models';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
@@ -43,6 +44,7 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
   selector: 'app-intel-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Checkbox,
     DecimalPipe,
     EmptyState,
     ErrorState,
@@ -163,10 +165,14 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
                   <span class="i-field__label">{{ t('common.name') }}</span>
                   <input class="input" type="text" [value]="draftName()" (input)="onDraftName($event)" />
                 </label>
-                <label class="check-row">
-                  <input type="checkbox" class="checkbox" [checked]="draftArchived()" (change)="onDraftArchived($event)" />
-                  <span>{{ t('intel.detail.archive') }}</span>
-                </label>
+                <div class="check-row">
+                  <app-checkbox
+                    inputId="intel-detail-archived"
+                    [label]="t('intel.detail.archive')"
+                    [checked]="draftArchived()"
+                    (checkedChange)="draftArchived.set($event)"
+                  />
+                </div>
                 <label class="i-field edit-grid__wide">
                   <span class="i-field__label">{{ t('intel.detail.notes') }}</span>
                   <textarea class="textarea" rows="3" [value]="draftNotes()" (input)="onDraftNotes($event)"></textarea>
@@ -508,9 +514,6 @@ export class IntelDetailPage {
     this.draftNotes.set((event.target as HTMLTextAreaElement).value);
   }
 
-  protected onDraftArchived(event: Event): void {
-    this.draftArchived.set((event.target as HTMLInputElement).checked);
-  }
 
   protected async saveEdit(): Promise<void> {
     const current = this.scout();

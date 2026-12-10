@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -22,35 +22,48 @@ import {
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Icon } from '../../shared/components/icon/icon';
 import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 import {
   Tabs,
   type TabOption,
 } from '../../shared/components/tabs/tabs';
-import { IntelKillersPanel } from './intel-killers';
+import { IntelRivalsPanel } from './intel-rivals';
 import { MatchupMatrix } from './matchup-matrix';
 import { ScoutLibrary } from './scout-library';
 
 /** Default page size for both the enemy guild and enemy player tables. */
 const PAGE_LIMIT = 25;
+/** Typing pause before the guild filter searches the server. */
+const GUILD_SEARCH_DEBOUNCE_MS = 250;
+
+type OpponentsTab = 'rivals' | 'guilds' | 'players' | 'scouts' | 'matchups';
 
 /**
  * Intel opponents: who we face and what they field.
  *
- * Five views. Guilds and Players are the enemy identities pulled from battle evidence, and
- * Killers is who kills us and whom we kill over a period (all `intel.opponents.view`, officers);
- * Scouted comps and Matchups are the scout library and our record against it (`intel.view`,
- * every member). Members therefore land on Scouted comps.
+ * Five views. Rivals is our record against every enemy guild and alliance met over the period
+ * (`intel.view`, the default). Guilds and Players are the enemy identities pulled from battle
+ * evidence (`intel.opponents.view`, officers). Scouted comps and Matchups are the scout library
+ * and our record against it (`intel.view`). Who kills us and whom we kill lives on the Kills &
+ * deaths tab.
  *
- * Guild and player tables load lazily — the player table only fetches once the Players tab is
- * first opened, since most visits only need one of the two lists.
+ * Guild and player tables load lazily, the first time their view is opened.
  */
 @Component({
   selector: 'app-opponents',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DataTable, DataTableCell, Icon, IntelKillersPanel, MatchupMatrix, RoleTag, RouterLink, ScoutLibrary, Tabs, WeaponIcon],
+  imports: [DatePipe, DataTable, DataTableCell, Icon, IntelRivalsPanel, MatchupMatrix, RoleTag, RouterLink, ScoutLibrary, SearchableSelect, Tabs, WeaponIcon],
   styleUrls: ['./intel-ui.css'],
+  styles: `
+    .guild-filter {
+      width: min(100%, 18rem);
+    }
+  `,
   template: `
     <div class="i-page">
       <app-tabs
@@ -67,8 +80,8 @@ const PAGE_LIMIT = 25;
         @case ('matchups') {
           <app-matchup-matrix />
         }
-        @case ('killers') {
-          <app-intel-killers />
+        @case ('rivals') {
+          <app-intel-rivals />
         }
         @case ('guilds') {
           <app-data-table
@@ -121,75 +134,28 @@ const PAGE_LIMIT = 25;
         }
         @case ('players') {
           <div class="i-filters">
-            <label class="i-field">
-              <span class="i-field__label">{{ t('intel.opponents.guildFilter.searchLabel') }}</span>
-              <input
-                class="input input--sm"
-                type="search"
-                [value]="guildFilterSearch()"
-                [disabled]="guildFilterLoading()"
-                [placeholder]="t('intel.opponents.guildFilter.placeholder')"
-                (input)="onGuildFilterSearchInput($event)"
-                (keyup.enter)="searchGuildFilter()"
-              />
-            </label>
-            <button
-              type="button"
-              class="btn btn--soft btn--sm"
-              [disabled]="guildFilterLoading()"
-              (click)="searchGuildFilter()"
-            >
-              <app-icon name="search" size="0.875rem" />
-              {{ t('common.search') }}
-            </button>
-            <label class="i-field">
-              <span class="i-field__label">{{ t('intel.opponents.guildFilter.label') }}</span>
-              <select
-                class="select select--sm"
+            <div class="i-field guild-filter">
+              <span class="i-field__label" id="intel-opp-guild-filter">{{ t('intel.opponents.guildFilter.label') }}</span>
+              <app-searchable-select
+                [options]="guildFilterChoices()"
                 [value]="guildIdFilter()"
-                [disabled]="guildFilterLoading() || guildFilterFailed()"
-                (change)="onGuildFilterChange($event)"
-              >
-                <option value="">{{ t('common.all') }}</option>
-                @if (selectedGuild() && !selectedGuildOnCurrentPage()) {
-                  <option [value]="selectedGuild()!.id">{{ selectedGuild()!.name }}</option>
-                }
-                @for (guild of guildFilterOptions(); track guild.id) {
-                  <option [value]="guild.id">{{ guild.name }}</option>
-                }
-              </select>
-            </label>
-            @if (guildFilterLoading()) {
-              <span role="status" class="i-note pb-2">{{ t('common.loading') }}</span>
-            } @else if (guildFilterFailed()) {
+                [remote]="true"
+                [loading]="guildFilterLoading()"
+                [emptyLabel]="t('common.all')"
+                [searchPlaceholder]="t('intel.opponents.guildFilter.placeholder')"
+                [noMatchesLabel]="t('picker.noMatches')"
+                [emptyOptionsLabel]="t('picker.noMatches')"
+                [clearLabel]="t('common.all')"
+                [ariaLabel]="t('intel.opponents.guildFilter.label')"
+                (searchChange)="onGuildFilterSearch($event)"
+                (valueChange)="onGuildFilterChange($event)"
+              />
+            </div>
+            @if (guildFilterFailed()) {
               <span role="alert" class="i-note i-bad pb-2">{{ t('common.error') }}</span>
               <button type="button" class="btn btn--soft btn--sm" (click)="retryGuildFilterOptions()">
                 {{ t('common.retry') }}
               </button>
-            } @else if (guildFilterOptions().length === 0) {
-              <span class="i-note pb-2">{{ t('picker.noMatches') }}</span>
-            } @else if (guildFilterTotalPages() > 1) {
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  class="btn btn--ghost btn--sm"
-                  [disabled]="guildFilterPage() <= 1"
-                  (click)="changeGuildFilterPage(guildFilterPage() - 1)"
-                >
-                  {{ t('common.prev') }}
-                </button>
-                <span class="i-note i-note--small tabular-nums">
-                  {{ t('intel.opponents.guildFilter.page', { page: guildFilterPage(), pages: guildFilterTotalPages() }) }}
-                </span>
-                <button
-                  type="button"
-                  class="btn btn--ghost btn--sm"
-                  [disabled]="guildFilterPage() >= guildFilterTotalPages()"
-                  (click)="changeGuildFilterPage(guildFilterPage() + 1)"
-                >
-                  {{ t('common.next') }}
-                </button>
-              </div>
             }
           </div>
 
@@ -273,18 +239,18 @@ export class Opponents {
   private readonly route = inject(ActivatedRoute);
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly PAGE_LIMIT = PAGE_LIMIT;
   /** Guild and player dossiers are officer-only; the scout views are open to every member. */
   protected readonly canViewDossiers = computed(() => this.auth.hasPermission('intel.opponents.view'));
-  protected readonly tab = signal<'guilds' | 'players' | 'killers' | 'scouts' | 'matchups'>(
-    this.auth.hasPermission('intel.opponents.view') ? 'guilds' : 'scouts',
-  );
+  protected readonly tab = signal<OpponentsTab>('rivals');
 
   protected readonly guilds = signal<EnemyGuildSummary[]>([]);
   protected readonly guildsTotal = signal(0);
   protected readonly guildsLoading = signal(false);
   protected readonly guildsFailed = signal(false);
+  private guildsLoaded = false;
 
   protected readonly players = signal<EnemyPlayerSummary[]>([]);
   protected readonly playersTotal = signal(0);
@@ -295,15 +261,21 @@ export class Opponents {
   protected readonly guildFilterOptions = signal<EnemyGuildSummary[]>([]);
   protected readonly guildFilterLoading = signal(false);
   protected readonly guildFilterFailed = signal(false);
-  protected readonly guildFilterSearch = signal('');
-  protected readonly guildFilterPage = signal(1);
-  protected readonly guildFilterTotalPages = signal(1);
   protected readonly guildIdFilter = signal('');
   protected readonly selectedGuild = signal<EnemyGuildSummary | null>(null);
-  protected readonly selectedGuildOnCurrentPage = computed(() =>
-    this.guildFilterOptions().some((guild) => guild.id === this.selectedGuild()?.id),
-  );
+  /** The matches of the last search, with the chosen guild kept even when it is not among them. */
+  protected readonly guildFilterChoices = computed<SearchableSelectOption[]>(() => {
+    const options = this.guildFilterOptions();
+    const selected = this.selectedGuild();
+    const list = selected && !options.some((guild) => guild.id === selected.id) ? [selected, ...options] : options;
+    return list.map((guild) => ({
+      id: String(guild.id),
+      label: guild.name,
+      hint: guild.current_alliance_name ?? undefined,
+    }));
+  });
   private guildFilterAppliedSearch = '';
+  private guildSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
   private guildsParams: DataTablePageChange = parseDataTableQuery(this.route.snapshot.queryParamMap, {
     defaultPageSize: PAGE_LIMIT,
@@ -314,11 +286,11 @@ export class Opponents {
   });
 
   protected readonly tabs = computed<TabOption[]>(() => [
+    { id: 'rivals', label: this.t('intel.opponents.tab.rivals') },
     ...(this.canViewDossiers()
       ? [
           { id: 'guilds', label: this.t('intel.opponents.tab.guilds') },
           { id: 'players', label: this.t('intel.opponents.tab.players') },
-          { id: 'killers', label: this.t('intel.opponents.tab.killers') },
         ]
       : []),
     { id: 'scouts', label: this.t('intel.opponents.tab.scouts') },
@@ -424,20 +396,23 @@ export class Opponents {
   protected readonly trackPlayer = (row: EnemyPlayerSummary): unknown => row.id;
 
   constructor() {
-    if (this.canViewDossiers()) {
-      void this.loadGuilds();
-    }
+    this.destroyRef.onDestroy(() => {
+      if (this.guildSearchTimer) clearTimeout(this.guildSearchTimer);
+    });
   }
 
   protected onTabChange(tab: string): void {
-    if ((tab === 'guilds' || tab === 'players' || tab === 'killers') && !this.canViewDossiers()) {
+    if ((tab === 'guilds' || tab === 'players') && !this.canViewDossiers()) {
       return;
     }
-    this.tab.set(
-      tab === 'players' || tab === 'killers' || tab === 'scouts' || tab === 'matchups' ? tab : 'guilds',
-    );
-    if (tab === 'players' && !this.playersLoaded) {
-      void this.loadGuildFilterOptions(1);
+    const next: OpponentsTab =
+      tab === 'guilds' || tab === 'players' || tab === 'scouts' || tab === 'matchups' ? tab : 'rivals';
+    this.tab.set(next);
+    if (next === 'guilds' && !this.guildsLoaded) {
+      void this.loadGuilds();
+    }
+    if (next === 'players' && !this.playersLoaded) {
+      void this.loadGuildFilterOptions();
       void this.loadPlayers();
     }
   }
@@ -468,28 +443,25 @@ export class Opponents {
     void this.loadPlayers();
   }
 
-  protected onGuildFilterSearchInput(event: Event): void {
-    this.guildFilterSearch.set((event.target as HTMLInputElement).value);
-  }
-
-  protected searchGuildFilter(): void {
-    this.guildFilterAppliedSearch = this.guildFilterSearch().trim();
-    void this.loadGuildFilterOptions(1);
-  }
-
-  protected changeGuildFilterPage(page: number): void {
-    if (page < 1 || page > this.guildFilterTotalPages() || page === this.guildFilterPage()) {
+  /** Searches enemy guilds on the server after a short typing pause. */
+  protected onGuildFilterSearch(text: string): void {
+    const search = text.trim();
+    if (search === this.guildFilterAppliedSearch) {
       return;
     }
-    void this.loadGuildFilterOptions(page);
+    if (this.guildSearchTimer) clearTimeout(this.guildSearchTimer);
+    this.guildSearchTimer = setTimeout(() => {
+      this.guildSearchTimer = null;
+      this.guildFilterAppliedSearch = search;
+      void this.loadGuildFilterOptions();
+    }, GUILD_SEARCH_DEBOUNCE_MS);
   }
 
   protected retryGuildFilterOptions(): void {
-    void this.loadGuildFilterOptions(this.guildFilterPage());
+    void this.loadGuildFilterOptions();
   }
 
-  protected onGuildFilterChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onGuildFilterChange(value: string): void {
     const id = Number(value);
     const guild = this.guildFilterOptions().find((option) => option.id === id);
     const isRetainedGuild = this.selectedGuild()?.id === id;
@@ -593,6 +565,7 @@ export class Opponents {
       );
       this.guilds.set(data.items);
       this.guildsTotal.set(data.total_items);
+      this.guildsLoaded = true;
     } catch (error) {
       this.guildsFailed.set(true);
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
@@ -601,13 +574,13 @@ export class Opponents {
     }
   }
 
-  private async loadGuildFilterOptions(page: number): Promise<void> {
+  private async loadGuildFilterOptions(): Promise<void> {
     this.guildFilterLoading.set(true);
     this.guildFilterFailed.set(false);
     try {
       const data = await firstValueFrom(
         this.enemies.listGuilds({
-          page,
+          page: 1,
           limit: PAGE_LIMIT,
           search: this.guildFilterAppliedSearch || undefined,
           sort: 'name',
@@ -615,8 +588,6 @@ export class Opponents {
         }),
       );
       this.guildFilterOptions.set(data.items);
-      this.guildFilterPage.set(data.current_page);
-      this.guildFilterTotalPages.set(data.total_pages);
     } catch (error) {
       this.guildFilterFailed.set(true);
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));

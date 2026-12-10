@@ -5,18 +5,27 @@ import { firstValueFrom } from 'rxjs';
 import type { IntelRoster, IntelRosterMember } from '../../core/models/api.models';
 import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Avatar } from '../../shared/components/avatar/avatar';
+import { chartChrome, chartPalette, roleColors } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Icon } from '../../shared/components/icon/icon';
-import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import { type ObservedRole, RoleTag, roleLabelKey, toObservedRole } from '../../shared/components/role-tag/role-tag';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { GuildOperations } from './guild-operations';
+import { IntelChartCard } from './intel-chart-card';
+import { buildBarChart, buildPieChart, buildScatterChart, intelColors, seriesColor } from './intel-charts';
 import { IntelFormat } from './intel-format';
+import { compareBy } from './intel-insights';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
+import { IntelRankCard, type IntelRankRow, sharesOf } from './intel-rank-card';
+
+/** Fewest fights before a member's survival or build rate makes a leaderboard. */
+const MIN_FIGHTS_FOR_RATE = 3;
 
 export type RosterView = 'combat' | 'production';
 export type ProductionKey = 'pve' | 'gathering' | 'crafting' | 'fishing' | 'farming';
@@ -68,11 +77,19 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
  * Officers (`intel.report.view`) get the whole roster; everyone else gets only their own row,
  * decided by the backend, and a note says so. A row opens the member's page only when the
  * viewer may see it: their own, or any member for an officer.
+ *
+ * With the whole roster, squad charts sit above the table: the role pool, presence against
+ * results, K/D against survival, damage against healing and the leaderboards (the kill and
+ * death rankings are on Kills & deaths). The production view swaps them for the guild's
+ * lifetime totals by activity, PvE content and resource, and the top farmers.
+ *
+ * Search matches the Discord name and the linked Albion character; every numeric column sorts
+ * numerically.
  */
 @Component({
   selector: 'app-intel-players',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, DataTable, DataTableCell, GuildOperations, Icon, IntelPeriod, RoleTag, RouterLink, Tabs, WeaponIcon],
+  imports: [Avatar, DataTable, DataTableCell, GuildOperations, Icon, IntelChartCard, IntelPeriod, IntelRankCard, RoleTag, RouterLink, Tabs, WeaponIcon],
   styleUrls: ['./intel-ui.css'],
   template: `
     <div class="i-page">
@@ -97,6 +114,41 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
           </p>
         }
       </div>
+
+      @if (showInsights()) {
+        @if (view() === 'combat') {
+          <section class="i-section" aria-labelledby="intel-pl-insights">
+            <div class="i-section__head">
+              <h2 class="i-section__title" id="intel-pl-insights">{{ t('intel.rs.insights') }}</h2>
+            </div>
+            <div class="i-grid i-grid--3">
+              <app-intel-chart-card [title]="t('intel.rs.roles')" [hint]="t('intel.rs.rolesHint')" [chart]="roleChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.rs.presence')" [hint]="t('intel.rs.presenceHint')" [chart]="presenceChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.rs.survival')" [hint]="t('intel.rs.survivalHint')" [chart]="survivalChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.rs.output')" [hint]="t('intel.rs.outputHint')" [chart]="outputChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topDamage')" [hint]="t('intel.rs.topDamageHint')" [rows]="topDamage()" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topHealing')" [hint]="t('intel.rs.topHealingHint')" [rows]="topHealing()" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topAssists')" [hint]="t('intel.rs.topAssistsHint')" [rows]="topAssists()" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topSurvival')" [hint]="t('intel.rs.topSurvivalHint', { n: minFights })" [rows]="topSurvival()" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topBuild')" [hint]="t('intel.rs.topBuildHint', { n: minFights })" [rows]="topBuild()" [empty]="t('intel.c.noData')" />
+            </div>
+          </section>
+        } @else {
+          <section class="i-section" aria-labelledby="intel-pl-production">
+            <div class="i-section__head">
+              <h2 class="i-section__title" id="intel-pl-production">{{ t('intel.rs.production') }}</h2>
+            </div>
+            <div class="i-grid i-grid--3">
+              <app-intel-chart-card [title]="t('intel.rs.totals')" [hint]="t('intel.rs.totalsHint')" [chart]="totalsChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.rs.regions')" [hint]="t('intel.rs.regionsHint')" [chart]="regionsChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.rs.resources')" [hint]="t('intel.rs.resourcesHint')" [chart]="resourcesChart()" [stale]="loading()" height="15rem" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topPve')" [hint]="t('intel.rs.topPveHint')" [rows]="topLifetime('pve')" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topGathering')" [hint]="t('intel.rs.topGatheringHint')" [rows]="topLifetime('gathering')" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.rs.topCrafting')" [hint]="t('intel.rs.topCraftingHint')" [rows]="topLifetime('crafting')" [empty]="t('intel.c.noData')" />
+            </div>
+          </section>
+        }
+      }
 
       <app-data-table
         [columns]="columns()"
@@ -259,6 +311,7 @@ export class IntelPlayersPage {
   private readonly intel = inject(IntelService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly theme = inject(ThemeService);
   private readonly translate = inject(TranslateService);
   protected readonly fmt = inject(IntelFormat);
   protected readonly period = inject(IntelPeriodState);
@@ -326,47 +379,285 @@ export class IntelPlayersPage {
     this.view() === 'production' ? this.productionColumns : this.combatColumns,
   );
 
+  /**
+   * The member column searches the Discord name and the linked Albion character together, so
+   * either finds the row; it sorts by the Discord name.
+   */
   private readonly memberColumn: DataTableColumn<IntelRosterMember> = {
     key: 'member',
     label: 'intel.pl.member',
     searchable: true,
     sortable: true,
-    accessor: (r) => r.username,
+    accessor: (r) => (r.albion_name ? `${r.username} ${r.albion_name}` : r.username),
+    comparator: compareBy((r) => r.username.toLowerCase()),
+    exportValue: (r) => (r.albion_name && r.albion_name !== r.username ? `${r.username} (${r.albion_name})` : r.username),
   };
+
+  /** A sortable numeric column; members without a figure sort below every real value. */
+  private numeric(
+    key: string,
+    label: TranslationKey,
+    pick: (row: IntelRosterMember) => number | null,
+  ): DataTableColumn<IntelRosterMember> {
+    return { key, label, sortable: true, accessor: (r) => pick(r) ?? -1, comparator: compareBy(pick), align: 'right' };
+  }
 
   private readonly productionColumns: readonly DataTableColumn<IntelRosterMember>[] = [
     this.memberColumn,
-    ...PRODUCTION_KEYS.map(
-      (key): DataTableColumn<IntelRosterMember> => ({
-        key,
-        label: PRODUCTION_LABELS[key],
-        sortable: true,
-        accessor: (r) => lifetimeValue(r, key) ?? -1,
-        align: 'right',
+    ...PRODUCTION_KEYS.map((key) => this.numeric(key, PRODUCTION_LABELS[key], (r) => lifetimeValue(r, key))),
+    {
+      key: 'focus',
+      label: 'intel.life.focus',
+      sortable: true,
+      accessor: (r) => mainFocus(r) ?? '',
+      comparator: compareBy((r) => {
+        const focus = mainFocus(r);
+        return focus ? this.t(PRODUCTION_LABELS[focus]) : null;
       }),
-    ),
-    { key: 'focus', label: 'intel.life.focus', accessor: (r) => mainFocus(r) ?? '' },
+    },
   ];
 
   private readonly combatColumns: readonly DataTableColumn<IntelRosterMember>[] = [
     this.memberColumn,
-    { key: 'fights', label: 'intel.fights', sortable: true, accessor: (r) => r.fights, align: 'right' },
-    { key: 'attendance', label: 'intel.pl.attendance', sortable: true, accessor: (r) => r.attendance_rate ?? -1, align: 'right' },
-    { key: 'win_rate', label: 'intel.winRate', sortable: true, accessor: (r) => r.win_rate ?? -1, align: 'right' },
-    { key: 'kd', label: 'intel.kd', sortable: true, accessor: (r) => r.kd_ratio ?? -1, align: 'right' },
-    { key: 'kills', label: 'intel.kills', sortable: true, accessor: (r) => r.kills, align: 'right' },
-    { key: 'deaths', label: 'intel.col.deaths', sortable: true, accessor: (r) => r.deaths, align: 'right' },
-    { key: 'assists', label: 'intel.col.assists', sortable: true, accessor: (r) => r.assists, align: 'right' },
-    { key: 'survival', label: 'intel.col.survival', sortable: true, accessor: (r) => r.survival_rate ?? -1, align: 'right' },
-    { key: 'build', label: 'intel.col.onBuild', sortable: true, accessor: (r) => r.build_compliance.rate ?? -1, align: 'right' },
-    { key: 'damage', label: 'intel.col.damage', sortable: true, accessor: (r) => r.damage_done, align: 'right' },
-    { key: 'healing', label: 'intel.col.healing', sortable: true, accessor: (r) => r.healing_done, align: 'right' },
-    { key: 'kill_fame', label: 'intel.killFame', sortable: true, accessor: (r) => r.kill_fame, align: 'right' },
-    { key: 'ip', label: 'intel.avgIp', sortable: true, accessor: (r) => r.avg_item_power ?? -1, align: 'right' },
+    this.numeric('fights', 'intel.fights', (r) => r.fights),
+    this.numeric('attendance', 'intel.pl.attendance', (r) => r.attendance_rate),
+    this.numeric('win_rate', 'intel.winRate', (r) => r.win_rate),
+    this.numeric('kd', 'intel.kd', (r) => r.kd_ratio),
+    this.numeric('kills', 'intel.kills', (r) => r.kills),
+    this.numeric('deaths', 'intel.col.deaths', (r) => r.deaths),
+    this.numeric('assists', 'intel.col.assists', (r) => r.assists),
+    this.numeric('survival', 'intel.col.survival', (r) => r.survival_rate),
+    this.numeric('build', 'intel.col.onBuild', (r) => r.build_compliance.rate),
+    this.numeric('damage', 'intel.col.damage', (r) => r.damage_done),
+    this.numeric('healing', 'intel.col.healing', (r) => r.healing_done),
+    this.numeric('kill_fame', 'intel.killFame', (r) => r.kill_fame),
+    this.numeric('ip', 'intel.avgIp', (r) => r.avg_item_power),
     { key: 'weapons', label: 'intel.pl.weapons', accessor: (r) => this.weaponsLabel(r) },
-    { key: 'role', label: 'intel.pl.mainRole', accessor: (r) => r.main_role },
-    { key: 'last_fight', label: 'intel.pl.lastFight', sortable: true, accessor: (r) => r.last_fight_at ?? '' },
+    {
+      key: 'role',
+      label: 'intel.pl.mainRole',
+      sortable: true,
+      accessor: (r) => r.main_role,
+      comparator: compareBy((r) => r.main_role),
+    },
+    {
+      key: 'last_fight',
+      label: 'intel.pl.lastFight',
+      sortable: true,
+      accessor: (r) => r.last_fight_at ?? '',
+      comparator: compareBy((r) => r.last_fight_at),
+    },
   ];
+
+  /** Members with fewer fights than this stay out of the rate leaderboards (one lucky fight is noise). */
+  protected readonly minFights = MIN_FIGHTS_FOR_RATE;
+
+  /** The squad charts need the whole roster; a member who sees only themselves gets the table. */
+  protected readonly showInsights = computed(() => {
+    const d = this.data();
+    if (!d || d.scope !== 'all') return false;
+    return this.view() === 'production'
+      ? d.members.some((m) => !!m.lifetime)
+      : d.members.some((m) => m.fights > 0);
+  });
+
+  private readonly colors = computed(() => {
+    const dark = this.theme.isDark();
+    return { ...intelColors(chartPalette(dark), chartChrome(dark)), roles: roleColors(dark) };
+  });
+
+  private readonly fighters = computed(() => (this.data()?.members ?? []).filter((m) => m.fights > 0));
+
+  protected readonly roleChart = computed(() => {
+    const counts = new Map<ObservedRole, number>();
+    for (const m of this.fighters()) {
+      if (!m.main_role) continue;
+      const role = toObservedRole(m.main_role);
+      counts.set(role, (counts.get(role) ?? 0) + 1);
+    }
+    if (counts.size === 0) return null;
+    const c = this.colors();
+    return buildPieChart({
+      slices: [...counts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([role, count]) => ({ name: this.t(roleLabelKey(role)), value: count, color: c.roles[role] })),
+      nameHeader: this.t('fights.role'),
+      valueHeader: this.t('intel.rs.members'),
+      format: (v) => this.fmt.int(v),
+      chrome: c.chrome,
+    });
+  });
+
+  private scatter(
+    pickX: (m: IntelRosterMember) => number | null,
+    pickY: (m: IntelRosterMember) => number | null,
+    names: { x: TranslationKey; y: TranslationKey },
+    format: { x: (v: number | null) => string; y: (v: number | null) => string },
+    percent: { x?: boolean; y?: boolean },
+    color: string,
+  ) {
+    const points = this.fighters()
+      .map((m) => ({ label: m.albion_name ?? m.username, x: pickX(m), y: pickY(m) }))
+      .filter((p): p is { label: string; x: number; y: number } => p.x !== null && p.y !== null);
+    if (points.length < 2) return null;
+    return buildScatterChart({
+      points,
+      labelHeader: this.t('intel.pl.member'),
+      xName: this.t(names.x),
+      yName: this.t(names.y),
+      formatX: format.x,
+      formatY: format.y,
+      xPercent: percent.x,
+      yPercent: percent.y,
+      color,
+      chrome: this.colors().chrome,
+    });
+  }
+
+  protected readonly presenceChart = computed(() =>
+    this.scatter(
+      (m) => m.attendance_rate,
+      (m) => (m.wins + m.losses > 0 ? m.win_rate : null),
+      { x: 'intel.pl.attendance', y: 'intel.winRate' },
+      { x: (v) => this.fmt.pct(v), y: (v) => this.fmt.pct(v) },
+      { x: true, y: true },
+      this.colors().palette.ally,
+    ),
+  );
+
+  protected readonly survivalChart = computed(() =>
+    this.scatter(
+      (m) => m.kd_ratio,
+      (m) => m.survival_rate,
+      { x: 'intel.kd', y: 'intel.col.survival' },
+      { x: (v) => this.fmt.ratio(v), y: (v) => this.fmt.pct(v) },
+      { y: true },
+      this.colors().palette.fights,
+    ),
+  );
+
+  protected readonly outputChart = computed(() =>
+    this.scatter(
+      (m) => (m.damage_done > 0 || m.healing_done > 0 ? m.damage_done : null),
+      (m) => (m.damage_done > 0 || m.healing_done > 0 ? m.healing_done : null),
+      { x: 'intel.col.damage', y: 'intel.col.healing' },
+      { x: (v) => this.fmt.compact(v), y: (v) => this.fmt.compact(v) },
+      {},
+      this.colors().palette.regearPaid,
+    ),
+  );
+
+  /** The top ten members by one figure, as rank-card rows. */
+  private ranked(
+    members: readonly IntelRosterMember[],
+    score: (m: IntelRosterMember) => number | null,
+    show: (value: number) => string,
+    sub?: (m: IntelRosterMember) => string,
+  ): IntelRankRow[] {
+    const top = members
+      .map((m) => ({ m, value: score(m) }))
+      .filter((e): e is { m: IntelRosterMember; value: number } => e.value !== null && e.value > 0)
+      .sort((a, b) => b.value - a.value || a.m.username.localeCompare(b.m.username))
+      .slice(0, 10);
+    const shares = sharesOf(top.map((e) => e.value));
+    return top.map((e, i) => ({
+      id: String(e.m.user_id),
+      label: e.m.username,
+      sub: sub ? sub(e.m) : e.m.albion_name !== e.m.username ? e.m.albion_name : null,
+      value: show(e.value),
+      share: shares[i],
+      link: this.canOpen(e.m) ? ['/intel/players', e.m.user_id] : null,
+      queryParams: this.period.queryParams(),
+    }));
+  }
+
+  private readonly regulars = computed(() => this.fighters().filter((m) => m.fights >= MIN_FIGHTS_FOR_RATE));
+  private readonly fightsSub = (m: IntelRosterMember) => this.t('intel.rs.fightsSub', { n: m.fights });
+
+  protected readonly topDamage = computed(() => this.ranked(this.fighters(), (m) => m.damage_done, (v) => this.fmt.compact(v)));
+  protected readonly topHealing = computed(() => this.ranked(this.fighters(), (m) => m.healing_done, (v) => this.fmt.compact(v)));
+  protected readonly topAssists = computed(() => this.ranked(this.fighters(), (m) => m.assists, (v) => this.fmt.int(v)));
+  protected readonly topSurvival = computed(() =>
+    this.ranked(this.regulars(), (m) => m.survival_rate, (v) => this.fmt.pct(v), this.fightsSub),
+  );
+  protected readonly topBuild = computed(() =>
+    this.ranked(this.regulars(), (m) => m.build_compliance.rate, (v) => this.fmt.pct(v), this.fightsSub),
+  );
+
+  private readonly withLifetime = computed(() => (this.data()?.members ?? []).filter((m) => !!m.lifetime));
+
+  protected readonly totalsChart = computed(() => {
+    const members = this.withLifetime();
+    if (members.length === 0) return null;
+    const c = this.colors();
+    const totals = PRODUCTION_KEYS.map((key) => members.reduce((sum, m) => sum + (lifetimeValue(m, key) ?? 0), 0));
+    if (totals.every((v) => v === 0)) return null;
+    return buildBarChart({
+      categories: PRODUCTION_KEYS.map((key) => this.t(PRODUCTION_LABELS[key])),
+      categoryHeader: this.t('intel.rs.activity'),
+      series: [{ name: this.t('intel.rs.fame'), data: totals, color: c.palette.lootIn }],
+      format: (v) => (v === null ? '—' : this.fmt.compact(v)),
+      chrome: c.chrome,
+    });
+  });
+
+  protected readonly regionsChart = computed(() => {
+    const members = this.withLifetime();
+    const regions: { key: keyof NonNullable<IntelRosterMember['lifetime']>['pve']; label: TranslationKey }[] = [
+      { key: 'royal', label: 'intel.life.pve.royal' },
+      { key: 'outlands', label: 'intel.life.pve.outlands' },
+      { key: 'avalon', label: 'intel.life.pve.avalon' },
+      { key: 'hellgate', label: 'intel.life.pve.hellgate' },
+      { key: 'corrupted_dungeon', label: 'intel.life.pve.corrupted' },
+      { key: 'mists', label: 'intel.life.pve.mists' },
+    ];
+    const values = regions.map((r) => members.reduce((sum, m) => sum + (m.lifetime?.pve[r.key] ?? 0), 0));
+    if (values.every((v) => v === 0)) return null;
+    const c = this.colors();
+    return buildBarChart({
+      categories: regions.map((r) => this.t(r.label)),
+      categoryHeader: this.t('intel.rs.activity'),
+      horizontal: true,
+      series: [{ name: this.t('intel.rs.fame'), data: values, color: c.palette.lootIn }],
+      format: (v) => (v === null ? '—' : this.fmt.compact(v)),
+      chrome: c.chrome,
+    });
+  });
+
+  protected readonly resourcesChart = computed(() => {
+    const members = this.withLifetime();
+    const resources: { key: 'fiber' | 'hide' | 'ore' | 'rock' | 'wood'; label: TranslationKey }[] = [
+      { key: 'fiber', label: 'intel.life.res.fiber' },
+      { key: 'hide', label: 'intel.life.res.hide' },
+      { key: 'ore', label: 'intel.life.res.ore' },
+      { key: 'rock', label: 'intel.life.res.rock' },
+      { key: 'wood', label: 'intel.life.res.wood' },
+    ];
+    const c = this.colors();
+    const slices = resources.map((r, i) => ({
+      name: this.t(r.label),
+      value: members.reduce((sum, m) => sum + (m.lifetime?.gathering[r.key] ?? 0), 0),
+      color: seriesColor(c.palette, i),
+    }));
+    if (slices.every((s) => s.value === 0)) return null;
+    return buildPieChart({
+      slices,
+      nameHeader: this.t('intel.life.gathering'),
+      valueHeader: this.t('intel.rs.fame'),
+      format: (v) => (v === null ? '—' : this.fmt.compact(v)),
+      chrome: c.chrome,
+    });
+  });
+
+  private readonly lifetimeRanks = computed(() => {
+    const members = this.withLifetime();
+    const rank = (key: ProductionKey) => this.ranked(members, (m) => lifetimeValue(m, key), (v) => this.fmt.compact(v));
+    return { pve: rank('pve'), gathering: rank('gathering'), crafting: rank('crafting') } as const;
+  });
+
+  protected topLifetime(key: 'pve' | 'gathering' | 'crafting'): IntelRankRow[] {
+    return this.lifetimeRanks()[key];
+  }
 
   protected readonly trackMember = (row: IntelRosterMember): unknown => row.user_id;
 

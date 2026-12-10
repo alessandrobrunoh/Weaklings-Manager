@@ -125,9 +125,11 @@ export class KillLedger {
   styleUrls: ['./intel-ui.css'],
   template: `
     <div class="i-page">
-      <div class="i-toolbar">
-        <app-intel-period />
-      </div>
+      @if (showPeriod()) {
+        <div class="i-toolbar">
+          <app-intel-period />
+        </div>
+      }
       @if (data(); as d) {
         <div class="i-grid i-grid--2" [attr.aria-busy]="loading()" [class.i-busy]="loading()">
           <app-kill-ledger
@@ -158,6 +160,9 @@ export class IntelKillersPanel {
   private readonly intel = inject(IntelService);
   private readonly translate = inject(TranslateService);
   protected readonly period = inject(IntelPeriodState);
+
+  /** False when embedded under a page that already shows the period selector. */
+  readonly showPeriod = input(true);
 
   protected readonly data = signal<IntelKillers | null>(null);
   protected readonly loading = signal(true);

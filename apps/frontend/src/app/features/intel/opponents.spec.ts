@@ -10,6 +10,7 @@ import { EnemiesService } from '../../core/services/enemies.service';
 import { IntelService } from '../../core/services/intel.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
+import { IntelPeriodState } from './intel-period';
 import { Opponents } from './opponents';
 
 function paginated<T>(
@@ -59,45 +60,79 @@ async function settle(fixture: ComponentFixture<Opponents>): Promise<void> {
   fixture.detectChanges();
 }
 
+/** Waits past the guild filter's search debounce. */
+function pastDebounce(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 300));
+}
+
+type Page = {
+  onTabChange: (tab: string) => void;
+  onPlayersPageChange: (event: { page: number; pageSize: number; search: string; sort: null }) => void;
+  onGuildFilterSearch: (text: string) => void;
+  onGuildFilterChange: (value: string) => void;
+  retryGuildFilterOptions: () => void;
+  guildFilterChoices: () => { id: string; label: string }[];
+};
+
+async function configure(allowed: boolean, rivals: ReturnType<typeof vi.fn>, listGuilds: ReturnType<typeof vi.fn>, listPlayers: ReturnType<typeof vi.fn>) {
+  await TestBed.configureTestingModule({
+    imports: [Opponents],
+    providers: [
+      provideZonelessChangeDetection(),
+      provideRouter([]),
+      TranslateService,
+      IntelPeriodState,
+      { provide: EnemiesService, useValue: { listGuilds, listPlayers } },
+      { provide: AuthService, useValue: { hasPermission: () => allowed } },
+      {
+        provide: IntelService,
+        useValue: {
+          rivals,
+          listScouts: vi.fn().mockReturnValue(of(paginated([]))),
+          matchups: vi.fn().mockReturnValue(of({ rows: [], coverage: { total_battles: 0, battles_with_comp: 0 } })),
+          report: vi.fn().mockReturnValue(NEVER),
+        },
+      },
+      { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
+    ],
+  }).compileComponents();
+  TestBed.inject(TranslateService).use('en');
+}
+
 describe('Opponents list page', () => {
   let fixture: ComponentFixture<Opponents>;
   let listGuilds: ReturnType<typeof vi.fn>;
   let listPlayers: ReturnType<typeof vi.fn>;
+  let rivals: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     listGuilds = vi.fn().mockReturnValue(of(paginated([guild])));
     listPlayers = vi.fn().mockReturnValue(of(paginated([player])));
-
-    await TestBed.configureTestingModule({
-      imports: [Opponents],
-      providers: [
-        provideZonelessChangeDetection(),
-        provideRouter([]),
-        TranslateService,
-        { provide: EnemiesService, useValue: { listGuilds, listPlayers } },
-        { provide: AuthService, useValue: { hasPermission: () => true } },
-        {
-          provide: IntelService,
-          useValue: {
-            listScouts: vi.fn().mockReturnValue(of(paginated([]))),
-            matchups: vi.fn().mockReturnValue(of({ rows: [], coverage: { total_battles: 0, battles_with_comp: 0 } })),
-            report: vi.fn().mockReturnValue(NEVER),
-          },
-        },
-        { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
-      ],
-    }).compileComponents();
-
-    TestBed.inject(TranslateService).use('en');
+    rivals = vi.fn().mockReturnValue(NEVER);
+    await configure(true, rivals, listGuilds, listPlayers);
   });
 
   afterEach(() => {
     fixture?.destroy();
   });
 
-  it('shows a loading state before the guild list resolves', () => {
+  function page(): Page {
+    return fixture.componentInstance as unknown as Page;
+  }
+
+  it('opens on the rivals view and loads no dossier until asked', async () => {
+    fixture = TestBed.createComponent(Opponents);
+    await settle(fixture);
+    expect(rivals).toHaveBeenCalledWith({ period: '30d' });
+    expect(listGuilds).not.toHaveBeenCalled();
+    expect(listPlayers).not.toHaveBeenCalled();
+  });
+
+  it('shows a loading state before the guild list resolves', async () => {
     listGuilds.mockReturnValue(NEVER);
     fixture = TestBed.createComponent(Opponents);
+    await settle(fixture);
+    page().onTabChange('guilds');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Loading…');
   });
@@ -105,11 +140,18 @@ describe('Opponents list page', () => {
   it('renders the populated guild table', async () => {
     fixture = TestBed.createComponent(Opponents);
     await settle(fixture);
+    page().onTabChange('guilds');
+    await settle(fixture);
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Weaklings Nemesis');
     expect(text).toContain('Doom Alliance');
     expect(text).toContain('Watchlisted');
-    expect(listGuilds).toHaveBeenCalled();
+    expect(listGuilds).toHaveBeenCalledTimes(1);
+
+    page().onTabChange('rivals');
+    page().onTabChange('guilds');
+    await settle(fixture);
+    expect(listGuilds).toHaveBeenCalledTimes(1);
   });
 
   it('lazily loads the player table only when the Players tab is opened', async () => {
@@ -117,8 +159,7 @@ describe('Opponents list page', () => {
     await settle(fixture);
     expect(listPlayers).not.toHaveBeenCalled();
 
-    const page = fixture.componentInstance as unknown as { onTabChange: (tab: string) => void };
-    page.onTabChange('players');
+    page().onTabChange('players');
     await settle(fixture);
 
     expect(listPlayers).toHaveBeenCalled();
@@ -126,24 +167,20 @@ describe('Opponents list page', () => {
     expect(text).toContain('Nemesis Prime');
   });
 
-  it('offers a human-readable guild picker and resets pagination when the filter changes', async () => {
+  it('uses the searchable guild picker, not a native select, and resets pagination on change', async () => {
     fixture = TestBed.createComponent(Opponents);
     await settle(fixture);
-
-    const page = fixture.componentInstance as unknown as {
-      onTabChange: (tab: string) => void;
-      onPlayersPageChange: (event: { page: number; pageSize: number; search: string; sort: null }) => void;
-    };
-    page.onTabChange('players');
+    page().onTabChange('players');
     await settle(fixture);
 
-    const picker = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    expect(picker.textContent).toContain('Weaklings Nemesis');
-    expect(picker.textContent).toContain('All');
+    expect(fixture.nativeElement.querySelector('select')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-searchable-select')).not.toBeNull();
+    expect(page().guildFilterChoices()).toEqual([
+      expect.objectContaining({ id: '7', label: 'Weaklings Nemesis' }),
+    ]);
 
-    page.onPlayersPageChange({ page: 4, pageSize: 25, search: '', sort: null });
-    picker.value = '7';
-    picker.dispatchEvent(new Event('change'));
+    page().onPlayersPageChange({ page: 4, pageSize: 25, search: '', sort: null });
+    page().onGuildFilterChange('7');
     await settle(fixture);
 
     expect(listPlayers).toHaveBeenLastCalledWith(expect.objectContaining({ guild_id: 7, page: 1 }));
@@ -152,54 +189,44 @@ describe('Opponents list page', () => {
   it('ignores invalid guild filter values rather than sending malformed ids', async () => {
     fixture = TestBed.createComponent(Opponents);
     await settle(fixture);
-
-    const page = fixture.componentInstance as unknown as {
-      onTabChange: (tab: string) => void;
-      onGuildFilterChange: (event: Event) => void;
-    };
-    page.onTabChange('players');
+    page().onTabChange('players');
     await settle(fixture);
 
-    page.onGuildFilterChange({ target: { value: 'not-a-guild' } } as unknown as Event);
+    page().onGuildFilterChange('7');
+    await settle(fixture);
+    page().onGuildFilterChange('not-a-guild');
     await settle(fixture);
 
     expect(listPlayers).toHaveBeenLastCalledWith(expect.objectContaining({ guild_id: undefined }));
   });
 
-  it('searches and paginates guild options beyond the first API page', async () => {
+  it('searches guild options on the server and keeps the chosen guild listed', async () => {
     fixture = TestBed.createComponent(Opponents);
     await settle(fixture);
-    listGuilds.mockImplementation((params: { page?: number; search?: string }) => {
-      if (params.search === 'Guild' && params.page === 2) {
-        return of(paginated([{ ...guild, id: 26, name: 'Guild Twenty Six' }], 26, 2, 2));
-      }
-      if (params.search === 'Guild') {
-        return of(paginated([{ ...guild, id: 1, name: 'Guild One' }], 26, 2, 1));
-      }
-      return of(paginated([guild]));
-    });
-
-    const page = fixture.componentInstance as unknown as {
-      onTabChange: (tab: string) => void;
-      onGuildFilterSearchInput: (event: Event) => void;
-      searchGuildFilter: () => void;
-      changeGuildFilterPage: (page: number) => void;
-      onGuildFilterChange: (event: Event) => void;
-    };
-    page.onTabChange('players');
+    page().onTabChange('players');
     await settle(fixture);
 
-    page.onGuildFilterSearchInput({ target: { value: 'Guild' } } as unknown as Event);
-    page.searchGuildFilter();
+    page().onGuildFilterChange('7');
     await settle(fixture);
-    expect(fixture.nativeElement.textContent).toContain('Page 1 of 2');
 
-    page.changeGuildFilterPage(2);
+    listGuilds.mockImplementation((params: { search?: string }) =>
+      params.search === 'Twenty'
+        ? of(paginated([{ ...guild, id: 26, name: 'Guild Twenty Six' }]))
+        : of(paginated([guild])),
+    );
+    page().onGuildFilterSearch('Twen');
+    page().onGuildFilterSearch(' Twenty ');
+    await pastDebounce();
     await settle(fixture);
-    expect(fixture.nativeElement.textContent).toContain('Guild Twenty Six');
-    expect(listGuilds).toHaveBeenCalledWith(expect.objectContaining({ page: 2, limit: 25, search: 'Guild' }));
 
-    page.onGuildFilterChange({ target: { value: '26' } } as unknown as Event);
+    const searches = listGuilds.mock.calls.filter(([params]) => params.search !== undefined);
+    expect(searches).toEqual([[expect.objectContaining({ page: 1, limit: 25, search: 'Twenty' })]]);
+    expect(page().guildFilterChoices().map((choice) => choice.label)).toEqual([
+      'Weaklings Nemesis',
+      'Guild Twenty Six',
+    ]);
+
+    page().onGuildFilterChange('26');
     await settle(fixture);
     expect(listPlayers).toHaveBeenLastCalledWith(expect.objectContaining({ guild_id: 26, page: 1 }));
   });
@@ -209,49 +236,31 @@ describe('Opponents list page', () => {
     await settle(fixture);
     listGuilds.mockReturnValueOnce(throwError(() => new Error('offline')));
 
-    const page = fixture.componentInstance as unknown as {
-      onTabChange: (tab: string) => void;
-      retryGuildFilterOptions: () => void;
-    };
-    page.onTabChange('players');
+    page().onTabChange('players');
     await settle(fixture);
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Something went wrong.');
 
-    page.retryGuildFilterOptions();
+    page().retryGuildFilterOptions();
     await settle(fixture);
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Weaklings Nemesis');
+    expect(page().guildFilterChoices().map((choice) => choice.label)).toEqual(['Weaklings Nemesis']);
   });
-  it('shows members only the scout views and never loads the officer dossiers', async () => {
+
+  it('shows members the rivals and scout views and never loads the officer dossiers', async () => {
     TestBed.resetTestingModule();
-    await TestBed.configureTestingModule({
-      imports: [Opponents],
-      providers: [
-        provideZonelessChangeDetection(),
-        provideRouter([]),
-        TranslateService,
-        { provide: EnemiesService, useValue: { listGuilds, listPlayers } },
-        { provide: AuthService, useValue: { hasPermission: () => false } },
-        {
-          provide: IntelService,
-          useValue: {
-            listScouts: vi.fn().mockReturnValue(of(paginated([]))),
-            matchups: vi.fn().mockReturnValue(of({ rows: [], coverage: { total_battles: 0, battles_with_comp: 0 } })),
-            report: vi.fn().mockReturnValue(NEVER),
-          },
-        },
-        { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
-      ],
-    }).compileComponents();
-    TestBed.inject(TranslateService).use('en');
+    await configure(false, rivals, listGuilds, listPlayers);
 
     fixture = TestBed.createComponent(Opponents);
     await settle(fixture);
 
-    const tabs = Array.from(fixture.nativeElement.querySelectorAll('[role="tab"]')).map(
+    // The first tab strip is the view switcher; the rivals panel brings its own period strip.
+    const strip = fixture.nativeElement.querySelector('app-tabs') as HTMLElement;
+    const tabs = Array.from(strip.querySelectorAll('[role="tab"]')).map(
       (tab) => (tab as HTMLElement).textContent?.trim(),
     );
-    expect(tabs).toEqual(['Scouted comps', 'Matchups']);
+    expect(tabs).toEqual(['Rivals', 'Scouted comps', 'Matchups']);
+    page().onTabChange('guilds');
+    await settle(fixture);
     expect(listGuilds).not.toHaveBeenCalled();
   });
 });

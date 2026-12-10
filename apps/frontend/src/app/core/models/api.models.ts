@@ -3250,6 +3250,23 @@ export interface IntelCompAnalysis {
   /** Opponents' weapons; the record is ours in the fights they appeared in. */
   enemy_weapons: IntelWeaponRecord[];
   role_deaths: IntelRoleDeaths[];
+  /** Our record by how many tanks we fielded (`0`, `1`, `2`, `3`, `4+`). */
+  tank_count?: IntelCountBucket[];
+  /** Our record when our healer share was above, equal to or below the opponents' (`more`, `even`, `fewer`). */
+  healer_edge?: IntelCountBucket[];
+  /** Our mean players per role in victories and in defeats. */
+  role_mix_by_outcome?: { wins: IntelRoleAverage[]; losses: IntelRoleAverage[] };
+}
+
+/** A labelled group of fights and our record in them. */
+export interface IntelCountBucket extends IntelGroupRecord {
+  bucket: string;
+}
+
+/** Mean players of one role per fight. */
+export interface IntelRoleAverage {
+  role: string;
+  avg: number;
 }
 
 /** One direction of the kill ledger; `guilds` are the killers' guilds or the victims'. */
@@ -3504,6 +3521,247 @@ export interface IntelPlayer {
   comps: IntelPlayerComp[];
   guild_lifetime?: IntelLifetimeMedians | null;
   deaths?: IntelMemberDeaths;
+  /** Members who fought beside this one most often, and our record together. */
+  teammates?: IntelTeammate[];
+  /** Whom the member killed (credited kills): victim, their guild, how often. `weapon` is null. */
+  victims?: IntelMemberDeaths;
+}
+
+/** A member who shared fights with another. */
+export interface IntelTeammate extends IntelGroupRecord {
+  user_id: number;
+  username: string;
+  albion_name: string | null;
+}
+
+/* --------------------- Intel: fights, mass, rivals, killboard --------------------- */
+
+/** Which side drew first blood in a fight. */
+export type IntelSide = 'us' | 'them';
+
+/** One fight with the details the Fights tab analyses. */
+export interface IntelFightInsight {
+  fight: IntelFightRow;
+  /** The side of the first stored kill; null when no kill was stored. */
+  first_blood: IntelSide | null;
+  /** Our players with the healer role who died. */
+  healers_lost: number;
+  /** Our players with the tank role who died. */
+  tanks_lost: number;
+  /** Enemy players with the healer role we killed. */
+  healers_killed: number;
+  /** Distinct enemy guilds in the fight. */
+  enemy_guilds: number;
+  /** From the start to the stored end (or the last kill); null when unknown. */
+  duration_minutes: number | null;
+}
+
+/** Kills in one minute after the fights' start, all fights pooled. `minute` 30 means 30 or later. */
+export interface IntelKillMinute {
+  minute: number;
+  our_kills: number;
+  our_deaths: number;
+}
+
+/** `GET /api/intel/fights`. */
+export interface IntelFights {
+  period: IntelPeriodView;
+  /** Fights in the period (the list may be capped). */
+  total: number;
+  /** Newest first, capped at 500. */
+  fights: IntelFightInsight[];
+  win_factors: IntelWinFactor[];
+  kill_minutes: IntelKillMinute[];
+  data_quality: IntelDataQuality;
+}
+
+/** One mass session (fights less than 40 minutes apart). */
+export interface IntelMassSession extends IntelSession {
+  /** Start of the first fight to the end of the last one. */
+  duration_minutes: number;
+  /** Distinct members seen in the session. */
+  members: number;
+}
+
+/** Turnout of one fight, oldest first. */
+export interface IntelTurnoutPoint {
+  fight_id: number;
+  started_at: string;
+  outcome: IntelOutcome;
+  our_players: number | null;
+  enemy_players: number | null;
+}
+
+/** One member's presence in the period's fights. */
+export interface IntelMassMember {
+  user_id: number;
+  username: string;
+  albion_name: string | null;
+  fights: number;
+  sessions: number;
+  /** Percentage 0..100 of the period's sessions the member showed up to. */
+  session_rate: number | null;
+  wins: number;
+  decided: number;
+  win_rate: number | null;
+  first_seen: string | null;
+  last_seen: string | null;
+  /** Fights per UTC hour, 24 entries. */
+  hours: number[];
+  /** Fights per weekday, Monday first, 7 entries. */
+  weekdays: number[];
+}
+
+/** Two members and the fights they shared. */
+export interface IntelMassPair extends IntelGroupRecord {
+  a_id: number;
+  a_name: string;
+  b_id: number;
+  b_name: string;
+}
+
+/** An active member with no fight in the period. */
+export interface IntelAbsentMember {
+  user_id: number;
+  username: string;
+  albion_name: string | null;
+  linked: boolean;
+}
+
+/** `GET /api/intel/mass`. Member lists cover everyone with `intel.report.view`, otherwise only the caller. */
+export interface IntelMass {
+  period: IntelPeriodView;
+  scope: 'all' | 'self';
+  rhythm: IntelRhythmCell[];
+  /** Newest first, capped at 200. */
+  sessions: IntelMassSession[];
+  session_count: number;
+  turnout: IntelTurnoutPoint[];
+  members: IntelMassMember[];
+  /** Most shared fights first; empty for `self`. */
+  pairs: IntelMassPair[];
+  /** Empty for `self`. */
+  absent: IntelAbsentMember[];
+}
+
+/** Our record against one enemy guild over the period. */
+export interface IntelRivalGuild extends IntelGroupRecord {
+  name: string;
+  alliance: string | null;
+  /** Fights where it was the main opponent. */
+  main_fights: number;
+  losses: number;
+  draws: number;
+  /** Their players we killed. */
+  our_kills: number;
+  /** Our players they killed. */
+  their_kills: number;
+  kill_fame: number;
+  death_fame: number;
+  /** Their mean players per fight met. */
+  avg_players: number | null;
+  avg_item_power: number | null;
+  last_met: string;
+}
+
+/** Our record against one enemy alliance. */
+export interface IntelRivalAlliance extends IntelGroupRecord {
+  name: string;
+  guilds: number;
+  our_kills: number;
+  their_kills: number;
+  avg_players: number | null;
+}
+
+/** `GET /api/intel/rivals`. */
+export interface IntelRivals {
+  period: IntelPeriodView;
+  /** Most fights met first, capped at 100. */
+  guilds: IntelRivalGuild[];
+  alliances: IntelRivalAlliance[];
+  /** Fights per week against the five most met guilds (`counts` follows `top`). */
+  calendar: { top: string[]; weeks: { week_start: string; counts: number[] }[] };
+}
+
+/** Kills, deaths and fame of one day (`YYYY-MM-DD`, UTC). */
+export interface IntelKillDay {
+  day: string;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  death_fame: number;
+}
+
+/** Kills and deaths in one UTC hour. */
+export interface IntelKillHour {
+  hour: number;
+  kills: number;
+  deaths: number;
+}
+
+/** A player of ours and a count (kills, last hits or deaths) with the fame involved. */
+export interface IntelKillCount {
+  name: string;
+  user_id: number | null;
+  count: number;
+  fame: number;
+}
+
+/** Kills in one item-power gap bucket (killer minus victim). */
+export interface IntelIpBucket {
+  bucket: string;
+  count: number;
+}
+
+/** An item lost on our deaths (`item` is tier-less). */
+export interface IntelItemLoss {
+  item: string;
+  slot: string;
+  count: number;
+}
+
+/** One kill worth showing. Enemy names are null without `intel.opponents.view`. */
+export interface IntelRichKill {
+  fight_id: number | null;
+  occurred_at: string;
+  killer: string | null;
+  killer_guild: string | null;
+  victim: string | null;
+  victim_guild: string | null;
+  fame: number;
+  killer_item_power: number;
+  victim_item_power: number;
+  weapon: string | null;
+}
+
+/** `GET /api/intel/killboard`. */
+export interface IntelKillboard {
+  period: IntelPeriodView;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  death_fame: number;
+  avg_victim_ip: number | null;
+  avg_ip_at_death: number | null;
+  daily: IntelKillDay[];
+  /** 24 entries. */
+  hourly: IntelKillHour[];
+  top_killers: IntelKillCount[];
+  last_hits: IntelKillCount[];
+  deaths_by_member: IntelKillCount[];
+  /** Our credited killers' weapons. */
+  kills_with: WeaponShare[];
+  /** What our players held when they died. */
+  held_at_death: WeaponShare[];
+  ip_gap_at_kill: IntelIpBucket[];
+  ip_gap_at_death: IntelIpBucket[];
+  victim_roles: IntelRoleCount[];
+  death_roles: IntelRoleCount[];
+  healer_kills: number;
+  healer_kill_weapons: WeaponShare[];
+  items_lost: IntelItemLoss[];
+  richest_kills: IntelRichKill[];
+  costliest_deaths: IntelRichKill[];
 }
 
 /** One minute of a fight's momentum, from our side. */

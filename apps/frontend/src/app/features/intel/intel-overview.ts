@@ -13,9 +13,9 @@ import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { buildTrendChart } from './intel-charts';
+import { IntelChartCard } from './intel-chart-card';
+import { buildPieChart, buildTrendChart, intelColors } from './intel-charts';
 import { IntelFormat } from './intel-format';
-import { IntelPatterns } from './intel-patterns';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 import { IntelStats, type IntelStatItem } from './intel-stats';
 import { OutcomeChip } from './outcome-chip';
@@ -47,11 +47,13 @@ const MIN_DECIDED_FOR_RATE = 3;
  *
  * Every figure comes from `GET /api/intel/overview`. Rates stay blank rather than showing 0%
  * when nothing was decided, and the previous period drives the deltas and the change list.
+ * It stays a summary: when we fight and how many come is on Mass, what wins a fight is on
+ * Fights, and the day-by-day kills are on Kills & deaths.
  */
 @Component({
   selector: 'app-intel-overview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Chart, EmptyState, ErrorState, Icon, IntelPeriod, IntelStats, Loading, OutcomeChip, IntelPatterns, RouterLink],
+  imports: [Chart, EmptyState, ErrorState, Icon, IntelChartCard, IntelPeriod, IntelStats, Loading, OutcomeChip, RouterLink],
   styleUrls: ['./intel-ui.css'],
   template: `
     <div class="i-page">
@@ -72,7 +74,10 @@ const MIN_DECIDED_FOR_RATE = 3;
             <div class="i-grid i-grid--3">
               <section class="i-card i-span-2" aria-labelledby="intel-ov-trend">
                 <div class="i-card__head">
-                  <h2 class="i-card__title" id="intel-ov-trend">{{ t('intel.ov.trend') }}</h2>
+                  <div>
+                    <h2 class="i-card__title" id="intel-ov-trend">{{ t('intel.ov.trend') }}</h2>
+                    <p class="i-card__hint">{{ t('intel.ovx.trendHint') }}</p>
+                  </div>
                 </div>
                 @if (trend(); as chart) {
                   <app-chart
@@ -86,6 +91,16 @@ const MIN_DECIDED_FOR_RATE = 3;
                 }
               </section>
 
+              <app-intel-chart-card
+                [title]="t('intel.ovx.outcomes')"
+                [hint]="t('intel.ovx.outcomesHint')"
+                [chart]="outcomeChart()"
+                [stale]="loading()"
+                [empty]="t('intel.c.noData')"
+              />
+            </div>
+
+            <div class="i-grid i-grid--2">
               <section class="i-card" aria-labelledby="intel-ov-changes">
                 <div class="i-card__head">
                   <div>
@@ -115,19 +130,50 @@ const MIN_DECIDED_FOR_RATE = 3;
                   </ul>
                 }
               </section>
-            </div>
 
-            <app-intel-patterns
-              [cells]="d.rhythm ?? []"
-              [factors]="d.win_factors ?? []"
-              [sessions]="d.sessions ?? []"
-              [sessionCount]="d.session_count ?? 0"
-            />
+              <section class="i-card" aria-labelledby="intel-ov-opponents">
+                <div class="i-card__head">
+                  <div>
+                    <h2 class="i-card__title" id="intel-ov-opponents">{{ t('intel.ov.topOpponents') }}</h2>
+                    <p class="i-card__hint">{{ t('intel.ovx.opponentsHint') }}</p>
+                  </div>
+                </div>
+                @if (d.top_opponents.length === 0) {
+                  <p class="i-empty">{{ t('intel.ov.noOpponents') }}</p>
+                } @else {
+                  <div class="i-table">
+                    <table class="table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ t('intel.col.opponent') }}</th>
+                          <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                          <th scope="col" class="i-num">{{ t('intel.col.record') }}</th>
+                          <th scope="col" class="i-num">{{ t('intel.winRate') }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (row of d.top_opponents; track row.opponent) {
+                          <tr>
+                            <th scope="row">{{ row.opponent }}</th>
+                            <td class="i-num">{{ fmt.int(row.fights) }}</td>
+                            <td class="i-num i-muted">{{ row.wins }} / {{ row.losses }} / {{ row.draws }}</td>
+                            <td class="i-num">{{ fmt.pct(row.win_rate) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              </section>
+            </div>
 
             <section class="i-section" aria-labelledby="intel-ov-recent">
               <div class="i-section__head">
-                <h2 class="i-section__title" id="intel-ov-recent">{{ t('intel.ov.recent') }}</h2>
-                <a class="i-more" routerLink="/battles">
+                <div>
+                  <h2 class="i-section__title" id="intel-ov-recent">{{ t('intel.ov.recent') }}</h2>
+                  <p class="i-card__hint">{{ t('intel.ovx.recentHint') }}</p>
+                </div>
+                <a class="i-more" routerLink="/intel/fights" [queryParams]="period.queryParams()">
                   {{ t('intel.ov.allFights') }}
                   <app-icon name="arrow-right" size="1rem" />
                 </a>
@@ -165,41 +211,12 @@ const MIN_DECIDED_FOR_RATE = 3;
             </section>
 
             <div class="i-grid i-grid--2">
-              <section class="i-card" aria-labelledby="intel-ov-opponents">
+              <section class="i-card i-span-all" aria-labelledby="intel-ov-coverage">
                 <div class="i-card__head">
-                  <h2 class="i-card__title" id="intel-ov-opponents">{{ t('intel.ov.topOpponents') }}</h2>
-                </div>
-                @if (d.top_opponents.length === 0) {
-                  <p class="i-empty">{{ t('intel.ov.noOpponents') }}</p>
-                } @else {
-                  <div class="i-table">
-                    <table class="table">
-                      <thead>
-                        <tr>
-                          <th scope="col">{{ t('intel.col.opponent') }}</th>
-                          <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
-                          <th scope="col" class="i-num">{{ t('intel.col.record') }}</th>
-                          <th scope="col" class="i-num">{{ t('intel.winRate') }}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (row of d.top_opponents; track row.opponent) {
-                          <tr>
-                            <th scope="row">{{ row.opponent }}</th>
-                            <td class="i-num">{{ fmt.int(row.fights) }}</td>
-                            <td class="i-num i-muted">{{ row.wins }} / {{ row.losses }} / {{ row.draws }}</td>
-                            <td class="i-num">{{ fmt.pct(row.win_rate) }}</td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
+                  <div>
+                    <h2 class="i-card__title" id="intel-ov-coverage">{{ t('intel.ov.coverage') }}</h2>
+                    <p class="i-card__hint">{{ t('intel.ovx.coverageHint') }}</p>
                   </div>
-                }
-              </section>
-
-              <section class="i-card" aria-labelledby="intel-ov-coverage">
-                <div class="i-card__head">
-                  <h2 class="i-card__title" id="intel-ov-coverage">{{ t('intel.ov.coverage') }}</h2>
                 </div>
                 @if (coverageNotes().length === 0) {
                   <p class="i-callout i-callout--success">
@@ -370,6 +387,28 @@ export class IntelOverviewPage {
       formatLine: (value) => this.fmt.pct(value),
       palette: chartPalette(dark),
       chrome: chartChrome(dark),
+    });
+  });
+
+  /** How the period's fights ended, unknown outcomes included so the split adds up. */
+  protected readonly outcomeChart = computed(() => {
+    const cur = this.data()?.current;
+    if (!cur || cur.fights === 0) {
+      return null;
+    }
+    const dark = this.theme.isDark();
+    const colors = intelColors(chartPalette(dark), chartChrome(dark));
+    return buildPieChart({
+      slices: [
+        { name: this.t('intel.outcome.victory'), value: cur.wins, color: colors.win },
+        { name: this.t('intel.outcome.defeat'), value: cur.losses, color: colors.loss },
+        { name: this.t('intel.outcome.draw'), value: cur.draws, color: colors.draw },
+        { name: this.t('intel.outcome.unknown'), value: cur.unknown, color: colors.chrome.gridline },
+      ],
+      nameHeader: this.t('intel.col.outcome'),
+      valueHeader: this.t('intel.fights'),
+      format: (value) => this.fmt.int(value),
+      chrome: colors.chrome,
     });
   });
 

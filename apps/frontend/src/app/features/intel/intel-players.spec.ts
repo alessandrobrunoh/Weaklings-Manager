@@ -185,6 +185,49 @@ describe('IntelPlayersPage', () => {
     expect(text).not.toContain('On build');
   });
 
+  it('finds a member by their Albion character name as well as their Discord name', async () => {
+    await mount();
+    await settle(fixture);
+    const input = fixture.nativeElement.querySelector('input[type="search"]') as HTMLInputElement;
+    input.value = 'alicealb';
+    input.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    const body = fixture.nativeElement.querySelector('tbody')?.textContent ?? '';
+    expect(body).toContain('alice');
+    expect(body).not.toContain('bob');
+  });
+
+  it('sorts numeric columns by value, not as text', async () => {
+    await mount();
+    await settle(fixture);
+    const page = fixture.componentInstance as unknown as {
+      columns: () => { key: string; comparator?: (a: IntelRosterMember, b: IntelRosterMember) => number }[];
+    };
+    const kills = page.columns().find((column) => column.key === 'kills');
+    const rows = [member({ kills: 9 }), member({ kills: 10 }), member({ kills: 100 })];
+    expect([...rows].sort(kills!.comparator!).map((row) => row.kills)).toEqual([9, 10, 100]);
+    const winRate = page.columns().find((column) => column.key === 'win_rate');
+    const rates = [member({ win_rate: 50 }), member({ win_rate: null })];
+    expect([...rates].sort(winRate!.comparator!).map((row) => row.win_rate)).toEqual([null, 50]);
+  });
+
+  it('shows the squad charts and leaderboards to an officer only', async () => {
+    await mount();
+    await settle(fixture);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Squad at a glance');
+    expect(text).toContain('Role pool');
+    expect(text).toContain('Most damage');
+    fixture.destroy();
+
+    TestBed.resetTestingModule();
+    permissions = new Set(['intel.view']);
+    rosterCall.mockReturnValue(of(roster({ scope: 'self', members: [member({})], unlinked_players: [] })));
+    await mount();
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).not.toContain('Squad at a glance');
+  });
+
   it('does not link another member to someone without the officer permission', async () => {
     permissions = new Set(['intel.view']);
     await mount();

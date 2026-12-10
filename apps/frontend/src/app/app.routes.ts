@@ -166,10 +166,20 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/intel/intel-players').then((m) => m.IntelPlayersPage),
           },
-          // The fight list is the Battles page.
           {
             path: 'fights',
-            redirectTo: '/battles',
+            loadComponent: () =>
+              import('./features/intel/intel-fights').then((m) => m.IntelFightsPage),
+          },
+          {
+            path: 'mass',
+            loadComponent: () =>
+              import('./features/intel/intel-mass').then((m) => m.IntelMassPage),
+          },
+          {
+            path: 'killboard',
+            loadComponent: () =>
+              import('./features/intel/intel-killboard').then((m) => m.IntelKillboardPage),
           },
           {
             path: 'comps',

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { IntelPeriodKey } from '../../core/models/api.models';
 import type { IntelPeriodQuery } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import {
   Tabs,
   type TabOption,
@@ -112,7 +113,7 @@ export class IntelPeriodState {
 @Component({
   selector: 'app-intel-period',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Tabs],
+  imports: [DateInput, Tabs],
   styleUrls: ['./intel-ui.css'],
   styles: `
     :host {
@@ -145,14 +146,26 @@ export class IntelPeriodState {
       </div>
       @if (editingCustom()) {
         <div class="i-filters">
-          <label class="i-field">
-            <span class="i-field__label">{{ t('intel.period.from') }}</span>
-            <input class="input input--sm" type="date" [value]="draftFrom()" (input)="draftFrom.set(inputValue($event))" />
-          </label>
-          <label class="i-field">
-            <span class="i-field__label">{{ t('intel.period.to') }}</span>
-            <input class="input input--sm" type="date" [value]="draftTo()" (input)="draftTo.set(inputValue($event))" />
-          </label>
+          <div class="i-field">
+            <label class="i-field__label" for="intel-period-from">{{ t('intel.period.from') }}</label>
+            <app-date-input
+              inputId="intel-period-from"
+              [value]="draftFrom()"
+              [max]="draftTo()"
+              [invalid]="invalid()"
+              (valueChange)="draftFrom.set($event)"
+            />
+          </div>
+          <div class="i-field">
+            <label class="i-field__label" for="intel-period-to">{{ t('intel.period.to') }}</label>
+            <app-date-input
+              inputId="intel-period-to"
+              [value]="draftTo()"
+              [min]="draftFrom()"
+              [invalid]="invalid()"
+              (valueChange)="draftTo.set($event)"
+            />
+          </div>
           <button type="button" class="btn btn--soft btn--sm" (click)="apply()">
             {{ t('intel.period.apply') }}
           </button>
@@ -185,10 +198,6 @@ export class IntelPeriod {
   ]);
 
   protected t = (key: Parameters<TranslateService['t']>[0]) => this.translate.t(key);
-
-  protected inputValue(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
 
   protected onSelect(id: string): void {
     this.invalid.set(false);

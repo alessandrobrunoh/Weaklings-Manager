@@ -120,10 +120,10 @@ export interface RhythmChartSpec {
 }
 
 /**
- * When we fight: a weekday × hour grid shaded by fight count, one hue from
- * light to dark (sequential), so the busy evenings stand out at a glance. The
- * win rate rides in the tooltip and the table twin instead of a second colour
- * scale, which would make each cell encode two things at once.
+ * When we fight: a weekday × hour punchcard, one dot per slot sized by fight count, so the busy
+ * evenings stand out at a glance. A scatter rather than a heatmap: the app's ECharts runtime
+ * registers bar, line, pie and scatter only. The win rate rides in the tooltip and the table twin
+ * instead of a second colour scale, which would make each dot encode two things at once.
  */
 export function buildRhythmChart(spec: RhythmChartSpec): IntelChartBuild {
   const { cells, palette, chrome } = spec;
@@ -145,9 +145,10 @@ export function buildRhythmChart(spec: RhythmChartSpec): IntelChartBuild {
     xAxis: {
       type: 'category',
       data: hours,
-      splitArea: { show: false },
+      boundaryGap: true,
       axisTick: { show: false },
       axisLine: { show: false },
+      splitLine: { show: true, lineStyle: { color: chrome.gridline } },
       axisLabel: { ...axisLabel, interval: 2 },
     },
     yAxis: {
@@ -156,19 +157,16 @@ export function buildRhythmChart(spec: RhythmChartSpec): IntelChartBuild {
       inverse: true,
       axisTick: { show: false },
       axisLine: { show: false },
+      splitLine: { show: true, lineStyle: { color: chrome.gridline } },
       axisLabel,
-    },
-    visualMap: {
-      show: false,
-      min: 0,
-      max,
-      inRange: { color: [chrome.gridline, palette.fights] },
     },
     series: [
       {
-        type: 'heatmap',
+        type: 'scatter',
         name: spec.fightsName,
         data: cells.map((cell) => [cell.hour, cell.weekday, cell.fights]),
+        symbolSize: (value: number[]) => 6 + Math.sqrt(value[2] / max) * 18,
+        itemStyle: { color: palette.fights, opacity: 0.85 },
         emphasis: { itemStyle: { borderColor: chrome.textPrimary, borderWidth: 1 } },
       },
     ],
@@ -265,4 +263,345 @@ export function buildRoleMixChart(spec: RoleMixChartSpec): IntelChartBuild {
       ...roles.map((role) => `${countOf(row, role)} (${share(row, role).toFixed(0)}%)`),
     ]),
   };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Generic builders: every Intel chart is one of these, so marks, tooltips and table twins     */
+/* read the same everywhere.                                                                   */
+/* ------------------------------------------------------------------------------------------ */
+
+/** The colours an Intel chart needs, resolved once per theme. */
+export interface IntelColors {
+  readonly palette: ChartPalette;
+  readonly chrome: ChartChrome;
+  /** Victories: the validated "recovery" green. */
+  readonly win: string;
+  /** Defeats: the validated "them" red. */
+  readonly loss: string;
+  /** Draws and unknowns: recessive grey. */
+  readonly draw: string;
+}
+
+export function intelColors(palette: ChartPalette, chrome: ChartChrome): IntelColors {
+  return { palette, chrome, win: palette.regearPaid, loss: palette.enemy, draw: chrome.axis };
+}
+
+/** Formats a number for a table twin or a tooltip; null renders as an em dash. */
+export type ValueFormat = (value: number | null) => string;
+
+const plain: ValueFormat = (value) => (value === null ? '—' : String(Math.round(value * 100) / 100));
+
+/** A column appended to a chart's table twin (and its tooltip), one value per category. */
+export interface ExtraColumn {
+  readonly header: string;
+  readonly values: readonly string[];
+}
+
+export interface BarSeriesSpec {
+  readonly name: string;
+  readonly data: readonly (number | null)[];
+  readonly color: string;
+  /** Series sharing a stack id are stacked. */
+  readonly stack?: string;
+}
+
+export interface BarChartSpec {
+  readonly categories: readonly string[];
+  readonly series: readonly BarSeriesSpec[];
+  readonly categoryHeader: string;
+  /** Bars grow to the right, categories down the side (long labels such as names). */
+  readonly horizontal?: boolean;
+  /** Value axis fixed to 0–100 with a % suffix. */
+  readonly percent?: boolean;
+  /** Show absolute values in tooltip and table (a diverging chart plots deaths below zero). */
+  readonly absolute?: boolean;
+  readonly format?: ValueFormat;
+  readonly extra?: readonly ExtraColumn[];
+  readonly chrome: ChartChrome;
+}
+
+/** Bars: one or more series over categories, grouped or stacked, vertical or horizontal. */
+export function buildBarChart(spec: BarChartSpec): IntelChartBuild {
+  const format = spec.format ?? plain;
+  const show = (value: number | null) => format(value === null ? null : spec.absolute ? Math.abs(value) : value);
+  const axisLabel = { color: spec.chrome.textMuted, fontSize: 12 };
+  const valueAxis = {
+    type: 'value' as const,
+    ...(spec.percent ? { min: 0, max: 100 } : {}),
+    axisLabel: {
+      ...axisLabel,
+      formatter: (value: number) => (spec.percent ? `${value}%` : spec.absolute ? String(Math.abs(value)) : compactAxis(value)),
+    },
+    splitLine: { lineStyle: { color: spec.chrome.gridline } },
+  };
+  const categoryAxis = {
+    type: 'category' as const,
+    data: [...spec.categories],
+    axisTick: { show: false },
+    axisLabel: spec.horizontal
+      ? { color: spec.chrome.textSecondary, fontSize: 12, width: 120, overflow: 'truncate' as const }
+      : { ...axisLabel, hideOverlap: true },
+    ...(spec.horizontal ? { inverse: true } : {}),
+  };
+  const legend = spec.series.length > 1;
+  const option: EChartsOption = {
+    aria: { enabled: true },
+    grid: { left: 8, right: 16, top: legend ? 32 : 12, bottom: 8, containLabel: true },
+    ...(legend
+      ? { legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: spec.chrome.textSecondary } } }
+      : {}),
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: unknown) => {
+        const items = (Array.isArray(params) ? params : [params]) as { dataIndex: number; marker: string; seriesName: string; value: number | null }[];
+        const index = items[0]?.dataIndex ?? 0;
+        const lines = items.map((item) => `${item.marker}${item.seriesName}: ${show(item.value ?? null)}`);
+        const extra = (spec.extra ?? []).map((column) => `${column.header}: ${column.values[index] ?? '—'}`);
+        return [`<strong>${spec.categories[index] ?? ''}</strong>`, ...lines, ...extra].join('<br/>');
+      },
+    },
+    xAxis: spec.horizontal ? valueAxis : categoryAxis,
+    yAxis: spec.horizontal ? categoryAxis : valueAxis,
+    series: spec.series.map((series) => ({
+      type: 'bar' as const,
+      name: series.name,
+      data: [...series.data],
+      itemStyle: { color: series.color },
+      ...(series.stack ? { stack: series.stack } : {}),
+    })),
+  };
+  return {
+    option,
+    tableHead: [spec.categoryHeader, ...spec.series.map((series) => series.name), ...(spec.extra ?? []).map((c) => c.header)],
+    tableRows: spec.categories.map((category, index) => [
+      category,
+      ...spec.series.map((series) => show(series.data[index] ?? null)),
+      ...(spec.extra ?? []).map((column) => column.values[index] ?? '—'),
+    ]),
+  };
+}
+
+/** Axis labels in thousands / millions, so long fame figures fit. */
+function compactAxis(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${Math.round(value / 100_000) / 10}M`;
+  if (abs >= 10_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+}
+
+/** One group of fights and our record in it, for {@link buildRecordChart}. */
+export interface RecordRow {
+  readonly label: string;
+  readonly wins: number;
+  readonly losses: number;
+  readonly draws: number;
+  readonly winRate: number | null;
+}
+
+export interface RecordChartSpec {
+  readonly rows: readonly RecordRow[];
+  readonly categoryHeader: string;
+  readonly names: { readonly wins: string; readonly losses: string; readonly draws: string; readonly winRate: string };
+  readonly formatRate: ValueFormat;
+  readonly horizontal?: boolean;
+  readonly colors: IntelColors;
+}
+
+/** Wins, losses and draws stacked per group; the win rate rides in the tooltip and the table. */
+export function buildRecordChart(spec: RecordChartSpec): IntelChartBuild {
+  const { rows, colors } = spec;
+  const withDraws = rows.some((row) => row.draws > 0);
+  return buildBarChart({
+    categories: rows.map((row) => row.label),
+    categoryHeader: spec.categoryHeader,
+    horizontal: spec.horizontal,
+    chrome: colors.chrome,
+    format: (value) => (value === null ? '—' : String(value)),
+    series: [
+      { name: spec.names.wins, data: rows.map((row) => row.wins), color: colors.win, stack: 'record' },
+      { name: spec.names.losses, data: rows.map((row) => row.losses), color: colors.loss, stack: 'record' },
+      ...(withDraws ? [{ name: spec.names.draws, data: rows.map((row) => row.draws), color: colors.draw, stack: 'record' }] : []),
+    ],
+    extra: [{ header: spec.names.winRate, values: rows.map((row) => spec.formatRate(row.winRate)) }],
+  });
+}
+
+export interface ScatterPoint {
+  readonly label: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ScatterChartSpec {
+  readonly points: readonly ScatterPoint[];
+  readonly labelHeader: string;
+  readonly xName: string;
+  readonly yName: string;
+  readonly formatX: ValueFormat;
+  readonly formatY: ValueFormat;
+  readonly xPercent?: boolean;
+  readonly yPercent?: boolean;
+  readonly color: string;
+  readonly chrome: ChartChrome;
+}
+
+/** One dot per member (or fight); the label is in the tooltip and the table twin. */
+export function buildScatterChart(spec: ScatterChartSpec): IntelChartBuild {
+  const axisLabel = { color: spec.chrome.textMuted, fontSize: 12 };
+  const axis = (name: string, percent: boolean | undefined, location: 'middle' | 'end') => ({
+    type: 'value' as const,
+    name,
+    nameLocation: location,
+    nameGap: location === 'middle' ? 28 : 10,
+    nameTextStyle: { color: spec.chrome.textSecondary, fontSize: 12, fontWeight: 600 },
+    scale: !percent,
+    ...(percent ? { min: 0, max: 100 } : {}),
+    axisLabel: { ...axisLabel, formatter: (value: number) => (percent ? `${value}%` : compactAxis(value)) },
+    splitLine: { lineStyle: { color: spec.chrome.gridline } },
+  });
+  const option: EChartsOption = {
+    aria: { enabled: true },
+    grid: { left: 12, right: 24, top: 32, bottom: 32, containLabel: true },
+    tooltip: {
+      trigger: 'item',
+      formatter: (params: unknown) => {
+        const index = (params as { dataIndex: number }).dataIndex;
+        const point = spec.points[index];
+        if (!point) return '';
+        return `<strong>${point.label}</strong><br/>${spec.xName}: ${spec.formatX(point.x)}<br/>${spec.yName}: ${spec.formatY(point.y)}`;
+      },
+    },
+    xAxis: axis(spec.xName, spec.xPercent, 'middle'),
+    yAxis: axis(spec.yName, spec.yPercent, 'end'),
+    series: [
+      {
+        type: 'scatter',
+        name: spec.yName,
+        data: spec.points.map((point) => [point.x, point.y]),
+        symbolSize: 10,
+        itemStyle: { color: spec.color, opacity: 0.8 },
+      },
+    ],
+  };
+  return {
+    option,
+    tableHead: [spec.labelHeader, spec.xName, spec.yName],
+    tableRows: spec.points.map((point) => [point.label, spec.formatX(point.x), spec.formatY(point.y)]),
+  };
+}
+
+export interface LineSeriesSpec {
+  readonly name: string;
+  readonly data: readonly (number | null)[];
+  readonly color: string;
+  /** Shade the area under the line. */
+  readonly area?: boolean;
+}
+
+export interface LineChartSpec {
+  readonly categories: readonly string[];
+  readonly series: readonly LineSeriesSpec[];
+  readonly categoryHeader: string;
+  readonly percent?: boolean;
+  readonly format?: ValueFormat;
+  readonly chrome: ChartChrome;
+}
+
+/** Lines over an ordered axis (weeks, fights, minutes). Gaps stay gaps. */
+export function buildLineChart(spec: LineChartSpec): IntelChartBuild {
+  const format = spec.format ?? plain;
+  const axisLabel = { color: spec.chrome.textMuted, fontSize: 12 };
+  const legend = spec.series.length > 1;
+  const option: EChartsOption = {
+    aria: { enabled: true },
+    grid: { left: 8, right: 16, top: legend ? 32 : 12, bottom: 8, containLabel: true },
+    ...(legend
+      ? { legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: spec.chrome.textSecondary } } }
+      : {}),
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: unknown) => {
+        const items = (Array.isArray(params) ? params : [params]) as { dataIndex: number; marker: string; seriesName: string; value: number | null }[];
+        const index = items[0]?.dataIndex ?? 0;
+        return [`<strong>${spec.categories[index] ?? ''}</strong>`, ...items.map((item) => `${item.marker}${item.seriesName}: ${format(item.value ?? null)}`)].join('<br/>');
+      },
+    },
+    xAxis: { type: 'category', data: [...spec.categories], boundaryGap: false, axisLabel: { ...axisLabel, hideOverlap: true } },
+    yAxis: {
+      type: 'value',
+      ...(spec.percent ? { min: 0, max: 100 } : { scale: true }),
+      axisLabel: { ...axisLabel, formatter: (value: number) => (spec.percent ? `${value}%` : compactAxis(value)) },
+      splitLine: { lineStyle: { color: spec.chrome.gridline } },
+    },
+    series: spec.series.map((series) => ({
+      type: 'line' as const,
+      name: series.name,
+      data: [...series.data],
+      connectNulls: false,
+      itemStyle: { color: series.color },
+      lineStyle: { color: series.color },
+      ...(series.area ? { areaStyle: { color: series.color, opacity: 0.12 } } : {}),
+    })),
+  };
+  return {
+    option,
+    tableHead: [spec.categoryHeader, ...spec.series.map((series) => series.name)],
+    tableRows: spec.categories.map((category, index) => [category, ...spec.series.map((series) => format(series.data[index] ?? null))]),
+  };
+}
+
+export interface PieSlice {
+  readonly name: string;
+  readonly value: number;
+  readonly color: string;
+}
+
+export interface PieChartSpec {
+  readonly slices: readonly PieSlice[];
+  readonly nameHeader: string;
+  readonly valueHeader: string;
+  readonly format?: ValueFormat;
+  readonly chrome: ChartChrome;
+}
+
+/** A donut for a part-to-whole split with few parts (outcomes, guild shares). */
+export function buildPieChart(spec: PieChartSpec): IntelChartBuild {
+  const format = spec.format ?? plain;
+  const slices = spec.slices.filter((slice) => slice.value > 0);
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  const share = (value: number) => (total > 0 ? `${Math.round((value / total) * 100)}%` : '—');
+  const option: EChartsOption = {
+    aria: { enabled: true },
+    legend: { bottom: 0, left: 'center', itemWidth: 10, itemHeight: 10, textStyle: { color: spec.chrome.textSecondary } },
+    tooltip: {
+      trigger: 'item',
+      formatter: (params: unknown) => {
+        const p = params as { name: string; value: number; marker: string };
+        return `${p.marker}<strong>${p.name}</strong>: ${format(p.value)} (${share(p.value)})`;
+      },
+    },
+    series: [
+      {
+        type: 'pie',
+        radius: ['48%', '72%'],
+        center: ['50%', '45%'],
+        avoidLabelOverlap: true,
+        label: { show: false },
+        itemStyle: { borderColor: spec.chrome.surface, borderWidth: 2 },
+        data: slices.map((slice) => ({ name: slice.name, value: slice.value, itemStyle: { color: slice.color } })),
+      },
+    ],
+  };
+  return {
+    option,
+    tableHead: [spec.nameHeader, spec.valueHeader, '%'],
+    tableRows: slices.map((slice) => [slice.name, format(slice.value), share(slice.value)]),
+  };
+}
+
+/** A categorical colour for the n-th series where no entity colour applies (rivals, guilds). */
+export function seriesColor(palette: ChartPalette, index: number): string {
+  const cycle = [palette.lootIn, palette.outflow, palette.regearPaid, palette.silverLost, palette.fights, palette.events];
+  return cycle[index % cycle.length];
 }

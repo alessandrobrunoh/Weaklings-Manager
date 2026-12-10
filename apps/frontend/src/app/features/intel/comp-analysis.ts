@@ -1,22 +1,34 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import type { IntelCompAnalysis, IntelGroupRecord, IntelWeaponRecord, IntelWeaponRoleRow } from '../../core/models/api.models';
+import type {
+  IntelCompAnalysis,
+  IntelCountBucket,
+  IntelGroupRecord,
+  IntelRoleAverage,
+  IntelWeaponRecord,
+  IntelWeaponRoleRow,
+} from '../../core/models/api.models';
 import { IntelService } from '../../core/services/intel.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Chart } from '../../shared/components/chart/chart';
-import { chartChrome, roleColors } from '../../shared/components/chart/chart-theme';
+import { chartChrome, chartPalette, roleColors } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { OBSERVED_ROLES, RoleTag, roleLabelKey, toObservedRole } from '../../shared/components/role-tag/role-tag';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
-import { buildRoleMixChart, type RoleMixRow } from './intel-charts';
+import { IntelChartCard } from './intel-chart-card';
+import { buildBarChart, buildRoleMixChart, intelColors, type RoleMixRow } from './intel-charts';
 import { IntelFormat } from './intel-format';
+import { compareBy } from './intel-insights';
 
 /** Fewer decided fights than this and a win rate is not worth calling out. */
 export const MIN_DECIDED_TO_COMPARE = 3;
+
+/** Our healer share against theirs, as the backend buckets it. */
+const HEALER_EDGES: readonly string[] = ['more', 'even', 'fewer'];
 
 /** The healer-share bucket with the best win rate among those with enough decided fights. */
 export function bestHealerBucket<T extends IntelGroupRecord & { bucket: string }>(buckets: readonly T[]): T | null {
@@ -35,12 +47,14 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
 /**
  * How the guild's comps are built across every fight of the period, one answer per question:
  * the role mix as fights grow, ours against theirs, healer share and wins, which roles die,
- * the weapons each side brings, and the weapon → role table every figure rests on.
+ * the weapons each side brings, and the weapon → role table every figure rests on. Three
+ * charts test a role against the result: having more healers than the enemy, how many tanks
+ * we field, and our mean role mix in victories against defeats.
  */
 @Component({
   selector: 'app-comp-analysis',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Chart, DataTable, DataTableCell, RoleTag, WeaponIcon],
+  imports: [Chart, DataTable, DataTableCell, IntelChartCard, RoleTag, WeaponIcon],
   styleUrls: ['./intel-ui.css'],
   host: { class: 'i-page' },
   styles: `
@@ -146,6 +160,10 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
               </table>
             </div>
           </section>
+
+          <app-intel-chart-card [title]="t('intel.cax.healerEdge')" [hint]="t('intel.cax.healerEdgeHint')" [chart]="healerEdgeChart()" height="13rem" [empty]="t('intel.c.noData')" />
+          <app-intel-chart-card [title]="t('intel.cax.tanks')" [hint]="t('intel.cax.tanksHint')" [chart]="tankChart()" height="13rem" [empty]="t('intel.c.noData')" />
+          <app-intel-chart-card [title]="t('intel.cax.mixByOutcome')" [hint]="t('intel.cax.mixByOutcomeHint')" [chart]="mixByOutcomeChart()" height="14rem" [empty]="t('intel.c.noData')" />
 
           <section class="i-card" aria-labelledby="intel-ca-deaths">
             <div class="i-card__head">
@@ -359,6 +377,64 @@ export class CompAnalysis {
       : this.t('intel.ca.healersHint');
   });
 
+  private readonly colors = computed(() => {
+    const dark = this.theme.isDark();
+    return intelColors(chartPalette(dark), chartChrome(dark));
+  });
+
+  /** Win rate per bucket, with the fight count beside it (the record has no separate losses). */
+  private rateChart(buckets: readonly IntelCountBucket[], label: (bucket: string) => string, header: string) {
+    if (buckets.every((b) => b.decided === 0)) return null;
+    const c = this.colors();
+    return buildBarChart({
+      categories: buckets.map((b) => label(b.bucket)),
+      categoryHeader: header,
+      percent: true,
+      series: [{ name: this.t('intel.winRate'), data: buckets.map((b) => b.win_rate), color: c.win }],
+      format: (v) => this.fmt.pct(v),
+      extra: [{ header: this.t('intel.fights'), values: buckets.map((b) => this.fmt.int(b.fights)) }],
+      chrome: c.chrome,
+    });
+  }
+
+  protected readonly healerEdgeChart = computed(() =>
+    this.rateChart(
+      this.analysis()?.healer_edge ?? [],
+      (bucket) => (HEALER_EDGES.includes(bucket) ? this.t(`intel.cax.edge.${bucket}` as TranslationKey) : bucket),
+      this.t('intel.cax.edge'),
+    ),
+  );
+
+  protected readonly tankChart = computed(() =>
+    this.rateChart(
+      this.analysis()?.tank_count ?? [],
+      (bucket) => this.t('intel.cax.tanksN', { n: bucket }),
+      this.t('intel.cax.tanksCol'),
+    ),
+  );
+
+  protected readonly mixByOutcomeChart = computed(() => {
+    const mix = this.analysis()?.role_mix_by_outcome;
+    if (!mix || (mix.wins.length === 0 && mix.losses.length === 0)) return null;
+    const roles = OBSERVED_ROLES.filter((role) =>
+      [...mix.wins, ...mix.losses].some((r) => toObservedRole(r.role) === role && r.avg > 0),
+    );
+    if (roles.length === 0) return null;
+    const avgOf = (list: readonly IntelRoleAverage[], role: string) =>
+      list.filter((r) => toObservedRole(r.role) === role).reduce((sum, r) => sum + r.avg, 0);
+    const c = this.colors();
+    return buildBarChart({
+      categories: roles.map((role) => this.t(roleLabelKey(role))),
+      categoryHeader: this.t('fights.role'),
+      series: [
+        { name: this.t('intel.patterns.inWins'), data: roles.map((role) => avgOf(mix.wins, role)), color: c.win },
+        { name: this.t('intel.patterns.inLosses'), data: roles.map((role) => avgOf(mix.losses, role)), color: c.loss },
+      ],
+      format: (v) => this.fmt.dec(v, 1),
+      chrome: c.chrome,
+    });
+  });
+
   // Weapon role reference, fetched the first time the panel opens.
   protected readonly referenceOpened = signal(false);
   protected readonly reference = signal<IntelWeaponRoleRow[]>([]);
@@ -366,9 +442,16 @@ export class CompAnalysis {
   protected readonly referenceFailed = signal(false);
 
   protected readonly referenceColumns: readonly DataTableColumn<IntelWeaponRoleRow>[] = [
-    { key: 'weapon', label: 'intel.pd.weapon', searchable: true, sortable: true, accessor: (r) => `${r.weapon} ${this.fmt.weapon(r.weapon)}` },
-    { key: 'role', label: 'fights.role', sortable: true, accessor: (r) => r.role },
-    { key: 'kind', label: 'intel.ca.kind', sortable: true, accessor: (r) => r.kind },
+    {
+      key: 'weapon',
+      label: 'intel.pd.weapon',
+      searchable: true,
+      sortable: true,
+      accessor: (r) => `${r.weapon} ${this.fmt.weapon(r.weapon)}`,
+      comparator: compareBy((r) => this.fmt.weapon(r.weapon)),
+    },
+    { key: 'role', label: 'fights.role', sortable: true, accessor: (r) => r.role, comparator: compareBy((r) => r.role) },
+    { key: 'kind', label: 'intel.ca.kind', sortable: true, accessor: (r) => r.kind, comparator: compareBy((r) => r.kind) },
     { key: 'sure', label: 'intel.ca.sure', accessor: (r) => (r.sure ? 1 : 0) },
   ];
 
