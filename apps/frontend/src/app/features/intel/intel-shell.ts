@@ -10,34 +10,34 @@ import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { IntelPeriodState } from './intel-period';
 
 /** Tab ids, in display order. The id doubles as the child route path. */
-const TABS = ['overview', 'players', 'fights', 'comps', 'opponents'] as const;
+const TABS = ['overview', 'players', 'comps', 'opponents', 'alliance'] as const;
 type IntelTab = (typeof TABS)[number];
 
 /** The path segment under `/intel` for each tab; the overview is the index route. */
 const TAB_PATH: Record<IntelTab, string> = {
   overview: '',
   players: 'players',
-  fights: 'fights',
   comps: 'comps',
   opponents: 'opponents',
+  alliance: 'alliance',
 };
 
 const TAB_LABEL: Record<IntelTab, TranslationKey> = {
   overview: 'intel.hub.tab.overview',
   players: 'intel.hub.tab.players',
-  fights: 'intel.hub.tab.fights',
   comps: 'intel.hub.tab.comps',
   opponents: 'intel.hub.tab.opponents',
+  alliance: 'intel.hub.tab.alliance',
 };
 
 /**
- * Intel: one section, five questions.
+ * Intel: one section, five questions. The fight list itself is the Battles page.
  *
  * - Overview: how are we doing, and what changed?
  * - Players: how is each member doing?
- * - Fights: every fight, filterable.
  * - Comps: which comps do well, and against whom?
  * - Opponents: who are we facing, and what do they field?
+ * - Alliance: how much does each guild of our side weigh, and are we better together?
  *
  * The shell owns the page header, the tabs and the shared period; each tab is a child route.
  */

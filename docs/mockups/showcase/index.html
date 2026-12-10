@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Weaklings</title>
+<link rel="stylesheet" href="showcase.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="feed.js"></script>
+<script src="lib.js"></script>
+<script src="feed-lib.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const { D, C } = SC;
+// A kill is credited to whoever did the most damage (SC.killer), not to the API "Killer" (last hit).
+// Guard: the API lists at most 4 participants, often only healers; a "top damage" of a few dozen points
+// means the real damage dealers are missing, so the last hit stays.
+const MIN_DMG = 400;
+const realKiller = (e) => { const k = SC.killer(e); return k !== e.k && !(k.dmg >= MIN_DMG) ? e.k : k; };
+const ours = D.events.filter((e) => !SC.isOurs(e.v) && (SC.isGuild(e.k) || (e.ps || []).some(SC.isGuild)));
+const first = Math.min(...D.events.map((e) => e.t)), last = Math.max(...D.events.map((e) => e.t));
+const feedDays = Math.round((last - first) / 86400) + 1;
+const FIGHTS = window.FX ? FX.fights({ min: 1 }) : [];
+const fW = FIGHTS.filter((f) => f.outcome === 'win').length, fL = FIGHTS.filter((f) => f.outcome === 'loss').length;
+const fMulti = FIGHTS.filter((f) => f.rounds > 1).length;
+const main = SC.page({
+  title: 'Showcase dati Albion',
+  subtitle: `Tutto quello che si può estrarre dall'API ufficiale per ${SC.esc(D.guild.name)} e i suoi giocatori: gilda, giocatori, battaglie, fight, avversari, composizioni, morti e killboard. Ogni grafico usa dati reali; scegli tu cosa portare nell'app.`,
+  active: 'index.html',
+  meta: [
+    `Gilda fondata da <b>${SC.esc(D.guild.founder)}</b> il ${new Date(D.guild.founded * 1000).toLocaleDateString('it-IT')}`,
+    `Alleanza <b>${SC.esc(D.alliance.tag)}</b> · ${SC.esc(D.alliance.name)} · ${SC.int(D.alliance.players)} giocatori (${D.alliance.guilds.map(SC.esc).join(', ')})`,
+    `Kill feed dal ${SC.date(first)} al ${SC.date(last)}`,
+  ],
+});
+
+SC.band(main, [
+  { l: 'Membri', v: SC.int(D.guild.memberCount), h: `${D.members.length} con statistiche` },
+  { l: 'Kill fame (storica)', v: SC.k(D.guild.killFame), c: 'pos', h: `Death fame ${SC.k(D.guild.deathFame)}` },
+  { l: 'Kill / Morti (storiche)', v: `${SC.int(D.guild.overall.kills)} / ${SC.int(D.guild.overall.deaths)}`, h: `Rapporto ${D.guild.overall.ratio}` },
+  { l: `Kill negli ultimi ${feedDays} giorni`, v: SC.int(ours.length), h: `${SC.k(SC.sum(ours, (e) => e.f))} fame` },
+  { l: 'Battaglie nel mese', v: SC.int(D.battles.length), h: `${SC.int(SC.sum(D.battles, (b) => b.us.k))} kill · ${SC.int(SC.sum(D.battles, (b) => b.us.d))} morti` },
+  ...(FIGHTS.length ? [{ l: 'Fight nel mese', v: SC.int(FIGHTS.length), c: fW >= fL ? 'pos' : 'neg', h: `${fW} vinti · ${fL} persi · ${fMulti} su più battleboard` }] : []),
+  { l: 'PvE fame (membri)', v: SC.k(SC.sum(D.members, (m) => m.pve.Total)), h: 'somma lifetime' },
+]);
+
+SC.heading(main, 'Le sezioni', 'Ogni pagina è uno showcase di un tipo di dato. Dentro, ogni card spiega cosa ti dice.');
+const pages = [
+  ['guild.html', 'Gilda', 'Profilo di ogni membro: PvP, PvE per regione, raccolta, crafting, pesca, agricoltura; attività nel tempo.', `${D.members.length} membri`],
+  ['roster.html', 'Membri', 'Tutti i giocatori a confronto nei fight di gruppo: presenze, armi e ruoli, rendimento, equipaggiamento.', `${D.guild.memberCount} membri`],
+  ['player.html', 'Giocatore', `Scheda completa di ${SC.esc(D.me.name)} (o di qualsiasi membro): armi, build, compagni, vittime, morti.`, 'scegli il membro'],
+  ['alliance.html', 'Alleanza', `Le gilde di ${SC.esc(D.alliance.tag)} a confronto: chi combatte, quando, con chi e contro chi, e come va quando scendono in campo insieme.`, `${D.alliance.guilds.length} gilde`],
+  ['battles.html', 'Battaglie', 'Tutti i battleboard del mese e come si raggruppano in fight: calendario, taglie, lati, esito, chi incontriamo.', `${D.battles.length} battleboard`],
+  ['fights.html', 'Fight', 'Ogni fight del mese (battleboard dello stesso scontro uniti) analizzato kill per kill: momentum, composizioni, armi, IP.', FIGHTS.length ? `${FIGHTS.length} fight` : 'kill per kill'],
+  ['mass.html', 'Mass', 'Quando, quanto e chi massa: ore e giorni del mass, serate, presenze di ogni giocatore, fissi e assenti.', 'ore, serate, presenze'],
+  ['comps.html', 'Composizioni', 'Il meta: armi, ruoli, armature, tier, qualità, cavalcature, mantelli, cibo e pozioni.', 'equip reale'],
+  ['rivals.html', 'Avversari', 'Record contro ogni gilda, schede scouting con la loro composizione reale, testa a testa, nemesi e matchup.', 'scouting e testa a testa'],
+  ['intrecci.html', 'Intrecci', 'Analisi incrociate per caller e officer: giocatori × armi × fight × nemici × orari × composizioni.', 'analisi incrociate'],
+  ['deaths.html', 'Morti', 'Come, quando e contro chi moriamo; gank, svantaggio di IP, loot perso.', `${D.deaths.length} morti`],
+  ['killboard.html', 'Killboard', 'Le nostre kill: le più ricche, chi uccide di più, assist, danni e cure.', `${ours.length} kill`],
+  ['roles.html', 'Ruoli armi', 'La tabella che decide il ruolo ZvZ di ogni arma (tank, healer, support, DPS) in tutto lo showcase, da verificare riga per riga.', `${Object.keys(D.roles || {}).length} armi`],
+];
+SC.append(main, `<div class="nav-cards">${pages.map(([href, t, d, c]) => `<a class="card nav-card" href="${href}"><strong>${t}</strong><span class="hint">${d}</span><span class="count">${c}</span></a>`).join('')}</div>`);
+
+SC.heading(main, 'Uno sguardo veloce');
+const g = SC.grid(main);
+// kills per day
+const days = SC.countBy(ours, (e) => SC.dayKey(e.t));
+const fameDays = Object.fromEntries(Object.entries(SC.groupBy(ours, (e) => SC.dayKey(e.t))).map(([d, l]) => [d, SC.sum(l, (e) => e.f)]));
+const dayList = Object.keys(days).sort();
+SC.section(g, {
+  title: 'Kill al giorno', insight: `Giorno più attivo: <b>${new Date(SC.top(days, 1)[0][0]).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'short' })}</b> con ${SC.top(days, 1)[0][1]} kill.`,
+  option: {
+    grid: { top: 30, bottom: 30, left: 44, right: 50 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis' }, legend: { ...SC.LEGEND, top: 0 },
+    xAxis: { type: 'category', data: dayList.map((d) => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), ...SC.AXIS },
+    yAxis: [{ type: 'value', ...SC.AXIS }, { type: 'value', ...SC.AXIS, splitLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, formatter: SC.k } }],
+    series: [
+      { name: 'Kill', type: 'bar', data: dayList.map((d) => days[d]), itemStyle: { color: C.ally, borderRadius: [4, 4, 0, 0] }, barMaxWidth: 22 },
+      { name: 'Fame', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', data: dayList.map((d) => fameDays[d]), lineStyle: { color: C.warning, width: 2 }, itemStyle: { color: C.warning } },
+    ],
+  },
+});
+// punchcard
+const cells = {};
+ours.forEach((e) => { const key = `${SC.weekdayOf(e.t)}-${SC.hourOf(e.t)}`; cells[key] = (cells[key] || 0) + 1; });
+const punch = Object.entries(cells).map(([key, v]) => { const [d, h] = key.split('-').map(Number); return [h, d, v]; });
+SC.section(g, {
+  title: 'Quando combattiamo', insight: 'Kill per giorno della settimana e ora (ora italiana). Le celle più chiare sono le nostre fasce di prime time.',
+  option: {
+    grid: { top: 10, bottom: 50, left: 44, right: 10 }, tooltip: { ...SC.TOOLTIP, formatter: (p) => `${SC.WEEKDAYS[p.value[1]]} ore ${p.value[0]}: <b>${p.value[2]}</b> kill` },
+    xAxis: { type: 'category', data: [...Array(24).keys()].map((h) => `${h}`), ...SC.AXIS, splitArea: { show: false } },
+    yAxis: { type: 'category', data: SC.WEEKDAYS, inverse: true, ...SC.AXIS },
+    visualMap: { min: 0, max: Math.max(...punch.map((p) => p[2])), orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: C.muted }, inRange: { color: ['#2b2c36', '#3a4a8a', '#5865f2', '#a3aaf5'] } },
+    series: [{ type: 'heatmap', data: punch, itemStyle: { borderColor: C.surface, borderWidth: 2, borderRadius: 3 } }],
+  },
+});
+// top killers
+const killers = SC.top(SC.countBy(ours.filter((e) => SC.isGuild(realKiller(e))), (e) => realKiller(e).n), 12);
+SC.section(g, {
+  title: 'Chi uccide di più', insight: `In testa: <b>${SC.esc(killers[0][0])}</b> con ${killers[0][1]} kill. La kill va a chi ha fatto più danno sulla vittima, non all'ultimo colpo.`,
+  option: {
+    grid: { top: 6, bottom: 20, left: 110, right: 30 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+    xAxis: { type: 'value', ...SC.AXIS }, yAxis: { type: 'category', inverse: true, data: killers.map((x) => x[0]), ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: [{ type: 'bar', data: killers.map((x) => x[1]), barWidth: 12, itemStyle: { color: C.ally, borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono' } }],
+  }, height: 320,
+});
+// battles quick
+const bt = D.battles.slice(-30);
+SC.section(g, {
+  title: 'Ultime 30 battaglie', insight: 'Kill e morti della gilda in ogni battaglia (barre sopra/sotto lo zero).',
+  option: {
+    grid: { top: 24, bottom: 30, left: 36, right: 10 }, legend: { ...SC.LEGEND, top: 0 }, tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const b = bt[ps[0].dataIndex]; return `<b>${SC.dateTime(b.start)}</b><br>${b.players} giocatori · ${b.kills} kill totali<br>Noi: ${b.us.k} kill, ${b.us.d} morti (${b.us.p} presenti)`; } },
+    xAxis: { type: 'category', data: bt.map((b) => SC.date(b.start)), ...SC.AXIS }, yAxis: { type: 'value', ...SC.AXIS },
+    series: [
+      { name: 'Kill', type: 'bar', stack: 's', data: bt.map((b) => b.us.k), itemStyle: { color: C.ally, borderRadius: [3, 3, 0, 0] } },
+      { name: 'Morti', type: 'bar', stack: 's', data: bt.map((b) => -b.us.d), itemStyle: { color: C.enemy, borderRadius: [0, 0, 3, 3] } },
+    ],
+  }, height: 320,
+});
+</script>
+</body>
+</html>

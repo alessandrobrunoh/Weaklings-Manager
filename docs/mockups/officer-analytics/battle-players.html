@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock · Battle · Giocatori</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<main class="page">
+  <a class="back" href="index.html">← Mockup</a>
+  <header>
+    <h1 class="page-title">Battle #284761903</h1>
+    <p class="subtitle">28 nov 2026 · 21:04 · 109 giocatori · 139 kill · dati dall'API ufficiale di Albion</p>
+  </header>
+
+  <nav class="tabs" aria-label="Sezioni della battle">
+    <button class="tab" type="button">Panoramica</button>
+    <button class="tab" type="button">Alleanze</button>
+    <button class="tab" type="button">Gilde</button>
+    <button class="tab" type="button" aria-current="page">Giocatori</button>
+    <button class="tab" type="button">Kill</button>
+  </nav>
+
+  <div class="seg" role="group" aria-label="Lato">
+    <button type="button" aria-pressed="true">Tutti</button>
+    <button type="button" aria-pressed="false">La nostra gilda</button>
+    <button type="button" aria-pressed="false">Alleati</button>
+    <button type="button" aria-pressed="false">Nemici</button>
+  </div>
+
+  <p class="hint">Nuove colonne: Assist, Danni e Cure, calcolati dai partecipanti di ogni kill. L'icona usa l'arma principale vista nel kill feed (nell'app è l'immagine dell'item).</p>
+
+  <div class="card card--flush">
+    <table class="table">
+      <thead><tr>
+        <th scope="col" class="sticky">Nome</th><th scope="col" class="r">Item power</th><th scope="col" class="r">Kill</th><th scope="col" class="r">Morti</th>
+        <th scope="col" class="r new">Assist</th><th scope="col" class="r new">Danni ↓</th><th scope="col" class="r new">Cure</th>
+        <th scope="col" class="r">Kill fame</th><th scope="col" class="r">Death fame</th><th scope="col" class="r">Fame netta</th><th scope="col" class="r">Silver perso</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="hint" style="text-align:right">1–12 di 109 · pagina 1 di 6</p>
+</main>
+<script>
+const role = { tank: '#5865f2', healer: '#248046', support: '#b36b00', dps: '#b8327a' };
+const rows = [
+  ['Brokk', 'Weaklings', 'WKL', true, 'Permafrost', 'PF', 'dps', '1.402', 9, 2, 14, '412K', '—', '980K', '210K', 770, '4,1M'],
+  ['Gorvath', 'Night Ravens', 'NRV', false, 'Great Fire Staff', 'GF', 'dps', '1.395', 7, 3, 11, '388K', '—', '860K', '330K', 530, '6,3M'],
+  ['Kaelthar', 'Weaklings', 'WKL', true, 'Grovekeeper', 'GK', 'tank', '1.431', 11, 1, 19, '301K', '—', '1,2M', '96K', 1104, '2,2M'],
+  ['Draven', 'Weaklings', 'WKL', true, 'Spirithunter', 'SH', 'dps', '1.389', 6, 2, 9, '276K', '—', '640K', '180K', 460, '3,8M'],
+  ['Selune', 'Iron Oath', 'WKL', false, 'Rootbound', 'RB', 'support', '1.396', 2, 1, 27, '154K', '410K', '210K', '120K', 90, '2,9M'],
+  ['Morrigan', 'Hollow Crown', 'NRV', false, 'Hallowfall', 'HF', 'healer', '1.404', 0, 2, 16, '22K', '1,4M', '0', '260K', -260, '5,1M'],
+  ['Vyrnna', 'Weaklings', 'WKL', true, 'Hallowfall', 'HF', 'healer', '1.428', 1, 0, 6, '4K', '1,2M', '38K', '0', 38, '—'],
+  ['Thessk', 'Night Ravens', 'NRV', false, 'Hand of Justice', 'HJ', 'tank', '1.388', 3, 4, 12, '98K', '—', '310K', '520K', -210, '7,4M'],
+  ['Mirela', 'Weaklings', 'WKL', true, 'Fallen Staff', 'FS', 'healer', '1.410', 0, 1, 8, '9K', '880K', '0', '140K', -140, '3,2M'],
+  ['Ulfric', 'Night Ravens', 'NRV', false, 'Dual Swords', 'DS', 'dps', '1.362', 4, 5, 3, '187K', '—', '420K', '610K', -190, '6,9M'],
+  ['Tobb', 'Weaklings', 'WKL', true, 'Spear', 'SP', 'dps', '1.351', 1, 3, 2, '61K', '—', '90K', '450K', -360, '5,6M'],
+  ['Nhaela', 'Hollow Crown', 'NRV', false, 'Locus', 'LC', 'support', '1.377', 0, 3, 9, '14K', '220K', '0', '380K', -380, '6,0M'],
+];
+document.getElementById('rows').innerHTML = rows.map((r) => `<tr>
+  <td class="sticky"><span style="display:flex;align-items:center;gap:10px">
+    <span class="ico" style="background:${role[r[6]]}" title="${r[4]}">${r[5]}</span>
+    <span><span style="display:block;font-weight:500;${r[3] ? 'color:#a3aaf5' : ''}">${r[0]}</span>
+    <span class="hint" style="display:block">${r[1]} <span class="mono">[${r[2]}]</span> · ${r[4]}</span></span>
+  </span></td>
+  <td class="r num">${r[7]}</td><td class="r num">${r[8]}</td><td class="r num">${r[9]}</td><td class="r num">${r[10]}</td>
+  <td class="r num">${r[11]}</td><td class="r num">${r[12]}</td><td class="r num">${r[13]}</td><td class="r num">${r[14]}</td>
+  <td class="r num ${r[15] >= 0 ? 'pos' : 'neg'}">${r[15] >= 0 ? '+' : '−'}${Math.abs(r[15])}K</td><td class="r num">${r[16]}</td>
+</tr>`).join('');
+</script>
+</body>
+</html>

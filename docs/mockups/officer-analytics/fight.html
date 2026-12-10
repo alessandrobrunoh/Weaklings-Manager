@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock · Fight #1842 · Analisi</title>
+<link rel="stylesheet" href="mock.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+</head>
+<body>
+<main class="page">
+  <a class="back" href="index.html">← Mockup</a>
+
+  <header style="display:flex;flex-direction:column;gap:12px">
+    <div class="row">
+      <h1 class="page-title">Fight #1842</h1>
+      <span class="chip chip--success" id="outcome-chip">Vittoria</span>
+    </div>
+    <p class="subtitle" style="margin:0">28 nov 2026 · 21:04 – 21:16 · 12 minuti · Mercia, Black Zone</p>
+    <div class="meta">
+      <span>Raggruppamento auto (92%)</span>
+      <span>Noi: Weaklings, Iron Oath, Ashborne</span>
+      <span>Loro: Night Ravens, Hollow Crown, Grey Wolves</span>
+      <a href="#">Evento #311</a>
+    </div>
+    <div class="band" id="fight-band" aria-label="Numeri del fight"></div>
+  </header>
+
+  <nav class="tabs" aria-label="Sezioni del fight">
+    <button class="tab" type="button">Panoramica</button>
+    <button class="tab" type="button" aria-current="page">Analisi<span class="badge-new">NUOVO</span></button>
+    <button class="tab" type="button">Gilde e alleanze</button>
+    <button class="tab" type="button">Giocatori</button>
+    <button class="tab" type="button">Roster</button>
+    <button class="tab" type="button">Segmenti</button>
+  </nav>
+
+  <p class="mock-note">Mock con dati di esempio generati: tutti i grafici raccontano lo stesso fight. Nell'app la card “Com'è andato il fight” resta anche in Panoramica, il resto vive nella nuova tab Analisi. Ogni grafico nasce da dati che il backend ha già (kill feed della battle con timestamp, killer, vittima, armi, IP, partecipanti con danni e cure).</p>
+
+  <!-- 1. Momentum -->
+  <section class="card" aria-labelledby="mom-title">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="mom-title">Com'è andato il fight</h2>
+        <p class="insight" id="mom-story"></p>
+      </div>
+      <span class="chip" id="mom-verdict"></span>
+    </div>
+    <div class="band band--inset" id="mom-band" aria-label="Momentum"></div>
+    <div style="margin-top:14px">
+      <div class="phases" id="phases" role="img" aria-label="Chi era in vantaggio, fase per fase"></div>
+      <div class="legend" style="margin-top:8px">
+        <span><i class="swatch" style="background:var(--ally)"></i>Avanti noi</span>
+        <span><i class="swatch" style="background:var(--enemy)"></i>Avanti loro</span>
+        <span>Le fasce chiare nel grafico sono gli engage</span>
+      </div>
+    </div>
+    <div id="chart-momentum" class="chart chart--tall" role="img" aria-label="Vantaggio di fame progressivo e fame scambiata per minuto"></div>
+  </section>
+
+  <!-- 2. Engages -->
+  <section class="card" aria-labelledby="eng-title">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="eng-title">Engage per engage</h2>
+        <p class="insight" id="eng-story"></p>
+      </div>
+    </div>
+    <div class="engages" id="engages"></div>
+  </section>
+
+  <!-- 3. Heartbeat -->
+  <section class="card" aria-labelledby="beat-title">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="beat-title">Il battito del fight</h2>
+        <p class="insight">Ogni punto è una kill: sopra quelle che abbiamo fatto, sotto le nostre morti. Più è grande, più fame valeva. Passa sopra un punto per sapere chi ha ucciso chi.</p>
+      </div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--ally)"></i>Nostre kill</span>
+        <span><i class="swatch" style="background:var(--enemy)"></i>Nostre morti</span>
+      </div>
+    </div>
+    <div id="chart-beat" class="chart chart--tall" role="img" aria-label="Ogni kill del fight nel tempo"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="race-title">
+      <div class="card-head"><div>
+        <h2 class="section-title" id="race-title">La corsa delle kill</h2>
+        <p class="insight" id="race-story"></p>
+      </div></div>
+      <div id="chart-race" class="chart" role="img" aria-label="Kill cumulative nel tempo, noi contro loro"></div>
+    </section>
+
+    <section class="card" aria-labelledby="roles-title">
+      <div class="card-head"><div>
+        <h2 class="section-title" id="roles-title">Chi è morto, per ruolo</h2>
+        <p class="insight" id="roles-story"></p>
+      </div></div>
+      <div id="chart-roles" class="chart" role="img" aria-label="Morti per ruolo, noi e loro"></div>
+    </section>
+
+    <section class="card" aria-labelledby="sankey-title">
+      <div class="card-head"><div>
+        <h2 class="section-title" id="sankey-title">Le nostre armi, chi hanno ucciso</h2>
+        <p class="insight" id="sankey-story"></p>
+      </div></div>
+      <div id="chart-sankey" class="chart chart--tall" role="img" aria-label="Flusso dalle nostre armi ai ruoli nemici uccisi"></div>
+    </section>
+
+    <section class="card" aria-labelledby="heat-title">
+      <div class="card-head"><div>
+        <h2 class="section-title" id="heat-title">Gilda contro gilda</h2>
+        <p class="insight" id="heat-story"></p>
+      </div></div>
+      <div id="chart-heat" class="chart chart--tall" role="img" aria-label="Kill nette tra le nostre gilde e quelle nemiche"></div>
+    </section>
+
+    <section class="card" aria-labelledby="ip-title">
+      <div class="card-head"><div>
+        <h2 class="section-title" id="ip-title">Equip: contro chi abbiamo vinto</h2>
+        <p class="insight" id="ip-story"></p>
+      </div></div>
+      <div id="chart-ip" class="chart" role="img" aria-label="IP del killer contro IP della vittima"></div>
+    </section>
+
+    <section class="card" aria-labelledby="radar-title">
+      <div class="card-head"><div>
+        <h2 class="section-title" id="radar-title">Noi contro loro</h2>
+        <p class="insight">Ogni asse è scalato sul migliore dei due lati: dove la nostra forma esce, eravamo più forti.</p>
+      </div></div>
+      <div id="chart-radar" class="chart" role="img" aria-label="Confronto tra i due lati su sette metriche"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="contrib-title">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="contrib-title">Chi ha portato il fight</h2>
+        <p class="insight" id="contrib-story"></p>
+      </div>
+    </div>
+    <div class="grid">
+      <div>
+        <h3 class="eyebrow">Danni sulle kill</h3>
+        <div id="chart-dmg" class="chart" style="height:380px" role="img" aria-label="Classifica danni dei nostri giocatori"></div>
+      </div>
+      <div>
+        <h3 class="eyebrow">Cure sulle kill</h3>
+        <div id="chart-heal" class="chart" style="height:380px" role="img" aria-label="Classifica cure dei nostri giocatori"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---------------------------------------------------------------- data
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rng = mulberry32(1842);
+const between = (a, b) => a + (b - a) * rng();
+const pickWeighted = (items, weight) => {
+  const total = items.reduce((s, it) => s + weight(it), 0);
+  let r = rng() * total;
+  for (const it of items) { r -= weight(it); if (r <= 0) return it; }
+  return items[items.length - 1];
+};
+
+const ROLE = { tank: 'Tank', healer: 'Healer', support: 'Support', dps: 'DPS' };
+const ROLE_COLOR = { tank: '#5865f2', healer: '#57f287', support: '#fda220', dps: '#eb459e' };
+const ALLY = '#3987e5', ENEMY = '#e66767';
+
+const p = (name, guild, weapon, role, ip) => ({ name, guild, weapon, role, ip, kills: 0, deaths: 0, assists: 0, damage: 0, healing: 0 });
+const OURS = [
+  p('Kaelthar', 'Weaklings', 'Grovekeeper', 'tank', 1431), p('Haldor', 'Weaklings', 'Hand of Justice', 'tank', 1408),
+  p('Vyrnna', 'Weaklings', 'Hallowfall', 'healer', 1428), p('Mirela', 'Weaklings', 'Fallen Staff', 'healer', 1410),
+  p('Oren', 'Iron Oath', 'Hallowfall', 'healer', 1395), p('Selune', 'Iron Oath', 'Rootbound', 'support', 1396),
+  p('Ysolde', 'Ashborne', 'Locus', 'support', 1388), p('Brokk', 'Weaklings', 'Permafrost', 'dps', 1402),
+  p('Draven', 'Weaklings', 'Spirithunter', 'dps', 1389), p('Tobb', 'Weaklings', 'Dual Swords', 'dps', 1351),
+  p('Rhiannon', 'Iron Oath', 'Permafrost', 'dps', 1415), p('Cassius', 'Ashborne', 'Bear Paws', 'dps', 1377),
+  p('Lyra', 'Weaklings', 'Great Fire Staff', 'dps', 1420), p('Fenwick', 'Ashborne', 'Spirithunter', 'dps', 1366),
+];
+const THEIRS = [
+  p('Thessk', 'Night Ravens', 'Hand of Justice', 'tank', 1388), p('Varn', 'Night Ravens', 'Soulscythe', 'tank', 1402),
+  p('Morrigan', 'Hollow Crown', 'Hallowfall', 'healer', 1404), p('Isolde', 'Night Ravens', 'Great Holy Staff', 'healer', 1381),
+  p('Nhaela', 'Hollow Crown', 'Locus', 'support', 1377), p('Brenn', 'Grey Wolves', 'Oathkeepers', 'support', 1359),
+  p('Gorvath', 'Night Ravens', 'Great Fire Staff', 'dps', 1395), p('Ulfric', 'Night Ravens', 'Dual Swords', 'dps', 1362),
+  p('Sable', 'Hollow Crown', 'Permafrost', 'dps', 1410), p('Kestrel', 'Grey Wolves', 'Bow of Badon', 'dps', 1349),
+  p('Dorne', 'Hollow Crown', 'Spirithunter', 'dps', 1398), p('Wren', 'Grey Wolves', 'Bear Paws', 'dps', 1371),
+  p('Ivor', 'Night Ravens', 'Galatine Pair', 'dps', 1419), p('Calder', 'Grey Wolves', 'Brimstone', 'dps', 1355),
+];
+const PLAYERS = { ours: 48, theirs: 61 };
+
+// Four engages; the second one went badly and cost us our healers.
+const ENGAGES = [
+  { start: 15, end: 80, ours: 8, theirs: 4 },
+  { start: 105, end: 265, ours: 10, theirs: 26, healerHunt: true },
+  { start: 330, end: 500, ours: 33, theirs: 13 },
+  { start: 545, end: 700, ours: 23, theirs: 12 },
+];
+const DURATION = 720;
+
+const killerWeight = (pl) => ({ dps: 5, support: 1.2, tank: 1.5, healer: 0.25 }[pl.role]);
+const victimWeight = (hunt) => (pl) => hunt ? ({ healer: 6, support: 2, tank: 1, dps: 1.5 }[pl.role]) : ({ healer: 1.2, support: 1.4, tank: 1, dps: 3 }[pl.role]);
+
+const kills = [];
+function addKill(t, side, hunt) {
+  const [atk, def] = side === 'ours' ? [OURS, THEIRS] : [THEIRS, OURS];
+  const killer = pickWeighted(atk, killerWeight);
+  const victim = pickWeighted(def, victimWeight(hunt && side === 'theirs'));
+  const killerIp = Math.round(killer.ip + between(-25, 25));
+  const victimIp = Math.round(victim.ip + between(-25, 25));
+  const fame = Math.round(45000 + rng() * 120000 + (victimIp - 1340) * 650);
+  const helpers = [];
+  const nHelp = 2 + Math.floor(rng() * 7);
+  for (let i = 0; i < nHelp; i++) {
+    const h = pickWeighted(atk, () => 1);
+    if (h !== killer && !helpers.includes(h)) helpers.push(h);
+  }
+  const damage = Math.round(between(18000, 52000));
+  killer.kills++; victim.deaths++;
+  killer.damage += damage * 0.45;
+  helpers.forEach((h) => {
+    h.assists++;
+    if (h.role === 'healer') h.healing += between(22000, 85000);
+    else h.damage += damage * 0.55 / helpers.length;
+  });
+  kills.push({ t, side, killer, victim, killerIp, victimIp, fame, helpers: helpers.length, damage });
+}
+ENGAGES.forEach((e) => {
+  const at = () => Math.round(e.start + (e.end - e.start) * (rng() + rng()) / 2);
+  for (let i = 0; i < e.ours; i++) addKill(at(), 'ours', e.healerHunt);
+  for (let i = 0; i < e.theirs; i++) addKill(at(), 'theirs', e.healerHunt);
+});
+kills.sort((a, b) => a.t - b.t);
+
+// ---------------------------------------------------------------- helpers
+const fmtK = (v) => { const a = Math.abs(v); const s = a >= 1e6 ? (a / 1e6).toFixed(1).replace('.', ',') + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : String(Math.round(a)); return (v < 0 ? '−' : '') + s; };
+const signed = (v) => (v > 0 ? '+' : '') + fmtK(v);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const pct = (v) => `${Math.round(v)}%`;
+const el = (id) => document.getElementById(id);
+const band = (id, items) => { el(id).innerHTML = items.map((i) => `<div><span class="l">${i.l}</span><span class="v ${i.c || ''}">${i.v}</span><span class="h">${i.h || ''}</span></div>`).join(''); };
+
+const AXIS = { axisLine: { lineStyle: { color: '#4a4c58' } }, axisTick: { show: false }, axisLabel: { color: '#9ea3b8', fontFamily: 'Inter', fontSize: 11 }, splitLine: { lineStyle: { color: '#383a45' } } };
+const TOOLTIP = { backgroundColor: '#1d1e26', borderColor: '#383a45', textStyle: { color: '#fff', fontFamily: 'Inter', fontSize: 12 }, extraCssText: 'border-radius:8px' };
+const charts = [];
+const mount = (id, option) => { const c = echarts.init(el(id), null, { renderer: 'canvas' }); c.setOption({ textStyle: { fontFamily: 'Inter' }, animationDuration: 700, ...option }); charts.push(c); return c; };
+window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
+
+// ---------------------------------------------------------------- totals + header
+const ours = kills.filter((k) => k.side === 'ours');
+const theirs = kills.filter((k) => k.side === 'theirs');
+const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+const fameTaken = sum(ours, (k) => k.fame), fameGiven = sum(theirs, (k) => k.fame);
+const avgIp = (list) => Math.round(sum(list, (x) => x.ip) / list.length);
+
+// ---------------------------------------------------------------- 1. momentum
+const minutes = Array.from({ length: DURATION / 60 }, (_, m) => ({ m, our: 0, enemy: 0, k: 0, d: 0 }));
+kills.forEach((k) => { const b = minutes[Math.min(minutes.length - 1, Math.floor(k.t / 60))]; if (k.side === 'ours') { b.our += k.fame; b.k++; } else { b.enemy += k.fame; b.d++; } });
+let run = 0; minutes.forEach((b) => { run += b.our - b.enemy; b.diff = run; });
+const lead = (v) => (v > 0 ? 'ours' : v < 0 ? 'theirs' : 'even');
+const leading = minutes.filter((b) => b.diff > 0).length;
+let changes = 0, prev = 'even';
+minutes.forEach((b) => { const l = lead(b.diff); if (l !== 'even') { if (prev !== 'even' && l !== prev) changes++; prev = l; } });
+const peakLead = minutes.reduce((a, b) => (b.diff > a.diff ? b : a), { diff: 0, m: null });
+const peakDef = minutes.reduce((a, b) => (b.diff < a.diff ? b : a), { diff: 0, m: null });
+const finalDiff = run;
+const sig = 0.2 * (fameTaken + fameGiven) / 2;
+const share = leading / minutes.length * 100;
+let verdict;
+if (finalDiff > 0) verdict = share >= 75 && peakDef.diff > -sig ? 'dominant' : peakDef.diff <= -sig ? 'comeback' : changes >= 3 ? 'back_and_forth' : 'ahead';
+else if (finalDiff < 0) verdict = (100 - share) >= 75 && peakLead.diff < sig ? 'outclassed' : peakLead.diff >= sig ? 'collapse' : changes >= 3 ? 'back_and_forth' : 'behind';
+else verdict = 'even';
+const VERDICT = {
+  dominant: ['Dominato', 'success', `Siamo stati avanti per il ${pct(share)} del fight senza mai perdere il controllo.`],
+  comeback: ['Rimonta', 'success', `Eravamo sotto di ${fmtK(-peakDef.diff)} al min ${peakDef.m + 1} e l'abbiamo ribaltata chiudendo avanti.`],
+  back_and_forth: ['Altalenante', 'warning', `Il vantaggio è passato di mano ${changes} volte.`],
+  ahead: ['Avanti', 'success', `Abbiamo chiuso avanti dopo essere stati in vantaggio per il ${pct(share)} del fight.`],
+  even: ['Pari', 'neutral', 'Fame in pari alla fine.'],
+  behind: ['Indietro', 'error', `Abbiamo chiuso sotto: avanti solo per il ${pct(share)} del fight.`],
+  collapse: ['Crollo', 'error', `Eravamo avanti di ${fmtK(peakLead.diff)} al min ${peakLead.m + 1} ma abbiamo perso il vantaggio.`],
+  outclassed: ['Surclassati', 'error', `Sono stati avanti loro per quasi tutto il fight.`],
+}[verdict];
+el('mom-verdict').textContent = VERDICT[0];
+el('mom-verdict').className = `chip chip--${VERDICT[1]}`;
+el('mom-story').textContent = VERDICT[2];
+band('mom-band', [
+  { l: 'Tempo in vantaggio', v: pct(share), h: `${leading} min su ${minutes.length}` },
+  { l: 'Vantaggio massimo', v: signed(peakLead.diff), c: 'pos', h: peakLead.m === null ? '—' : `Min ${peakLead.m + 1}` },
+  { l: 'Svantaggio massimo', v: fmtK(peakDef.diff), c: 'neg', h: peakDef.m === null ? '—' : `Min ${peakDef.m + 1}` },
+  { l: 'Cambi di vantaggio', v: String(changes) },
+  { l: 'Bilancio fame finale', v: signed(finalDiff), c: finalDiff >= 0 ? 'pos' : 'neg', h: `Bilancio kill ${signed(ours.length - theirs.length)}` },
+]);
+// phase strip: runs of the same lead
+const runs = [];
+minutes.forEach((b) => { const l = lead(b.diff); const last = runs[runs.length - 1]; if (last && last.l === l) last.n++; else runs.push({ l, n: 1, from: b.m }); });
+el('phases').innerHTML = runs.map((r) => `<span title="Min ${r.from + 1}–${r.from + r.n}" style="flex:${r.n};background:${r.l === 'ours' ? ALLY : r.l === 'theirs' ? ENEMY : '#4a4c58'}"></span>`).join('');
+
+// engage stats (used by several charts)
+const engages = ENGAGES.map((e, i) => {
+  const ks = kills.filter((k) => k.t >= e.start && k.t <= e.end);
+  const k = ks.filter((x) => x.side === 'ours'), d = ks.filter((x) => x.side === 'theirs');
+  const swing = sum(k, (x) => x.fame) - sum(d, (x) => x.fame);
+  const top = {}; k.forEach((x) => { top[x.killer.name] = (top[x.killer.name] || 0) + 1; });
+  const mvp = Object.entries(top).sort((a, b) => b[1] - a[1])[0];
+  const healersLost = d.filter((x) => x.victim.role === 'healer').length;
+  return { ...e, n: i + 1, k: k.length, d: d.length, swing, won: swing > 0, mvp, healersLost };
+});
+const engagesWon = engages.filter((e) => e.won).length;
+band('fight-band', [
+  { l: 'Giocatori', v: `${PLAYERS.ours} vs ${PLAYERS.theirs}`, h: `${PLAYERS.theirs - PLAYERS.ours} in meno di loro` },
+  { l: 'Kill / Morti', v: `${ours.length} / ${theirs.length}`, h: `K/D ${(ours.length / theirs.length).toFixed(2).replace('.', ',')}` },
+  { l: 'Kill fame', v: fmtK(fameTaken), c: fameTaken >= fameGiven ? 'pos' : 'neg', h: `Data: ${fmtK(fameGiven)}` },
+  { l: 'IP medio', v: avgIp(OURS).toLocaleString('it'), h: `Loro ${avgIp(THEIRS).toLocaleString('it')}` },
+  { l: 'Engage', v: `${engagesWon} su ${engages.length}`, h: `Vinti ${engagesWon} · persi ${engages.length - engagesWon}` },
+]);
+el('outcome-chip').textContent = finalDiff >= 0 ? 'Vittoria' : 'Sconfitta';
+el('outcome-chip').className = `chip chip--${finalDiff >= 0 ? 'success' : 'error'}`;
+const markEngages = (toX) => ({
+  silent: true,
+  label: { color: '#babcd9', fontSize: 11, fontFamily: 'Inter', position: 'insideTop' },
+  data: engages.map((e) => [
+    { xAxis: toX(e.start), name: `${e.n}° ${e.won ? '✓' : '✗'}`, itemStyle: { color: e.won ? 'rgba(57,135,229,0.10)' : 'rgba(230,103,103,0.12)' } },
+    { xAxis: toX(e.end) },
+  ]),
+});
+
+mount('chart-momentum', {
+  grid: { top: 30, bottom: 30, left: 56, right: 16 },
+  tooltip: { ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#4a4c58' } },
+    formatter: (ps) => { const b = minutes[Math.floor(ps[0].value[0])]; return `<b>Min ${b.m + 1}</b><br>Fame presa ${fmtK(b.our)} (${b.k} kill)<br>Fame data ${fmtK(b.enemy)} (${b.d} morti)<br>Vantaggio ${signed(b.diff)}`; } },
+  xAxis: { type: 'value', min: 0, max: minutes.length, interval: 1, ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, formatter: (v) => `${v}:00` } },
+  yAxis: { type: 'value', ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: fmtK } },
+  series: [
+    { name: 'Fame presa', type: 'bar', stack: 'm', barWidth: 16, data: minutes.map((b) => [b.m + 0.5, b.our]), itemStyle: { color: ALLY, opacity: 0.5, borderRadius: [3, 3, 0, 0] }, markArea: markEngages((s) => s / 60) },
+    { name: 'Fame data', type: 'bar', stack: 'm', barWidth: 16, data: minutes.map((b) => [b.m + 0.5, -b.enemy]), itemStyle: { color: ENEMY, opacity: 0.5, borderRadius: [0, 0, 3, 3] } },
+    { name: 'Vantaggio', type: 'line', smooth: 0.35, symbol: 'circle', symbolSize: 7, data: minutes.map((b) => [b.m + 0.5, b.diff]), lineStyle: { width: 3, color: '#e3e4ef' },
+      itemStyle: { color: (pt) => (pt.value[1] >= 0 ? ALLY : ENEMY), borderColor: '#2b2c36', borderWidth: 2 },
+      markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#7c8195', type: 'dashed' }, data: [{ yAxis: 0 }] },
+      markPoint: { symbol: 'pin', symbolSize: 44, label: { fontSize: 10, fontWeight: 600, color: '#fff', formatter: (d) => fmtK(d.value) },
+        data: [{ type: 'max', valueDim: 'y', itemStyle: { color: ALLY } }, { type: 'min', valueDim: 'y', symbolRotate: 180, label: { offset: [0, 6] }, itemStyle: { color: ENEMY } }] } },
+  ],
+});
+
+// ---------------------------------------------------------------- 2. engage cards
+el('engages').innerHTML = engages.map((e) => `
+  <article class="engage ${e.won ? 'engage--won' : 'engage--lost'}">
+    <div class="row spread">
+      <strong>${e.n}° engage</strong>
+      <span class="chip chip--${e.won ? 'success' : 'error'}">${e.won ? 'Vinto' : 'Perso'}</span>
+    </div>
+    <span class="hint">${mmss(e.start)} – ${mmss(e.end)} · durata ${mmss(e.end - e.start)}</span>
+    <div class="kd"><span style="color:${ALLY}">${e.k}</span><span class="hint">kill · morti</span><span style="color:${ENEMY}">${e.d}</span></div>
+    <div class="bar" aria-hidden="true"><span style="flex:${e.k}"></span><span style="flex:${e.d}"></span></div>
+    <dl>
+      <dt>Fame</dt><dd class="${e.swing >= 0 ? 'pos' : 'neg'}">${signed(e.swing)}</dd>
+      <dt>Top killer</dt><dd>${e.mvp ? `${e.mvp[0]} (${e.mvp[1]})` : '—'}</dd>
+      <dt>Healer persi</dt><dd class="${e.healersLost >= 3 ? 'neg' : ''}">${e.healersLost}</dd>
+    </dl>
+  </article>`).join('');
+const worst = engages.reduce((a, b) => (b.swing < a.swing ? b : a));
+el('eng-story').innerHTML = `${engages.filter((e) => e.won).length} vinti su ${engages.length}. Il <b>${worst.n}° engage</b> ci è costato <b>${worst.d} morti</b>, di cui <b>${worst.healersLost} healer</b>: lì abbiamo perso la linea delle cure.`;
+
+// ---------------------------------------------------------------- 3. heartbeat
+const jitter = mulberry32(7);
+const beat = (side) => kills.filter((k) => k.side === side).map((k) => ({
+  value: [k.t, (side === 'ours' ? 1 : -1) * (0.25 + jitter() * 0.95), k.fame],
+  k,
+}));
+mount('chart-beat', {
+  grid: { top: 30, bottom: 30, left: 70, right: 16 },
+  graphic: [
+    { type: 'text', left: 8, top: 60, style: { text: 'Kill ▲', fill: '#6fa8ee', font: '600 12px Inter' } },
+    { type: 'text', left: 8, bottom: 60, style: { text: 'Morti ▼', fill: '#f58a98', font: '600 12px Inter' } },
+  ],
+  tooltip: { ...TOOLTIP, trigger: 'item', formatter: ({ data }) => { const k = data.k; return `<b>${mmss(k.t)}</b> · ${fmtK(k.fame)} fame<br>${k.killer.name} <span style="color:#9ea3b8">(${k.killer.weapon}, IP ${k.killerIp})</span><br>ha ucciso ${k.victim.name} <span style="color:#9ea3b8">(${k.victim.weapon}, IP ${k.victimIp})</span><br>${k.helpers} assist`; } },
+  xAxis: { type: 'value', min: 0, max: DURATION, interval: 60, ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, formatter: mmss } },
+  yAxis: { type: 'value', min: -1.4, max: 1.4, ...AXIS, splitLine: { show: false }, axisLine: { show: false }, axisLabel: { show: false } },
+  series: [
+    { name: 'Nostre kill', type: 'scatter', data: beat('ours'), symbolSize: (v) => Math.sqrt(v[2]) / 17, itemStyle: { color: ALLY, opacity: 0.85, borderColor: '#2b2c36', borderWidth: 1 },
+      markArea: markEngages((s) => s), markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#4a4c58' }, data: [{ yAxis: 0 }] },
+      emphasis: { scale: 1.6 } },
+    { name: 'Nostre morti', type: 'scatter', data: beat('theirs'), symbolSize: (v) => Math.sqrt(v[2]) / 17, itemStyle: { color: ENEMY, opacity: 0.85, borderColor: '#2b2c36', borderWidth: 1 }, emphasis: { scale: 1.6 } },
+  ],
+});
+
+// ---------------------------------------------------------------- 4. kill race
+const raceSeries = (side) => { let n = 0; const pts = [[0, 0]]; kills.forEach((k) => { if (k.side === side) n++; pts.push([k.t, n]); }); pts.push([DURATION, n]); return pts; };
+let overtake = null, lastSign = 0, kc = 0, dc = 0;
+kills.forEach((k) => { if (k.side === 'ours') kc++; else dc++; const s = Math.sign(kc - dc); if (s !== 0) { if (s > 0 && lastSign < 0) overtake = { t: k.t, kc, dc }; lastSign = s; } });
+mount('chart-race', {
+  grid: { top: 24, bottom: 30, left: 44, right: 16 },
+  tooltip: { ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#4a4c58' } }, valueFormatter: (v) => v },
+  legend: { top: 0, right: 0, textStyle: { color: '#babcd9', fontSize: 12 }, itemWidth: 14, itemHeight: 3 },
+  xAxis: { type: 'value', min: 0, max: DURATION, interval: 120, ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, formatter: mmss } },
+  yAxis: { type: 'value', ...AXIS },
+  series: [
+    { name: 'Nostre kill', type: 'line', step: 'end', symbol: 'none', data: raceSeries('ours'), lineStyle: { width: 2.5, color: ALLY }, itemStyle: { color: ALLY },
+      areaStyle: { color: 'rgba(57,135,229,0.12)' },
+      markPoint: overtake ? { symbol: 'circle', symbolSize: 12, itemStyle: { color: '#fff', borderColor: ALLY, borderWidth: 3 }, label: { position: 'top', color: '#fff', fontSize: 11, fontWeight: 600, formatter: `Sorpasso ${mmss(overtake.t)}` }, data: [{ coord: [overtake.t, overtake.kc] }] } : undefined },
+    { name: 'Nostre morti', type: 'line', step: 'end', symbol: 'none', data: raceSeries('theirs'), lineStyle: { width: 2.5, color: ENEMY }, itemStyle: { color: ENEMY } },
+  ],
+});
+el('race-story').innerHTML = overtake
+  ? `Sotto nel conto delle kill fino a <b>${mmss(overtake.t)}</b>, poi sorpasso e chiusura a <b>${ours.length}–${theirs.length}</b>.`
+  : `Chiuso a <b>${ours.length}–${theirs.length}</b>.`;
+
+// ---------------------------------------------------------------- 5. deaths by role
+const roleCount = (list) => Object.keys(ROLE).map((r) => ({ name: ROLE[r], value: list.filter((k) => k.victim.role === r).length, itemStyle: { color: ROLE_COLOR[r] } }));
+const pie = (name, center, data) => ({
+  name, type: 'pie', radius: ['46%', '74%'], center, padAngle: 2, itemStyle: { borderRadius: 4, borderColor: '#2b2c36', borderWidth: 2 },
+  label: { position: 'inside', color: '#1d1e26', fontSize: 12, fontWeight: 700, fontFamily: 'Geist Mono', formatter: (d) => (d.value > 0 ? d.value : '') }, labelLine: { show: false }, data,
+});
+mount('chart-roles', {
+  tooltip: { ...TOOLTIP, trigger: 'item', formatter: '{a}<br>{b}: {c} ({d}%)' },
+  legend: { bottom: 0, textStyle: { color: '#babcd9', fontSize: 12 }, itemWidth: 10, itemHeight: 10, data: Object.values(ROLE) },
+  title: [
+    { text: 'Noi', subtext: `${theirs.length} morti`, left: '25%', top: '47%', textAlign: 'center', textStyle: { color: '#fff', fontSize: 15, fontWeight: 600 }, subtextStyle: { color: '#9ea3b8', fontSize: 11 }, itemGap: 2 },
+    { text: 'Loro', subtext: `${ours.length} morti`, left: '75%', top: '47%', textAlign: 'center', textStyle: { color: '#fff', fontSize: 15, fontWeight: 600 }, subtextStyle: { color: '#9ea3b8', fontSize: 11 }, itemGap: 2 },
+  ],
+  series: [pie('Le nostre morti', ['25%', '55%'], roleCount(theirs)), pie('Le loro morti', ['75%', '55%'], roleCount(ours))],
+});
+const ourHealersDead = theirs.filter((k) => k.victim.role === 'healer').length;
+const enemyHealersDead = ours.filter((k) => k.victim.role === 'healer').length;
+el('roles-story').innerHTML = `Abbiamo perso <b>${ourHealersDead} healer</b> (${worst.healersLost} nel ${worst.n}° engage), loro <b>${enemyHealersDead}</b>. Quando cadono i nostri healer, il fight gira.`;
+
+// ---------------------------------------------------------------- 6. sankey weapons -> enemy roles
+const flows = {};
+ours.forEach((k) => { const key = `${k.killer.weapon}|${ROLE[k.victim.role]} nemici`; flows[key] = (flows[key] || 0) + 1; });
+const links = Object.entries(flows).map(([key, value]) => { const [source, target] = key.split('|'); return { source, target, value }; });
+const nodeNames = [...new Set(links.flatMap((l) => [l.source, l.target]))];
+const roleOfTarget = (n) => Object.keys(ROLE).find((r) => `${ROLE[r]} nemici` === n);
+mount('chart-sankey', {
+  tooltip: { ...TOOLTIP, trigger: 'item', formatter: (pt) => (pt.dataType === 'edge' ? `${pt.data.source} → ${pt.data.target}: <b>${pt.data.value}</b> kill` : `${pt.name}: <b>${pt.value}</b>`) },
+  series: [{
+    type: 'sankey', left: 8, right: 110, top: 12, bottom: 12, nodeGap: 10, nodeWidth: 12, layoutIterations: 64, emphasis: { focus: 'adjacency' },
+    data: nodeNames.map((n) => ({ name: n, itemStyle: { color: roleOfTarget(n) ? ROLE_COLOR[roleOfTarget(n)] : ALLY, borderWidth: 0 } })),
+    links, lineStyle: { color: 'gradient', opacity: 0.35, curveness: 0.5 },
+    label: { color: '#e3e4ef', fontSize: 12, fontFamily: 'Inter' },
+  }],
+});
+const topFlow = links.slice().sort((a, b) => b.value - a.value)[0];
+const healerFlow = links.filter((l) => l.target === 'Healer nemici').sort((a, b) => b.value - a.value)[0];
+el('sankey-story').innerHTML = `Il flusso più grosso: <b>${topFlow.source}</b> → ${topFlow.target} (${topFlow.value}).` + (healerFlow ? ` Chi caccia i loro healer: <b>${healerFlow.source}</b> (${healerFlow.value}).` : '');
+
+// ---------------------------------------------------------------- 7. guild vs guild heatmap
+const ourGuilds = ['Weaklings', 'Iron Oath', 'Ashborne'];
+const enemyGuilds = ['Night Ravens', 'Hollow Crown', 'Grey Wolves'];
+const cells = [];
+let maxAbs = 1, best = null, worstCell = null;
+ourGuilds.forEach((g, y) => enemyGuilds.forEach((eg, x) => {
+  const kk = ours.filter((k) => k.killer.guild === g && k.victim.guild === eg).length;
+  const dd = theirs.filter((k) => k.killer.guild === eg && k.victim.guild === g).length;
+  const net = kk - dd; maxAbs = Math.max(maxAbs, Math.abs(net));
+  const cell = { value: [x, y, net], kk, dd, g, eg }; cells.push(cell);
+  if (!best || net > best.value[2]) best = cell;
+  if (!worstCell || net < worstCell.value[2]) worstCell = cell;
+}));
+mount('chart-heat', {
+  grid: { top: 30, bottom: 50, left: 92, right: 16 },
+  tooltip: { ...TOOLTIP, formatter: ({ data }) => `<b>${data.g}</b> contro <b>${data.eg}</b><br>Kill ${data.kk} · morti ${data.dd} · netto ${signed(data.value[2])}` },
+  xAxis: { type: 'category', data: enemyGuilds, position: 'top', ...AXIS, splitLine: { show: false }, axisLine: { show: false } },
+  yAxis: { type: 'category', data: ourGuilds, inverse: true, ...AXIS, splitLine: { show: false }, axisLine: { show: false } },
+  visualMap: { min: -maxAbs, max: maxAbs, calculable: false, orient: 'horizontal', left: 'center', bottom: 4, itemWidth: 12, itemHeight: 160, text: ['Vinciamo', 'Perdiamo'], textStyle: { color: '#9ea3b8', fontSize: 11 }, inRange: { color: [ENEMY, '#33353f', ALLY] } },
+  series: [{ type: 'heatmap', data: cells, itemStyle: { borderColor: '#2b2c36', borderWidth: 4, borderRadius: 8 },
+    label: { show: true, color: '#fff', fontSize: 12, fontFamily: 'Geist Mono', formatter: ({ data }) => `${signed(data.value[2])}\n${data.kk}/${data.dd}` } }],
+});
+el('heat-story').innerHTML = `Matchup migliore: <b>${best.g}</b> su ${best.eg} (${signed(best.value[2])}). Peggiore: <b>${worstCell.g}</b> contro ${worstCell.eg} (${signed(worstCell.value[2])}).`;
+
+// ---------------------------------------------------------------- 8. IP scatter
+const ipPts = (side) => kills.filter((k) => k.side === side).map((k) => ({ value: [k.killerIp, k.victimIp], k }));
+const ipMin = 1300, ipMax = 1470;
+mount('chart-ip', {
+  grid: { top: 24, bottom: 44, left: 56, right: 16 },
+  legend: { top: 0, right: 0, textStyle: { color: '#babcd9', fontSize: 12 } },
+  tooltip: { ...TOOLTIP, trigger: 'item', formatter: ({ data }) => `${data.k.killer.name} (IP ${data.k.killerIp}) → ${data.k.victim.name} (IP ${data.k.victimIp})` },
+  xAxis: { type: 'value', name: 'IP del killer', nameLocation: 'middle', nameGap: 28, nameTextStyle: { color: '#9ea3b8', fontSize: 11 }, min: ipMin, max: ipMax, ...AXIS },
+  yAxis: { type: 'value', name: 'IP della vittima', nameLocation: 'middle', nameGap: 42, nameTextStyle: { color: '#9ea3b8', fontSize: 11 }, min: ipMin, max: ipMax, ...AXIS },
+  series: [
+    { name: 'Nostre kill', type: 'scatter', symbolSize: 9, data: ipPts('ours'), itemStyle: { color: ALLY, opacity: 0.8 },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#7c8195', type: 'dashed' }, label: { color: '#9ea3b8', fontSize: 11, formatter: 'stesso IP', position: 'insideEndTop' }, data: [[{ coord: [ipMin, ipMin] }, { coord: [ipMax, ipMax] }]] } },
+    { name: 'Nostre morti', type: 'scatter', symbolSize: 9, data: ipPts('theirs'), itemStyle: { color: ENEMY, opacity: 0.8 } },
+  ],
+});
+const upKills = ours.filter((k) => k.victimIp > k.killerIp).length;
+const downDeaths = theirs.filter((k) => k.killerIp < k.victimIp).length;
+el('ip-story').innerHTML = `Il <b>${pct(upKills / ours.length * 100)}</b> delle nostre kill è su giocatori con IP più alto del killer (punti blu sopra la diagonale). <b>${downDeaths}</b> delle nostre morti sono arrivate da nemici con IP più basso.`;
+
+// ---------------------------------------------------------------- 9. radar
+const sideStats = (myKills, myDeaths, roster, players) => ({
+  Kill: myKills.length,
+  'Kill fame': sum(myKills, (k) => k.fame),
+  Danni: sum(myKills, (k) => k.damage),
+  Cure: sum(roster, (x) => x.healing),
+  Assist: sum(myKills, (k) => k.helpers),
+  'IP medio': avgIp(roster),
+  Sopravvivenza: Math.round((1 - myDeaths.length / players) * 100),
+});
+const sOurs = sideStats(ours, theirs, OURS, PLAYERS.ours), sTheirs = sideStats(theirs, ours, THEIRS, PLAYERS.theirs);
+const keys = Object.keys(sOurs);
+const norm = (s) => keys.map((k) => { const top = Math.max(sOurs[k], sTheirs[k]); const floor = k === 'IP medio' ? 1300 : 0; return Math.round(((s[k] - floor) / (top - floor)) * 100); });
+mount('chart-radar', {
+  tooltip: { ...TOOLTIP, trigger: 'item', formatter: (pt) => { const s = pt.name === 'Noi' ? sOurs : sTheirs; return `<b>${pt.name}</b><br>` + keys.map((k) => `${k}: ${k === 'Sopravvivenza' ? s[k] + '%' : k === 'IP medio' ? s[k] : fmtK(s[k])}`).join('<br>'); } },
+  legend: { bottom: 0, textStyle: { color: '#babcd9', fontSize: 12 } },
+  radar: { radius: '66%', center: ['50%', '48%'], indicator: keys.map((k) => ({ name: k, max: 100 })), axisName: { color: '#babcd9', fontSize: 11 }, splitLine: { lineStyle: { color: '#383a45' } }, splitArea: { areaStyle: { color: ['rgba(255,255,255,0.01)', 'rgba(255,255,255,0.03)'] } }, axisLine: { lineStyle: { color: '#383a45' } } },
+  series: [{ type: 'radar', symbolSize: 5, data: [
+    { name: 'Noi', value: norm(sOurs), lineStyle: { color: ALLY, width: 2 }, itemStyle: { color: ALLY }, areaStyle: { color: 'rgba(57,135,229,0.28)' } },
+    { name: 'Loro', value: norm(sTheirs), lineStyle: { color: ENEMY, width: 2 }, itemStyle: { color: ENEMY }, areaStyle: { color: 'rgba(230,103,103,0.2)' } },
+  ] }],
+});
+
+// ---------------------------------------------------------------- 10. contribution
+const ranking = (id, field, color, list) => {
+  const rows = list.filter((pl) => pl[field] > 0).sort((a, b) => b[field] - a[field]).slice(0, 10);
+  mount(id, {
+    grid: { top: 8, bottom: 24, left: 150, right: 96 },
+    tooltip: { ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(255,255,255,0.04)' } },
+      formatter: (ps) => { const pl = rows[ps[0].dataIndex]; return `<b>${pl.name}</b> · ${pl.weapon}<br>Danni ${fmtK(pl.damage)} · Cure ${fmtK(pl.healing)}<br>${pl.kills} kill · ${pl.assists} assist · ${pl.deaths} morti`; } },
+    xAxis: { type: 'value', ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: fmtK } },
+    yAxis: { type: 'category', inverse: true, data: rows.map((pl) => `${pl.name} · ${pl.weapon}`), ...AXIS, axisLine: { show: false }, axisLabel: { ...AXIS.axisLabel, color: '#e3e4ef', fontSize: 12 } },
+    series: [{ type: 'bar', barWidth: 14, data: rows.map((pl, i) => ({ value: Math.round(pl[field]), itemStyle: { color, opacity: i === 0 ? 1 : 0.7 } })), itemStyle: { borderRadius: [0, 3, 3, 0] },
+      label: { show: true, position: 'right', color: '#9ea3b8', fontSize: 11, fontFamily: 'Geist Mono', formatter: ({ dataIndex }) => `${fmtK(rows[dataIndex][field])} · ${rows[dataIndex].kills}K ${rows[dataIndex].assists}A` } }],
+  });
+};
+ranking('chart-dmg', 'damage', ALLY, OURS);
+ranking('chart-heal', 'healing', '#57f287', OURS);
+const topDmg = OURS.slice().sort((a, b) => b.damage - a.damage)[0];
+const topHeal = OURS.slice().sort((a, b) => b.healing - a.healing)[0];
+el('contrib-story').innerHTML = `Più danni: <b>${topDmg.name}</b> (${fmtK(topDmg.damage)}). Più cure: <b>${topHeal.name}</b> (${fmtK(topHeal.healing)}). Accanto a ogni barra: kill (K) e assist (A).`;
+</script>
+</body>
+</html>

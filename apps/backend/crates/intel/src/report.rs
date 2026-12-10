@@ -2468,6 +2468,7 @@ mod tests {
                 death_fame: 0,
                 item_power: 1000.0,
                 is_friendly: false,
+                ..Default::default()
             }],
             per_player_loss: HashMap::from([(player_name.to_ascii_lowercase(), silver_lost)]),
             // The fight-wide totals are deliberately different from the

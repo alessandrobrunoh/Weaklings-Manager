@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock · Intel · Vyrnna</title>
+<link rel="stylesheet" href="mock.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+</head>
+<body>
+<main class="page">
+  <a class="back" href="intel-roster.html">‹ Tutti i giocatori</a>
+  <header class="row spread" style="align-items:flex-end">
+    <div>
+      <h1 class="page-title">Vyrnna</h1>
+      <p class="subtitle">Vyrnna · Officer</p>
+    </div>
+    <div class="seg" role="group" aria-label="Periodo">
+      <button type="button" aria-pressed="false">7 giorni</button>
+      <button type="button" aria-pressed="true">30 giorni</button>
+      <button type="button" aria-pressed="false">90 giorni</button>
+    </div>
+  </header>
+
+  <div class="band" aria-label="Risultati">
+    <div><span class="l">Fight</span><span class="v">23</span><span class="h">Presenza 82%</span></div>
+    <div><span class="l">Win rate</span><span class="v">65,2%</span><span class="h">15 / 7 / 1</span></div>
+    <div><span class="l">K/D</span><span class="v">0,90</span><span class="h">9 / 10</span></div>
+    <div><span class="l">Kill fame</span><span class="v">640K</span><span class="h">Death fame 710K</span></div>
+  </div>
+  <div class="band" aria-label="Disciplina e contributo">
+    <div><span class="l">In build<span class="badge-new">NUOVO</span></span><span class="v pos">87%</span><span class="h">13 fight su 15 in build</span></div>
+    <div><span class="l">Sopravvivenza<span class="badge-new">NUOVO</span></span><span class="v">57%</span><span class="h">Fight finiti senza morire</span></div>
+    <div><span class="l">Danni<span class="badge-new">NUOVO</span></span><span class="v">96K</span><span class="h">71 assist</span></div>
+    <div><span class="l">Cure<span class="badge-new">NUOVO</span></span><span class="v">2,3M</span><span class="h">Sulle kill, dal kill feed</span></div>
+  </div>
+
+  <section class="card" aria-labelledby="trend">
+    <h2 class="eyebrow" id="trend">Andamento</h2>
+    <div id="chart-trend" class="chart chart--short" role="img" aria-label="Fight e kill per settimana"></div>
+  </section>
+
+  <section class="card" aria-labelledby="wperf">
+    <h2 class="eyebrow" id="wperf">Rendimento per arma<span class="badge-new">NUOVO</span></h2>
+    <p class="hint" style="margin:4px 0 12px">Danni e cure contano solo sulle kill, come registrate nel kill feed di Albion.</p>
+    <div style="overflow-x:auto">
+      <table class="table">
+        <thead><tr>
+          <th scope="col">Arma</th><th scope="col" class="r">Fight</th><th scope="col" class="r">V / S / P</th><th scope="col" class="r">Win rate</th>
+          <th scope="col" class="r">K/D</th><th scope="col" class="r">Sopravvivenza</th><th scope="col" class="r">Assist</th>
+          <th scope="col" class="r">Danni</th><th scope="col" class="r">Cure</th><th scope="col" class="r">Kill fame</th><th scope="col" class="r">IP medio</th>
+        </tr></thead>
+        <tbody id="weapons"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="grid-3">
+    <section class="card" aria-labelledby="roles">
+      <h2 class="eyebrow" id="roles" style="margin-bottom:10px">Ruoli</h2>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:13px">
+        <div><div class="row spread"><span>Healer</span><span class="num">20</span></div><div class="phases" style="height:6px;margin-top:4px"><span style="flex:1;background:var(--color-primary)"></span></div></div>
+        <div><div class="row spread"><span>Support</span><span class="num">3</span></div><div class="phases" style="height:6px;margin-top:4px"><span style="flex:3;background:var(--color-primary)"></span><span style="flex:17"></span></div></div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="comps">
+      <h2 class="eyebrow" id="comps" style="margin-bottom:6px">Comp</h2>
+      <table class="table">
+        <thead><tr><th scope="col">Comp</th><th scope="col" class="r">Fight</th><th scope="col" class="r">Record</th></tr></thead>
+        <tbody>
+          <tr><td><a href="#">ZvZ Clap Hallowfall</a></td><td class="r num">14</td><td class="r num">10 / 4 / 0</td></tr>
+          <tr><td><a href="#">Brawl Comp</a></td><td class="r num">9</td><td class="r num">5 / 3 / 1</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="card" aria-labelledby="builds">
+      <h2 class="eyebrow" id="builds" style="margin-bottom:6px">Build</h2>
+      <div class="row spread" style="padding:8px 0;border-bottom:1px solid var(--color-surface-2)"><div><p style="margin:0;font-weight:500">Hallowfall Main Heal</p><p class="hint">Healer</p></div><span class="num hint">12 eventi</span></div>
+      <div class="row spread" style="padding:8px 0"><div><p style="margin:0;font-weight:500">Great Holy Backup</p><p class="hint">Healer</p></div><span class="num hint">5 eventi</span></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="fights">
+    <h2 class="eyebrow" id="fights" style="margin-bottom:8px">Fight</h2>
+    <div style="overflow-x:auto">
+      <table class="table">
+        <thead><tr>
+          <th scope="col">Data</th><th scope="col">Avversario</th><th scope="col">Esito</th><th scope="col">Comp</th><th scope="col">Arma</th>
+          <th scope="col" class="new">Build</th><th scope="col" class="r">Kill</th><th scope="col" class="r">Morti</th>
+          <th scope="col" class="r new">Assist</th><th scope="col" class="r new">Danni</th><th scope="col" class="r new">Cure</th>
+          <th scope="col" class="r">Kill fame</th><th scope="col" class="r">IP medio</th>
+        </tr></thead>
+        <tbody id="fight-rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+const tone = (v) => (v >= 80 ? 'success' : v >= 50 ? 'warning' : 'error');
+const weapons = [
+  ['Hallowfall', 14, '10 / 4 / 0', 71.4, '0,67', '64%', 44, '31K', '1,6M', '210K', '1.420'],
+  ['Great Holy Staff', 6, '3 / 2 / 1', 50.0, '1,50', '50%', 19, '41K', '540K', '260K', '1.395'],
+  ['Fallen Staff', 2, '2 / 0 / 0', 100, '1,00', '50%', 6, '18K', '150K', '120K', '1.402'],
+  ['Rootbound', 1, '0 / 1 / 0', 0, '—', '0%', 2, '6K', '—', '50K', '1.371'],
+];
+document.getElementById('weapons').innerHTML = weapons.map((w) => `<tr>
+  <th scope="row" style="min-width:160px"><span style="display:block;font-weight:600">${w[0]}</span><span class="share" aria-hidden="true"><span style="width:${Math.round(w[1] / weapons[0][1] * 100)}%"></span></span></th>
+  <td class="r num">${w[1]}</td><td class="r num">${w[2]}</td><td class="r"><span class="chip chip--${tone(w[3])} mono">${w[3].toFixed(1).replace('.', ',')}%</span></td>
+  <td class="r num">${w[4]}</td><td class="r num">${w[5]}</td><td class="r num">${w[6]}</td><td class="r num">${w[7]}</td><td class="r num">${w[8]}</td><td class="r num">${w[9]}</td><td class="r num">${w[10]}</td>
+</tr>`).join('');
+
+const V = { match: ['In build', 'success'], secondary: ['Build di riserva', 'info'], mismatch: ['Fuori build', 'error'], unobserved: ['Non rilevato', 'neutral'] };
+const O = { win: ['Vittoria', 'success'], loss: ['Sconfitta', 'error'], draw: ['Pareggio', 'neutral'] };
+const fights = [
+  ['28 nov, 21:04', 'Night Ravens', 'win', 'ZvZ Clap Hallowfall', 'Hallowfall', 'match', 'Hallowfall Main Heal', 'Hallowfall', 1, 0, 6, '4K', '210K', '38K', '1.428'],
+  ['27 nov, 20:41', 'Hollow Crown', 'loss', 'ZvZ Clap Hallowfall', 'Great Holy Staff', 'secondary', 'Hallowfall Main Heal', 'Hallowfall', 0, 1, 3, '2K', '96K', '0', '1.399'],
+  ['25 nov, 21:30', 'Iron Pact', 'win', 'Brawl Comp', 'Rootbound', 'mismatch', 'Hallowfall Main Heal', 'Hallowfall', 0, 1, 2, '6K', '—', '0', '1.371'],
+  ['24 nov, 20:15', 'Night Ravens', 'win', 'ZvZ Clap Hallowfall', 'Hallowfall', 'match', 'Hallowfall Main Heal', 'Hallowfall', 2, 0, 8, '7K', '260K', '91K', '1.425'],
+  ['22 nov, 22:02', 'Ashen Veil', 'draw', 'Brawl Comp', '—', 'unobserved', 'Great Holy Backup', 'Great Holy Staff', 0, 0, 0, '—', '—', '0', '—'],
+  ['20 nov, 21:12', 'Hollow Crown', 'win', '—', 'Fallen Staff', null, null, null, 1, 0, 3, '9K', '80K', '64K', '1.402'],
+  ['18 nov, 20:48', 'Iron Pact', 'loss', 'ZvZ Clap Hallowfall', 'Hallowfall', 'match', 'Hallowfall Main Heal', 'Hallowfall', 0, 1, 4, '3K', '150K', '0', '1.418'],
+];
+document.getElementById('fight-rows').innerHTML = fights.map((f) => {
+  const v = f[5] ? V[f[5]] : null;
+  const build = v ? `<span class="chip chip--${v[1]}" title="Iscritto come ${f[6]} (${f[7]}), ha combattuto con ${f[4]}">${v[0]}</span>` : '<span class="hint">Non iscritto</span>';
+  return `<tr><td><a href="fight.html">${f[0]}</a></td><td>${f[1]}</td><td><span class="chip chip--${O[f[2]][1]}">${O[f[2]][0]}</span></td><td>${f[3]}</td><td>${f[4]}</td>
+    <td>${build}</td><td class="r num">${f[8]}</td><td class="r num">${f[9]}</td><td class="r num">${f[10]}</td><td class="r num">${f[11]}</td><td class="r num">${f[12]}</td><td class="r num">${f[13]}</td><td class="r num">${f[14]}</td></tr>`;
+}).join('');
+
+const AXIS = { axisLine: { lineStyle: { color: '#4a4c58' } }, axisTick: { show: false }, axisLabel: { color: '#9ea3b8', fontSize: 11 }, splitLine: { lineStyle: { color: '#383a45' } } };
+const c = echarts.init(document.getElementById('chart-trend'));
+c.setOption({
+  textStyle: { fontFamily: 'Inter' },
+  grid: { top: 28, bottom: 24, left: 36, right: 36 },
+  legend: { top: 0, textStyle: { color: '#babcd9', fontSize: 12 } },
+  tooltip: { trigger: 'axis', backgroundColor: '#1d1e26', borderColor: '#383a45', textStyle: { color: '#fff', fontSize: 12 } },
+  xAxis: { type: 'category', data: ['2 nov', '9 nov', '16 nov', '23 nov'], ...AXIS },
+  yAxis: [{ type: 'value', ...AXIS }, { type: 'value', ...AXIS, splitLine: { show: false } }],
+  series: [
+    { name: 'Fight', type: 'bar', barWidth: 28, data: [4, 6, 5, 8], itemStyle: { color: '#5865f2', opacity: 0.6, borderRadius: [4, 4, 0, 0] } },
+    { name: 'Kill', type: 'line', yAxisIndex: 1, data: [1, 3, 1, 4], symbolSize: 7, lineStyle: { color: '#57f287', width: 2 }, itemStyle: { color: '#57f287' } },
+  ],
+});
+window.addEventListener('resize', () => c.resize());
+</script>
+</body>
+</html>

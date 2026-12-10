@@ -32,7 +32,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 
 /// A player in a battle.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct BattlePlayer {
     /// Player id.
     pub id: String,
@@ -62,6 +62,25 @@ pub struct BattlePlayer {
     /// Stamped by the backend on read; see [`BattleGuildSummary::is_friendly`].
     #[serde(default)]
     pub is_friendly: bool,
+    /// Damage dealt toward kills, summed from the kill feed's participants.
+    #[serde(default)]
+    pub damage_done: f64,
+    /// Healing done toward kills, summed from the kill feed's participants.
+    #[serde(default)]
+    pub healing_done: f64,
+    /// Kills the player took part in without landing the final blow.
+    #[serde(default)]
+    pub assists: i64,
+    /// Main-hand item type last seen on the player (for example `T8_2H_BOW@2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_weapon: Option<String>,
+    /// ZvZ role of `main_weapon` (`tank`, `healer`, `support`, `dps`,
+    /// `battle_mount`, `brawler` or `unknown`).
+    ///
+    /// Stamped by the backend role table on read and never persisted, so
+    /// clients render it instead of guessing from the weapon name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 /// Estimated silver lost in a battle, derived from victim equipment and Albion Data prices.

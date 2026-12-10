@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 
+import type { IntelBuildVerdict } from '../../core/models/api.models';
 import { TranslateService } from '../../core/services/translate.service';
 
 /**
@@ -113,6 +114,31 @@ export class IntelFormat {
       .filter((part) => part.length > 0)
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
       .join(' ');
+  }
+
+  /** Chip class for a 0..100 rate where higher is better (build compliance, survival). */
+  rateChip(rate: number | null | undefined): string {
+    if (rate === null || rate === undefined || !Number.isFinite(rate)) {
+      return 'chip--neutral';
+    }
+    if (rate >= 80) {
+      return 'chip--success';
+    }
+    return rate >= 50 ? 'chip--warning' : 'chip--error';
+  }
+
+  /** Chip class for whether a member came with the weapon of their signed-up build. */
+  verdictChip(verdict: IntelBuildVerdict | null | undefined): string {
+    switch (verdict) {
+      case 'match':
+        return 'chip--success';
+      case 'secondary':
+        return 'chip--info';
+      case 'mismatch':
+        return 'chip--error';
+      default:
+        return 'chip--neutral';
+    }
   }
 
   /** `heavy_tank` becomes `Heavy Tank`. */

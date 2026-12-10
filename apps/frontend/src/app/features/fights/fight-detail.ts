@@ -45,10 +45,18 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import {
+  OBSERVED_ROLES,
+  RoleTag,
+  roleLabelKey,
+  toObservedRole,
+  type ObservedRole,
+} from '../../shared/components/role-tag/role-tag';
+import { FightKills } from './fight-kills';
+import { FightMomentum } from './fight-momentum';
+import { FightSides } from './fight-sides';
 
-export type FightTab = 'overview' | 'guilds' | 'players' | 'roster' | 'segments';
-
-export type CombatRole = 'tank' | 'healer' | 'support' | 'melee_dps' | 'ranged_dps' | 'other';
+export type FightTab = 'overview' | 'guilds' | 'players' | 'kills' | 'roster' | 'segments';
 
 export interface FightGuildRow extends BattleGuildSummary {
   readonly isOurGuild: boolean;
@@ -59,10 +67,11 @@ export interface FightGuildRow extends BattleGuildSummary {
   readonly death_fame?: number;
 }
 
-export interface FightPlayerRow extends BattlePlayer {
+export interface FightPlayerRow extends Omit<BattlePlayer, 'role'> {
   readonly isOurGuild: boolean;
   readonly isOurAlliance: boolean;
-  readonly role: CombatRole;
+  /** Backend-stamped weapon role, narrowed for display. */
+  readonly role: ObservedRole;
   readonly kdRatio: number;
   readonly estimatedLoss: number;
 }
@@ -81,13 +90,6 @@ export interface FightAllianceSummary {
   readonly kdRatio: number;
   readonly avgIp: number;
   readonly estimatedLoss: number;
-}
-
-export interface FightSideRow {
-  readonly key: string;
-  readonly label: string;
-  readonly ours: string;
-  readonly enemy: string;
 }
 
 export interface FightHonorRow {
@@ -127,10 +129,14 @@ type PendingFightMutation =
     Dialog,
     EntityHeader,
     ErrorState,
+    FightKills,
+    FightMomentum,
+    FightSides,
     FilterBar,
     Loading,
     Menu,
     PageStack,
+    RoleTag,
     RouterLink,
     StatusChip,
     SummaryBand,
@@ -213,29 +219,11 @@ type PendingFightMutation =
         <!-- ================= OVERVIEW ================= -->
         @if (tab() === 'overview') {
           <div class="fight-overview">
-            <section class="card p-4" aria-labelledby="fight-head-to-head">
-              <h2 id="fight-head-to-head" class="section-title">{{ t('fights.tacticalComparison') }}</h2>
-              <div class="table-scroll">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{{ t('fights.side') }}</th>
-                      <th scope="col" class="num">{{ ourSideLabel() }}</th>
-                      <th scope="col" class="num">{{ enemySideLabel() }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of headToHeadRows(); track row.key) {
-                      <tr>
-                        <th scope="row" class="font-medium">{{ row.label }}</th>
-                        <td class="num">{{ row.ours }}</td>
-                        <td class="num">{{ row.enemy }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <app-fight-momentum [fightId]="detail.id" />
+
+            @if (detail.sides?.length) {
+              <app-fight-sides [sides]="detail.sides ?? []" />
+            }
 
             <section class="card p-4" aria-labelledby="fight-honors">
               <h2 id="fight-honors" class="section-title">{{ t('fights.combatHonors') }}</h2>
@@ -437,6 +425,10 @@ type PendingFightMutation =
                 </button>
               </ng-template>
 
+              <ng-template dataTableCell="role" let-row>
+                <app-role-tag [role]="row.role" />
+              </ng-template>
+
               <ng-template dataTableCell="item_power" let-row>
                 <span class="num">{{ formatDecimal(row.item_power ?? 0) }}</span>
               </ng-template>
@@ -454,6 +446,11 @@ type PendingFightMutation =
               </ng-template>
             </app-data-table>
           </section>
+        }
+
+        <!-- ================= KILLS ================= -->
+        @if (tab() === 'kills') {
+          <app-fight-kills [kills]="detail.kills ?? []" />
         }
 
         <!-- ================= ROSTER ================= -->
@@ -955,7 +952,7 @@ export class FightDetailPage {
         isOurGuild,
         isOurAlliance,
         kdRatio,
-        role: 'other',
+        role: toObservedRole(p.role),
         estimatedLoss,
       };
     });
@@ -1033,16 +1030,6 @@ export class FightDetailPage {
   });
 
   protected readonly ourAlliance = computed(() => this.alliances().find((a) => a.isOurAlliance) ?? null);
-  protected readonly topEnemyAlliance = computed(() => this.alliances().find((a) => !a.isOurAlliance) ?? null);
-
-  protected readonly ourForcesPlayers = computed(() => {
-    return (
-      this.alliances()
-        .filter((a) => a.isOurAlliance)
-        .reduce((sum, a) => sum + a.players, 0) || (this.ourGuild()?.players ?? 0)
-    );
-  });
-
   protected readonly ourForcesKills = computed(() => {
     return (
       this.alliances()
@@ -1051,56 +1038,12 @@ export class FightDetailPage {
     );
   });
 
-  protected readonly ourForcesDeaths = computed(() => {
-    return (
-      this.alliances()
-        .filter((a) => a.isOurAlliance)
-        .reduce((sum, a) => sum + a.deaths, 0) || (this.ourGuild()?.deaths ?? 0)
-    );
-  });
-
-  protected readonly ourForcesKdRatio = computed(() => {
-    const deaths = this.ourForcesDeaths();
-    const kills = this.ourForcesKills();
-    return deaths > 0 ? kills / deaths : kills;
-  });
-
   protected readonly ourForcesKillFame = computed(() => {
     return (
       this.alliances()
         .filter((a) => a.isOurAlliance)
         .reduce((sum, a) => sum + a.killFame, 0) || (this.ourGuild()?.kill_fame ?? 0)
     );
-  });
-
-  protected readonly enemyForcesPlayers = computed(() => {
-    return this.alliances()
-      .filter((a) => !a.isOurAlliance)
-      .reduce((sum, a) => sum + a.players, 0);
-  });
-
-  protected readonly enemyForcesKills = computed(() => {
-    return this.alliances()
-      .filter((a) => !a.isOurAlliance)
-      .reduce((sum, a) => sum + a.kills, 0);
-  });
-
-  protected readonly enemyForcesDeaths = computed(() => {
-    return this.alliances()
-      .filter((a) => !a.isOurAlliance)
-      .reduce((sum, a) => sum + a.deaths, 0);
-  });
-
-  protected readonly enemyForcesKdRatio = computed(() => {
-    const deaths = this.enemyForcesDeaths();
-    const kills = this.enemyForcesKills();
-    return deaths > 0 ? kills / deaths : kills;
-  });
-
-  protected readonly enemyForcesKillFame = computed(() => {
-    return this.alliances()
-      .filter((a) => !a.isOurAlliance)
-      .reduce((sum, a) => sum + a.killFame, 0);
   });
 
   // Core Metrics Computeds
@@ -1209,6 +1152,9 @@ export class FightDetailPage {
       { id: 'guilds', label: this.t('battles.guilds'), count: fight?.guilds?.length ?? 0 },
       { id: 'players', label: this.t('battles.players'), count: fight?.players?.length ?? 0 },
     ];
+    if (fight?.kills?.length) {
+      options.push({ id: 'kills', label: this.t('battles.kill_feed'), count: fight.kills.length });
+    }
     if (this.hasRosterEvidence()) {
       options.push({ id: 'roster', label: this.t('fights.rosterTab') });
     }
@@ -1294,6 +1240,13 @@ export class FightDetailPage {
       searchable: true,
       accessor: (p) => `${p.name} ${p.guild_name} ${p.alliance_name ?? ''}`,
       comparator: (a, b) => a.name.localeCompare(b.name),
+    },
+    {
+      key: 'role',
+      label: 'fights.role',
+      sortable: true,
+      accessor: (p) => this.t(roleLabelKey(p.role)),
+      comparator: (a, b) => OBSERVED_ROLES.indexOf(a.role) - OBSERVED_ROLES.indexOf(b.role),
     },
     {
       key: 'item_power',
@@ -1395,13 +1348,6 @@ export class FightDetailPage {
     return alliance ? `[${alliance}] ${guild}` : guild;
   });
 
-  protected readonly enemySideLabel = computed(() => {
-    const enemy = this.topEnemyAlliance();
-    if (!enemy) return this.t('fights.hostileCoalition');
-    const lead = enemy.guilds[0]?.name || this.t('battles.filter_enemies');
-    return enemy.isSolo ? lead : `[${enemy.name}] ${lead}`;
-  });
-
   protected readonly summaryItems = computed<readonly SummaryItem[]>(() => {
     const detail = this.fight();
     if (!detail) return [];
@@ -1455,33 +1401,6 @@ export class FightDetailPage {
       },
     ];
   });
-
-  protected readonly headToHeadRows = computed<readonly FightSideRow[]>(() => [
-    {
-      key: 'players',
-      label: this.t('battles.players'),
-      ours: this.formatAmount(this.ourForcesPlayers()),
-      enemy: this.formatAmount(this.enemyForcesPlayers()),
-    },
-    {
-      key: 'kills',
-      label: `${this.t('battles.kills')} / ${this.t('battles.deaths')}`,
-      ours: `${this.formatAmount(this.ourForcesKills())} / ${this.formatAmount(this.ourForcesDeaths())}`,
-      enemy: `${this.formatAmount(this.enemyForcesKills())} / ${this.formatAmount(this.enemyForcesDeaths())}`,
-    },
-    {
-      key: 'kd',
-      label: this.t('fights.kdRatio'),
-      ours: this.formatDecimal(this.ourForcesKdRatio()),
-      enemy: this.formatDecimal(this.enemyForcesKdRatio()),
-    },
-    {
-      key: 'fame',
-      label: this.t('battles.kill_fame'),
-      ours: this.formatCompact(this.ourForcesKillFame()),
-      enemy: this.formatCompact(this.enemyForcesKillFame()),
-    },
-  ]);
 
   protected readonly honorRows = computed<readonly FightHonorRow[]>(() => {
     const killer = this.mvpExecutioner();

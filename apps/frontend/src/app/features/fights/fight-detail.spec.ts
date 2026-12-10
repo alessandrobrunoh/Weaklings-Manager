@@ -165,6 +165,88 @@ describe('FightDetailPage friendly side', () => {
     expect(byName(players, 'Foe')).toMatchObject({ isOurGuild: false, isOurAlliance: false });
     fixture.destroy();
   });
+
+  it('renders backend sides, roles and the kill feed without re-deriving them', async () => {
+    const participant = (name: string, side: 'friendly' | 'enemy', role: string) => ({
+      name,
+      guild_name: side === 'friendly' ? 'Night Owls' : 'Enemy Guild',
+      weapon: null,
+      role,
+      side,
+    });
+    const api = {
+      get: vi.fn().mockReturnValue(of({
+        id: 12,
+        started_at: '2026-01-01T00:00:00Z',
+        ended_at: null,
+        grouping_method: 'manual',
+        grouping_confidence: 1,
+        needs_review: false,
+        battle_ids: [],
+        guilds: [guild('a', 'Night Owls', { is_friendly: true, is_own: true }), guild('c', 'Enemy Guild', {})],
+        players: [
+          { ...player('Hawk', 'Night Owls', true), role: 'healer' },
+          { ...player('Foe', 'Enemy Guild', false), role: 'not-a-role' },
+        ],
+        sides: [
+          { side: 'enemy', groups: ['Enemy Guild'], guild_names: ['Enemy Guild'], players: 1, kills: 1, deaths: 0, kill_fame: 900, roles: [{ role: 'unknown', players: 1 }] },
+          { side: 'friendly', groups: ['Night Owls'], guild_names: ['Night Owls'], players: 1, kills: 0, deaths: 1, kill_fame: 0, roles: [{ role: 'healer', players: 1 }] },
+        ],
+        kills: [
+          {
+            event_id: 1,
+            battle_id: 101,
+            time: '2026-01-01T00:10:00Z',
+            killer: participant('Foe', 'enemy', 'unknown'),
+            last_hit: 'Sniper',
+            victim: participant('Hawk', 'friendly', 'healer'),
+            victim_item_power: 1400,
+            total_kill_fame: 900,
+          },
+        ],
+      })),
+      post: vi.fn(),
+    };
+    await TestBed.configureTestingModule({
+      imports: [FightDetailPage],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+        { provide: AuthService, useValue: { hasPermission: () => true, profile: () => null } },
+        { provide: ThemeService, useValue: { isDark: () => true } },
+        TranslateService,
+      ],
+    }).compileComponents();
+    const t = TestBed.inject(TranslateService);
+    t.use('en');
+    const fixture = TestBed.createComponent(FightDetailPage);
+    fixture.componentRef.setInput('fightId', '12');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const sideRows = [...fixture.nativeElement.querySelectorAll('app-fight-sides .side-name')].map(
+      (cell: HTMLElement) => cell.textContent?.trim(),
+    );
+    expect(sideRows).toEqual([t.t('fights.sides.friendly'), t.t('fights.sides.enemy')]);
+
+    const page = fixture.componentInstance as unknown as {
+      enrichedPlayers: () => { name: string; role: string }[];
+      onTabChange: (tab: string) => void;
+    };
+    expect(page.enrichedPlayers().map((p) => p.role)).toEqual(['healer', 'unknown']);
+
+    page.onTabChange('kills');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector('app-fight-kills').textContent as string;
+    expect(text).toContain(t.t('fights.killers.title'));
+    expect(text).toContain('Foe');
+    expect(text).toContain(t.t('fights.feed.lastHit', { name: 'Sniper' }));
+    fixture.destroy();
+  });
 });
 
 describe('FightDetailPage load errors', () => {

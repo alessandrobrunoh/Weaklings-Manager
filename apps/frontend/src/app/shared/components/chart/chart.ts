@@ -16,6 +16,8 @@ import type { EChartsOption } from 'echarts';
 import { ThemeService } from '../../../core/services/theme.service';
 import { TranslateService } from '../../../core/services/translate.service';
 import type { TranslationKey } from '../../../i18n/en';
+import { shapeChartOption } from './chart-shape';
+import { chartChrome } from './chart-theme';
 
 /** One row of the accessible table twin rendered under a chart. */
 export type ChartTableRow = readonly string[];
@@ -300,6 +302,6 @@ export class Chart {
       }) as unknown as EChartsInstance;
       this.instance.on('click', (params) => this.chartClick.emit(params));
     }
-    this.instance.setOption(option, { notMerge: true });
+    this.instance.setOption(shapeChartOption(option, chartChrome(isDark)), { notMerge: true });
   }
 }

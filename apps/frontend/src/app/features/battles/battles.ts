@@ -172,7 +172,7 @@ function isOutcome(value: string): value is BattleOutcomeType {
         </div>
         <div class="battles-scope__meta">
           @if (tab() === 'guild') {
-            <a routerLink="/fights/trends" class="btn btn--ghost btn--sm">
+            <a routerLink="/intel" class="btn btn--ghost btn--sm">
               <app-icon name="chart" size="0.875rem" />
               {{ t('battles.scope.reviewTrends') }}
             </a>

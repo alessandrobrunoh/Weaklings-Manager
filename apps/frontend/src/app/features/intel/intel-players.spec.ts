@@ -4,12 +4,12 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IntelRoster, IntelRosterMember } from '../../core/models/api.models';
+import type { IntelMemberLifetime, IntelRoster, IntelRosterMember } from '../../core/models/api.models';
 import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
 import { IntelPeriodState } from './intel-period';
-import { IntelPlayersPage } from './intel-players';
+import { IntelPlayersPage, lifetimeValue, mainFocus } from './intel-players';
 
 function member(over: Partial<IntelRosterMember>): IntelRosterMember {
   return {
@@ -36,6 +36,11 @@ function member(over: Partial<IntelRosterMember>): IntelRosterMember {
     main_role: 'tank',
     last_fight_at: '2026-11-10T19:00:00Z',
     last_fight_id: 9,
+    damage_done: 120_000,
+    healing_done: 0,
+    assists: 14,
+    survival_rate: 50,
+    build_compliance: { checked: 6, matched: 4, secondary: 1, mismatched: 1, unobserved: 0, rate: 83.3 },
     ...over,
   };
 }
@@ -53,6 +58,34 @@ function roster(over: Partial<IntelRoster> = {}): IntelRoster {
     ...over,
   };
 }
+
+const LIFETIME: IntelMemberLifetime = {
+  pve: { total: 5_000_000, royal: 0, outlands: 5_000_000, avalon: 0, hellgate: 0, corrupted_dungeon: 0, mists: 0 },
+  gathering: { total: 12_000_000, fiber: 0, hide: 0, ore: 12_000_000, rock: 0, wood: 0 },
+  crafting: 0,
+  fishing: 0,
+  farming: 300,
+  crystal_league: 0,
+  stats_at: null,
+  fetched_at: '2026-12-08T06:00:00Z',
+};
+
+describe('lifetimeValue / mainFocus', () => {
+  it('reads totals and picks the biggest activity', () => {
+    const m = member({ lifetime: LIFETIME });
+    expect(lifetimeValue(m, 'pve')).toBe(5_000_000);
+    expect(lifetimeValue(m, 'gathering')).toBe(12_000_000);
+    expect(lifetimeValue(m, 'farming')).toBe(300);
+    expect(mainFocus(m)).toBe('gathering');
+  });
+
+  it('is null without statistics or when everything is zero', () => {
+    expect(lifetimeValue(member({}), 'pve')).toBeNull();
+    expect(mainFocus(member({}))).toBeNull();
+    const empty = { ...LIFETIME, pve: { ...LIFETIME.pve, total: 0 }, gathering: { ...LIFETIME.gathering, total: 0 }, farming: 0 };
+    expect(mainFocus(member({ lifetime: empty }))).toBeNull();
+  });
+});
 
 async function settle(fixture: ComponentFixture<IntelPlayersPage>): Promise<void> {
   for (let i = 0; i < 10; i++) {
@@ -136,6 +169,20 @@ describe('IntelPlayersPage', () => {
     expect(text).not.toContain('Characters not linked to a member');
     const links = Array.from(fixture.nativeElement.querySelectorAll('a')) as HTMLAnchorElement[];
     expect(links.some((link) => link.getAttribute('href')?.startsWith('/intel/players/1'))).toBe(true);
+  });
+
+  it('switches to the production view with lifetime fame and the main activity', async () => {
+    rosterCall.mockReturnValue(of(roster({ members: [member({ lifetime: LIFETIME }), member({ user_id: 2, username: 'bob' })] })));
+    await mount();
+    await settle(fixture);
+    (fixture.componentInstance as unknown as { setView: (id: string) => void }).setView('production');
+    await settle(fixture);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Main activity');
+    expect(text).toContain('Gathering');
+    expect(text).toContain('12M');
+    expect(text).toContain('last on Dec 8, 2026');
+    expect(text).not.toContain('On build');
   });
 
   it('does not link another member to someone without the officer permission', async () => {

@@ -2,16 +2,16 @@
 
 ## Overview
 
-Intel is one section with five tabs, each answering one question about the guild's fights. `IntelShell` owns the page header, the tabs and the shared period; each tab is a child route of `/intel`.
+Intel is one section with five tabs, each answering one question about the guild's fights. `IntelShell` owns the page header, the tabs and the shared period; each tab is a child route of `/intel`. The fight list itself is `/battles`.
 
 | Route | Page | Answers | Permission |
 | --- | --- | --- | --- |
-| `/intel` | `IntelOverviewPage` | How are we doing, and what changed since the previous period? | `intel.view` |
-| `/intel/players` | `IntelPlayersPage` | How is each member doing? | `intel.view` (members see only themselves; `intel.report.view` sees everyone) |
-| `/intel/players/:userId` | `IntelPlayerDetailPage` | One member's trend, fights, weapons, roles, builds and comps | own page with `intel.view`; any member with `intel.report.view` |
-| `/intel/fights` | `IntelFightsPage` | Every fight, filtered by period, outcome, opponent, comp and size | `intel.view` |
-| `/intel/comps` | `IntelCompsPage` | Which comps do well, and against whom? | `intel.view` |
-| `/intel/opponents` | `Opponents` | Who do we face? Guilds and Players need `intel.opponents.view`; Scouted comps and Matchups need `intel.view` | see left |
+| `/intel` | `IntelOverviewPage` | How are we doing, what changed since the previous period, when do we fight, and what makes us win? | `intel.view` |
+| `/intel/players` | `IntelPlayersPage` | How is each member doing (combat or lifetime production)? Officers also see event operations (`GuildOperations`). | `intel.view` (members see only themselves; `intel.report.view` sees everyone) |
+| `/intel/players/:userId` | `IntelPlayerDetailPage` | One member's trend, fights, weapons, roles, builds, comps, who kills them and lifetime stats | own page with `intel.view`; any member with `intel.report.view` |
+| `/intel/comps` | `IntelCompsPage` | Which comps do well, against whom, and how are they built? | `intel.view` |
+| `/intel/opponents` | `Opponents` | Who do we face, who kills us and whom we kill? Guilds, Players and Killers need `intel.opponents.view`; Scouted comps and Matchups need `intel.view` | see left |
+| `/intel/alliance` | `IntelAlliancePage` | How much does each guild of our side weigh, and do we win more together? | `intel.view` |
 | `/intel/opponents/guilds/:id`, `/intel/opponents/players/:id` | enemy dossiers | One enemy guild or player | `intel.opponents.view` |
 | `/intel/opponents/scouts/:scoutId` | `IntelDetailPage` | One scouted composition: edit, similar, counters | `intel.view` |
 

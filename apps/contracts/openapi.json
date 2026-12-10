@@ -1481,6 +1481,68 @@
         ],
         "type": "object"
       },
+      "AllianceGuild": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights it took part in, and our record in them."
+          },
+          {
+            "properties": {
+              "avg_players": {
+                "description": "Average players it brought to those fights.",
+                "format": "double",
+                "type": "number"
+              },
+              "deaths": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kill_fame": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kill_share": {
+                "description": "Percent of our side's kills over the period. `None` without kills.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "kills": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "own": {
+                "description": "The tenant's own guild (never true for an alliance tenant).",
+                "type": "boolean"
+              },
+              "player_share": {
+                "description": "Percent of our side's players over the period. `None` without players.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "own",
+              "avg_players",
+              "kills",
+              "deaths",
+              "kill_fame"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One guild of our side over the period."
+      },
       "AllianceMemberView": {
         "description": "One guild membership row on an alliance tenant.",
         "properties": {
@@ -2727,6 +2789,25 @@
           "data": {
             "$ref": "#/components/schemas/FightEconomyView",
             "description": "Fight economy view."
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponseFightTimeline": {
+        "description": "`OpenAPI` schema wrapper for one fight's momentum timeline.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FightTimeline",
+            "description": "Fight timeline."
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\".",
@@ -5150,6 +5231,13 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "kills": {
+                "description": "Every kill of the Fight in time order, with the killer credited by\ndamage rather than by last hit.",
+                "items": {
+                  "$ref": "#/components/schemas/FightKillView"
+                },
+                "type": "array"
+              },
               "needs_review": {
                 "type": "boolean"
               },
@@ -5187,7 +5275,7 @@
                 "type": "array"
               },
               "players": {
-                "description": "Player performance aggregated across persisted segments.",
+                "description": "Player performance aggregated across persisted segments, each stamped\nwith its weapon role.",
                 "items": {
                   "$ref": "#/components/schemas/BattlePlayer"
                 },
@@ -5202,6 +5290,13 @@
                 "description": "Persisted segment summaries in the fight's configured sequence.",
                 "items": {
                   "$ref": "#/components/schemas/FightSegmentSummary"
+                },
+                "type": "array"
+              },
+              "sides": {
+                "description": "Friendly, enemy and third-party sides with totals and composition.\nA side with no guilds is omitted.",
+                "items": {
+                  "$ref": "#/components/schemas/FightSideView"
                 },
                 "type": "array"
               },
@@ -5242,6 +5337,8 @@
               "unique_players",
               "guilds",
               "players",
+              "sides",
+              "kills",
               "estimated_losses",
               "segments",
               "observed_friendly_players",
@@ -5293,51 +5390,6 @@
               "fight_id",
               "deleted_fight_ids",
               "battle_ids"
-            ],
-            "type": "object"
-          },
-          "status": {
-            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "data"
-        ],
-        "type": "object"
-      },
-      "ApiResponse_FightTrendView": {
-        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
-        "properties": {
-          "data": {
-            "description": "Explicit limits and results of roster-to-snapshot matching.",
-            "properties": {
-              "generated_at": {
-                "description": "UTC time at which the rolling windows were evaluated.",
-                "type": "string"
-              },
-              "last_30_days": {
-                "$ref": "#/components/schemas/FightTrendPeriod",
-                "description": "Metrics for the most recent 30 complete days."
-              },
-              "previous_30_days": {
-                "$ref": "#/components/schemas/FightTrendPeriod",
-                "description": "Metrics for the 30 days immediately preceding `last_30_days`."
-              },
-              "rolling_daily_fight_counts": {
-                "description": "Canonical fights beginning on each UTC date in the recent window, including days with zero fights.",
-                "items": {
-                  "$ref": "#/components/schemas/FightTrendDay"
-                },
-                "type": "array"
-              }
-            },
-            "required": [
-              "generated_at",
-              "last_30_days",
-              "previous_30_days",
-              "rolling_daily_fight_counts"
             ],
             "type": "object"
           },
@@ -5966,12 +6018,66 @@
         ],
         "type": "object"
       },
+      "ApiResponse_IntelAlliance": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "The alliance page: each guild's weight, and our record alone or together.",
+            "properties": {
+              "alone": {
+                "$ref": "#/components/schemas/GroupRecord",
+                "description": "Fights where a single guild of ours fought."
+              },
+              "fights": {
+                "description": "Fights with at least one guild of ours on record.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "guilds": {
+                "description": "Our side's guilds, heaviest first.",
+                "items": {
+                  "$ref": "#/components/schemas/AllianceGuild"
+                },
+                "type": "array"
+              },
+              "period": {
+                "$ref": "#/components/schemas/PeriodView"
+              },
+              "together": {
+                "$ref": "#/components/schemas/GroupRecord",
+                "description": "Fights where two or more guilds of ours fought side by side."
+              }
+            },
+            "required": [
+              "period",
+              "fights",
+              "guilds",
+              "alone",
+              "together"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_IntelComps": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
           "data": {
             "description": "`GET /api/intel/comps`.",
             "properties": {
+              "analysis": {
+                "$ref": "#/components/schemas/CompAnalysis",
+                "description": "How the comps were built across every fight of the period, event or not."
+              },
               "comps": {
                 "items": {
                   "$ref": "#/components/schemas/CompUsage"
@@ -5996,7 +6102,8 @@
               "period",
               "comps",
               "total_fights",
-              "unattributed_fights"
+              "unattributed_fights",
+              "analysis"
             ],
             "type": "object"
           },
@@ -6011,70 +6118,28 @@
         ],
         "type": "object"
       },
-      "ApiResponse_IntelFightList": {
+      "ApiResponse_IntelKillers": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
           "data": {
-            "description": "`GET /api/intel/fights`: a page of fights plus what the filters were applied to.",
+            "description": "`GET /api/intel/killers`.",
             "properties": {
-              "comps": {
-                "description": "Comps fielded in the period (before filtering).",
-                "items": {
-                  "$ref": "#/components/schemas/CompOption"
-                },
-                "type": "array"
+              "against_us": {
+                "$ref": "#/components/schemas/KillLedger",
+                "description": "Kills of our players (and allies)."
               },
-              "current_page": {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "items": {
-                "items": {
-                  "$ref": "#/components/schemas/IntelFightRow"
-                },
-                "type": "array"
-              },
-              "limit": {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "opponents": {
-                "description": "Enemy guilds met in the period (before filtering), most frequent first.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
+              "by_us": {
+                "$ref": "#/components/schemas/KillLedger",
+                "description": "Kills credited to our players (and allies)."
               },
               "period": {
                 "$ref": "#/components/schemas/PeriodView"
-              },
-              "summary": {
-                "$ref": "#/components/schemas/PeriodTotals",
-                "description": "Totals over every fight matching the filters, not just this page."
-              },
-              "total_items": {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "total_pages": {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
               }
             },
             "required": [
               "period",
-              "items",
-              "total_items",
-              "total_pages",
-              "current_page",
-              "limit",
-              "summary",
-              "opponents",
-              "comps"
+              "against_us",
+              "by_us"
             ],
             "type": "object"
           },
@@ -6122,6 +6187,25 @@
                 },
                 "type": "array"
               },
+              "rhythm": {
+                "description": "When we fight: one cell per weekday and UTC hour that saw a fight.",
+                "items": {
+                  "$ref": "#/components/schemas/RhythmCell"
+                },
+                "type": "array"
+              },
+              "session_count": {
+                "description": "Every session in the period, not just the listed ones.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "sessions": {
+                "description": "Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`].",
+                "items": {
+                  "$ref": "#/components/schemas/SessionView"
+                },
+                "type": "array"
+              },
               "top_opponents": {
                 "description": "The enemy guilds we met most often.",
                 "items": {
@@ -6135,6 +6219,13 @@
                   "$ref": "#/components/schemas/WeekBucket"
                 },
                 "type": "array"
+              },
+              "win_factors": {
+                "description": "What our wins and our defeats looked like on average.",
+                "items": {
+                  "$ref": "#/components/schemas/WinFactor"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -6143,6 +6234,10 @@
               "weekly",
               "recent_fights",
               "top_opponents",
+              "rhythm",
+              "sessions",
+              "session_count",
+              "win_factors",
               "data_quality"
             ],
             "type": "object"
@@ -6176,12 +6271,27 @@
                 },
                 "type": "array"
               },
+              "deaths": {
+                "$ref": "#/components/schemas/MemberDeaths",
+                "description": "Who killed the member in the fights they attended, and with what."
+              },
               "fights": {
                 "description": "Newest first, capped.",
                 "items": {
                   "$ref": "#/components/schemas/PlayerFightRow"
                 },
                 "type": "array"
+              },
+              "guild_lifetime": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LifetimeMedians",
+                    "description": "The guild's median member, to read `member.lifetime` against. `None` before the first\nfetch."
+                  }
+                ]
               },
               "member": {
                 "$ref": "#/components/schemas/RosterMember"
@@ -6198,6 +6308,13 @@
               "total_fights": {
                 "format": "int64",
                 "type": "integer"
+              },
+              "weapon_stats": {
+                "description": "Record per weapon, most-played first.",
+                "items": {
+                  "$ref": "#/components/schemas/WeaponPerformance"
+                },
+                "type": "array"
               },
               "weapons": {
                 "items": {
@@ -6220,9 +6337,11 @@
               "weekly",
               "fights",
               "weapons",
+              "weapon_stats",
               "roles",
               "builds",
-              "comps"
+              "comps",
+              "deaths"
             ],
             "type": "object"
           },
@@ -10320,6 +10439,51 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_WeaponRoleRow": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One row of the weapon → role table the battle analytics classify players with.",
+              "properties": {
+                "kind": {
+                  "description": "What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise.",
+                  "type": "string"
+                },
+                "role": {
+                  "description": "`tank`, `healer`, `support` or `dps`.",
+                  "type": "string"
+                },
+                "sure": {
+                  "description": "`false` for new or ambiguous weapons whose role should be double-checked.",
+                  "type": "boolean"
+                },
+                "weapon": {
+                  "description": "Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "weapon",
+                "role",
+                "kind",
+                "sure"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_bool": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -12237,6 +12401,16 @@
               "null"
             ]
           },
+          "assists": {
+            "description": "Kills the player took part in without landing the final blow.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "damage_done": {
+            "description": "Damage dealt toward kills, summed from the kill feed's participants.",
+            "format": "double",
+            "type": "number"
+          },
           "death_fame": {
             "description": "Death fame.",
             "format": "int64",
@@ -12254,6 +12428,11 @@
           "guild_name": {
             "description": "Guild name.",
             "type": "string"
+          },
+          "healing_done": {
+            "description": "Healing done toward kills, summed from the kill feed's participants.",
+            "format": "double",
+            "type": "number"
           },
           "id": {
             "description": "Player id.",
@@ -12278,9 +12457,23 @@
             "format": "int64",
             "type": "integer"
           },
+          "main_weapon": {
+            "description": "Main-hand item type last seen on the player (for example `T8_2H_BOW@2`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "Player name.",
             "type": "string"
+          },
+          "role": {
+            "description": "ZvZ role of `main_weapon` (`tank`, `healer`, `support`, `dps`,\n`battle_mount`, `brawler` or `unknown`).\n\nStamped by the backend role table on read and never persisted, so\nclients render it instead of guessing from the weapon name.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -12811,6 +13004,52 @@
         ],
         "type": "object"
       },
+      "BuildCompliance": {
+        "description": "How often a member fought with the weapon of the build they signed up with.",
+        "properties": {
+          "checked": {
+            "description": "Attended fights of an event the member signed up for with a build that has a weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "matched": {
+            "description": "Fights fought with the primary build's weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mismatched": {
+            "description": "Fights fought with neither build's weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate": {
+            "description": "`(matched + secondary) / (matched + secondary + mismatched)` as a percentage; fights with\nan unobserved weapon are left out. `None` when no fight could be judged.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "secondary": {
+            "description": "Fights fought with the secondary build's weapon instead.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unobserved": {
+            "description": "Fights where the kill feed never showed the member's weapon.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "matched",
+          "secondary",
+          "mismatched",
+          "unobserved"
+        ],
+        "type": "object"
+      },
       "BuildDetail": {
         "allOf": [
           {
@@ -13327,6 +13566,16 @@
         ],
         "type": "object"
       },
+      "BuildVerdict": {
+        "description": "Whether a member's weapon in one fight matched the build they signed up with.",
+        "enum": [
+          "match",
+          "secondary",
+          "mismatch",
+          "unobserved"
+        ],
+        "type": "string"
+      },
       "BuildVersionRef": {
         "description": "One sibling version of a build, for the version switcher.",
         "example": {
@@ -13762,6 +14011,61 @@
         ],
         "type": "object"
       },
+      "CompAnalysis": {
+        "description": "Everything the comps page reads about how comps are built.",
+        "properties": {
+          "by_size": {
+            "items": {
+              "$ref": "#/components/schemas/SizeMix"
+            },
+            "type": "array"
+          },
+          "enemy_weapons": {
+            "description": "The opponents' weapons, most appearances first; the record is ours in those fights.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponRecord"
+            },
+            "type": "array"
+          },
+          "fights": {
+            "description": "Fights with at least one of our players recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "healer_share": {
+            "items": {
+              "$ref": "#/components/schemas/HealerShareBucket"
+            },
+            "type": "array"
+          },
+          "our_weapons": {
+            "description": "Our weapons, most appearances first.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponRecord"
+            },
+            "type": "array"
+          },
+          "role_deaths": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDeaths"
+            },
+            "type": "array"
+          },
+          "role_mix": {
+            "$ref": "#/components/schemas/SidesRoleMix"
+          }
+        },
+        "required": [
+          "fights",
+          "by_size",
+          "healer_share",
+          "role_mix",
+          "our_weapons",
+          "enemy_weapons",
+          "role_deaths"
+        ],
+        "type": "object"
+      },
       "CompBuildPriceRow": {
         "description": "One build's contribution to a comp's total market price.",
         "properties": {
@@ -13970,23 +14274,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "CompOption": {
-        "description": "A comp offered as a filter option.",
-        "properties": {
-          "comp_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "comp_id",
-          "name"
-        ],
         "type": "object"
       },
       "CompPerformanceView": {
@@ -18775,6 +19062,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "kills": {
+            "description": "Every kill of the Fight in time order, with the killer credited by\ndamage rather than by last hit.",
+            "items": {
+              "$ref": "#/components/schemas/FightKillView"
+            },
+            "type": "array"
+          },
           "needs_review": {
             "type": "boolean"
           },
@@ -18812,7 +19106,7 @@
             "type": "array"
           },
           "players": {
-            "description": "Player performance aggregated across persisted segments.",
+            "description": "Player performance aggregated across persisted segments, each stamped\nwith its weapon role.",
             "items": {
               "$ref": "#/components/schemas/BattlePlayer"
             },
@@ -18827,6 +19121,13 @@
             "description": "Persisted segment summaries in the fight's configured sequence.",
             "items": {
               "$ref": "#/components/schemas/FightSegmentSummary"
+            },
+            "type": "array"
+          },
+          "sides": {
+            "description": "Friendly, enemy and third-party sides with totals and composition.\nA side with no guilds is omitted.",
+            "items": {
+              "$ref": "#/components/schemas/FightSideView"
             },
             "type": "array"
           },
@@ -18867,6 +19168,8 @@
           "unique_players",
           "guilds",
           "players",
+          "sides",
+          "kills",
           "estimated_losses",
           "segments",
           "observed_friendly_players",
@@ -18954,6 +19257,104 @@
           "segments_total",
           "segments_priced",
           "trade_net"
+        ],
+        "type": "object"
+      },
+      "FightKillParticipantView": {
+        "description": "One side of a resolved kill.",
+        "properties": {
+          "alliance_name": {
+            "description": "Alliance name, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guild_name": {
+            "description": "Guild name, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Player name.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role of that weapon; see [`FightRoleCount::role`].",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/FightSide",
+            "description": "The side this participant fought on."
+          },
+          "weapon": {
+            "description": "Main-hand item id at the time of the kill, when the payload had it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "side"
+        ],
+        "type": "object"
+      },
+      "FightKillView": {
+        "description": "One kill of the Fight with the killer credited by damage.",
+        "properties": {
+          "battle_id": {
+            "description": "Battle segment the kill belongs to.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "event_id": {
+            "description": "Upstream kill event id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "killer": {
+            "$ref": "#/components/schemas/FightKillParticipantView",
+            "description": "The credited killer: the top damage dealer of the killing side, or the\nlast hit when nobody on that side dealt damage."
+          },
+          "last_hit": {
+            "description": "Name of the player who landed the last hit, when that is not the\ncredited killer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "description": "ISO 8601 kill time.",
+            "type": "string"
+          },
+          "total_kill_fame": {
+            "description": "Fame awarded for the kill.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "victim": {
+            "$ref": "#/components/schemas/FightKillParticipantView",
+            "description": "The victim."
+          },
+          "victim_item_power": {
+            "description": "Victim average item power.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "event_id",
+          "battle_id",
+          "time",
+          "killer",
+          "victim",
+          "victim_item_power",
+          "total_kill_fame"
         ],
         "type": "object"
       },
@@ -19171,6 +19572,25 @@
         ],
         "type": "object"
       },
+      "FightRoleCount": {
+        "description": "How many players of one side played one role.",
+        "properties": {
+          "players": {
+            "description": "Players on that role.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "description": "Role key: a build role (`tank`, `healer`, `support`, `dps`,\n`battle_mount`, `brawler`) or `unknown` when the weapon was never seen\nor is not in the role table.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "players"
+        ],
+        "type": "object"
+      },
       "FightSegmentSummary": {
         "description": "Persisted summary metadata for one ordered battle segment of a fight.",
         "properties": {
@@ -19218,6 +19638,76 @@
           "total_players",
           "total_kills",
           "total_fame"
+        ],
+        "type": "object"
+      },
+      "FightSide": {
+        "description": "Which side of a Fight a guild fought on.",
+        "enum": [
+          "friendly",
+          "enemy",
+          "third"
+        ],
+        "type": "string"
+      },
+      "FightSideView": {
+        "description": "One side of a Fight with its totals and composition.",
+        "properties": {
+          "deaths": {
+            "description": "Deaths of this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "groups": {
+            "description": "Groups (alliance, or guild without alliance) on this side, largest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "guild_names": {
+            "description": "Guild names on this side, for mapping guild and player rows to a side.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kill_fame": {
+            "description": "Kill fame earned by this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "description": "Kills by this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "players": {
+            "description": "Distinct players seen on this side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "roles": {
+            "description": "Composition by role, largest first.",
+            "items": {
+              "$ref": "#/components/schemas/FightRoleCount"
+            },
+            "type": "array"
+          },
+          "side": {
+            "$ref": "#/components/schemas/FightSide",
+            "description": "The side."
+          }
+        },
+        "required": [
+          "side",
+          "groups",
+          "guild_names",
+          "players",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "roles"
         ],
         "type": "object"
       },
@@ -19352,237 +19842,35 @@
         ],
         "type": "object"
       },
-      "FightTrendCoverage": {
+      "FightTimeline": {
+        "description": "`GET /api/fight-analytics/{fight_id}/timeline`.",
         "properties": {
-          "fights_with_snapshots": {
+          "fight_id": {
             "format": "int64",
             "type": "integer"
           },
-          "fights_with_winner_data": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "linked_event_fights": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "linked_events": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "persisted_segments": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "total_segments": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "fights_with_snapshots",
-          "persisted_segments",
-          "total_segments",
-          "fights_with_winner_data",
-          "linked_event_fights",
-          "linked_events"
-        ],
-        "type": "object"
-      },
-      "FightTrendDay": {
-        "properties": {
-          "date": {
-            "description": "UTC calendar date (`YYYY-MM-DD`).",
-            "type": "string"
-          },
-          "fights": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "date",
-          "fights"
-        ],
-        "type": "object"
-      },
-      "FightTrendPeriod": {
-        "description": "One comparable 30-day fight-trend period. Combat values only include fights with a persisted\nsnapshot; `coverage` describes precisely how much canonical fight data that excludes.",
-        "properties": {
-          "combat_sample_size": {
-            "description": "Fights with at least one persisted segment snapshot, used for kills, deaths and fame.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/FightTrendCoverage"
-          },
-          "deaths": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "fight_sample_size": {
-            "description": "All canonical fights that started in this period.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kd_ratio": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "kill_fame": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "kills": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "losses": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "planned_participation": {
-            "$ref": "#/components/schemas/FightTrendPlannedParticipation",
-            "description": "Planned roster selections counted once per linked canonical fight. A repeated event linked\nto multiple fights intentionally contributes to each fight's participation sample."
-          },
-          "win_rate": {
-            "description": "Win percentage in the `0..=100` range, the same scale as every other `win_rate` in the\nAPI. `None` when no fight has winner data.",
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "win_sample_size": {
-            "description": "Fights with a friendly guild summary that can establish a win or loss.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "window_ended_at": {
-            "type": "string"
-          },
-          "window_started_at": {
-            "type": "string"
-          },
-          "wins": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "window_started_at",
-          "window_ended_at",
-          "fight_sample_size",
-          "combat_sample_size",
-          "win_sample_size",
-          "wins",
-          "losses",
-          "kills",
-          "deaths",
-          "kill_fame",
-          "coverage",
-          "planned_participation"
-        ],
-        "type": "object"
-      },
-      "FightTrendPlannedParticipation": {
-        "properties": {
-          "comp_assignments": {
+          "minutes": {
+            "description": "One entry per minute from the first to the last kill, quiet minutes included.",
             "items": {
-              "$ref": "#/components/schemas/FightTrendSelectionCount"
+              "$ref": "#/components/schemas/TimelineMinute"
             },
             "type": "array"
           },
-          "linked_events": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "linked_fights": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "planned_participant_assignments": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "primary_build_assignments": {
+          "phases": {
             "items": {
-              "$ref": "#/components/schemas/FightTrendSelectionCount"
+              "$ref": "#/components/schemas/MomentumPhase"
             },
             "type": "array"
           },
-          "secondary_build_assignments": {
-            "items": {
-              "$ref": "#/components/schemas/FightTrendSelectionCount"
-            },
-            "type": "array"
+          "summary": {
+            "$ref": "#/components/schemas/MomentumSummary"
           }
         },
         "required": [
-          "linked_fights",
-          "linked_events",
-          "planned_participant_assignments",
-          "primary_build_assignments",
-          "secondary_build_assignments",
-          "comp_assignments"
-        ],
-        "type": "object"
-      },
-      "FightTrendSelectionCount": {
-        "properties": {
-          "count": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "count"
-        ],
-        "type": "object"
-      },
-      "FightTrendView": {
-        "description": "Explicit limits and results of roster-to-snapshot matching.",
-        "properties": {
-          "generated_at": {
-            "description": "UTC time at which the rolling windows were evaluated.",
-            "type": "string"
-          },
-          "last_30_days": {
-            "$ref": "#/components/schemas/FightTrendPeriod",
-            "description": "Metrics for the most recent 30 complete days."
-          },
-          "previous_30_days": {
-            "$ref": "#/components/schemas/FightTrendPeriod",
-            "description": "Metrics for the 30 days immediately preceding `last_30_days`."
-          },
-          "rolling_daily_fight_counts": {
-            "description": "Canonical fights beginning on each UTC date in the recent window, including days with zero fights.",
-            "items": {
-              "$ref": "#/components/schemas/FightTrendDay"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "generated_at",
-          "last_30_days",
-          "previous_30_days",
-          "rolling_daily_fight_counts"
+          "fight_id",
+          "minutes",
+          "phases",
+          "summary"
         ],
         "type": "object"
       },
@@ -19966,6 +20254,44 @@
         ],
         "type": "object"
       },
+      "GatheringFame": {
+        "description": "Gathering fame by resource.",
+        "properties": {
+          "fiber": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hide": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ore": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rock": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wood": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "fiber",
+          "hide",
+          "ore",
+          "rock",
+          "wood"
+        ],
+        "type": "object"
+      },
       "GiveawayDetailView": {
         "allOf": [
           {
@@ -20252,6 +20578,37 @@
         ],
         "type": "object"
       },
+      "GroupRecord": {
+        "description": "Fights and results of a group of fights.",
+        "properties": {
+          "decided": {
+            "description": "Victories, defeats and draws: the win rate's denominator.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "win_rate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fights",
+          "wins",
+          "decided"
+        ],
+        "type": "object"
+      },
       "GuildBalanceBreakdown": {
         "description": "One member guild's contribution to an alliance [`BalanceSummary`].",
         "properties": {
@@ -20320,6 +20677,23 @@
         "required": [
           "paid_total",
           "paid_count"
+        ],
+        "type": "object"
+      },
+      "GuildKills": {
+        "description": "A guild and how many kills it took part in on one side of the ledger.",
+        "properties": {
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kills"
         ],
         "type": "object"
       },
@@ -20912,6 +21286,26 @@
         ],
         "type": "object"
       },
+      "HealerShareBucket": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord"
+          },
+          {
+            "properties": {
+              "bucket": {
+                "description": "`<10`, `10-15`, `15-20` or `20+` (percent of our players with a known role).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bucket"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Our results in fights with a given share of healers."
+      },
       "HourBucket": {
         "description": "Activity in one UTC hour.",
         "properties": {
@@ -20985,9 +21379,49 @@
         ],
         "type": "object"
       },
+      "IntelAlliance": {
+        "description": "The alliance page: each guild's weight, and our record alone or together.",
+        "properties": {
+          "alone": {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights where a single guild of ours fought."
+          },
+          "fights": {
+            "description": "Fights with at least one guild of ours on record.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "guilds": {
+            "description": "Our side's guilds, heaviest first.",
+            "items": {
+              "$ref": "#/components/schemas/AllianceGuild"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          },
+          "together": {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights where two or more guilds of ours fought side by side."
+          }
+        },
+        "required": [
+          "period",
+          "fights",
+          "guilds",
+          "alone",
+          "together"
+        ],
+        "type": "object"
+      },
       "IntelComps": {
         "description": "`GET /api/intel/comps`.",
         "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/CompAnalysis",
+            "description": "How the comps were built across every fight of the period, event or not."
+          },
           "comps": {
             "items": {
               "$ref": "#/components/schemas/CompUsage"
@@ -21012,71 +21446,8 @@
           "period",
           "comps",
           "total_fights",
-          "unattributed_fights"
-        ],
-        "type": "object"
-      },
-      "IntelFightList": {
-        "description": "`GET /api/intel/fights`: a page of fights plus what the filters were applied to.",
-        "properties": {
-          "comps": {
-            "description": "Comps fielded in the period (before filtering).",
-            "items": {
-              "$ref": "#/components/schemas/CompOption"
-            },
-            "type": "array"
-          },
-          "current_page": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/IntelFightRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "opponents": {
-            "description": "Enemy guilds met in the period (before filtering), most frequent first.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "period": {
-            "$ref": "#/components/schemas/PeriodView"
-          },
-          "summary": {
-            "$ref": "#/components/schemas/PeriodTotals",
-            "description": "Totals over every fight matching the filters, not just this page."
-          },
-          "total_items": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total_pages": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "period",
-          "items",
-          "total_items",
-          "total_pages",
-          "current_page",
-          "limit",
-          "summary",
-          "opponents",
-          "comps"
+          "unattributed_fights",
+          "analysis"
         ],
         "type": "object"
       },
@@ -21213,6 +21584,28 @@
         ],
         "type": "object"
       },
+      "IntelKillers": {
+        "description": "`GET /api/intel/killers`.",
+        "properties": {
+          "against_us": {
+            "$ref": "#/components/schemas/KillLedger",
+            "description": "Kills of our players (and allies)."
+          },
+          "by_us": {
+            "$ref": "#/components/schemas/KillLedger",
+            "description": "Kills credited to our players (and allies)."
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodView"
+          }
+        },
+        "required": [
+          "period",
+          "against_us",
+          "by_us"
+        ],
+        "type": "object"
+      },
       "IntelOverview": {
         "description": "`GET /api/intel/overview`.",
         "properties": {
@@ -21243,6 +21636,25 @@
             },
             "type": "array"
           },
+          "rhythm": {
+            "description": "When we fight: one cell per weekday and UTC hour that saw a fight.",
+            "items": {
+              "$ref": "#/components/schemas/RhythmCell"
+            },
+            "type": "array"
+          },
+          "session_count": {
+            "description": "Every session in the period, not just the listed ones.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions": {
+            "description": "Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`].",
+            "items": {
+              "$ref": "#/components/schemas/SessionView"
+            },
+            "type": "array"
+          },
           "top_opponents": {
             "description": "The enemy guilds we met most often.",
             "items": {
@@ -21256,6 +21668,13 @@
               "$ref": "#/components/schemas/WeekBucket"
             },
             "type": "array"
+          },
+          "win_factors": {
+            "description": "What our wins and our defeats looked like on average.",
+            "items": {
+              "$ref": "#/components/schemas/WinFactor"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -21264,6 +21683,10 @@
           "weekly",
           "recent_fights",
           "top_opponents",
+          "rhythm",
+          "sessions",
+          "session_count",
+          "win_factors",
           "data_quality"
         ],
         "type": "object"
@@ -21283,12 +21706,27 @@
             },
             "type": "array"
           },
+          "deaths": {
+            "$ref": "#/components/schemas/MemberDeaths",
+            "description": "Who killed the member in the fights they attended, and with what."
+          },
           "fights": {
             "description": "Newest first, capped.",
             "items": {
               "$ref": "#/components/schemas/PlayerFightRow"
             },
             "type": "array"
+          },
+          "guild_lifetime": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LifetimeMedians",
+                "description": "The guild's median member, to read `member.lifetime` against. `None` before the first\nfetch."
+              }
+            ]
           },
           "member": {
             "$ref": "#/components/schemas/RosterMember"
@@ -21305,6 +21743,13 @@
           "total_fights": {
             "format": "int64",
             "type": "integer"
+          },
+          "weapon_stats": {
+            "description": "Record per weapon, most-played first.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponPerformance"
+            },
+            "type": "array"
           },
           "weapons": {
             "items": {
@@ -21327,9 +21772,11 @@
           "weekly",
           "fights",
           "weapons",
+          "weapon_stats",
           "roles",
           "builds",
-          "comps"
+          "comps",
+          "deaths"
         ],
         "type": "object"
       },
@@ -21611,6 +22058,81 @@
         ],
         "type": "object"
       },
+      "KillLedger": {
+        "description": "One direction of the ledger: who killed, with what, from which guilds.",
+        "properties": {
+          "guilds": {
+            "description": "The killers' guilds when they kill us; the victims' guilds when we kill.",
+            "items": {
+              "$ref": "#/components/schemas/GuildKills"
+            },
+            "type": "array"
+          },
+          "killers": {
+            "description": "Credited killers, most kills first.",
+            "items": {
+              "$ref": "#/components/schemas/KillerShare"
+            },
+            "type": "array"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weapons": {
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kills",
+          "killers",
+          "weapons",
+          "guilds"
+        ],
+        "type": "object"
+      },
+      "KillerShare": {
+        "description": "A player who killed the member.",
+        "properties": {
+          "guild_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "weapon": {
+            "description": "The weapon they killed the member with most often (tier stripped).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kills"
+        ],
+        "type": "object"
+      },
+      "Lead": {
+        "description": "Who held the running lead over a stretch of minutes.",
+        "enum": [
+          "ours",
+          "theirs",
+          "even"
+        ],
+        "type": "string"
+      },
       "LeaderboardEntry": {
         "description": "Members ranked on a single measure.",
         "properties": {
@@ -21687,6 +22209,45 @@
         "required": [
           "level",
           "xp"
+        ],
+        "type": "object"
+      },
+      "LifetimeMedians": {
+        "description": "The guild's median member for each lifetime figure, to read one member against.",
+        "properties": {
+          "crafting": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "farming": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fishing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gathering": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "description": "Members with stored statistics.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pve": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "members",
+          "pve",
+          "gathering",
+          "crafting",
+          "fishing",
+          "farming"
         ],
         "type": "object"
       },
@@ -21975,6 +22536,84 @@
           "wins",
           "losses",
           "win_rate"
+        ],
+        "type": "object"
+      },
+      "MemberDeaths": {
+        "description": "Who killed a member in the period, and with what.",
+        "properties": {
+          "killers": {
+            "description": "Most frequent killers first, capped.",
+            "items": {
+              "$ref": "#/components/schemas/KillerShare"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Stored kills of the member in the fights they attended.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "weapons": {
+            "description": "Weapons that killed the member, most frequent first, capped.",
+            "items": {
+              "$ref": "#/components/schemas/WeaponShare"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "killers",
+          "weapons"
+        ],
+        "type": "object"
+      },
+      "MemberLifetime": {
+        "description": "A member's lifetime statistics as Albion reports them.",
+        "properties": {
+          "crafting": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "crystal_league": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "farming": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fetched_at": {
+            "description": "When this app fetched them.",
+            "type": "string"
+          },
+          "fishing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gathering": {
+            "$ref": "#/components/schemas/GatheringFame"
+          },
+          "pve": {
+            "$ref": "#/components/schemas/PveFame"
+          },
+          "stats_at": {
+            "description": "When Albion last updated the figures.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pve",
+          "gathering",
+          "crafting",
+          "fishing",
+          "farming",
+          "crystal_league",
+          "fetched_at"
         ],
         "type": "object"
       },
@@ -22268,6 +22907,141 @@
           "grants"
         ],
         "type": "object"
+      },
+      "MomentumPhase": {
+        "description": "A stretch of consecutive minutes with the same leader.",
+        "properties": {
+          "end_minute": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fame_swing": {
+            "description": "Fame swing within the phase (positive in our favour).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/Lead"
+          },
+          "start_minute": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_minute",
+          "end_minute",
+          "lead",
+          "fame_swing"
+        ],
+        "type": "object"
+      },
+      "MomentumSummary": {
+        "description": "The fight's momentum in figures.",
+        "properties": {
+          "best_minute": {
+            "description": "The minute with the best and the worst net fame for us.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "final_fame_diff": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "final_kill_diff": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lead_changes": {
+            "description": "How often the running lead passed from one side to the other.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "leading_share": {
+            "description": "Share of minutes we led, as a percentage. `None` without minutes.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minutes_leading": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minutes_trailing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_deficit": {
+            "description": "Worst running fame deficit as a negative number (0 if we never trailed).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_deficit_minute": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "peak_lead": {
+            "description": "Best running fame lead (0 if we never led) and the minute it was reached.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_lead_minute": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/MomentumVerdict"
+          },
+          "worst_minute": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "verdict",
+          "minutes",
+          "minutes_leading",
+          "minutes_trailing",
+          "peak_lead",
+          "peak_deficit",
+          "lead_changes",
+          "final_fame_diff",
+          "final_kill_diff"
+        ],
+        "type": "object"
+      },
+      "MomentumVerdict": {
+        "description": "The shape of the fight in one word.",
+        "enum": [
+          "no_data",
+          "dominant",
+          "comeback",
+          "back_and_forth",
+          "ahead",
+          "even",
+          "behind",
+          "collapse",
+          "outclassed"
+        ],
+        "type": "string"
       },
       "MoveBattleRequest": {
         "description": "Request to move one Battle segment from the fight in the path to another fight.",
@@ -25248,11 +26022,26 @@
       "PlayerFightRow": {
         "description": "One fight a member took part in.",
         "properties": {
+          "assists": {
+            "format": "int64",
+            "type": "integer"
+          },
           "avg_item_power": {
             "format": "double",
             "type": [
               "number",
               "null"
+            ]
+          },
+          "build_verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BuildVerdict",
+                "description": "Whether the weapon seen matched the build; `None` without a build to check against."
+              }
             ]
           },
           "comp_id": {
@@ -25267,6 +26056,10 @@
               "string",
               "null"
             ]
+          },
+          "damage_done": {
+            "format": "double",
+            "type": "number"
           },
           "death_fame": {
             "format": "int64",
@@ -25286,6 +26079,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "healing_done": {
+            "format": "double",
+            "type": "number"
+          },
           "kill_fame": {
             "format": "int64",
             "type": "integer"
@@ -25302,6 +26099,20 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/BattleOutcome"
+          },
+          "planned_build": {
+            "description": "The primary build the member signed up with for this fight's event.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planned_weapon": {
+            "description": "That build's weapon (tier stripped), when it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "role": {
             "type": [
@@ -25327,7 +26138,10 @@
           "kills",
           "deaths",
           "kill_fame",
-          "death_fame"
+          "death_fame",
+          "damage_done",
+          "healing_done",
+          "assists"
         ],
         "type": "object"
       },
@@ -25956,6 +26770,49 @@
         },
         "required": [
           "flags"
+        ],
+        "type": "object"
+      },
+      "PveFame": {
+        "description": "`PvE` fame by kind of content.",
+        "properties": {
+          "avalon": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "corrupted_dungeon": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hellgate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "outlands": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "royal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "royal",
+          "outlands",
+          "avalon",
+          "hellgate",
+          "corrupted_dungeon",
+          "mists"
         ],
         "type": "object"
       },
@@ -27064,6 +27921,99 @@
         ],
         "type": "object"
       },
+      "RhythmCell": {
+        "description": "Fights that started in one weekday × hour slot of the period.",
+        "properties": {
+          "decided": {
+            "description": "Fights with a decided outcome.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hour": {
+            "description": "Hour of day `0..=23`, UTC.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weekday": {
+            "description": "ISO weekday, `0` = Monday … `6` = Sunday, in UTC (Albion server time).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "win_rate": {
+            "description": "`wins / decided` as `0..=100`; `None` when nothing was decided.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "hour",
+          "fights",
+          "wins",
+          "decided"
+        ],
+        "type": "object"
+      },
+      "RoleCount": {
+        "description": "How many players of one role.",
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "count"
+        ],
+        "type": "object"
+      },
+      "RoleDeaths": {
+        "description": "How often one of our roles dies.",
+        "properties": {
+          "appearances": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths_per_appearance": {
+            "description": "`deaths / appearances`. `None` without appearances.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "appearances",
+          "deaths"
+        ],
+        "type": "object"
+      },
       "RolePermissionsView": {
         "description": "One role and the permissions currently granted to it.",
         "properties": {
@@ -27149,6 +28099,11 @@
               "null"
             ]
           },
+          "assists": {
+            "description": "Kills taken part in without the final blow.",
+            "format": "int64",
+            "type": "integer"
+          },
           "attendance_rate": {
             "description": "`fights / fights with a computed rollup`, as a percentage. `None` when there were none.",
             "format": "double",
@@ -27163,6 +28118,15 @@
               "number",
               "null"
             ]
+          },
+          "build_compliance": {
+            "$ref": "#/components/schemas/BuildCompliance",
+            "description": "Whether the member brought the weapon of the build they signed up with."
+          },
+          "damage_done": {
+            "description": "Damage dealt toward kills, summed over the period.",
+            "format": "double",
+            "type": "number"
           },
           "death_fame": {
             "format": "int64",
@@ -27180,6 +28144,11 @@
             "description": "Fights the member took part in.",
             "format": "int64",
             "type": "integer"
+          },
+          "healing_done": {
+            "description": "Healing done toward kills, summed over the period.",
+            "format": "double",
+            "type": "number"
           },
           "is_officer": {
             "type": "boolean"
@@ -27212,6 +28181,17 @@
               "null"
             ]
           },
+          "lifetime": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberLifetime",
+                "description": "Lifetime statistics from Albion (`PvE`, gathering, crafting...), independent of the\nperiod. `None` when the member has no linked character or it was not fetched yet."
+              }
+            ]
+          },
           "linked": {
             "type": "boolean"
           },
@@ -27228,6 +28208,14 @@
           },
           "role": {
             "type": "string"
+          },
+          "survival_rate": {
+            "description": "Share of attended fights the member survived without dying, as a percentage.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "user_id": {
             "format": "int64",
@@ -27271,7 +28259,11 @@
           "deaths",
           "kill_fame",
           "death_fame",
-          "weapons"
+          "weapons",
+          "damage_done",
+          "healing_done",
+          "assists",
+          "build_compliance"
         ],
         "type": "object"
       },
@@ -27960,6 +28952,67 @@
         ],
         "type": "object"
       },
+      "SessionView": {
+        "description": "Consecutive fights less than [`SESSION_GAP_MINUTES`] apart, counted as one evening.",
+        "properties": {
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "draws": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_fight_at": {
+            "description": "Start of the last fight, RFC 3339.",
+            "type": "string"
+          },
+          "losses": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_players": {
+            "description": "Largest friendly turnout of any fight in the session. `None` without rollups.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "started_at": {
+            "description": "Start of the first fight, RFC 3339.",
+            "type": "string"
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started_at",
+          "last_fight_at",
+          "fights",
+          "wins",
+          "losses",
+          "draws",
+          "kills",
+          "deaths",
+          "kill_fame"
+        ],
+        "type": "object"
+      },
       "SetEventVoiceChannelRequest": {
         "description": "Discord voice channel created by the bot for a live event.",
         "properties": {
@@ -28145,6 +29198,28 @@
         },
         "type": "object"
       },
+      "SidesRoleMix": {
+        "description": "Our side's and the opponents' roles, all fights pooled.",
+        "properties": {
+          "ours": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array"
+          },
+          "theirs": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ours",
+          "theirs"
+        ],
+        "type": "object"
+      },
       "SignupAvailability": {
         "description": "Whether a member's weapons allow them to pick a build for themselves.\n\nOnly self-service signup is gated; an officer can still put anyone on any build.",
         "enum": [
@@ -28248,6 +29323,34 @@
           "manual"
         ],
         "type": "string"
+      },
+      "SizeMix": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord"
+          },
+          {
+            "properties": {
+              "bucket": {
+                "description": "`1-10`, `11-20`, `21-30` or `31+` of our players.",
+                "type": "string"
+              },
+              "roles": {
+                "description": "Our players per role, summed over those fights.",
+                "items": {
+                  "$ref": "#/components/schemas/RoleCount"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "bucket",
+              "roles"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Our role mix in fights of one size."
       },
       "SpecContribution": {
         "description": "One Destiny Board node's contribution to a single item's Item Power.",
@@ -29641,6 +30744,59 @@
           "kind",
           "title",
           "detail"
+        ],
+        "type": "object"
+      },
+      "TimelineMinute": {
+        "description": "One minute of the fight.",
+        "properties": {
+          "at": {
+            "description": "RFC 3339 start of the minute.",
+            "type": "string"
+          },
+          "enemy_fame": {
+            "description": "Fame of our players the enemy killed this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fame_diff": {
+            "description": "Running `our fame - enemy fame` up to the end of this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_diff": {
+            "description": "Running `our kills - our deaths` up to the end of this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "minute": {
+            "description": "Minutes since the first kill, starting at 0.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_fame": {
+            "description": "Fame of the enemies we killed this minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "our_kills": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minute",
+          "at",
+          "our_kills",
+          "our_deaths",
+          "our_fame",
+          "enemy_fame",
+          "fame_diff",
+          "kill_diff"
         ],
         "type": "object"
       },
@@ -32517,6 +33673,104 @@
         ],
         "type": "object"
       },
+      "WeaponPerformance": {
+        "description": "One member's record with one weapon.",
+        "properties": {
+          "assists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "avg_item_power": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "damage_done": {
+            "format": "double",
+            "type": "number"
+          },
+          "death_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "draws": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "description": "Fights in which the member was seen with this weapon.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "healing_done": {
+            "format": "double",
+            "type": "number"
+          },
+          "kd_ratio": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "losses": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "survival_rate": {
+            "description": "Share of those fights without a death, as a percentage.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weapon": {
+            "description": "Main-hand item id with the tier stripped (for example `2H_HOLYSTAFF`).",
+            "type": "string"
+          },
+          "win_rate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weapon",
+          "fights",
+          "wins",
+          "losses",
+          "draws",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "death_fame",
+          "damage_done",
+          "healing_done",
+          "assists"
+        ],
+        "type": "object"
+      },
       "WeaponProficiency": {
         "description": "How well a member says they play a weapon. The UI labels are Main and Base.",
         "enum": [
@@ -32524,6 +33778,69 @@
           "basic"
         ],
         "type": "string"
+      },
+      "WeaponRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GroupRecord",
+            "description": "Fights it appeared in, and our record in them."
+          },
+          {
+            "properties": {
+              "appearances": {
+                "description": "Player appearances (one per player per fight).",
+                "format": "int64",
+                "type": "integer"
+              },
+              "deaths": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "role": {
+                "type": "string"
+              },
+              "weapon": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "weapon",
+              "role",
+              "appearances",
+              "deaths"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A weapon on one side and the result of the fights it was in."
+      },
+      "WeaponRoleRow": {
+        "description": "One row of the weapon → role table the battle analytics classify players with.",
+        "properties": {
+          "kind": {
+            "description": "What the weapon does inside its role: `melee`/`ranged` for DPS, the weapon line otherwise.",
+            "type": "string"
+          },
+          "role": {
+            "description": "`tank`, `healer`, `support` or `dps`.",
+            "type": "string"
+          },
+          "sure": {
+            "description": "`false` for new or ambiguous weapons whose role should be double-checked.",
+            "type": "boolean"
+          },
+          "weapon": {
+            "description": "Item id without tier and enchantment (`2H_HOLYSTAFF_UNDEAD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weapon",
+          "role",
+          "kind",
+          "sure"
+        ],
+        "type": "object"
       },
       "WeaponShare": {
         "description": "One weapon's share of a force.",
@@ -32601,6 +33918,46 @@
           "kills",
           "deaths",
           "kill_fame"
+        ],
+        "type": "object"
+      },
+      "WinFactor": {
+        "description": "One measurable side of a fight, averaged separately over wins and defeats.",
+        "properties": {
+          "key": {
+            "description": "`our_players`, `enemy_players` or `item_power_gap` (ours minus theirs).",
+            "type": "string"
+          },
+          "losses_avg": {
+            "description": "Mean over defeats with a rollup; `None` when there were none.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "losses_sample": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wins_avg": {
+            "description": "Mean over victories with a rollup; `None` when there were none.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wins_sample": {
+            "description": "Fights behind each mean.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "wins_sample",
+          "losses_sample"
         ],
         "type": "object"
       },
@@ -46029,6 +47386,77 @@
         ]
       }
     },
+    "/api/fight-analytics/{fight_id}/timeline": {
+      "get": {
+        "description": "Buckets the stored kill feed of every battle in the fight per minute, from our side (allies included): kills and fame taken and given, the running fame and kill difference, phases of who led, and a summary naming the fight's shape (dominant, comeback, back and forth, collapse, outclassed...). Kills between two other sides are left out.",
+        "operationId": "get_fight_timeline",
+        "parameters": [
+          {
+            "description": "Canonical fight id",
+            "in": "path",
+            "name": "fight_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseFightTimeline"
+                }
+              }
+            },
+            "description": "Fight timeline retrieved successfully"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing the fights.view permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No fight exists with this id"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "fights.view"
+            ]
+          }
+        ],
+        "summary": "Get one fight's minute-by-minute momentum",
+        "tags": [
+          "fight_analytics"
+        ]
+      }
+    },
     "/api/fights": {
       "get": {
         "description": "The tie-breaker on `id` makes pages deterministic when several fights share\nthe same start timestamp.\n\n`outcome` is the stored `fights.outcome` (the same value the event page reports);\n`total_players`, `total_kills` and `total_fame` are battle-wide figures (both sides) summed\nfrom the segments' snapshots. Sorting by start time or id paginates in SQL and reads only\nthe requested page; sorting by a derived value or filtering on `min_players` has to read every\nmatching fight's aggregates (scalar snapshot columns only) before paginating.",
@@ -46314,43 +47742,6 @@
           }
         ],
         "summary": "Manually merge fights",
-        "tags": [
-          "fights"
-        ]
-      }
-    },
-    "/api/fights/trends": {
-      "get": {
-        "description": "Compares the latest 30 days with the preceding 30 days. Combat totals use persisted canonical-fight snapshots; roster build and comp selections use linked event participants.",
-        "operationId": "get_fight_trends",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_FightTrendView"
-                }
-              }
-            },
-            "description": "Fight trends"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          }
-        },
-        "security": [
-          {
-            "session_cookie": []
-          }
-        ],
-        "summary": "Get fight trends",
         "tags": [
           "fights"
         ]
@@ -47492,6 +48883,93 @@
         ]
       }
     },
+    "/api/intel/alliance": {
+      "get": {
+        "description": "Per friendly guild over the period's fights: fights present, our record in them, average players, kills, deaths, fame, and its share of our side's players and kills. Also our record when one guild fought alone versus two or more together. A fight's segments are merged per guild (largest player count, summed kills).",
+        "operationId": "alliance",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelAlliance"
+                }
+              }
+            },
+            "description": "Alliance computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Weight of each guild of our side",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
     "/api/intel/comps": {
       "get": {
         "description": "Every comp fielded in a fight during the period, with usage, record, K/D, average players, last use and its best and worst matchups against enemy guilds. A fight is attributed to a comp through its event; fights with no event are reported as `unattributed_fights` rather than guessed.",
@@ -47653,10 +49131,10 @@
         ]
       }
     },
-    "/api/intel/fights": {
+    "/api/intel/killers": {
       "get": {
-        "description": "Canonical fights from our side: outcome (as stored on the fight), opponent guild, comp, friendly and enemy player counts, kills, deaths, fame and item power. Filter by outcome, opponent name, comp and friendly player count; sort by start time, players, kills, deaths, kill fame or K/D. `summary` covers every fight matching the filters, and `opponents`/`comps` list the filter options for the whole period. Rows link to the fight detail page by `fight_id`.",
-        "operationId": "our_fights",
+        "description": "Both directions of the kill ledger over the period's fights: the credited killers (top damage dealer of the killing side, else the last hit), their weapons, and the guilds involved. Allies count as us. Read from the stored kills of each battle.",
+        "operationId": "killers",
         "parameters": [
           {
             "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
@@ -47683,128 +49161,13 @@
             }
           },
           {
-            "description": "Custom window end, RFC 3339.",
+            "description": "Custom window end, RFC 3339. Defaults to now.",
             "in": "path",
             "name": "to",
             "required": true,
             "schema": {
               "type": [
                 "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "`victory`, `defeat`, `draw` or `unknown`.",
-            "in": "path",
-            "name": "outcome",
-            "required": true,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Case-insensitive substring of the opponent guild name.",
-            "in": "path",
-            "name": "opponent",
-            "required": true,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Only fights planned with this comp.",
-            "in": "path",
-            "name": "comp_id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Minimum distinct friendly players.",
-            "in": "path",
-            "name": "min_players",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Maximum distinct friendly players.",
-            "in": "path",
-            "name": "max_players",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "`started_at` (default), `players`, `kills`, `deaths`, `kill_fame` or `kd`.",
-            "in": "path",
-            "name": "sort",
-            "required": true,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "`asc` or `desc` (default).",
-            "in": "path",
-            "name": "order",
-            "required": true,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Page number, 1-indexed.",
-            "in": "path",
-            "name": "page",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Page size, defaults to 10.",
-            "in": "path",
-            "name": "limit",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": [
-                "integer",
                 "null"
               ]
             }
@@ -47815,11 +49178,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_IntelFightList"
+                  "$ref": "#/components/schemas/ApiResponse_IntelKillers"
                 }
               }
             },
-            "description": "Fights listed"
+            "description": "Ledger computed"
           },
           "400": {
             "content": {
@@ -47829,7 +49192,7 @@
                 }
               }
             },
-            "description": "Invalid filter"
+            "description": "Invalid period"
           },
           "403": {
             "content": {
@@ -47839,17 +49202,17 @@
                 }
               }
             },
-            "description": "Forbidden - lacks intel.view"
+            "description": "Forbidden - lacks intel.opponents.view"
           }
         },
         "security": [
           {
             "session_cookie": [
-              "intel.view"
+              "intel.opponents.view"
             ]
           }
         ],
-        "summary": "Our fights for a period",
+        "summary": "Who kills us and whom we kill",
         "tags": [
           "intel"
         ]
@@ -49122,6 +50485,45 @@
           }
         ],
         "summary": "Find similar enemy compositions",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/intel/weapon-roles": {
+      "get": {
+        "description": "The static table that assigns a ZvZ role to every main-hand weapon in battle analytics, sorted by role then weapon. Weapons missing from it fall back to their weapon family, or to `unknown`; the guild's own curated builds take precedence over it.",
+        "operationId": "weapon_roles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_WeaponRoleRow"
+                }
+              }
+            },
+            "description": "Table"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Weapon role table",
         "tags": [
           "intel"
         ]

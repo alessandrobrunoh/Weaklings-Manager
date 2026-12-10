@@ -14,3 +14,13 @@ pub struct ApiResponseFightAnalytics {
     /// Fight analytics view.
     pub data: crate::fight_analytics::service::FightAnalyticsView,
 }
+
+/// `OpenAPI` schema wrapper for one fight's momentum timeline.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ApiResponseFightTimeline {
+    /// Indicates the outcome of the request, always "success".
+    #[schema(example = "success")]
+    pub status: String,
+    /// Fight timeline.
+    pub data: crate::fight_analytics::timeline::FightTimeline,
+}

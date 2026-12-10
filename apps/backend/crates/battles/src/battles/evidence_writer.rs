@@ -140,6 +140,9 @@ pub async fn persist_evidence(
                 main_hand_item_id: Set(player.main_hand_item_id.clone()),
                 role: Set(player.role.clone()),
                 role_confidence: Set(player.role_confidence.map(ToString::to_string)),
+                damage_done: Set(player.damage_done),
+                healing_done: Set(player.healing_done),
+                assists: Set(player.assists),
                 created_at: Set(now.into()),
                 ..Default::default()
             })
@@ -194,6 +197,11 @@ pub async fn persist_evidence(
                 victim_item_power: Set(kill.victim_item_power),
                 total_kill_fame: Set(kill.total_kill_fame),
                 created_at: Set(now.into()),
+                credited_player_key: Set(Some(kill.credited.player_key.clone())),
+                credited_player_name: Set(Some(kill.credited.name.clone())),
+                credited_guild_name: Set(kill.credited.guild_name.clone()),
+                credited_alliance_name: Set(kill.credited.alliance_name.clone()),
+                credited_main_hand_item_id: Set(kill.credited.main_hand_item_id.clone()),
                 ..Default::default()
             }
             .insert(&txn)
@@ -226,7 +234,9 @@ pub async fn persist_evidence(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::battles::evidence::{GuildStatRow, KillItemRow, KillRow, PlayerStatRow};
+    use crate::battles::evidence::{
+        CreditedKiller, GuildStatRow, KillItemRow, KillRow, PlayerStatRow,
+    };
     use sea_orm::PaginatorTrait;
 
     async fn seed_db() -> DatabaseConnection {
@@ -267,6 +277,9 @@ mod tests {
             main_hand_item_id: Some("T8_2H_HOLYSTAFF".to_string()),
             role: Some("healer".to_string()),
             role_confidence: Some("curated"),
+            damage_done: 1_200.0,
+            healing_done: 40_000.0,
+            assists: 3,
         }
     }
 
@@ -290,6 +303,13 @@ mod tests {
                 item_type_id: "T8_2H_HOLYSTAFF".to_string(),
                 quantity: 1,
             }],
+            credited: CreditedKiller {
+                player_key: "id:dps".to_string(),
+                name: "Dps".to_string(),
+                guild_name: Some("Weaklings".to_string()),
+                alliance_name: None,
+                main_hand_item_id: Some("T8_2H_FIRESTAFF".to_string()),
+            },
         }
     }
 
@@ -334,6 +354,11 @@ mod tests {
             .unwrap();
         assert_eq!(kills.len(), 1);
         assert_eq!(kills[0].source_event_id, 999);
+        assert_eq!(kills[0].credited_player_key.as_deref(), Some("id:dps"));
+        assert_eq!(
+            kills[0].credited_main_hand_item_id.as_deref(),
+            Some("T8_2H_FIRESTAFF")
+        );
 
         let items = battle_kill_item::Entity::find()
             .filter(battle_kill_item::Column::KillId.eq(kills[0].id))

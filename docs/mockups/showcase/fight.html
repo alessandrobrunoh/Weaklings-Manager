@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Fight</title>
+<link rel="stylesheet" href="showcase.css">
+<script src="feed.js"></script>
+<script>
+// Old single-battle page: ?id=<battle id> now opens the fight that contains that battleboard in fights.html.
+// Only feed.js is needed (window.ALBION_FEED is the same object feed-lib.js exposes as FX.F).
+(function () {
+  var F = window.ALBION_FEED;
+  var id = Number(new URLSearchParams(location.search).get('id'));
+  var target = 'fights.html';
+  if (id && F) {
+    var b = F.battles.find(function (x) { return x.id === id; });
+    var fightId = b && b.fight ? b.fight : (F.fights.some(function (f) { return f.id === id; }) ? id : null);
+    if (fightId) target += '?min=1&id=' + fightId + '#fight';
+  }
+  location.replace(target);
+})();
+</script>
+</head>
+<body>
+<p style="padding:16px">Reindirizzamento a <a href="fights.html">fights.html</a>…</p>
+</body>
+</html>

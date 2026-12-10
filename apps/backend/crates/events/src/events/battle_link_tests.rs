@@ -41,6 +41,18 @@ fn page(battles: &[(i64, DateTime<Utc>)]) -> String {
     json_ok(&format!("[{body}]"))
 }
 
+/// Like [`page`], but padded to a full upstream page by repeating the last battle, so the walk
+/// does not take it for the last page.
+fn full_page(battles: &[(i64, DateTime<Utc>)]) -> String {
+    let mut padded = battles.to_vec();
+    let last = *battles.last().expect("at least one battle");
+    padded.resize(
+        usize::try_from(backend_albion_data::albionbb::client::GAMEINFO_PAGE_SIZE).expect("size"),
+        last,
+    );
+    page(&padded)
+}
+
 fn albionbb(upstream: &FakeUpstream) -> AlbionBbService {
     AlbionBbService::new(AlbionBbApiClient::new(
         Some(upstream.base_url.clone()),
@@ -180,7 +192,7 @@ async fn walk_stops_at_the_first_page_older_than_the_window() {
 
     let upstream = serve(vec![
         // Newest first: both battles are inside the window.
-        page(&[
+        full_page(&[
             (5, now - Duration::minutes(10)),
             (4, now - Duration::minutes(30)),
         ]),
@@ -210,7 +222,7 @@ async fn a_failed_page_keeps_the_earlier_pages_and_records_the_error() {
 
     // Page 1 is fine, page 2 (and every later request) answers 400.
     let failing = serve(vec![
-        page(&[(5, now - Duration::minutes(10))]),
+        full_page(&[(5, now - Duration::minutes(10))]),
         status("400 Bad Request", ""),
     ])
     .await;

@@ -4,12 +4,13 @@ import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import type {
   GuildReport,
+  IntelAlliance,
   IntelComps,
-  IntelFightList,
-  IntelFightsQuery,
   IntelOverview,
   IntelPlayer,
+  IntelKillers,
   IntelRoster,
+  IntelWeaponRoleRow,
   PlayerReport,
   ReportLeaderboards,
   MatchupReport,
@@ -134,14 +135,24 @@ export class IntelService {
     return this.api.get<IntelOverview>('/api/intel/overview', { ...period });
   }
 
-  /** Our fights, filtered and paged server-side. */
-  fights(query: IntelFightsQuery = {}): Observable<IntelFightList> {
-    return this.api.get<IntelFightList>('/api/intel/fights', { ...query });
-  }
-
   /** The comps we fielded, with record and matchups. */
   comps(period: IntelPeriodQuery = {}): Observable<IntelComps> {
     return this.api.get<IntelComps>('/api/intel/comps', { ...period });
+  }
+
+  /** Who kills us and whom we kill over a period. Needs `intel.opponents.view`. */
+  killers(period: IntelPeriodQuery = {}): Observable<IntelKillers> {
+    return this.api.get<IntelKillers>('/api/intel/killers', { ...period });
+  }
+
+  /** Each guild of our side over the period, and our record alone or together. */
+  alliance(period: IntelPeriodQuery = {}): Observable<IntelAlliance> {
+    return this.api.get<IntelAlliance>('/api/intel/alliance', { ...period });
+  }
+
+  /** The static weapon → role table battle analytics classify players with. */
+  weaponRoles(): Observable<IntelWeaponRoleRow[]> {
+    return this.api.get<IntelWeaponRoleRow[]>('/api/intel/weapon-roles');
   }
 
   /** Guild members with their combat record; members without `intel.report.view` get only themselves. */

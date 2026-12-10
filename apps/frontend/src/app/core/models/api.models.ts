@@ -1024,12 +1024,66 @@ export interface FightDetail extends EventFight {
   win_rate?: number;
   guilds?: BattleGuildSummary[];
   players?: BattlePlayer[];
+  /** Friendly, enemy and third-party sides with totals and composition (backend verdict). */
+  sides?: FightSideView[];
+  /** Every kill in time order, killer credited by damage rather than last hit. */
+  kills?: FightKillView[];
   estimated_losses?: BattleLossEstimate;
   segments?: FightSegmentSummary[];
   observed_friendly_players?: ObservedFriendlyPlayer[];
   planned_comp?: FightPlannedComp | null;
   planned_participants?: PlannedFightParticipant[];
   participant_coverage?: FightParticipantCoverage;
+}
+
+/**
+ * Which side of a fight a guild fought on: ours, the largest hostile alliance, or anyone else.
+ * Decided by the backend; never re-derive it from names.
+ */
+export type FightSide = 'friendly' | 'enemy' | 'third';
+
+export interface FightRoleCount {
+  /** Build role key or `unknown`. */
+  role: string;
+  players: number;
+}
+
+export interface FightSideView {
+  side: FightSide;
+  /** Alliances (or guilds without one) on this side, largest first. */
+  groups: string[];
+  /** Guild names on this side, for mapping guild and player rows to a side. */
+  guild_names: string[];
+  players: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  /** Composition by role, largest first. */
+  roles: FightRoleCount[];
+}
+
+export interface FightKillParticipant {
+  name: string;
+  guild_name?: string | null;
+  alliance_name?: string | null;
+  /** Main-hand item id at the time of the kill. */
+  weapon?: string | null;
+  /** Role of that weapon, or `unknown`. */
+  role: string;
+  side: FightSide;
+}
+
+export interface FightKillView {
+  event_id: number;
+  battle_id: number;
+  time: string;
+  /** Credited killer: top damage dealer of the killing side, else the last hit. */
+  killer: FightKillParticipant;
+  /** Who landed the last hit, when that is not the credited killer. */
+  last_hit?: string | null;
+  victim: FightKillParticipant;
+  victim_item_power: number;
+  total_kill_fame: number;
 }
 
 export interface EventDetailView extends EventView {
@@ -1420,6 +1474,19 @@ export interface BattlePlayer {
   item_power: number;
   /** Backend verdict: the player's guild fights on the requesting tenant's side. */
   is_friendly?: boolean;
+  /** Damage dealt toward kills, from the kill feed's participants. */
+  damage_done?: number;
+  /** Healing done toward kills, from the kill feed's participants. */
+  healing_done?: number;
+  /** Kills taken part in without the final blow. */
+  assists?: number;
+  /** Main-hand item type last seen on the player. */
+  main_weapon?: string | null;
+  /**
+   * Backend verdict: ZvZ role of `main_weapon` from the role table (`tank`, `healer`, `support`,
+   * `dps`, `battle_mount`, `brawler`, or `unknown`). Render it; never guess from the weapon name.
+   */
+  role?: string | null;
 }
 
 export interface BattleKillParticipant {
@@ -2803,61 +2870,6 @@ export interface HourBucket {
   losses: number;
 }
 
-/** Rolling 30-day canonical fight performance and its evidence coverage. */
-export interface FightTrendView {
-  generated_at: string;
-  last_30_days: FightTrendPeriod;
-  previous_30_days: FightTrendPeriod;
-  rolling_daily_fight_counts: FightTrendDay[];
-}
-
-export interface FightTrendPeriod {
-  window_started_at: string;
-  window_ended_at: string;
-  fight_sample_size: number;
-  combat_sample_size: number;
-  win_sample_size: number;
-  wins: number;
-  losses: number;
-  /** Percentage in 0..100, over decided fights only; `null` when none was decided. */
-  win_rate: number | null;
-  kills: number;
-  deaths: number;
-  kd_ratio: number | null;
-  kill_fame: number;
-  coverage: FightTrendCoverage;
-  planned_participation: FightTrendPlannedParticipation;
-}
-
-export interface FightTrendCoverage {
-  fights_with_snapshots: number;
-  persisted_segments: number;
-  total_segments: number;
-  fights_with_winner_data: number;
-  linked_event_fights: number;
-  linked_events: number;
-}
-
-export interface FightTrendPlannedParticipation {
-  linked_fights: number;
-  linked_events: number;
-  planned_participant_assignments: number;
-  primary_build_assignments: FightTrendSelectionCount[];
-  secondary_build_assignments: FightTrendSelectionCount[];
-  comp_assignments: FightTrendSelectionCount[];
-}
-
-export interface FightTrendSelectionCount {
-  id: number;
-  name: string | null;
-  count: number;
-}
-
-export interface FightTrendDay {
-  date: string;
-  fights: number;
-}
-
 export interface TimelineEntry {
   at: string;
   kind: 'battle' | 'event' | 'scout';
@@ -3045,41 +3057,48 @@ export interface IntelOverview {
   weekly: IntelWeek[];
   recent_fights: IntelFightRow[];
   top_opponents: IntelOpponentRecord[];
+  /** When we fight: one cell per weekday × UTC hour that saw a fight. */
+  rhythm: IntelRhythmCell[];
+  /** Sessions (fights < 40 min apart), newest first, capped. */
+  sessions: IntelSession[];
+  /** All sessions in the period, not just the listed ones. */
+  session_count: number;
+  /** Means over our victories versus our defeats. */
+  win_factors: IntelWinFactor[];
   data_quality: IntelDataQuality;
 }
 
-export interface IntelCompOption {
-  comp_id: number;
-  name: string;
+export interface IntelRhythmCell {
+  /** 0 = Monday … 6 = Sunday, UTC (server time). */
+  weekday: number;
+  /** 0–23, UTC. */
+  hour: number;
+  fights: number;
+  wins: number;
+  decided: number;
+  /** 0–100; null when nothing was decided. */
+  win_rate: number | null;
 }
 
-/** `GET /api/intel/fights`. */
-export interface IntelFightList {
-  period: IntelPeriodView;
-  items: IntelFightRow[];
-  total_items: number;
-  total_pages: number;
-  current_page: number;
-  limit: number;
-  /** Totals over every fight matching the filters, not just this page. */
-  summary: IntelTotals;
-  opponents: string[];
-  comps: IntelCompOption[];
+export interface IntelSession {
+  started_at: string;
+  last_fight_at: string;
+  fights: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  peak_players: number | null;
 }
 
-export interface IntelFightsQuery {
-  period?: string;
-  from?: string;
-  to?: string;
-  outcome?: string;
-  opponent?: string;
-  comp_id?: number;
-  min_players?: number;
-  max_players?: number;
-  sort?: 'started_at' | 'players' | 'kills' | 'deaths' | 'kill_fame' | 'kd';
-  order?: 'asc' | 'desc';
-  page?: number;
-  limit?: number;
+export interface IntelWinFactor {
+  key: 'our_players' | 'enemy_players' | 'item_power_gap';
+  wins_avg: number | null;
+  losses_avg: number | null;
+  wins_sample: number;
+  losses_sample: number;
 }
 
 export interface IntelCompUsage {
@@ -3099,6 +3118,107 @@ export interface IntelComps {
   comps: IntelCompUsage[];
   total_fights: number;
   unattributed_fights: number;
+  /** How comps were built across every fight of the period, event or not. */
+  analysis?: IntelCompAnalysis;
+}
+
+export interface IntelRoleCount {
+  role: string;
+  count: number;
+}
+
+/** Fights of a group and our record in them (`decided` = wins + losses + draws). */
+export interface IntelGroupRecord {
+  fights: number;
+  wins: number;
+  decided: number;
+  win_rate: number | null;
+}
+
+export interface IntelSizeMix extends IntelGroupRecord {
+  /** `1-10`, `11-20`, `21-30` or `31+` of our players. */
+  bucket: string;
+  roles: IntelRoleCount[];
+}
+
+export interface IntelHealerShareBucket extends IntelGroupRecord {
+  /** `<10`, `10-15`, `15-20` or `20+` percent healers among our players with a known role. */
+  bucket: string;
+}
+
+export interface IntelWeaponRecord extends IntelGroupRecord {
+  weapon: string;
+  role: string;
+  appearances: number;
+  deaths: number;
+}
+
+export interface IntelRoleDeaths {
+  role: string;
+  appearances: number;
+  deaths: number;
+  deaths_per_appearance: number | null;
+}
+
+export interface IntelCompAnalysis {
+  fights: number;
+  by_size: IntelSizeMix[];
+  healer_share: IntelHealerShareBucket[];
+  role_mix: { ours: IntelRoleCount[]; theirs: IntelRoleCount[] };
+  our_weapons: IntelWeaponRecord[];
+  /** Opponents' weapons; the record is ours in the fights they appeared in. */
+  enemy_weapons: IntelWeaponRecord[];
+  role_deaths: IntelRoleDeaths[];
+}
+
+/** One direction of the kill ledger; `guilds` are the killers' guilds or the victims'. */
+export interface IntelKillLedger {
+  kills: number;
+  killers: IntelKillerShare[];
+  weapons: WeaponShare[];
+  guilds: { name: string; kills: number }[];
+}
+
+/** `GET /api/intel/killers`: who kills us and whom we kill (credited killer, allies count as us). */
+export interface IntelKillers {
+  period: IntelPeriodView;
+  against_us: IntelKillLedger;
+  by_us: IntelKillLedger;
+}
+
+/** One guild of our side over the period, with our record in the fights it joined. */
+export interface IntelAllianceGuild extends IntelGroupRecord {
+  name: string;
+  /** The tenant's own guild (never true for an alliance tenant). */
+  own: boolean;
+  avg_players: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  /** Percent of our side's players over the period. */
+  player_share: number | null;
+  /** Percent of our side's kills over the period. */
+  kill_share: number | null;
+}
+
+/** `GET /api/intel/alliance`: each guild's weight, and our record alone or together. */
+export interface IntelAlliance {
+  period: IntelPeriodView;
+  fights: number;
+  /** Heaviest first (share of our players). */
+  guilds: IntelAllianceGuild[];
+  /** Fights where a single guild of ours fought. */
+  alone: IntelGroupRecord;
+  /** Fights where two or more guilds of ours fought side by side. */
+  together: IntelGroupRecord;
+}
+
+/** One row of the weapon → role table (`GET /api/intel/weapon-roles`). */
+export interface IntelWeaponRoleRow {
+  weapon: string;
+  role: string;
+  kind: string;
+  sure: boolean;
 }
 
 export interface IntelRosterMember {
@@ -3126,6 +3246,95 @@ export interface IntelRosterMember {
   main_role: string | null;
   last_fight_at: string | null;
   last_fight_id: number | null;
+  /** Damage dealt toward kills over the period (gameinfo records only kill participation). */
+  damage_done: number;
+  /** Healing done toward kills over the period. */
+  healing_done: number;
+  /** Kills taken part in without the final blow. */
+  assists: number;
+  /** Percentage 0..100 of attended fights survived without a death. */
+  survival_rate: number | null;
+  build_compliance: IntelBuildCompliance;
+  /** Lifetime statistics from Albion, independent of the period; null until fetched or unlinked. */
+  lifetime?: IntelMemberLifetime | null;
+}
+
+/** A member's lifetime fame outside our fights, as Albion reports it (refreshed daily). */
+export interface IntelMemberLifetime {
+  pve: {
+    total: number;
+    royal: number;
+    outlands: number;
+    avalon: number;
+    hellgate: number;
+    corrupted_dungeon: number;
+    mists: number;
+  };
+  gathering: { total: number; fiber: number; hide: number; ore: number; rock: number; wood: number };
+  crafting: number;
+  fishing: number;
+  farming: number;
+  crystal_league: number;
+  stats_at: string | null;
+  fetched_at: string;
+}
+
+/** The guild's median member for each lifetime figure. */
+export interface IntelLifetimeMedians {
+  members: number;
+  pve: number;
+  gathering: number;
+  crafting: number;
+  fishing: number;
+  farming: number;
+}
+
+/** A player who killed the member; `weapon` is the tier-less id they used most. */
+export interface IntelKillerShare {
+  name: string;
+  guild_name: string | null;
+  weapon: string | null;
+  kills: number;
+}
+
+/** Who killed the member in the fights they attended (credited killer, not the last hit). */
+export interface IntelMemberDeaths {
+  total: number;
+  killers: IntelKillerShare[];
+  weapons: WeaponShare[];
+}
+
+/** Whether the member fought with the weapon of the build they signed up with. */
+export interface IntelBuildCompliance {
+  checked: number;
+  matched: number;
+  secondary: number;
+  mismatched: number;
+  unobserved: number;
+  /** Percentage 0..100 of judged fights on build; unobserved fights are left out. */
+  rate: number | null;
+}
+
+export type IntelBuildVerdict = 'match' | 'secondary' | 'mismatch' | 'unobserved';
+
+/** One member's record with one weapon (`weapon` is the tier-less item id). */
+export interface IntelWeaponPerformance {
+  weapon: string;
+  fights: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  win_rate: number | null;
+  kills: number;
+  deaths: number;
+  kd_ratio: number | null;
+  kill_fame: number;
+  death_fame: number;
+  survival_rate: number | null;
+  avg_item_power: number | null;
+  damage_done: number;
+  healing_done: number;
+  assists: number;
 }
 
 export interface IntelUnlinkedPlayer {
@@ -3173,6 +3382,14 @@ export interface IntelPlayerFight {
   avg_item_power: number | null;
   weapon: string | null;
   role: string | null;
+  damage_done: number;
+  healing_done: number;
+  assists: number;
+  /** The primary build signed up with for this fight's event. */
+  planned_build: string | null;
+  /** That build's tier-less weapon id. */
+  planned_weapon: string | null;
+  build_verdict: IntelBuildVerdict | null;
 }
 
 export interface IntelBuildUse {
@@ -3199,9 +3416,74 @@ export interface IntelPlayer {
   weekly: IntelPlayerWeek[];
   fights: IntelPlayerFight[];
   weapons: WeaponShare[];
+  /** Record per weapon, most-played first. */
+  weapon_stats: IntelWeaponPerformance[];
   roles: IntelRoleShare[];
   builds: IntelBuildUse[];
   comps: IntelPlayerComp[];
+  guild_lifetime?: IntelLifetimeMedians | null;
+  deaths?: IntelMemberDeaths;
+}
+
+/** One minute of a fight's momentum, from our side. */
+export interface FightTimelineMinute {
+  minute: number;
+  at: string;
+  our_kills: number;
+  our_deaths: number;
+  our_fame: number;
+  enemy_fame: number;
+  /** Running fame taken minus fame given. */
+  fame_diff: number;
+  /** Running kills minus deaths. */
+  kill_diff: number;
+}
+
+export type FightLead = 'ours' | 'theirs' | 'even';
+
+export interface FightMomentumPhase {
+  start_minute: number;
+  end_minute: number;
+  lead: FightLead;
+  fame_swing: number;
+}
+
+export type FightMomentumVerdict =
+  | 'no_data'
+  | 'dominant'
+  | 'comeback'
+  | 'back_and_forth'
+  | 'ahead'
+  | 'even'
+  | 'behind'
+  | 'collapse'
+  | 'outclassed';
+
+export interface FightMomentumSummary {
+  verdict: FightMomentumVerdict;
+  minutes: number;
+  minutes_leading: number;
+  minutes_trailing: number;
+  /** Percentage 0..100 of minutes we led. */
+  leading_share: number | null;
+  peak_lead: number;
+  peak_lead_minute: number | null;
+  /** Negative, or 0 when we never trailed. */
+  peak_deficit: number;
+  peak_deficit_minute: number | null;
+  lead_changes: number;
+  final_fame_diff: number;
+  final_kill_diff: number;
+  best_minute: number | null;
+  worst_minute: number | null;
+}
+
+/** `GET /api/fight-analytics/{fight_id}/timeline`. */
+export interface FightTimeline {
+  fight_id: number;
+  minutes: FightTimelineMinute[];
+  phases: FightMomentumPhase[];
+  summary: FightMomentumSummary;
 }
 
 /** One split that could not be completed in a batch, and why. */

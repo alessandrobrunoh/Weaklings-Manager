@@ -488,6 +488,9 @@ impl BattleDetail {
             }
         }
 
+        enrich_players_from_kills(&mut players, kills);
+        fill_guild_item_power(&mut summary.guilds, &players);
+
         // Cross-hydrate kills
         let mut kills: Vec<BattleKillEvent> = kills.iter().map(BattleKillEvent::from).collect();
         for k in &mut kills {
@@ -524,5 +527,232 @@ impl BattleDetail {
             estimated_losses: BattleLossEstimate::default(),
             linked_event: None,
         }
+    }
+}
+
+/// What the kill feed says about one player.
+#[derive(Default)]
+struct KillFeedStats {
+    item_power_sum: f64,
+    item_power_seen: u32,
+    death_fame: i64,
+    damage_done: f64,
+    healing_done: f64,
+    assists: i64,
+    /// `(kill time, main-hand type)` of the latest sighting.
+    weapon: Option<(String, String)>,
+}
+
+impl KillFeedStats {
+    /// Records the item power and main hand worn in one kill.
+    fn observe(&mut self, entity: &serde_json::Value, time: &str) {
+        if let Some(item_power) = entity
+            .get("AverageItemPower")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|ip| *ip > 0.0)
+        {
+            self.item_power_sum += item_power;
+            self.item_power_seen += 1;
+        }
+        let weapon = entity
+            .pointer("/Equipment/MainHand/Type")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|weapon| !weapon.is_empty());
+        if let Some(weapon) = weapon
+            && self
+                .weapon
+                .as_ref()
+                .is_none_or(|(seen_at, _)| time >= seen_at.as_str())
+        {
+            self.weapon = Some((time.to_string(), weapon.to_string()));
+        }
+    }
+}
+
+/// Lower-cased id, or `name:<name>` when the upstream sent no id.
+fn player_key(id: &str, name: &str) -> String {
+    let id = id.trim();
+    if id.is_empty() {
+        format!("name:{}", name.trim().to_lowercase())
+    } else {
+        id.to_string()
+    }
+}
+
+fn json_str<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+}
+
+/// Fills each player's item power, death fame, damage, healing, assists and
+/// main weapon from the kill feed.
+///
+/// The battle endpoint has none of these. Item power is the mean over every
+/// kill the player appears in; death fame sums the fame of the player's deaths.
+/// Damage and healing count only toward kills (that is all gameinfo records),
+/// and an assist is a kill the player took part in without the final blow.
+/// Values the upstream did send are kept.
+pub fn enrich_players_from_kills(players: &mut [BattlePlayer], kills: &[AlbionBbKillEvent]) {
+    let mut stats: std::collections::HashMap<String, KillFeedStats> =
+        std::collections::HashMap::new();
+    for kill in kills {
+        let killer_key = player_key(&kill.killer.id, &kill.killer.name);
+        if let Some(killer) = kill.raw.get("Killer") {
+            stats
+                .entry(killer_key.clone())
+                .or_default()
+                .observe(killer, &kill.time);
+        }
+        let victim = stats
+            .entry(player_key(&kill.victim.id, &kill.victim.name))
+            .or_default();
+        victim.death_fame += kill.total_kill_fame;
+        if let Some(raw_victim) = kill.raw.get("Victim") {
+            victim.observe(raw_victim, &kill.time);
+        }
+        let participants = kill
+            .raw
+            .get("Participants")
+            .and_then(serde_json::Value::as_array);
+        for participant in participants.into_iter().flatten() {
+            let key = player_key(json_str(participant, "Id"), json_str(participant, "Name"));
+            let entry = stats.entry(key.clone()).or_default();
+            entry.observe(participant, &kill.time);
+            entry.damage_done += participant
+                .get("DamageDone")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or_default();
+            entry.healing_done += participant
+                .get("SupportHealingDone")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or_default();
+            if key != killer_key {
+                entry.assists += 1;
+            }
+        }
+    }
+
+    for player in players {
+        let found = stats
+            .get(&player_key(&player.id, &player.name))
+            .or_else(|| stats.get(&player_key("", &player.name)));
+        let Some(found) = found else {
+            continue;
+        };
+        if player.item_power <= 0.0 && found.item_power_seen > 0 {
+            player.item_power = found.item_power_sum / f64::from(found.item_power_seen);
+        }
+        if player.death_fame == 0 {
+            player.death_fame = found.death_fame;
+        }
+        player.damage_done = found.damage_done;
+        player.healing_done = found.healing_done;
+        player.assists = found.assists;
+        if player.main_weapon.is_none() {
+            player.main_weapon = found.weapon.as_ref().map(|(_, weapon)| weapon.clone());
+        }
+    }
+}
+
+/// Sets a guild's average item power from its players when the upstream sent none.
+pub fn fill_guild_item_power(guilds: &mut [BattleGuildSummary], players: &[BattlePlayer]) {
+    for guild in guilds
+        .iter_mut()
+        .filter(|guild| guild.average_item_power <= 0.0)
+    {
+        let powers: Vec<f64> = players
+            .iter()
+            .filter(|player| {
+                if guild.id.is_empty() {
+                    player.guild_name.eq_ignore_ascii_case(&guild.name)
+                } else {
+                    player.guild_id == guild.id
+                }
+            })
+            .map(|player| player.item_power)
+            .filter(|ip| *ip > 0.0)
+            .collect();
+        if !powers.is_empty() {
+            guild.average_item_power = powers.iter().sum::<f64>() / powers.len() as f64;
+        }
+    }
+}
+
+#[cfg(test)]
+mod kill_feed_tests {
+    use super::*;
+
+    fn kill(time: &str, killer: &str, victim: &str, fame: i64) -> AlbionBbKillEvent {
+        let raw = serde_json::json!({
+            "EventId": 1,
+            "TimeStamp": time,
+            "TotalVictimKillFame": fame,
+            "Killer": { "Id": killer, "Name": killer, "AverageItemPower": 1400.0,
+                        "Equipment": { "MainHand": { "Type": "T8_2H_BOW" } } },
+            "Victim": { "Id": victim, "Name": victim, "AverageItemPower": 1300.0,
+                        "Equipment": { "MainHand": { "Type": "T6_MAIN_SWORD" } } },
+            "Participants": [
+                { "Id": killer, "Name": killer, "DamageDone": 900.0, "SupportHealingDone": 0.0,
+                  "AverageItemPower": 1400.0 },
+                { "Id": "healer", "Name": "Healer", "DamageDone": 10.0, "SupportHealingDone": 5000.0,
+                  "AverageItemPower": 1500.0,
+                  "Equipment": { "MainHand": { "Type": "T8_2H_HOLYSTAFF" } } }
+            ]
+        });
+        let mut event: AlbionBbKillEvent = serde_json::from_value(raw.clone()).expect("kill");
+        event.raw = raw;
+        event
+    }
+
+    fn player(id: &str) -> BattlePlayer {
+        BattlePlayer {
+            id: id.to_string(),
+            name: id.to_string(),
+            guild_id: "g1".to_string(),
+            ..BattlePlayer::default()
+        }
+    }
+
+    #[test]
+    fn kill_feed_fills_player_and_guild_figures() {
+        let kills = vec![
+            kill("2026-11-29T20:00:00Z", "archer", "knight", 1000),
+            kill("2026-11-29T20:01:00Z", "archer", "squire", 500),
+        ];
+        let mut players = vec![player("archer"), player("knight"), player("healer")];
+
+        enrich_players_from_kills(&mut players, &kills);
+
+        let [archer, knight, healer] = &players[..] else {
+            panic!("three players");
+        };
+        assert!((archer.item_power - 1400.0).abs() < f64::EPSILON);
+        assert!((archer.damage_done - 1800.0).abs() < f64::EPSILON);
+        assert_eq!(archer.assists, 0, "the final blow is not an assist");
+        assert_eq!(archer.main_weapon.as_deref(), Some("T8_2H_BOW"));
+        assert_eq!(knight.death_fame, 1000);
+        assert_eq!(knight.main_weapon.as_deref(), Some("T6_MAIN_SWORD"));
+        assert_eq!(healer.assists, 2);
+        assert!((healer.healing_done - 10_000.0).abs() < f64::EPSILON);
+
+        let mut guilds = vec![BattleGuildSummary {
+            id: "g1".to_string(),
+            name: "G".to_string(),
+            alliance_name: None,
+            alliance_id: None,
+            players: 3,
+            kills: 2,
+            deaths: 1,
+            kill_fame: 1500,
+            winner: true,
+            average_item_power: 0.0,
+            is_friendly: true,
+            is_own: true,
+        }];
+        fill_guild_item_power(&mut guilds, &players);
+        assert!((guilds[0].average_item_power - 1400.0).abs() < 1e-9);
     }
 }

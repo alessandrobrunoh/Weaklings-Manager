@@ -14,31 +14,47 @@ export const BUILD_ROLES: readonly BuildRole[] = [
   'battle_mount',
 ];
 
-const ROLE_LABEL_KEYS: Readonly<Record<BuildRole, TranslationKey>> = {
+/**
+ * A role observed in a battle: a build role, or `unknown` when the backend role table has no
+ * entry for the weapon (or the weapon was never seen). Unknown is never guessed into DPS.
+ */
+export type ObservedRole = BuildRole | 'unknown';
+
+/** Observed roles in composition order, `unknown` last. */
+export const OBSERVED_ROLES: readonly ObservedRole[] = [...BUILD_ROLES, 'unknown'];
+
+const ROLE_LABEL_KEYS: Readonly<Record<ObservedRole, TranslationKey>> = {
   tank: 'role.tank',
   healer: 'role.healer',
   support: 'role.support',
   brawler: 'role.brawler',
   dps: 'role.dps',
   battle_mount: 'role.battle_mount',
+  unknown: 'role.unknown',
 };
 
-const ROLE_GLYPHS: Readonly<Record<BuildRole, string>> = {
+const ROLE_GLYPHS: Readonly<Record<ObservedRole, string>> = {
   tank: 'T',
   healer: 'H',
   support: 'S',
   brawler: 'B',
   dps: 'D',
   battle_mount: 'BM',
+  unknown: '?',
 };
 
+/** Narrows a backend role string; anything outside the known set is `unknown`. */
+export function toObservedRole(role: string | null | undefined): ObservedRole {
+  return role && role in ROLE_LABEL_KEYS ? (role as ObservedRole) : 'unknown';
+}
+
 /** Translation key of a role's player-facing name, for text outside the tag (menus, summaries). */
-export function roleLabelKey(role: BuildRole): TranslationKey {
-  return ROLE_LABEL_KEYS[role] ?? 'role.dps';
+export function roleLabelKey(role: ObservedRole): TranslationKey {
+  return ROLE_LABEL_KEYS[role] ?? 'role.unknown';
 }
 
 /** The one- or two-letter mark shown inside a {@link RoleTag}. */
-export function roleGlyph(role: BuildRole): string {
+export function roleGlyph(role: ObservedRole): string {
   return ROLE_GLYPHS[role] ?? '?';
 }
 
@@ -102,8 +118,8 @@ export function roleGlyph(role: BuildRole): string {
 export class RoleTag {
   private readonly translate = inject(TranslateService);
 
-  /** The build role to show. */
-  readonly role = input.required<BuildRole>();
+  /** The build role to show, or `unknown` for a weapon the role table does not know. */
+  readonly role = input.required<ObservedRole>();
 
   protected readonly glyph = computed(() => roleGlyph(this.role()));
   protected readonly label = computed(() => this.translate.t(roleLabelKey(this.role())));

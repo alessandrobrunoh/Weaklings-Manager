@@ -47,7 +47,7 @@ describe('Battles list', () => {
     expect(text).toContain('canonical guild fight');
     expect(fixture.nativeElement.querySelector('app-summary-band')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-filter-bar')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('a[href="/fights/trends"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/intel"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.kpi-card')).toBeNull();
     fixture.destroy();
   });

@@ -19,7 +19,40 @@ use super::service::{self, FightAnalyticsView};
 
 /// Creates the router for the `fight_analytics` module.
 pub fn router() -> Router {
-    Router::new().route("/{fight_id}", get(get_fight_analytics))
+    Router::new()
+        .route("/{fight_id}", get(get_fight_analytics))
+        .route("/{fight_id}/timeline", get(get_fight_timeline))
+}
+
+/// Get one fight's minute-by-minute momentum: who led, by how much, and the fight's shape.
+#[utoipa::path(
+    get,
+    path = "/api/fight-analytics/{fight_id}/timeline",
+    tag = "fight_analytics",
+    summary = "Get one fight's minute-by-minute momentum",
+    description = "Buckets the stored kill feed of every battle in the fight per minute, from our \
+        side (allies included): kills and fame taken and given, the running fame and kill \
+        difference, phases of who led, and a summary naming the fight's shape (dominant, \
+        comeback, back and forth, collapse, outclassed...). Kills between two other sides are \
+        left out.",
+    security(("session_cookie" = ["fights.view"])),
+    params(("fight_id" = i64, Path, description = "Canonical fight id")),
+    responses(
+        (status = 200, description = "Fight timeline retrieved successfully", body = crate::fight_analytics::schemas::ApiResponseFightTimeline),
+        (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
+        (status = 403, description = "Missing the fights.view permission", body = ProblemDetails),
+        (status = 404, description = "No fight exists with this id", body = ProblemDetails)
+    )
+)]
+pub async fn get_fight_timeline(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<DatabaseConnection>,
+    Path(fight_id): Path<i64>,
+) -> Result<Json<ApiResponse<crate::fight_analytics::timeline::FightTimeline>>, AppError> {
+    user.require(&perms, Permission::FightsView).await?;
+    let timeline = crate::fight_analytics::timeline::get_fight_timeline(&db, fight_id).await?;
+    Ok(Json(ApiResponse::new(timeline)))
 }
 
 /// Get one fight's persisted analytics: its decided outcome plus the

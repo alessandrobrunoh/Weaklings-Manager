@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase · Ruoli armi</title>
+<link rel="stylesheet" href="showcase.css">
+<style>
+  .howto { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+  .howto p, .howto li { margin: 0; font-size: 13px; color: var(--color-text-secondary); }
+  .howto ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .howto b { color: #fff; font-weight: 600; }
+  .howto code, .wcode { font-family: var(--font-mono); font-size: 12px; color: #c3c8fa; background: var(--color-bg); border-radius: var(--radius-xs); padding: 0 4px; }
+  .snippet { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: #e3e4ef; background: var(--color-chrome); border: 1px solid var(--color-border); border-radius: var(--radius-inputs); padding: 10px 12px; overflow-x: auto; white-space: pre; }
+  .snippet .c { color: var(--color-text-muted); }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+  .table tr.fam td { background: var(--color-surface-2); font-size: 12px; font-weight: 700; color: #fff; padding-top: 6px; padding-bottom: 6px; }
+  .table tr.fam td .hint { font-weight: 400; margin-left: 8px; }
+  .table tr[hidden] { display: none; }
+  .wname { display: flex; flex-direction: column; gap: 1px; }
+  .wcode { padding: 0; background: none; color: var(--color-text-muted); font-size: 11px; }
+  .role-chip { border-color: transparent; }
+  .wr-low { color: var(--color-text-muted); }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="feed.js"></script>
+<script src="lib.js"></script>
+<script src="feed-lib.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const { D, C } = SC;
+const share = (n, d) => (d ? (n / d) * 100 : null);
+const ROLES = FX.ROLE_ORDER;
+const TABLE = FX.F.roles || D.roles || {};
+
+// ---------------------------------------------------------------- families (same order as tools/roles.py)
+const FAMILIES = [
+  ['Arcane Staff', 'Bastoni arcani'], ['Axe', 'Asce'], ['Bow', 'Archi'], ['Crossbow', 'Balestre'], ['Cursed Staff', 'Bastoni maledetti'],
+  ['Dagger', 'Pugnali'], ['Fire Staff', 'Bastoni del fuoco'], ['Frost Staff', 'Bastoni del gelo'], ['Hammer', 'Martelli'], ['Holy Staff', 'Bastoni sacri'],
+  ['Nature Staff', 'Bastoni della natura'], ['Mace', 'Mazze'], ['Quarterstaff', 'Bastoni da combattimento'], ['Spear', 'Lance'], ['Sword', 'Spade'],
+  ['War Gloves', 'Guanti da guerra'], ['Shapeshifter Staff', 'Bastoni mutaforma'],
+];
+// Weapons missing from data.js weapon metadata, and a needle fallback for anything else.
+const FAMILY_OVERRIDE = { '2H_ICEGAUNTLETS_HELL': 'Frost Staff', '2H_GLAIVE': 'Spear', '2H_SHAPESHIFTER_CRYSTAL': 'Shapeshifter Staff' };
+const NEEDLES = [['SHAPESHIFTER', 'Shapeshifter Staff'], ['ARCANE', 'Arcane Staff'], ['ENIGMATIC', 'Arcane Staff'], ['CURSED', 'Cursed Staff'], ['SKULLORB', 'Cursed Staff'], ['DEMONIC', 'Cursed Staff'],
+  ['HOLY', 'Holy Staff'], ['DIVINE', 'Holy Staff'], ['NATURE', 'Nature Staff'], ['WILDSTAFF', 'Nature Staff'], ['FIRE', 'Fire Staff'], ['INFERNO', 'Fire Staff'], ['FROST', 'Frost Staff'], ['GLACIAL', 'Frost Staff'], ['ICE', 'Frost Staff'],
+  ['CROSSBOW', 'Crossbow'], ['BOW', 'Bow'], ['HAMMER', 'Hammer'], ['RAM_', 'Hammer'], ['MACE', 'Mace'], ['FLAIL', 'Mace'], ['QUARTERSTAFF', 'Quarterstaff'], ['STAFF', 'Quarterstaff'], ['TWINSCYTHE', 'Quarterstaff'],
+  ['KNUCKLES', 'War Gloves'], ['SPEAR', 'Spear'], ['GLAIVE', 'Spear'], ['HARPOON', 'Spear'], ['TRIDENT', 'Spear'], ['DAGGER', 'Dagger'], ['CLAW', 'Dagger'], ['RAPIER', 'Dagger'], ['SICKLE', 'Dagger'],
+  ['SWORD', 'Sword'], ['CLAYMORE', 'Sword'], ['SCIMITAR', 'Sword'], ['CLEAVER', 'Sword'], ['AXE', 'Axe'], ['HALBERD', 'Axe'], ['SCYTHE', 'Axe']];
+const familyOf = (b) => FAMILY_OVERRIDE[b] || (D.weapons[b] && D.weapons[b].catName) || (NEEDLES.find(([n]) => b.includes(n)) || [null, 'Altro'])[1];
+const famLabel = Object.fromEntries(FAMILIES);
+const iconOf = (b) => FX.sampleItem(b) || `T4_${b}`;
+const roleChip = (r) => `<span class="chip role-chip" style="background:${SC.ROLE_COLOR[r]}22;color:${SC.ROLE_COLOR[r]};border-color:${SC.ROLE_COLOR[r]}44">${SC.ROLE_LABEL[r]}</span>`;
+
+// ---------------------------------------------------------------- usage from the battle feed
+const allFights = FX.F.fights.map((f) => FX.fight(f.id)).filter(Boolean);
+const ourFights = allFights.filter((f) => f.ours.n > 0);
+const seenOurs = {}, seenEnemy = {}, seenAll = {}, brought = {}, wins = {};
+allFights.forEach((f) => f.rows.forEach((r) => { if (r.w) { const b = SC.base(r.w); seenAll[b] = (seenAll[b] || 0) + 1; } }));
+ourFights.forEach((f) => {
+  const ours = new Set();
+  f.rows.forEach((r) => {
+    if (!r.w) return;
+    const b = SC.base(r.w);
+    if (FX.isOurs(r.side)) seenOurs[b] = (seenOurs[b] || 0) + 1;
+    else if (r.side === 'e') seenEnemy[b] = (seenEnemy[b] || 0) + 1;
+    if (r.side === 'u') ours.add(b);
+  });
+  if (f.outcome === 'win' || f.outcome === 'loss') ours.forEach((b) => { brought[b] = (brought[b] || 0) + 1; if (f.outcome === 'win') wins[b] = (wins[b] || 0) + 1; });
+});
+const decided = ourFights.filter((f) => f.us.n > 0 && (f.outcome === 'win' || f.outcome === 'loss'));
+const baseWr = share(decided.filter((f) => f.outcome === 'win').length, decided.length);
+
+const weapons = Object.entries(TABLE).map(([b, [role, kind, sure]]) => ({ b, role, kind, sure, fam: familyOf(b), name: FX.weaponName(b), ours: seenOurs[b] || 0, enemy: seenEnemy[b] || 0, all: seenAll[b] || 0, n: brought[b] || 0, wr: brought[b] ? share(wins[b] || 0, brought[b]) : null }));
+const NOT_WEAPONS = new Set(['TRASH']); // destroyed item placeholder, not a weapon
+const trashSeen = SC.sum([...NOT_WEAPONS], (b) => seenAll[b] || 0);
+const missing = Object.keys(seenAll).filter((b) => !TABLE[b] && !NOT_WEAPONS.has(b)).map((b) => ({ b, info: SC.roleInfo(iconOf(b)), all: seenAll[b], ours: seenOurs[b] || 0, enemy: seenEnemy[b] || 0 })).sort((a, b) => b.all - a.all);
+const unsure = weapons.filter((w) => !w.sure);
+const byRole = SC.countBy(weapons, (w) => w.role);
+const neverSeen = weapons.filter((w) => !w.all).length;
+
+// ---------------------------------------------------------------- page
+const main = SC.page({
+  title: 'Ruoli armi',
+  subtitle: 'La tabella che decide il ruolo ZvZ di ogni arma (tank, healer, support, DPS) in tutto lo showcase. Serve a verificarla: ogni riga dice come la classifichiamo, quante volte l\'abbiamo vista nelle fight e come va quando la portiamo noi.',
+  active: 'roles.html',
+  meta: [`${weapons.length} armi in tabella`, `${unsure.length} da verificare`, `Utilizzo da ${SC.int(ourFights.length)} fight con noi presenti (${SC.int(allFights.length)} in tutto nel feed)`],
+});
+
+SC.band(main, [
+  { l: 'Armi in tabella', v: SC.int(weapons.length), h: `${neverSeen} mai viste nel feed` },
+  ...ROLES.filter((r) => r !== 'unknown').map((r) => ({ l: SC.ROLE_LABEL[r], v: SC.int(byRole[r] || 0), h: `${weapons.filter((w) => w.role === r && !w.sure).length} da verificare` })),
+  { l: 'Da verificare', v: SC.int(unsure.length), c: unsure.length ? 'neg' : 'pos', h: 'classificazione incerta' },
+  { l: 'Viste ma non in tabella', v: SC.int(missing.length), c: missing.length ? 'neg' : 'pos', h: 'restano "Altro", mai DPS' },
+]);
+
+// ---------------------------------------------------------------- how it works
+const shapes = ['2H_SHAPESHIFTER_SET2', '2H_SHAPESHIFTER_KEEPER'].filter((b) => TABLE[b]).map((b) => `<b>${SC.esc(FX.weaponName(b))}</b> = ${SC.ROLE_LABEL[TABLE[b][0]]}${TABLE[b][2] ? '' : ' (da verificare)'}`);
+SC.append(main, `<section class="card" aria-labelledby="howto-t">
+  <div class="card-head"><div><h3 class="section-title" id="howto-t">Come funziona e come correggerla</h3>
+  <p class="insight">Il ruolo non si ricava più dalla famiglia dell'arma con "DPS" come ripiego: ogni arma ha una riga sua. Un'arma che non è in tabella resta <b>Altro</b> (mai DPS), salvo le famiglie con un ruolo unico (bastoni sacri e della natura = healer, martelli e mazze = tank, spade, asce, pugnali, lance, guanti, archi, balestre, bastoni del fuoco = DPS), che comunque risultano "da verificare". ${shapes.length ? `Esempio: ${shapes.join(', ')}.` : ''}</p></div></div>
+  <div class="howto">
+    <ol>
+      <li>La tabella sta in <code>docs/mockups/showcase/tools/roles.py</code>, nel dizionario <code>ROLES</code>, raggruppata per famiglia come qui sotto.</li>
+      <li>Ogni riga è <code>"ID_ARMA": (ruolo, tipo, sicuro)</code>. L'ID è quello del gioco senza tier né incantamento (la colonna grigia sotto il nome).</li>
+      <li><b>ruolo</b>: <code>T</code> tank, <code>H</code> healer, <code>S</code> support, <code>D</code> DPS. <b>tipo</b>: cosa fa nel ruolo (<code>MELEE</code>, <code>RANGED</code>, <code>"Holy"</code>…). <b>sicuro</b>: <code>False</code> mostra il chip "da verificare".</li>
+      <li>Rigenera i dati con <code>tools/extract.py</code> (data.js) e <code>tools/extract_feed.py</code> (feed.js): entrambi leggono la tabella e la copiano nei dati, quindi tutte le pagine si aggiornano.</li>
+    </ol>
+    <pre class="snippet"><span class="c"># tools/roles.py — esempio: Rootbound diventa support e confermato</span>
+"2H_SHAPESHIFTER_SET2": (S, "Shapeshifter", True),   <span class="c"># Rootbound Staff</span>
+<span class="c"># arma nuova non ancora in tabella</span>
+"2H_NUOVA_ARMA_AVALON": (D, MELEE, False),           <span class="c"># da verificare</span></pre>
+  </div>
+</section>`);
+
+// ---------------------------------------------------------------- role mix charts
+SC.heading(main, 'Ruoli in campo', 'Quanto pesa ogni ruolo nelle fight, nel nostro schieramento e in quello nemico, secondo questa tabella.');
+const g1 = SC.grid(main);
+const roleRows = (test, fights) => { const c = Object.fromEntries(ROLES.map((r) => [r, 0])); fights.forEach((f) => f.rows.forEach((r) => { if (test(r.side) && r.observed) c[r.role] += 1; })); return c; };
+const mixOurs = roleRows(FX.isOurs, ourFights), mixEnemy = roleRows((s) => s === 'e', ourFights);
+const totOurs = SC.sum(Object.values(mixOurs)), totEnemy = SC.sum(Object.values(mixEnemy));
+const MIX = [['Noi + alleanza', mixOurs, totOurs], ['Nemici', mixEnemy, totEnemy]];
+SC.section(g1, {
+  title: 'Distribuzione dei ruoli: noi contro i nemici',
+  insight: `Presenze con arma osservata nelle fight in cui c'eravamo. Healer: <b>${SC.pct(share(mixOurs.healer, totOurs))}</b> da noi, ${SC.pct(share(mixEnemy.healer, totEnemy))} nei nemici; tank ${SC.pct(share(mixOurs.tank, totOurs))} contro ${SC.pct(share(mixEnemy.tank, totEnemy))}; DPS ${SC.pct(share(mixOurs.dps, totOurs))} contro ${SC.pct(share(mixEnemy.dps, totEnemy))}. "Altro" sono le armi fuori tabella.`,
+  legend: ROLES.map((r) => [SC.ROLE_COLOR[r], SC.ROLE_LABEL[r]]),
+  height: 220,
+  option: {
+    grid: { top: 10, bottom: 30, left: 110, right: 20 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const m = MIX[ps[0].dataIndex]; return `<b>${m[0]}</b> · ${SC.int(m[2])} presenze<br>${ROLES.map((r) => `${SC.ROLE_LABEL[r]}: ${SC.int(m[1][r])} (${SC.pct(share(m[1][r], m[2]), 1)})`).join('<br>')}`; } },
+    xAxis: { type: 'value', max: 100, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: '{value}%' } },
+    yAxis: { type: 'category', inverse: true, data: MIX.map((m) => m[0]), ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: ROLES.map((r) => ({ name: SC.ROLE_LABEL[r], type: 'bar', stack: 'r', barWidth: 26, itemStyle: { color: SC.ROLE_COLOR[r] },
+      label: { show: true, color: '#fff', fontSize: 11, formatter: (p) => (p.value >= 6 ? `${Math.round(p.value)}%` : '') },
+      data: MIX.map((m) => +(share(m[1][r], m[2]) || 0).toFixed(1)) })),
+  },
+});
+
+const usWin = ourFights.filter((f) => f.outcome === 'win' && f.us.n >= 5), usLoss = ourFights.filter((f) => f.outcome === 'loss' && f.us.n >= 5);
+const mixWin = roleRows((s) => s === 'u', usWin), mixLoss = roleRows((s) => s === 'u', usLoss);
+const totWin = SC.sum(Object.values(mixWin)), totLoss = SC.sum(Object.values(mixLoss));
+SC.section(g1, {
+  title: 'Il nostro schieramento: vittorie contro sconfitte',
+  insight: `Ruoli di ${SC.esc(D.guild.name)} nelle fight con almeno 5 dei nostri: ${usWin.length} vinte, ${usLoss.length} perse. Nelle vittorie gli healer sono il <b>${SC.pct(share(mixWin.healer, totWin))}</b>, nelle sconfitte il ${SC.pct(share(mixLoss.healer, totLoss))}; i tank ${SC.pct(share(mixWin.tank, totWin))} contro ${SC.pct(share(mixLoss.tank, totLoss))}.`,
+  height: 220,
+  option: {
+    grid: { top: 10, bottom: 30, left: 110, right: 20 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => SC.pct(v, 1) },
+    xAxis: { type: 'value', max: 100, ...SC.AXIS, axisLabel: { ...SC.AXIS.axisLabel, formatter: '{value}%' } },
+    yAxis: { type: 'category', inverse: true, data: ['Vittorie', 'Sconfitte'], ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, color: '#e3e4ef' } },
+    series: ROLES.map((r) => ({ name: SC.ROLE_LABEL[r], type: 'bar', stack: 'r', barWidth: 26, itemStyle: { color: SC.ROLE_COLOR[r] },
+      label: { show: true, color: '#fff', fontSize: 11, formatter: (p) => (p.value >= 6 ? `${Math.round(p.value)}%` : '') },
+      data: [+(share(mixWin[r], totWin) || 0).toFixed(1), +(share(mixLoss[r], totLoss) || 0).toFixed(1)] })),
+  },
+});
+
+// ---------------------------------------------------------------- the table
+SC.heading(main, 'La tabella', `Raggruppata per famiglia, nello stesso ordine di tools/roles.py. "Con noi" conta le presenze nostre e dell'alleanza, "Nemici" quelle avversarie, nelle fight in cui c'eravamo. Il win rate è sulle fight decise in cui almeno un membro di ${SC.esc(D.guild.name)} la portava (media generale ${SC.pct(baseWr)}).`);
+const wrCell = (w) => (w.wr === null ? '<span class="hint">—</span>' : `<span class="${w.n < 3 ? 'wr-low' : w.wr >= baseWr ? 'pos' : 'neg'}" title="${w.n} fight decise">${SC.pct(w.wr)}</span> <span class="hint">${w.n}</span>`);
+const maxSeen = Math.max(1, ...weapons.map((w) => Math.max(w.ours, w.enemy)));
+const famOrder = [...FAMILIES.map((f) => f[0]), ...new Set(weapons.map((w) => w.fam).filter((f) => !famLabel[f]))];
+const rowHtml = (w) => `<tr data-role="${w.role}" data-sure="${w.sure ? 1 : 0}" data-seen="${w.all ? 1 : 0}">
+  <td>${SC.iconImg(iconOf(w.b), 36, w.name)}</td>
+  <td><span class="wname"><b>${SC.esc(w.name)}</b><span class="wcode">${SC.esc(w.b)}</span></span></td>
+  <td>${roleChip(w.role)}</td>
+  <td>${SC.esc(w.kind || '—')}</td>
+  <td>${w.sure ? '<span class="hint">confermato</span>' : SC.chip('da verificare', 'warning')}</td>
+  <td class="r num">${w.ours || '<span class="hint">0</span>'} ${SC.bar(w.ours, maxSeen, C.ally)}</td>
+  <td class="r num">${w.enemy || '<span class="hint">0</span>'} ${SC.bar(w.enemy, maxSeen, C.enemy)}</td>
+  <td class="r num">${wrCell(w)}</td>
+</tr>`;
+const tableHtml = `
+  <div class="filters">
+    <div class="seg" role="group" aria-label="Filtra per ruolo">
+      <button type="button" data-f="all" aria-pressed="true">Tutte</button>
+      ${ROLES.filter((r) => byRole[r]).map((r) => `<button type="button" data-f="${r}" aria-pressed="false">${SC.ROLE_LABEL[r]} · ${byRole[r]}</button>`).join('')}
+      <button type="button" data-f="unsure" aria-pressed="false">Da verificare · ${unsure.length}</button>
+    </div>
+    <label class="cell hint"><input type="checkbox" data-seen-only> solo armi viste nel feed</label>
+  </div>
+  <div class="table-scroll"><table class="table" id="roles-table">
+    <thead><tr><th scope="col"></th><th scope="col">Arma</th><th scope="col">Ruolo</th><th scope="col">Tipo</th><th scope="col">Stato</th><th scope="col" class="r">Con noi</th><th scope="col" class="r">Nemici</th><th scope="col" class="r">Win rate</th></tr></thead>
+    <tbody>${famOrder.map((fam) => {
+      const list = weapons.filter((w) => w.fam === fam);
+      if (!list.length) return '';
+      const roles = SC.countBy(list, (w) => SC.ROLE_LABEL[w.role]);
+      return `<tr class="fam" data-fam><td colspan="8">${SC.esc(famLabel[fam] || fam)}<span class="hint">${SC.esc(fam)} · ${Object.entries(roles).map(([r, n]) => `${n} ${r}`).join(', ')}</span></td></tr>${list.map(rowHtml).join('')}`;
+    }).join('')}</tbody>
+  </table></div>`;
+const tcard = SC.section(main, {
+  title: 'Ruolo di ogni arma',
+  insight: `${weapons.length} armi: ${ROLES.filter((r) => byRole[r]).map((r) => `${byRole[r]} ${SC.ROLE_LABEL[r]}`).join(', ')}. Le <b>${unsure.length}</b> "da verificare" sono armi nuove o ambigue (${SC.top(SC.countBy(unsure, (w) => (famLabel[w.fam] || w.fam).toLowerCase()), 20).map(([f, n]) => `${n} ${f}`).join(', ')}): sono le prime da controllare con i caller. Usa i filtri per isolarle.`,
+  wide: true,
+  html: tableHtml,
+});
+const tbody = tcard.body.querySelector('tbody');
+let filter = 'all', seenOnly = false;
+const applyFilter = () => {
+  let lastFam = null, visibleInFam = 0;
+  const flush = () => { if (lastFam) lastFam.hidden = visibleInFam === 0; };
+  [...tbody.rows].forEach((tr) => {
+    if (tr.hasAttribute('data-fam')) { flush(); lastFam = tr; visibleInFam = 0; return; }
+    const ok = (filter === 'all' || (filter === 'unsure' ? tr.dataset.sure === '0' : tr.dataset.role === filter)) && (!seenOnly || tr.dataset.seen === '1');
+    tr.hidden = !ok;
+    if (ok) visibleInFam += 1;
+  });
+  flush();
+};
+tcard.body.querySelectorAll('[data-f]').forEach((btn) => btn.addEventListener('click', () => {
+  filter = btn.dataset.f;
+  tcard.body.querySelectorAll('[data-f]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  applyFilter();
+}));
+tcard.body.querySelector('[data-seen-only]').addEventListener('change', (ev) => { seenOnly = ev.target.checked; applyFilter(); });
+
+// ---------------------------------------------------------------- most used unsure weapons
+const g2 = SC.grid(main);
+const unsureSeen = unsure.filter((w) => w.all).sort((a, b) => b.all - a.all).slice(0, 12);
+const rich = { name: { color: '#e3e4ef', fontSize: 12, padding: [0, 0, 0, 6] } };
+unsureSeen.forEach((w, i) => { rich[`i${i}`] = { height: 24, width: 24, backgroundColor: { image: SC.icon(iconOf(w.b), 64) } }; });
+SC.section(g2, {
+  title: 'Da verificare, in ordine di peso',
+  insight: unsureSeen.length ? `Le armi "da verificare" più viste nel feed: un errore qui sposta più numeri nelle altre pagine. In testa <b>${SC.esc(unsureSeen[0].name)}</b>, classificata ${SC.ROLE_LABEL[unsureSeen[0].role]}, vista ${unsureSeen[0].all} volte.` : 'Nessuna arma "da verificare" compare nel feed.',
+  legend: ROLES.map((r) => [SC.ROLE_COLOR[r], SC.ROLE_LABEL[r]]),
+  height: Math.max(200, 40 + unsureSeen.length * 30),
+  option: {
+    grid: { top: 6, bottom: 20, left: 190, right: 50 },
+    tooltip: { ...SC.TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps) => { const w = unsureSeen[ps[0].dataIndex]; return `<b>${SC.esc(w.name)}</b> · ${SC.ROLE_LABEL[w.role]} (${SC.esc(w.kind || '—')})<br>${w.all} presenze nel feed<br>${w.ours} con noi · ${w.enemy} nei nemici`; } },
+    xAxis: { type: 'value', minInterval: 1, ...SC.AXIS },
+    yAxis: { type: 'category', inverse: true, data: unsureSeen.map((w) => w.name), ...SC.AXIS, axisLine: { show: false }, axisLabel: { ...SC.AXIS.axisLabel, formatter: (v, i) => `{i${i}|}{name|${v.length > 22 ? v.slice(0, 21) + '…' : v}}`, rich } },
+    series: [{ type: 'bar', barWidth: 12, data: unsureSeen.map((w) => ({ value: w.all, itemStyle: { color: SC.ROLE_COLOR[w.role], borderRadius: [0, 4, 4, 0] } })), label: { show: true, position: 'right', color: C.muted, fontFamily: 'Geist Mono' } }],
+  },
+});
+
+// ---------------------------------------------------------------- missing from the table
+SC.section(g2, {
+  title: 'Viste nel feed ma non in tabella',
+  insight: `${missing.length ? `${missing.length} ${missing.length === 1 ? 'arma compare' : 'armi compaiono'} nelle fight senza una riga in <code>tools/roles.py</code>: prendono il ruolo della famiglia se ne ha uno unico, altrimenti "Altro". Vanno aggiunte alla tabella.` : `<b>Tutte le armi viste nel feed sono in tabella.</b> Se ne compare una nuova (patch, armi cristallo), finisce qui con il ruolo "Altro" finché non la si aggiunge a <code>tools/roles.py</code>.`}${trashSeen ? ` Esclusi ${trashSeen} slot con <code>TRASH</code>, l'oggetto distrutto che il gioco mette al posto di un'arma rotta.` : ''}`,
+  html: missing.length ? SC.table(missing, [
+    { label: '', render: (m) => SC.iconImg(iconOf(m.b), 32) },
+    { label: 'Arma', render: (m) => `<span class="wname"><b>${SC.esc(FX.weaponName(m.b))}</b><span class="wcode">${SC.esc(m.b)}</span></span>` },
+    { label: 'Ruolo oggi', render: (m) => `${roleChip(m.info.role)} ${SC.chip('da verificare', 'warning')}` },
+    { label: 'Presenze', num: true, render: (m) => m.all },
+    { label: 'Con noi', num: true, render: (m) => m.ours },
+    { label: 'Nemici', num: true, render: (m) => m.enemy },
+  ], { max: 40 }) : '',
+});
+</script>
+</body>
+</html>

@@ -20,10 +20,14 @@
 )]
 #![recursion_limit = "256"]
 
+pub mod alliance;
 pub mod analytics;
 pub mod auto_scout;
 pub mod cache;
+pub mod comp_analysis;
+pub mod killers;
 pub mod matchups;
+pub mod member_life;
 pub mod models;
 pub mod report;
 pub mod router;

@@ -1,12 +1,13 @@
 //! Our side of the story: how the guild is doing, fight by fight, player by player, comp by comp.
 //!
 //! The scout library and the enemy dossiers answer "who are we fighting". This module answers the
-//! other half of Intel: **how are we doing**. It serves four views over one selectable period:
+//! other half of Intel: **how are we doing**. It serves these views over one selectable period
+//! (the fight list itself is the battles page):
 //!
 //! - [`build_overview`]: headline numbers, the previous period for comparison, a weekly trend.
-//! - [`build_fights`]: our canonical fights, filterable and sortable.
 //! - [`build_comps`]: the comps we fielded, with record and matchups.
 //! - [`build_roster`] / [`build_player`]: the guild's members, with a per-member drill-down.
+//! - [`build_killers`] / [`build_alliance`]: who kills us, and how much each guild of our side weighs.
 //!
 //! # Where the numbers come from
 //!
@@ -40,13 +41,14 @@ use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOr
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::comp_analysis::{self, CompAnalysis, CompFight, CompPlayer};
+use crate::member_life::{self, LifetimeMedians, MemberDeaths, MemberLifetime};
 use crate::report::WeaponShare;
 use backend_battles::battles::outcome::BattleOutcome;
-use backend_battles::battles::roles::normalize_item_id;
+use backend_battles::battles::roles::{ROLE_UNKNOWN, ROLE_UNOBSERVED, normalize_item_id};
 use backend_core::errors::AppError;
-use backend_core::pagination::{PaginationParams, SortOrder, paginate_vec, resolve_sort_key};
 use backend_core::ratios::{kill_death_ratio, ratio_percent};
-use backend_entities::albion::albion_link;
+use backend_entities::albion::{albion_link, albion_member_stats};
 use backend_entities::battles_evidence::{battle_guild_stat, battle_player_stat};
 use backend_entities::comps::{build, comp};
 use backend_entities::events::{event, event_participation, fight, fight_battle};
@@ -63,8 +65,10 @@ const ID_CHUNK: usize = 500;
 const RECENT_FIGHTS_LIMIT: usize = 8;
 /// Opponents shown on the overview.
 const TOP_OPPONENTS_LIMIT: usize = 5;
-/// Opponent names offered as filter options on the fights list.
-const OPPONENT_OPTIONS_LIMIT: usize = 40;
+/// Sessions listed on the overview.
+pub const RECENT_SESSIONS_LIMIT: usize = 10;
+/// Fights starting at most this long after the previous one belong to the same session.
+pub const SESSION_GAP_MINUTES: i64 = 40;
 /// Matchups kept per comp.
 const COMP_MATCHUPS_LIMIT: usize = 8;
 /// Weapons shown on a roster row.
@@ -323,73 +327,62 @@ pub struct IntelOverview {
     pub recent_fights: Vec<IntelFightRow>,
     /// The enemy guilds we met most often.
     pub top_opponents: Vec<OpponentRecord>,
+    /// When we fight: one cell per weekday and UTC hour that saw a fight.
+    pub rhythm: Vec<RhythmCell>,
+    /// Play sessions, newest first, capped at [`RECENT_SESSIONS_LIMIT`].
+    pub sessions: Vec<SessionView>,
+    /// Every session in the period, not just the listed ones.
+    pub session_count: i64,
+    /// What our wins and our defeats looked like on average.
+    pub win_factors: Vec<WinFactor>,
     pub data_quality: DataQuality,
 }
 
-/// A comp offered as a filter option.
+/// Fights that started in one weekday × hour slot of the period.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompOption {
-    pub comp_id: i64,
-    pub name: String,
+pub struct RhythmCell {
+    /// ISO weekday, `0` = Monday … `6` = Sunday, in UTC (Albion server time).
+    pub weekday: u32,
+    /// Hour of day `0..=23`, UTC.
+    pub hour: u32,
+    pub fights: i64,
+    pub wins: i64,
+    /// Fights with a decided outcome.
+    pub decided: i64,
+    /// `wins / decided` as `0..=100`; `None` when nothing was decided.
+    pub win_rate: Option<f64>,
 }
 
-/// `GET /api/intel/fights`: a page of fights plus what the filters were applied to.
+/// Consecutive fights less than [`SESSION_GAP_MINUTES`] apart, counted as one evening.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct IntelFightList {
-    pub period: PeriodView,
-    pub items: Vec<IntelFightRow>,
-    pub total_items: u64,
-    pub total_pages: u64,
-    pub current_page: u64,
-    pub limit: u64,
-    /// Totals over every fight matching the filters, not just this page.
-    pub summary: PeriodTotals,
-    /// Enemy guilds met in the period (before filtering), most frequent first.
-    pub opponents: Vec<String>,
-    /// Comps fielded in the period (before filtering).
-    pub comps: Vec<CompOption>,
+pub struct SessionView {
+    /// Start of the first fight, RFC 3339.
+    pub started_at: String,
+    /// Start of the last fight, RFC 3339.
+    pub last_fight_at: String,
+    pub fights: i64,
+    pub wins: i64,
+    pub losses: i64,
+    pub draws: i64,
+    pub kills: i64,
+    pub deaths: i64,
+    pub kill_fame: i64,
+    /// Largest friendly turnout of any fight in the session. `None` without rollups.
+    pub peak_players: Option<i64>,
 }
 
-/// Query parameters for `GET /api/intel/fights`.
-///
-/// Fields are inline rather than flattened: axum's `Query` cannot deserialize non-string fields
-/// through a flattened struct.
-#[derive(Debug, Clone, Deserialize, IntoParams)]
-pub struct FightsQuery {
-    /// `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.
-    pub period: Option<String>,
-    /// Custom window start, RFC 3339.
-    pub from: Option<String>,
-    /// Custom window end, RFC 3339.
-    pub to: Option<String>,
-    /// `victory`, `defeat`, `draw` or `unknown`.
-    pub outcome: Option<String>,
-    /// Case-insensitive substring of the opponent guild name.
-    pub opponent: Option<String>,
-    /// Only fights planned with this comp.
-    pub comp_id: Option<i64>,
-    /// Minimum distinct friendly players.
-    pub min_players: Option<i64>,
-    /// Maximum distinct friendly players.
-    pub max_players: Option<i64>,
-    /// `started_at` (default), `players`, `kills`, `deaths`, `kill_fame` or `kd`.
-    pub sort: Option<String>,
-    /// `asc` or `desc` (default).
-    pub order: Option<String>,
-    /// Page number, 1-indexed.
-    pub page: Option<u64>,
-    /// Page size, defaults to 10.
-    pub limit: Option<u64>,
-}
-
-impl FightsQuery {
-    fn period(&self) -> PeriodParams {
-        PeriodParams {
-            period: self.period.clone(),
-            from: self.from.clone(),
-            to: self.to.clone(),
-        }
-    }
+/// One measurable side of a fight, averaged separately over wins and defeats.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WinFactor {
+    /// `our_players`, `enemy_players` or `item_power_gap` (ours minus theirs).
+    pub key: String,
+    /// Mean over victories with a rollup; `None` when there were none.
+    pub wins_avg: Option<f64>,
+    /// Mean over defeats with a rollup; `None` when there were none.
+    pub losses_avg: Option<f64>,
+    /// Fights behind each mean.
+    pub wins_sample: i64,
+    pub losses_sample: i64,
 }
 
 /// One comp we fielded.
@@ -419,6 +412,8 @@ pub struct IntelComps {
     pub total_fights: i64,
     /// Fights not linked to an event, so counted in no comp row.
     pub unattributed_fights: i64,
+    /// How the comps were built across every fight of the period, event or not.
+    pub analysis: CompAnalysis,
 }
 
 /// One member's combat record over the period.
@@ -454,6 +449,75 @@ pub struct RosterMember {
     pub main_role: Option<String>,
     pub last_fight_at: Option<String>,
     pub last_fight_id: Option<i64>,
+    /// Damage dealt toward kills, summed over the period.
+    pub damage_done: f64,
+    /// Healing done toward kills, summed over the period.
+    pub healing_done: f64,
+    /// Kills taken part in without the final blow.
+    pub assists: i64,
+    /// Share of attended fights the member survived without dying, as a percentage.
+    pub survival_rate: Option<f64>,
+    /// Whether the member brought the weapon of the build they signed up with.
+    pub build_compliance: BuildCompliance,
+    /// Lifetime statistics from Albion (`PvE`, gathering, crafting...), independent of the
+    /// period. `None` when the member has no linked character or it was not fetched yet.
+    pub lifetime: Option<MemberLifetime>,
+}
+
+/// How often a member fought with the weapon of the build they signed up with.
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+pub struct BuildCompliance {
+    /// Attended fights of an event the member signed up for with a build that has a weapon.
+    pub checked: i64,
+    /// Fights fought with the primary build's weapon.
+    pub matched: i64,
+    /// Fights fought with the secondary build's weapon instead.
+    pub secondary: i64,
+    /// Fights fought with neither build's weapon.
+    pub mismatched: i64,
+    /// Fights where the kill feed never showed the member's weapon.
+    pub unobserved: i64,
+    /// `(matched + secondary) / (matched + secondary + mismatched)` as a percentage; fights with
+    /// an unobserved weapon are left out. `None` when no fight could be judged.
+    pub rate: Option<f64>,
+}
+
+/// Whether a member's weapon in one fight matched the build they signed up with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildVerdict {
+    /// The primary build's weapon was seen.
+    Match,
+    /// Only the secondary build's weapon was seen.
+    Secondary,
+    /// Neither build's weapon was seen; another weapon was.
+    Mismatch,
+    /// The kill feed never showed the member's weapon.
+    Unobserved,
+}
+
+/// One member's record with one weapon.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WeaponPerformance {
+    /// Main-hand item id with the tier stripped (for example `2H_HOLYSTAFF`).
+    pub weapon: String,
+    /// Fights in which the member was seen with this weapon.
+    pub fights: i64,
+    pub wins: i64,
+    pub losses: i64,
+    pub draws: i64,
+    pub win_rate: Option<f64>,
+    pub kills: i64,
+    pub deaths: i64,
+    pub kd_ratio: Option<f64>,
+    pub kill_fame: i64,
+    pub death_fame: i64,
+    /// Share of those fights without a death, as a percentage.
+    pub survival_rate: Option<f64>,
+    pub avg_item_power: Option<f64>,
+    pub damage_done: f64,
+    pub healing_done: f64,
+    pub assists: i64,
 }
 
 /// A character seen fighting for us that no member has linked.
@@ -514,6 +578,15 @@ pub struct PlayerFightRow {
     /// The weapon the member used most in this fight.
     pub weapon: Option<String>,
     pub role: Option<String>,
+    pub damage_done: f64,
+    pub healing_done: f64,
+    pub assists: i64,
+    /// The primary build the member signed up with for this fight's event.
+    pub planned_build: Option<String>,
+    /// That build's weapon (tier stripped), when it has one.
+    pub planned_weapon: Option<String>,
+    /// Whether the weapon seen matched the build; `None` without a build to check against.
+    pub build_verdict: Option<BuildVerdict>,
 }
 
 /// A build the member signed up with for events they then fought in.
@@ -548,9 +621,16 @@ pub struct IntelPlayer {
     /// Newest first, capped.
     pub fights: Vec<PlayerFightRow>,
     pub weapons: Vec<WeaponShare>,
+    /// Record per weapon, most-played first.
+    pub weapon_stats: Vec<WeaponPerformance>,
     pub roles: Vec<RoleShare>,
     pub builds: Vec<BuildUse>,
     pub comps: Vec<PlayerCompUse>,
+    /// The guild's median member, to read `member.lifetime` against. `None` before the first
+    /// fetch.
+    pub guild_lifetime: Option<LifetimeMedians>,
+    /// Who killed the member in the fights they attended, and with what.
+    pub deaths: MemberDeaths,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -791,7 +871,10 @@ async fn load_facts(
                 comp_id: event.and_then(|(_, comp_id)| *comp_id),
                 outcome: BattleOutcome::from_query(&row.outcome).unwrap_or(BattleOutcome::Unknown),
                 segments: i64::try_from(battles.len()).unwrap_or(i64::MAX),
-                battle_ids: battles.into_iter().map(|(_, battle_id)| battle_id).collect(),
+                battle_ids: battles
+                    .into_iter()
+                    .map(|(_, battle_id)| battle_id)
+                    .collect(),
                 stats: stats_by_fight.get(&row.id).copied(),
                 opponent: opponents.get(&row.id).cloned(),
             }
@@ -843,12 +926,14 @@ async fn load_opponents(
         .filter_map(|(fight_id, guilds)| {
             guilds
                 .into_iter()
-                .max_by(|(name_a, (players_a, fame_a)), (name_b, (players_b, fame_b))| {
-                    players_a
-                        .cmp(players_b)
-                        .then(fame_a.cmp(fame_b))
-                        .then(name_b.cmp(name_a))
-                })
+                .max_by(
+                    |(name_a, (players_a, fame_a)), (name_b, (players_b, fame_b))| {
+                        players_a
+                            .cmp(players_b)
+                            .then(fame_a.cmp(fame_b))
+                            .then(name_b.cmp(name_a))
+                    },
+                )
                 .map(|(name, _)| (fight_id, name))
         })
         .collect())
@@ -881,11 +966,7 @@ fn comp_label(comp_id: i64, names: &HashMap<i64, String>) -> String {
         .unwrap_or_else(|| format!("Comp #{comp_id}"))
 }
 
-fn fight_row(
-    fact: &FightFact,
-    names: &HashMap<i64, String>,
-    financials: bool,
-) -> IntelFightRow {
+fn fight_row(fact: &FightFact, names: &HashMap<i64, String>, financials: bool) -> IntelFightRow {
     let stats = fact.stats;
     IntelFightRow {
         fight_id: fact.id,
@@ -939,10 +1020,7 @@ fn week_start(dt: DateTimeWithTimeZone) -> DateTimeWithTimeZone {
 }
 
 /// Every week start from the window's start (or the first fight, for `all`) to its end.
-fn week_axis(
-    window: &Window,
-    earliest: Option<DateTimeWithTimeZone>,
-) -> Vec<DateTimeWithTimeZone> {
+fn week_axis(window: &Window, earliest: Option<DateTimeWithTimeZone>) -> Vec<DateTimeWithTimeZone> {
     let Some(start) = window.from.or(earliest) else {
         return Vec::new();
     };
@@ -1035,6 +1113,10 @@ pub async fn build_overview(
     let mut top_opponents = opponent_records(&facts);
     top_opponents.truncate(TOP_OPPONENTS_LIMIT);
 
+    let mut sessions = sessions_of(&facts);
+    let session_count = i64::try_from(sessions.len()).unwrap_or(i64::MAX);
+    sessions.truncate(RECENT_SESSIONS_LIMIT);
+
     Ok(IntelOverview {
         period: window.view(earliest_of(&facts)),
         current: tally_of(&facts).totals(financials),
@@ -1046,156 +1128,131 @@ pub async fn build_overview(
             .map(|fact| fight_row(fact, &names, financials))
             .collect(),
         top_opponents,
+        rhythm: rhythm_of(&facts),
+        sessions,
+        session_count,
+        win_factors: win_factors_of(&facts),
         data_quality: data_quality(&facts),
     })
 }
 
-// ---------------------------------------------------------------------------------------------
-// Fights
-// ---------------------------------------------------------------------------------------------
-
-#[derive(Clone, Copy)]
-enum FightSort {
-    StartedAt,
-    Players,
-    Kills,
-    Deaths,
-    KillFame,
-    Kd,
+/// Fights per weekday × UTC hour, only the slots that saw a fight, Monday first.
+fn rhythm_of(facts: &[FightFact]) -> Vec<RhythmCell> {
+    use chrono::{Datelike, Timelike};
+    let mut cells: BTreeMap<(u32, u32), Tally> = BTreeMap::new();
+    for fact in facts {
+        let at = fact.started_at.with_timezone(&chrono::Utc);
+        cells
+            .entry((at.weekday().num_days_from_monday(), at.hour()))
+            .or_default()
+            .add(fact);
+    }
+    cells
+        .into_iter()
+        .map(|((weekday, hour), tally)| RhythmCell {
+            weekday,
+            hour,
+            fights: tally.fights,
+            wins: tally.wins,
+            decided: tally.decided(),
+            win_rate: tally.win_rate(),
+        })
+        .collect()
 }
 
-/// Builds a filtered, sorted, paginated list of our fights.
-pub async fn build_fights(
-    db: &DatabaseConnection,
-    query: &FightsQuery,
-    financials: bool,
-) -> Result<IntelFightList, AppError> {
-    let window = Window::resolve(&query.period())?;
-    let sort = resolve_sort_key(
-        query.sort.as_deref(),
-        &[
-            ("started_at", FightSort::StartedAt),
-            ("players", FightSort::Players),
-            ("kills", FightSort::Kills),
-            ("deaths", FightSort::Deaths),
-            ("kill_fame", FightSort::KillFame),
-            ("kd", FightSort::Kd),
-        ],
-        FightSort::StartedAt,
-    )?;
-    let order = SortOrder::from_query(query.order.as_deref());
-    let outcome = query
-        .outcome
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            BattleOutcome::from_query(value)
-                .ok_or_else(|| AppError::Validation(format!("unknown fight outcome '{value}'")))
-        })
-        .transpose()?;
-    let opponent_filter = query
-        .opponent
-        .as_deref()
-        .map(|value| value.trim().to_ascii_lowercase())
-        .filter(|value| !value.is_empty());
-
-    let facts = load_facts(db, &window, true).await?;
-    let names = comp_names(db, &facts).await?;
-
-    let opponents: Vec<String> = {
-        let mut records = opponent_records(&facts);
-        records.truncate(OPPONENT_OPTIONS_LIMIT);
-        records.into_iter().map(|record| record.opponent).collect()
-    };
-    let comps = {
-        let mut options: Vec<CompOption> = facts
-            .iter()
-            .filter_map(|fact| fact.comp_id)
-            .collect::<HashSet<i64>>()
-            .into_iter()
-            .map(|comp_id| CompOption {
-                comp_id,
-                name: comp_label(comp_id, &names),
-            })
-            .collect();
-        options.sort_by(|a, b| a.name.cmp(&b.name).then(a.comp_id.cmp(&b.comp_id)));
-        options
-    };
-
-    let mut matching: Vec<&FightFact> = facts
-        .iter()
-        .filter(|fact| outcome.is_none_or(|wanted| fact.outcome == wanted))
-        .filter(|fact| query.comp_id.is_none_or(|id| fact.comp_id == Some(id)))
-        .filter(|fact| {
-            opponent_filter.as_deref().is_none_or(|needle| {
-                fact.opponent
-                    .as_deref()
-                    .is_some_and(|name| name.to_ascii_lowercase().contains(needle))
-            })
-        })
-        .filter(|fact| {
-            let players = fact.stats.map(|s| s.players);
-            query.min_players.is_none_or(|min| players.is_some_and(|p| p >= min))
-                && query.max_players.is_none_or(|max| players.is_some_and(|p| p <= max))
-        })
-        .collect();
-
-    let summary = tally_of(matching.iter().copied()).totals(financials);
-
-    matching.sort_by(|a, b| {
-        let ordering = match sort {
-            FightSort::StartedAt => a.started_at.cmp(&b.started_at),
-            FightSort::Players => a
-                .stats
-                .map(|s| s.players)
-                .cmp(&b.stats.map(|s| s.players)),
-            FightSort::Kills => a.stats.map(|s| s.kills).cmp(&b.stats.map(|s| s.kills)),
-            FightSort::Deaths => a.stats.map(|s| s.deaths).cmp(&b.stats.map(|s| s.deaths)),
-            FightSort::KillFame => a
-                .stats
-                .map(|s| s.kill_fame)
-                .cmp(&b.stats.map(|s| s.kill_fame)),
-            FightSort::Kd => {
-                let kd = |fact: &FightFact| {
-                    fact.stats.map(|s| kill_death_ratio(s.kills, s.deaths))
-                };
-                kd(a).partial_cmp(&kd(b)).unwrap_or(std::cmp::Ordering::Equal)
+/// Groups fights into sessions, newest first.
+///
+/// Fights are chained while each starts within [`SESSION_GAP_MINUTES`] of the
+/// previous one's start: a fight's end is not reliable enough to measure the
+/// gap from, and a mass rarely pauses longer than that between engagements.
+fn sessions_of(facts: &[FightFact]) -> Vec<SessionView> {
+    let mut ordered: Vec<&FightFact> = facts.iter().collect();
+    ordered.sort_by_key(|fact| fact.started_at);
+    let gap = Duration::minutes(SESSION_GAP_MINUTES);
+    let mut groups: Vec<Vec<&FightFact>> = Vec::new();
+    for fact in ordered {
+        match groups.last_mut() {
+            Some(group)
+                if group
+                    .last()
+                    .is_some_and(|last| fact.started_at - last.started_at <= gap) =>
+            {
+                group.push(fact);
             }
-        };
-        let ordering = match order {
-            SortOrder::Asc => ordering,
-            SortOrder::Desc => ordering.reverse(),
-        };
-        ordering.then_with(|| match order {
-            SortOrder::Asc => a.id.cmp(&b.id),
-            SortOrder::Desc => b.id.cmp(&a.id),
-        })
-    });
-
-    let rows: Vec<IntelFightRow> = matching
+            _ => groups.push(vec![fact]),
+        }
+    }
+    groups
         .into_iter()
-        .map(|fact| fight_row(fact, &names, financials))
-        .collect();
-    let page = paginate_vec(
-        rows,
-        &PaginationParams {
-            page: query.page,
-            limit: query.limit,
-        },
-    );
+        .rev()
+        .map(|group| {
+            let mut tally = Tally::default();
+            for fact in &group {
+                tally.add(fact);
+            }
+            SessionView {
+                started_at: group[0].started_at.to_rfc3339(),
+                last_fight_at: group[group.len() - 1].started_at.to_rfc3339(),
+                fights: tally.fights,
+                wins: tally.wins,
+                losses: tally.losses,
+                draws: tally.draws,
+                kills: tally.kills,
+                deaths: tally.deaths,
+                kill_fame: tally.kill_fame,
+                peak_players: group
+                    .iter()
+                    .filter_map(|fact| fact.stats.map(|s| s.players))
+                    .max(),
+            }
+        })
+        .collect()
+}
 
-    Ok(IntelFightList {
-        period: window.view(earliest_of(&facts)),
-        items: page.items,
-        total_items: page.total_items,
-        total_pages: page.total_pages,
-        current_page: page.current_page,
-        limit: page.limit,
-        summary,
-        opponents,
-        comps,
-    })
+/// Mean turnout and item-power gap in our victories versus our defeats.
+///
+/// Draws and undecided fights are left out on purpose: the point is the
+/// contrast between the two clear outcomes.
+fn win_factors_of(facts: &[FightFact]) -> Vec<WinFactor> {
+    type Measure = fn(&StatsFact) -> Option<f64>;
+    #[allow(clippy::cast_precision_loss)]
+    let measures: [(&str, Measure); 3] = [
+        ("our_players", |s| {
+            (s.players > 0).then_some(s.players as f64)
+        }),
+        ("enemy_players", |s| {
+            (s.enemy_players > 0).then_some(s.enemy_players as f64)
+        }),
+        ("item_power_gap", |s| {
+            (s.item_power > 0.0 && s.enemy_item_power > 0.0)
+                .then_some(s.item_power - s.enemy_item_power)
+        }),
+    ];
+    measures
+        .into_iter()
+        .map(|(key, measure)| {
+            let values = |outcome: BattleOutcome| -> Vec<f64> {
+                facts
+                    .iter()
+                    .filter(|fact| fact.outcome == outcome)
+                    .filter_map(|fact| fact.stats.as_ref().and_then(measure))
+                    .collect()
+            };
+            #[allow(clippy::cast_precision_loss)]
+            let mean = |values: &[f64]| {
+                (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+            };
+            let wins = values(BattleOutcome::Victory);
+            let losses = values(BattleOutcome::Defeat);
+            WinFactor {
+                key: key.to_string(),
+                wins_avg: mean(&wins),
+                losses_avg: mean(&losses),
+                wins_sample: i64::try_from(wins.len()).unwrap_or(i64::MAX),
+                losses_sample: i64::try_from(losses.len()).unwrap_or(i64::MAX),
+            }
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1287,12 +1344,106 @@ pub async fn build_comps(
     });
 
     let total_fights = i64::try_from(facts.len()).unwrap_or(i64::MAX);
+    let analysis = comp_analysis::analyze(&comp_fights(db, &facts).await?);
     Ok(IntelComps {
         period: window.view(earliest_of(&facts)),
         comps,
         total_fights,
         unattributed_fights: data_quality(&facts).fights_without_comp,
+        analysis,
     })
+}
+
+/// Who kills us and whom we kill over `window`, from the stored kills of our fights.
+pub async fn build_killers(
+    db: &DatabaseConnection,
+    window: &Window,
+) -> Result<crate::killers::IntelKillers, AppError> {
+    let facts = load_facts(db, window, false).await?;
+    let battle_ids: Vec<i64> = facts
+        .iter()
+        .flat_map(|fact| fact.battle_ids.iter().copied())
+        .collect();
+    crate::killers::build(db, window.view(earliest_of(&facts)), &battle_ids).await
+}
+
+/// Each guild of our side over `window`, and our record alone or together.
+pub async fn build_alliance(
+    db: &DatabaseConnection,
+    window: &Window,
+    side: &backend_core::albion_common::FriendlySide,
+) -> Result<crate::alliance::IntelAlliance, AppError> {
+    let facts = load_facts(db, window, false).await?;
+    let fights: Vec<(BattleOutcome, Vec<i64>)> = facts
+        .iter()
+        .map(|fact| (fact.outcome, fact.battle_ids.clone()))
+        .collect();
+    crate::alliance::build(db, window.view(earliest_of(&facts)), &fights, side).await
+}
+
+/// Every fight's players, merged across segments by player key: the first known role and
+/// weapon, deaths summed. A player counts as ours if any segment says so.
+async fn comp_fights(
+    db: &DatabaseConnection,
+    facts: &[FightFact],
+) -> Result<Vec<CompFight>, AppError> {
+    let mut fight_of_battle: HashMap<i64, i64> = HashMap::new();
+    for fact in facts {
+        for battle_id in &fact.battle_ids {
+            fight_of_battle.insert(*battle_id, fact.id);
+        }
+    }
+    let battle_ids: Vec<i64> = fight_of_battle.keys().copied().collect();
+    let mut players: HashMap<i64, HashMap<String, CompPlayer>> = HashMap::new();
+    for chunk in chunks(&battle_ids) {
+        for row in battle_player_stat::Entity::find()
+            .filter(battle_player_stat::Column::BattleId.is_in(chunk))
+            .all(db)
+            .await?
+        {
+            let Some(fight_id) = fight_of_battle.get(&row.battle_id).copied() else {
+                continue;
+            };
+            let role = row
+                .role
+                .filter(|role| !role.is_empty() && role != ROLE_UNKNOWN && role != ROLE_UNOBSERVED);
+            let weapon = row
+                .main_hand_item_id
+                .as_deref()
+                .map(normalize_item_id)
+                .filter(|weapon| !weapon.is_empty());
+            let player = players
+                .entry(fight_id)
+                .or_default()
+                .entry(row.player_key)
+                .or_insert_with(|| CompPlayer {
+                    friendly: row.is_friendly,
+                    role: ROLE_UNKNOWN.to_owned(),
+                    weapon: None,
+                    deaths: 0,
+                });
+            player.friendly |= row.is_friendly;
+            if player.role == ROLE_UNKNOWN
+                && let Some(role) = role
+            {
+                player.role = role;
+            }
+            if player.weapon.is_none() {
+                player.weapon = weapon;
+            }
+            player.deaths += i64::from(row.deaths);
+        }
+    }
+    Ok(facts
+        .iter()
+        .map(|fact| CompFight {
+            outcome: fact.outcome,
+            players: players
+                .remove(&fact.id)
+                .map(|by_key| by_key.into_values().collect())
+                .unwrap_or_default(),
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1308,8 +1459,151 @@ struct Appearance {
     death_fame: i64,
     ip_sum: f64,
     ip_count: i64,
+    damage: f64,
+    healing: f64,
+    assists: i64,
     weapons: HashMap<String, i64>,
     roles: HashMap<String, i64>,
+    /// The same figures split by the weapon held in each battle of the fight.
+    by_weapon: HashMap<String, WeaponLine>,
+}
+
+/// One member's figures with one weapon in one fight.
+#[derive(Debug, Default, Clone)]
+struct WeaponLine {
+    kills: i64,
+    deaths: i64,
+    kill_fame: i64,
+    death_fame: i64,
+    ip_sum: f64,
+    ip_count: i64,
+    damage: f64,
+    healing: f64,
+    assists: i64,
+}
+
+impl WeaponLine {
+    fn add(&mut self, other: &Self) {
+        self.kills += other.kills;
+        self.deaths += other.deaths;
+        self.kill_fame += other.kill_fame;
+        self.death_fame += other.death_fame;
+        self.ip_sum += other.ip_sum;
+        self.ip_count += other.ip_count;
+        self.damage += other.damage;
+        self.healing += other.healing;
+        self.assists += other.assists;
+    }
+}
+
+/// The builds each member signed up with, per event, reduced to their weapons.
+#[derive(Debug, Default)]
+struct BuildPlans {
+    /// `(user id, event id)` -> plan
+    by_signup: HashMap<(i64, i64), BuildPlan>,
+}
+
+#[derive(Debug, Clone)]
+struct BuildPlan {
+    primary_name: Option<String>,
+    /// Tier-less weapon base (`2H_HOLYSTAFF`) of the primary build.
+    primary_weapon: Option<String>,
+    secondary_weapon: Option<String>,
+}
+
+impl BuildPlans {
+    /// Loads the sign-ups of the facts' events and their builds' weapons.
+    async fn load(db: &DatabaseConnection, facts: &[FightFact]) -> Result<Self, AppError> {
+        let mut event_ids: Vec<i64> = facts.iter().filter_map(|fact| fact.event_id).collect();
+        event_ids.sort_unstable();
+        event_ids.dedup();
+        let mut signups = Vec::new();
+        for chunk in chunks(&event_ids) {
+            signups.extend(
+                event_participation::Entity::find()
+                    .filter(event_participation::Column::EventId.is_in(chunk))
+                    .all(db)
+                    .await?,
+            );
+        }
+        let mut build_ids: Vec<i64> = signups
+            .iter()
+            .flat_map(|row| [row.primary_build_id, row.secondary_build_id])
+            .flatten()
+            .collect();
+        build_ids.sort_unstable();
+        build_ids.dedup();
+        if build_ids.is_empty() {
+            return Ok(Self::default());
+        }
+        let weapons = backend_combat::seats::main_weapon_keys(db, &build_ids).await?;
+        let names: HashMap<i64, String> = build::Entity::find()
+            .filter(build::Column::Id.is_in(build_ids))
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|row| (row.id, row.name))
+            .collect();
+        let weapon_of = |build_id: Option<i64>| {
+            build_id
+                .and_then(|id| weapons.get(&id))
+                .map(|key| key.trim_start_matches("weapon:").to_ascii_uppercase())
+        };
+        let by_signup = signups
+            .into_iter()
+            .map(|row| {
+                let plan = BuildPlan {
+                    primary_name: row.primary_build_id.and_then(|id| names.get(&id).cloned()),
+                    primary_weapon: weapon_of(row.primary_build_id),
+                    secondary_weapon: weapon_of(row.secondary_build_id),
+                };
+                ((row.user_id, row.event_id), plan)
+            })
+            .collect();
+        Ok(Self { by_signup })
+    }
+
+    fn plan(&self, user_id: i64, fact: &FightFact) -> Option<&BuildPlan> {
+        self.by_signup.get(&(user_id, fact.event_id?))
+    }
+}
+
+/// Judges the weapons seen on a member in one fight against their build plan.
+///
+/// `None` when the plan names no weapon to check against.
+fn build_verdict(plan: &BuildPlan, line: &Appearance) -> Option<BuildVerdict> {
+    if plan.primary_weapon.is_none() && plan.secondary_weapon.is_none() {
+        return None;
+    }
+    if line.weapons.is_empty() {
+        return Some(BuildVerdict::Unobserved);
+    }
+    let seen = |weapon: &Option<String>| {
+        weapon
+            .as_deref()
+            .is_some_and(|weapon| line.weapons.contains_key(weapon))
+    };
+    Some(if seen(&plan.primary_weapon) {
+        BuildVerdict::Match
+    } else if seen(&plan.secondary_weapon) {
+        BuildVerdict::Secondary
+    } else {
+        BuildVerdict::Mismatch
+    })
+}
+
+impl BuildCompliance {
+    fn record(&mut self, verdict: BuildVerdict) {
+        self.checked += 1;
+        match verdict {
+            BuildVerdict::Match => self.matched += 1,
+            BuildVerdict::Secondary => self.secondary += 1,
+            BuildVerdict::Mismatch => self.mismatched += 1,
+            BuildVerdict::Unobserved => self.unobserved += 1,
+        }
+        let judged = self.matched + self.secondary + self.mismatched;
+        self.rate = (judged > 0).then(|| ratio_percent(self.matched + self.secondary, judged));
+    }
 }
 
 /// Friendly player lines, grouped by who they belong to.
@@ -1397,21 +1691,38 @@ async fn collect_appearances(
                 .or_default()
                 .entry(fight_id)
                 .or_default();
-            line.kills += i64::from(row.kills);
-            line.deaths += i64::from(row.deaths);
-            line.kill_fame += row.kill_fame;
-            line.death_fame += row.death_fame;
-            if row.item_power > 0.0 {
-                line.ip_sum += row.item_power;
-                line.ip_count += 1;
-            }
+            let row_line = WeaponLine {
+                kills: i64::from(row.kills),
+                deaths: i64::from(row.deaths),
+                kill_fame: row.kill_fame,
+                death_fame: row.death_fame,
+                ip_sum: if row.item_power > 0.0 {
+                    row.item_power
+                } else {
+                    0.0
+                },
+                ip_count: i64::from(row.item_power > 0.0),
+                damage: row.damage_done,
+                healing: row.healing_done,
+                assists: i64::from(row.assists),
+            };
+            line.kills += row_line.kills;
+            line.deaths += row_line.deaths;
+            line.kill_fame += row_line.kill_fame;
+            line.death_fame += row_line.death_fame;
+            line.ip_sum += row_line.ip_sum;
+            line.ip_count += row_line.ip_count;
+            line.damage += row_line.damage;
+            line.healing += row_line.healing;
+            line.assists += row_line.assists;
             if let Some(weapon) = row
                 .main_hand_item_id
                 .as_deref()
                 .map(normalize_item_id)
                 .filter(|weapon| !weapon.is_empty())
             {
-                *line.weapons.entry(weapon).or_insert(0) += 1;
+                *line.weapons.entry(weapon.clone()).or_insert(0) += 1;
+                line.by_weapon.entry(weapon).or_default().add(&row_line);
             }
             if let Some(role) = row
                 .role
@@ -1447,10 +1758,13 @@ fn member_row(
     lines: Option<&HashMap<i64, Appearance>>,
     facts_by_id: &HashMap<i64, &FightFact>,
     attendance_base: i64,
+    plans: &BuildPlans,
 ) -> RosterMember {
     let mut attended = Tally::default();
     let (mut kills, mut deaths, mut kill_fame, mut death_fame) = (0, 0, 0, 0);
     let (mut ip_sum, mut ip_count) = (0.0_f64, 0_i64);
+    let (mut damage, mut healing, mut assists, mut deathless) = (0.0_f64, 0.0_f64, 0_i64, 0_i64);
+    let mut compliance = BuildCompliance::default();
     let mut weapons: HashMap<String, i64> = HashMap::new();
     let mut roles: HashMap<String, i64> = HashMap::new();
     let mut last: Option<&FightFact> = None;
@@ -1466,6 +1780,16 @@ fn member_row(
         death_fame += line.death_fame;
         ip_sum += line.ip_sum;
         ip_count += line.ip_count;
+        damage += line.damage;
+        healing += line.healing;
+        assists += line.assists;
+        deathless += i64::from(line.deaths == 0);
+        if let Some(verdict) = plans
+            .plan(account.id, fact)
+            .and_then(|plan| build_verdict(plan, line))
+        {
+            compliance.record(verdict);
+        }
         for (weapon, count) in &line.weapons {
             *weapons.entry(weapon.clone()).or_insert(0) += count;
         }
@@ -1502,16 +1826,80 @@ fn member_row(
         death_fame,
         avg_item_power,
         weapons: weapon_shares(weapons, ROSTER_WEAPONS_LIMIT),
-        main_role: top_counts(roles, 1).into_iter().next().map(|(role, _)| role),
+        main_role: top_counts(roles, 1)
+            .into_iter()
+            .next()
+            .map(|(role, _)| role),
         last_fight_at: last.map(|fact| fact.started_at.to_rfc3339()),
         last_fight_id: last.map(|fact| fact.id),
+        damage_done: damage,
+        healing_done: healing,
+        assists,
+        survival_rate: (attended.fights > 0).then(|| ratio_percent(deathless, attended.fights)),
+        build_compliance: compliance,
+        lifetime: None,
     }
+}
+
+/// One member's record per weapon across the fights they attended, most-played first.
+fn weapon_performance(attended: &[(&FightFact, &Appearance)]) -> Vec<WeaponPerformance> {
+    #[derive(Default)]
+    struct Acc {
+        tally: Tally,
+        line: WeaponLine,
+        deathless: i64,
+    }
+    let mut by_weapon: HashMap<&str, Acc> = HashMap::new();
+    for (fact, appearance) in attended {
+        for (weapon, line) in &appearance.by_weapon {
+            let acc = by_weapon.entry(weapon.as_str()).or_default();
+            acc.tally.add(fact);
+            acc.line.add(line);
+            acc.deathless += i64::from(line.deaths == 0);
+        }
+    }
+    let mut rows: Vec<WeaponPerformance> = by_weapon
+        .into_iter()
+        .map(|(weapon, acc)| {
+            let fights = acc.tally.fights;
+            #[allow(clippy::cast_precision_loss)]
+            let avg_item_power =
+                (acc.line.ip_count > 0).then(|| acc.line.ip_sum / acc.line.ip_count as f64);
+            WeaponPerformance {
+                weapon: weapon.to_string(),
+                fights,
+                wins: acc.tally.wins,
+                losses: acc.tally.losses,
+                draws: acc.tally.draws,
+                win_rate: acc.tally.win_rate(),
+                kills: acc.line.kills,
+                deaths: acc.line.deaths,
+                kd_ratio: (fights > 0).then(|| kill_death_ratio(acc.line.kills, acc.line.deaths)),
+                kill_fame: acc.line.kill_fame,
+                death_fame: acc.line.death_fame,
+                survival_rate: (fights > 0).then(|| ratio_percent(acc.deathless, fights)),
+                avg_item_power,
+                damage_done: acc.line.damage,
+                healing_done: acc.line.healing,
+                assists: acc.line.assists,
+            }
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        b.fights
+            .cmp(&a.fights)
+            .then(b.kill_fame.cmp(&a.kill_fame))
+            .then_with(|| a.weapon.cmp(&b.weapon))
+    });
+    rows
 }
 
 /// The accounts and their Albion links.
 struct People {
     users: Vec<user::Model>,
     links: Vec<albion_link::Model>,
+    /// Stored lifetime statistics by Albion player id.
+    lifetimes: HashMap<String, albion_member_stats::Model>,
 }
 
 impl People {
@@ -1519,12 +1907,19 @@ impl People {
         Ok(Self {
             users: user::Entity::find().all(db).await?,
             links: albion_link::Entity::find().all(db).await?,
+            lifetimes: member_life::load_lifetimes(db).await?,
         })
     }
 
     fn link_of(&self, account: &user::Model) -> Option<&albion_link::Model> {
         let discord = account.discord_id.as_deref()?;
         self.links.iter().find(|link| link.discord_id == discord)
+    }
+
+    fn lifetime_of(&self, link: Option<&albion_link::Model>) -> Option<MemberLifetime> {
+        self.lifetimes
+            .get(&link?.albion_player_id)
+            .map(MemberLifetime::from)
     }
 }
 
@@ -1540,19 +1935,24 @@ pub async fn build_roster(
     let appearances = collect_appearances(db, &facts, &identity).await?;
     let facts_by_id: HashMap<i64, &FightFact> = facts.iter().map(|fact| (fact.id, fact)).collect();
     let base = tally_of(&facts).with_stats;
+    let plans = BuildPlans::load(db, &facts).await?;
 
     let mut members: Vec<RosterMember> = people
         .users
         .iter()
         .filter(|account| only_user.is_none_or(|id| account.id == id))
         .map(|account| {
-            member_row(
+            let link = people.link_of(account);
+            let mut row = member_row(
                 account,
-                people.link_of(account),
+                link,
                 appearances.by_user.get(&account.id),
                 &facts_by_id,
                 base,
-            )
+                &plans,
+            );
+            row.lifetime = people.lifetime_of(link);
+            row
         })
         .filter(|member| only_user.is_some() || member.active || member.fights > 0)
         .collect();
@@ -1606,7 +2006,10 @@ pub async fn build_player(
     let base = tally_of(&facts).with_stats;
     let lines = appearances.by_user.get(&user_id);
 
-    let member = member_row(account, people.link_of(account), lines, &facts_by_id, base);
+    let plans = BuildPlans::load(db, &facts).await?;
+    let link = people.link_of(account);
+    let mut member = member_row(account, link, lines, &facts_by_id, base, &plans);
+    member.lifetime = people.lifetime_of(link);
     let names = comp_names(db, &facts).await?;
 
     // The fights this member attended, newest first.
@@ -1618,6 +2021,15 @@ pub async fn build_player(
                 .map(|line| (fact, line))
         })
         .collect();
+
+    let attended_battles: Vec<i64> = attended
+        .iter()
+        .flat_map(|(fact, _)| fact.battle_ids.iter().copied())
+        .collect();
+    let deaths = member_life::load_deaths(db, &attended_battles, |id, name| {
+        identity.resolve(id, name) == Some(user_id)
+    })
+    .await?;
 
     let attended_facts: Vec<FightFact> = attended.iter().map(|(fact, _)| (*fact).clone()).collect();
     let tallies = weekly_tallies(&attended_facts);
@@ -1665,6 +2077,7 @@ pub async fn build_player(
                 .map(|(role, _)| role);
             #[allow(clippy::cast_precision_loss)]
             let avg_item_power = (line.ip_count > 0).then(|| line.ip_sum / line.ip_count as f64);
+            let plan = plans.plan(user_id, fact);
             PlayerFightRow {
                 fight_id: fact.id,
                 started_at: fact.started_at.to_rfc3339(),
@@ -1680,9 +2093,16 @@ pub async fn build_player(
                 avg_item_power,
                 weapon,
                 role,
+                damage_done: line.damage,
+                healing_done: line.healing,
+                assists: line.assists,
+                planned_build: plan.and_then(|plan| plan.primary_name.clone()),
+                planned_weapon: plan.and_then(|plan| plan.primary_weapon.clone()),
+                build_verdict: plan.and_then(|plan| build_verdict(plan, line)),
             }
         })
         .collect();
+    let weapon_stats = weapon_performance(&attended);
 
     let mut weapon_totals: HashMap<String, i64> = HashMap::new();
     let mut role_totals: HashMap<String, i64> = HashMap::new();
@@ -1723,12 +2143,15 @@ pub async fn build_player(
         weekly,
         fights: fight_rows,
         weapons: weapon_shares(weapon_totals, PLAYER_WEAPONS_LIMIT),
+        weapon_stats,
         roles: top_counts(role_totals, usize::MAX)
             .into_iter()
             .map(|(role, count)| RoleShare { role, count })
             .collect(),
         builds,
         comps,
+        guild_lifetime: member_life::medians(people.lifetimes.values()),
+        deaths: member_life::summarize_deaths(&deaths),
     }))
 }
 
@@ -1905,6 +2328,66 @@ mod tests {
             }),
             opponent: None,
         }
+    }
+
+    fn fact_at(outcome: BattleOutcome, started_at: &str, players: i64) -> FightFact {
+        let mut fact = fact(outcome, Some((players, 5, 5)));
+        fact.started_at = ts(started_at);
+        fact
+    }
+
+    #[test]
+    fn rhythm_buckets_by_utc_weekday_and_hour() {
+        // 2026-11-10 is a Tuesday; the +01:00 fight is 20:00 UTC as well.
+        let facts = [
+            fact_at(BattleOutcome::Victory, "2026-11-10T20:05:00Z", 20),
+            fact_at(BattleOutcome::Defeat, "2026-11-10T21:30:00+01:00", 20),
+            fact_at(BattleOutcome::Unknown, "2026-11-16T08:00:00Z", 20),
+        ];
+        let cells = rhythm_of(&facts);
+        assert_eq!(cells.len(), 2);
+        assert_eq!((cells[0].weekday, cells[0].hour), (0, 8));
+        assert_eq!(cells[0].win_rate, None);
+        assert_eq!(
+            (cells[1].weekday, cells[1].hour, cells[1].fights),
+            (1, 20, 2)
+        );
+        assert_eq!(cells[1].win_rate, Some(50.0));
+    }
+
+    #[test]
+    fn sessions_chain_fights_less_than_forty_minutes_apart() {
+        let facts = [
+            fact_at(BattleOutcome::Victory, "2026-11-10T20:00:00Z", 18),
+            fact_at(BattleOutcome::Defeat, "2026-11-10T20:35:00Z", 25),
+            fact_at(BattleOutcome::Victory, "2026-11-10T21:15:00Z", 22),
+            // 41 minutes later: a new session.
+            fact_at(BattleOutcome::Draw, "2026-11-10T21:56:00Z", 10),
+        ];
+        let sessions = sessions_of(&facts);
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions[0].fights, 1, "newest first");
+        assert_eq!(sessions[1].fights, 3);
+        assert_eq!((sessions[1].wins, sessions[1].losses), (2, 1));
+        assert_eq!(sessions[1].peak_players, Some(25));
+        assert_eq!(
+            sessions[1].last_fight_at,
+            ts("2026-11-10T21:15:00Z").to_rfc3339()
+        );
+    }
+
+    #[test]
+    fn win_factors_contrast_victories_with_defeats_only() {
+        let mut won = fact_at(BattleOutcome::Victory, "2026-11-10T20:00:00Z", 30);
+        won.stats.as_mut().unwrap().item_power = 1_300.0;
+        let lost = fact_at(BattleOutcome::Defeat, "2026-11-10T21:00:00Z", 10);
+        let drawn = fact_at(BattleOutcome::Draw, "2026-11-10T22:00:00Z", 99);
+        let factors = win_factors_of(&[won, lost, drawn]);
+        let ours = factors.iter().find(|f| f.key == "our_players").unwrap();
+        assert_eq!((ours.wins_avg, ours.losses_avg), (Some(30.0), Some(10.0)));
+        assert_eq!((ours.wins_sample, ours.losses_sample), (1, 1));
+        let gap = factors.iter().find(|f| f.key == "item_power_gap").unwrap();
+        assert_eq!((gap.wins_avg, gap.losses_avg), (Some(200.0), Some(100.0)));
     }
 
     #[test]
@@ -2205,7 +2688,10 @@ mod tests {
         assert_eq!(previous.fights, 1);
         assert_eq!(previous.win_rate, Some(0.0));
         assert_eq!(overview.recent_fights.len(), 3);
-        assert_eq!(overview.recent_fights[0].started_at, ts("2026-11-11T20:00:00Z").to_rfc3339());
+        assert_eq!(
+            overview.recent_fights[0].started_at,
+            ts("2026-11-11T20:00:00Z").to_rfc3339()
+        );
         assert_eq!(overview.top_opponents[0].opponent, "Rivals");
         assert_eq!(overview.top_opponents[0].fights, 3);
     }
@@ -2230,145 +2716,6 @@ mod tests {
             .unwrap();
         assert!(overview.current.estimated_silver_lost.is_none());
         assert!(overview.recent_fights[0].estimated_silver_lost.is_none());
-    }
-
-    #[tokio::test]
-    async fn fights_are_filtered_by_outcome_opponent_comp_and_size() {
-        let db = seed_db().await;
-        let owner = insert_user(&db, "owner", None).await;
-        let comp_id = insert_comp(&db, "Frontline", owner).await;
-        let event_id = insert_event(&db, "ZvZ night", comp_id, owner).await;
-        seed_fight(Seed {
-            db: &db,
-            started_at: "2026-11-11T20:00:00Z",
-            outcome: "victory",
-            event_id: Some(event_id),
-            battle_id: 1,
-            opponent: "Alpha Guild",
-            players: 40,
-            kills: 30,
-            deaths: 5,
-        })
-        .await;
-        seed_fight(Seed {
-            db: &db,
-            started_at: "2026-11-10T20:00:00Z",
-            outcome: "defeat",
-            event_id: None,
-            battle_id: 2,
-            opponent: "Beta Guild",
-            players: 10,
-            kills: 2,
-            deaths: 9,
-        })
-        .await;
-
-        let base = FightsQuery {
-            period: Some("30d".to_string()),
-            from: None,
-            to: None,
-            outcome: None,
-            opponent: None,
-            comp_id: None,
-            min_players: None,
-            max_players: None,
-            sort: None,
-            order: None,
-            page: None,
-            limit: None,
-        };
-        // `build_fights` resolves "now" itself, so anchor the fixtures to a custom window.
-        let all = FightsQuery {
-            period: None,
-            from: Some("2026-11-01T00:00:00Z".to_string()),
-            to: Some("2026-11-12T00:00:00Z".to_string()),
-            ..base.clone()
-        };
-        let listed = build_fights(&db, &all, true).await.unwrap();
-        assert_eq!(listed.total_items, 2);
-        assert_eq!(listed.items[0].fight_id, 1, "newest first by default");
-        assert_eq!(listed.items[0].comp_name.as_deref(), Some("Frontline"));
-        assert_eq!(listed.items[0].opponent.as_deref(), Some("Alpha Guild"));
-        assert_eq!(listed.summary.fights, 2);
-        assert_eq!(listed.comps.len(), 1);
-        assert_eq!(listed.opponents.len(), 2);
-
-        let wins = build_fights(
-            &db,
-            &FightsQuery {
-                outcome: Some("victory".to_string()),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(wins.total_items, 1);
-        assert_eq!(wins.summary.wins, 1);
-        // The filter options stay unfiltered so the dropdowns do not collapse.
-        assert_eq!(wins.opponents.len(), 2);
-
-        let by_opponent = build_fights(
-            &db,
-            &FightsQuery {
-                opponent: Some("beta".to_string()),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(by_opponent.items.len(), 1);
-        assert_eq!(by_opponent.items[0].fight_id, 2);
-
-        let by_comp = build_fights(
-            &db,
-            &FightsQuery {
-                comp_id: Some(comp_id),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(by_comp.total_items, 1);
-
-        let large = build_fights(
-            &db,
-            &FightsQuery {
-                min_players: Some(30),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(large.total_items, 1);
-        assert_eq!(large.items[0].fight_id, 1);
-
-        let none = build_fights(
-            &db,
-            &FightsQuery {
-                outcome: Some("draw".to_string()),
-                ..all.clone()
-            },
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(none.total_items, 0);
-        assert!(none.summary.win_rate.is_none());
-
-        let bad = build_fights(
-            &db,
-            &FightsQuery {
-                outcome: Some("flawless".to_string()),
-                ..all
-            },
-            true,
-        )
-        .await;
-        assert!(bad.is_err());
     }
 
     #[tokio::test]
@@ -2547,7 +2894,74 @@ mod tests {
         assert_eq!(detail.weekly.len(), 3);
         assert_eq!(detail.weekly.iter().map(|w| w.fights).sum::<i64>(), 1);
         assert_eq!(detail.weekly.iter().map(|w| w.kills).sum::<i64>(), 4);
+        assert_eq!(detail.weapon_stats.len(), 1);
+        let sword = &detail.weapon_stats[0];
+        assert_eq!(sword.weapon, "MAIN_SWORD");
+        assert_eq!(
+            (sword.fights, sword.wins, sword.kills, sword.deaths),
+            (1, 1, 4, 1)
+        );
+        assert_eq!(
+            sword.survival_rate,
+            Some(0.0),
+            "the one fight ended in a death"
+        );
+        assert_eq!(detail.member.survival_rate, Some(0.0));
+        assert_eq!(
+            detail.member.build_compliance.checked, 0,
+            "no sign-up, nothing to check"
+        );
         assert!(build_player(&db, &window, 9_999).await.unwrap().is_none());
+    }
+
+    fn appearance_with(weapons: &[&str]) -> Appearance {
+        Appearance {
+            weapons: weapons.iter().map(|w| ((*w).to_string(), 1)).collect(),
+            ..Appearance::default()
+        }
+    }
+
+    #[test]
+    fn build_verdict_checks_primary_then_secondary_weapon() {
+        let plan = BuildPlan {
+            primary_name: Some("Holy".to_string()),
+            primary_weapon: Some("2H_HOLYSTAFF".to_string()),
+            secondary_weapon: Some("MAIN_HOLYSTAFF".to_string()),
+        };
+        let verdict = |weapons: &[&str]| build_verdict(&plan, &appearance_with(weapons));
+        assert_eq!(verdict(&["2H_HOLYSTAFF"]), Some(BuildVerdict::Match));
+        assert_eq!(verdict(&["MAIN_HOLYSTAFF"]), Some(BuildVerdict::Secondary));
+        assert_eq!(verdict(&["2H_BOW"]), Some(BuildVerdict::Mismatch));
+        assert_eq!(verdict(&[]), Some(BuildVerdict::Unobserved));
+
+        let mount_only = BuildPlan {
+            primary_name: Some("Mount".to_string()),
+            primary_weapon: None,
+            secondary_weapon: None,
+        };
+        assert_eq!(
+            build_verdict(&mount_only, &appearance_with(&["2H_BOW"])),
+            None
+        );
+    }
+
+    #[test]
+    fn compliance_rate_leaves_unobserved_fights_out() {
+        let mut compliance = BuildCompliance::default();
+        for verdict in [
+            BuildVerdict::Match,
+            BuildVerdict::Secondary,
+            BuildVerdict::Mismatch,
+            BuildVerdict::Unobserved,
+        ] {
+            compliance.record(verdict);
+        }
+        assert_eq!(compliance.checked, 4);
+        let rate = compliance.rate.expect("three fights judged");
+        assert!(
+            (rate - 200.0 / 3.0).abs() < 0.01,
+            "2 of 3 judged, got {rate}"
+        );
     }
 
     // ---- handlers and permissions -------------------------------------------------------
@@ -2750,7 +3164,11 @@ mod tests {
         .unwrap();
         assert_eq!(as_member.0.data.current.fights, 1);
         assert!(as_member.0.data.current.estimated_silver_lost.is_none());
-        assert!(as_member.0.data.recent_fights[0].estimated_silver_lost.is_none());
+        assert!(
+            as_member.0.data.recent_fights[0]
+                .estimated_silver_lost
+                .is_none()
+        );
 
         let as_officer = crate::router::overview(
             account(1, &officer),
@@ -2760,7 +3178,10 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(as_officer.0.data.current.estimated_silver_lost, Some(200_000));
+        assert_eq!(
+            as_officer.0.data.current.estimated_silver_lost,
+            Some(200_000)
+        );
     }
 
     #[tokio::test]

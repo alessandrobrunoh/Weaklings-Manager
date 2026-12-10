@@ -29,11 +29,12 @@ use backend_entities::events::{fight, fight_battle};
 use backend_identity::albion::service::AlbionLinkService;
 
 use super::models::{
-    BattleDetail, BattleFightMetadata, BattleGuildSummary, BattleSummary, LinkedEvent,
+    BattleDetail, BattleFightMetadata, BattleGuildSummary, BattleKillEvent, BattleSummary,
+    LinkedEvent,
 };
 use super::outcome::{self, BattleOutcome, GuildLine};
 use super::{evidence, evidence_writer};
-use crate::battles::roles::RoleClassifier;
+use crate::battles::roles::{RoleClassifier, stamp_player_roles};
 use backend_entities::battles::{
     ActiveModel as GuildBattleSnapshotActiveModel, BattleLossEstimate,
     Column as GuildBattleSnapshotColumn, Entity as GuildBattleSnapshotEntity, GuildLossEstimate,
@@ -146,21 +147,54 @@ impl BattlesService {
     ///
     /// # Errors
     /// Returns the first failing step, so the caller can retry the battle later.
+    /// Rebuilds a stored battle's evidence rows from its snapshot JSON with the current role
+    /// table and killer rule. A snapshot whose JSON no longer parses is left as it is.
+    async fn renormalize_evidence(
+        &self,
+        db: &DatabaseConnection,
+        snapshot: &backend_entities::battles::Model,
+    ) -> Result<(), AppError> {
+        let parsed = (
+            serde_json::from_str::<Vec<BattleGuildSummary>>(&snapshot.guilds_json),
+            serde_json::from_str::<Vec<backend_entities::battles::BattlePlayer>>(
+                &snapshot.players_json,
+            ),
+            serde_json::from_str::<Vec<BattleKillEvent>>(&snapshot.kills_json),
+        );
+        let (Ok(guilds), Ok(players), Ok(kills)) = parsed else {
+            tracing::warn!(
+                battle_id = snapshot.battle_id,
+                "stored snapshot does not parse, evidence kept as it is"
+            );
+            return Ok(());
+        };
+        let classifier = RoleClassifier::load(db).await?;
+        let normalized = evidence::normalize(&guilds, &players, &kills, &self.side, &classifier);
+        evidence_writer::persist_evidence(db, snapshot.battle_id, &normalized).await
+    }
+
     pub async fn rederive_stored_battle(
         &self,
         db: &DatabaseConnection,
         battle_id: i64,
         albiondata: &AlbionDataService,
     ) -> Result<(), AppError> {
-        use backend_entities::battles_evidence::{battle_guild_stat, battle_kill, battle_player_stat};
+        use backend_entities::battles_evidence::{
+            battle_guild_stat, battle_kill, battle_player_stat,
+        };
 
         let Some(snapshot) = GuildBattleSnapshotEntity::find()
             .filter(GuildBattleSnapshotColumn::BattleId.eq(battle_id))
             .one(db)
             .await?
         else {
-            return Err(AppError::NotFound(format!("battle {battle_id} is not stored")));
+            return Err(AppError::NotFound(format!(
+                "battle {battle_id} is not stored"
+            )));
         };
+        // Evidence first: roles and credited killers are derived from the snapshot's kill feed,
+        // so a change to either rule reaches stored battles without fetching them again.
+        self.renormalize_evidence(db, &snapshot).await?;
         let guilds = battle_guild_stat::Entity::find()
             .filter(battle_guild_stat::Column::BattleId.eq(battle_id))
             .all(db)
@@ -523,6 +557,7 @@ impl BattlesService {
         // After persistence on purpose: the side flags describe the requesting
         // tenant and are re-stamped on every read, never stored in the snapshot.
         stamp_detail_sides(&mut battle, &self.side);
+        stamp_player_roles(&mut battle.players, &battle.kills, &classifier);
         Ok(battle)
     }
 
@@ -564,16 +599,13 @@ impl BattlesService {
                 min_guild_players: Some(DEFAULT_MIN_GUILD_PLAYERS),
                 page: Some(upstream_page),
             };
-            let (raw_battles, _meta) = self
+            let (raw_battles, meta) = self
                 .albionbb
                 .get_battles(self.server.as_deref(), &filters)
                 .await?;
-            if raw_battles.is_empty() {
-                break;
-            }
 
             for raw in &raw_battles {
-                // Fetch detail to inspect participants. Cheap thanks to the 24h cache.
+                // The list call above just cached every battle's detail.
                 let detail = self
                     .albionbb
                     .get_battle(self.server.as_deref(), raw.id)
@@ -585,6 +617,9 @@ impl BattlesService {
                 {
                     matched.push(BattleSummary::from(&detail.summary));
                 }
+            }
+            if meta.exhausted {
+                break;
             }
         }
 

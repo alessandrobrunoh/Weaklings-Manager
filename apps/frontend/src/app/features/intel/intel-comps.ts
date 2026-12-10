@@ -9,6 +9,7 @@ import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { CompAnalysis } from './comp-analysis';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 
@@ -22,7 +23,7 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
 @Component({
   selector: 'app-intel-comps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, IntelPeriod, PageStack, RouterLink],
+  imports: [CompAnalysis, DataTable, DataTableCell, IntelPeriod, PageStack, RouterLink],
   template: `
     <app-page-stack>
       <app-intel-period />
@@ -113,6 +114,10 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
             </div>
           }
         </section>
+      }
+
+      @if (data(); as d) {
+        <app-comp-analysis [analysis]="d.analysis" />
       }
     </app-page-stack>
   `,

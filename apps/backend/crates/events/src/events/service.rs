@@ -1977,8 +1977,8 @@ async fn fetch_guild_battles_since(
             page: Some(page),
             ..Default::default()
         };
-        let page_battles = match albionbb.get_battles(server, &filters).await {
-            Ok((page_battles, _)) => page_battles,
+        let (page_battles, last_page) = match albionbb.get_battles(server, &filters).await {
+            Ok((page_battles, meta)) => (page_battles, meta.exhausted),
             Err(AppError::NotFound(_)) if page > 1 => break,
             Err(error) => {
                 return GuildBattleWalk {
@@ -2002,7 +2002,7 @@ async fn fetch_guild_battles_since(
                 added_on_page += 1;
             }
         }
-        if added_on_page == 0 || entirely_older {
+        if added_on_page == 0 || entirely_older || last_page {
             break;
         }
     }
@@ -11844,6 +11844,7 @@ mod tests {
             death_fame: 0,
             item_power: 0.0,
             is_friendly: false,
+            ..Default::default()
         };
         assert_eq!(player_evidence_key(&player("p1", "A", "G")), "id:p1");
         assert_ne!(
