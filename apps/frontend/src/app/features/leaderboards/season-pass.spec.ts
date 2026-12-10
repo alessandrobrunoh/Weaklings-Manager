@@ -8,6 +8,7 @@ import {
   nextReward,
   rankLevel,
   rewardState,
+  rivalFor,
   trackPosition,
   windowAround,
 } from './season-pass';
@@ -155,5 +156,27 @@ describe('nextReward', () => {
     const rewards = [reward(3, 10), reward(1, 5), reward(2, 8)];
     expect(nextReward(rewards, 5)?.id).toBe(2);
     expect(nextReward(rewards, 10)).toBeNull();
+  });
+});
+
+describe('rivalFor', () => {
+  const rows = [
+    { rank: 1, userId: 1, name: 'Kraviz', value: 5210 },
+    { rank: 2, userId: 2, name: 'Galvdon', value: 4382 },
+    { rank: 3, userId: 3, name: 'LadyTen', value: 3960 },
+  ];
+
+  it('measures the gap to the place above', () => {
+    expect(rivalFor(rows, 2)).toEqual({ name: 'Kraviz', gap: 828, ahead: false });
+  });
+
+  it('measures the lead over second place at the top', () => {
+    expect(rivalFor(rows, 1)).toEqual({ name: 'Galvdon', gap: 828, ahead: true });
+  });
+
+  it('is null off the board or alone on it', () => {
+    expect(rivalFor(rows, 9)).toBeNull();
+    expect(rivalFor(rows, null)).toBeNull();
+    expect(rivalFor([rows[0]], 1)).toBeNull();
   });
 });

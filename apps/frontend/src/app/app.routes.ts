@@ -10,6 +10,7 @@ import {
   tenantGuard,
 } from './core/guards/auth.guard';
 import { ADMIN_ACCESS_PERMISSIONS } from './layout/nav';
+import { profileTabRedirect } from './features/settings/profile-routes';
 
 /**
  * Top-level routes.
@@ -421,13 +422,20 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/onboarding/add-server').then((m) => m.AddServer),
       },
+      // The member's own area: Profile, What I play and Settings (old `?tab=` links redirect).
       {
         path: 'profile',
-        loadComponent: () => import('./features/settings/settings').then((m) => m.Settings),
+        pathMatch: 'full',
+        canActivate: [profileTabRedirect],
+        loadComponent: () => import('./features/settings/profile').then((m) => m.Profile),
+      },
+      {
+        path: 'profile/weapons',
+        loadComponent: () => import('./features/settings/what-i-play').then((m) => m.WhatIPlay),
       },
       {
         path: 'settings',
-        redirectTo: 'profile',
+        loadComponent: () => import('./features/settings/settings').then((m) => m.Settings),
       },
     ],
   },
