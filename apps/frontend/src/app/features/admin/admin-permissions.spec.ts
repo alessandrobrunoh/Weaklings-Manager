@@ -199,8 +199,12 @@ describe('AdminPermissions', () => {
     expect(instance['grantedRoleNames']('admin.settings.manage')).toEqual([]);
   });
 
-  it('counts permissions that no role grants in the summary band', () => {
-    const items = fixture.componentInstance['summaryItems']();
-    expect(items.map((item) => item.value)).toEqual([2, 6, 3]);
+  it('orders the role columns by rank and tints each column on its own', () => {
+    const instance = fixture.componentInstance;
+    expect(instance['visibleRoles']().map((role) => role.role_id)).toEqual(['officer', 'member']);
+    expect(instance['roleTone']('officer')).not.toBe(instance['roleTone']('member'));
+    const headers = [...(fixture.nativeElement as HTMLElement).querySelectorAll('thead th[scope="col"]:not(.sticky-col)')]
+      .map((th) => th.textContent?.trim());
+    expect(headers).toEqual(['Officer', 'Member']);
   });
 });

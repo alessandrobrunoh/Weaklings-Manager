@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -11,9 +10,9 @@ import type { TranslationKey } from '../../i18n/en';
 import { ADMIN_PANELS } from '../../layout/nav';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
+import type { MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import type { AuditLog } from '../audit/audit';
 
 /** One destination on the hub. Permission gating comes from `ADMIN_PANELS` in the nav, by path. */
@@ -25,17 +24,29 @@ interface HubEntry {
 }
 
 interface HubSection {
+  readonly id: string;
   readonly headingKey: TranslationKey;
   readonly entries: readonly HubEntry[];
 }
 
+/** One figure in the top row. `value` is `null` when the request failed. */
+interface HubStat {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string | null;
+  readonly hint: string | null;
+  /** Something is waiting: the figure is drawn in the warning tone. */
+  readonly pending: boolean;
+}
+
 /**
- * The hub's information architecture: where an officer goes to do a job.
- * Sections follow the job, not the order the panels were added. A panel is shown only when
- * `ADMIN_PANELS` grants it (permissions, alliance tenants), so an entry here can never widen access.
+ * The hub's information architecture, in the order of the admin sidebar: where an admin goes to
+ * configure something. A panel is shown only when `ADMIN_PANELS` grants it (permissions, alliance
+ * tenants), so an entry here can never widen access.
  */
 const HUB_SECTIONS: readonly HubSection[] = [
   {
+    id: 'access',
     headingKey: 'admin.hub.section.access',
     entries: [
       { path: '/users', icon: 'users', labelKey: 'nav.admin.users', hintKey: 'admin.hub.usersHint' },
@@ -45,92 +56,264 @@ const HUB_SECTIONS: readonly HubSection[] = [
     ],
   },
   {
+    id: 'economy',
     headingKey: 'admin.hub.section.economy',
     entries: [
       { path: '/admin/finance', icon: 'chart', labelKey: 'nav.admin.finance', hintKey: 'admin.hub.financeHint' },
       { path: '/admin/transactions', icon: 'coins', labelKey: 'nav.admin.transactions', hintKey: 'admin.hub.transactionsHint' },
       { path: '/admin/withdrawals', icon: 'bank', labelKey: 'nav.admin.withdrawals', hintKey: 'admin.hub.withdrawalsHint' },
-      { path: '/admin/regears', icon: 'settings', labelKey: 'admin.hub.regearSettings', hintKey: 'admin.hub.regearsHint' },
+      { path: '/admin/regears', icon: 'shield-check', labelKey: 'admin.hub.regearSettings', hintKey: 'admin.hub.regearsHint' },
     ],
   },
   {
+    id: 'activities',
     headingKey: 'admin.hub.section.activities',
     entries: [
-      { path: '/admin/giveaways', icon: 'sparkles', labelKey: 'nav.admin.giveaways', hintKey: 'admin.hub.giveawaysHint' },
-      { path: '/admin/islands', icon: 'swords', labelKey: 'nav.admin.islands', hintKey: 'admin.hub.islandsHint' },
       { path: '/admin/progression', icon: 'trophy', labelKey: 'nav.admin.progression', hintKey: 'admin.hub.progressionHint' },
       { path: '/admin/achievements', icon: 'sparkles', labelKey: 'nav.admin.achievements', hintKey: 'admin.hub.achievementsHint' },
       { path: '/admin/buffs', icon: 'zap', labelKey: 'nav.admin.buffs', hintKey: 'admin.hub.buffsHint' },
+      { path: '/admin/giveaways', icon: 'package', labelKey: 'nav.admin.giveaways', hintKey: 'admin.hub.giveawaysHint' },
+      { path: '/admin/islands', icon: 'swords', labelKey: 'nav.admin.islands', hintKey: 'admin.hub.islandsHint' },
     ],
   },
   {
+    id: 'setup',
     headingKey: 'admin.hub.section.setup',
     entries: [
       { path: '/admin/general', icon: 'settings', labelKey: 'nav.admin.general', hintKey: 'admin.hub.generalHint' },
-      { path: '/admin/features', icon: 'package', labelKey: 'nav.admin.features', hintKey: 'admin.hub.featuresHint' },
-      { path: '/admin/alliance', icon: 'link', labelKey: 'nav.admin.alliance', hintKey: 'admin.hub.allianceHint' },
+      { path: '/admin/features', icon: 'dashboard', labelKey: 'nav.admin.features', hintKey: 'admin.hub.featuresHint' },
       { path: '/admin/discord', icon: 'discord', labelKey: 'nav.admin.discord', hintKey: 'admin.hub.discordHint' },
+      { path: '/admin/alliance', icon: 'link', labelKey: 'nav.admin.alliance', hintKey: 'admin.hub.allianceHint' },
     ],
   },
 ];
 
-/** Pages outside the admin console that officers reach from here. They carry no admin permission. */
-const RELATED_ENTRIES: readonly HubEntry[] = [
-  { path: '/regears', icon: 'shield', labelKey: 'admin.hub.regearRequests', hintKey: 'admin.hub.regearRequestsHint' },
-  { path: '/comps', icon: 'hammer', labelKey: 'admin.link.comps', hintKey: 'admin.link.compsHint' },
-  { path: '/splits', icon: 'coins', labelKey: 'admin.link.splits', hintKey: 'admin.link.splitsHint' },
-  { path: '/audit', icon: 'activity', labelKey: 'admin.link.audit', hintKey: 'admin.link.auditHint' },
-];
-
 /**
- * Admin console landing page: a finder for the admin panels, grouped by the job they do,
- * with the few figures an officer acts on at the top.
+ * Admin landing page: the figures an admin acts on, a card for every admin panel grouped by
+ * area, and the latest audit entries. Day-to-day guild work lives in the Guild menu.
  *
- * Attention figures come from the same endpoints as before and only for the permissions that
- * gate them. A figure with no permission is left out rather than shown as a dash.
+ * Figures come from the endpoints that gate them and only for the permissions that gate them. A
+ * figure the user may not see is left out rather than shown as a dash. The shell draws the admin
+ * sidebar around this page.
  */
 @Component({
   selector: 'app-admin-hub',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Loading, NgTemplateOutlet, PageHeader, PageStack, RouterLink, SummaryBand],
+  imports: [Icon, Loading, PageHeader, PageStack, RouterLink],
   styles: `
-    .hub-entry-icon {
+    :host {
+      display: block;
+    }
+
+    .hub-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+      gap: 0.875rem;
+    }
+    .hub-stat {
+      display: grid;
+      gap: 0.375rem;
+      padding: 1.375rem;
+      border-radius: var(--radius-panels, 18px);
+      background: var(--color-surface);
+    }
+    .hub-stat__label {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 600;
+    }
+    .hub-stat__value {
+      color: var(--color-text);
+      font-size: 1.75rem;
+      font-weight: 800;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+    }
+    .hub-stat__value--pending {
+      color: var(--color-warning);
+    }
+    .hub-stat__hint {
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+      font-size: 0.8125rem;
+      font-weight: 500;
+    }
+
+    .hub-section {
+      display: grid;
+      gap: 0.875rem;
+    }
+    .hub-section__title {
+      margin: 0;
+      color: var(--color-text);
+      font-size: var(--ui-text-lg, 18px);
+      font-weight: 700;
+    }
+    .hub-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      gap: 0.875rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .hub-card {
+      display: flex;
+      height: 100%;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 1.375rem;
+      border-radius: var(--radius-panels, 18px);
+      background: var(--color-surface);
+      color: var(--color-text);
+      text-decoration: none;
+      transition: background-color 120ms ease;
+    }
+    .hub-card:hover {
+      background: var(--color-surface-hover, var(--color-surface-2));
+    }
+    .hub-card:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .hub-card__icon {
       display: inline-flex;
+      width: 2.5rem;
+      height: 2.5rem;
       align-items: center;
       justify-content: center;
-      width: 2rem;
-      height: 2rem;
-      flex-shrink: 0;
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-xl, 12px);
       background: var(--color-surface-2);
       color: var(--color-text);
     }
+    .hub-card__title {
+      display: block;
+      font-size: var(--ui-text-md, 16px);
+      font-weight: 700;
+    }
+    .hub-card__hint {
+      display: block;
+      margin-top: 0.375rem;
+      color: var(--color-text-secondary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+    }
+
+    .hub-activity__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .hub-activity__title {
+      margin: 0;
+      color: var(--color-text);
+      font-size: var(--ui-text-xl, 22px);
+      font-weight: 700;
+    }
+    .hub-activity__link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .hub-activity__link:hover {
+      color: var(--color-text);
+    }
+    .hub-activity__list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .hub-activity__row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 0.875rem;
+      padding: 0.875rem 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .hub-activity__icon {
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+    }
+    .hub-activity__text {
+      overflow: hidden;
+      color: var(--color-text);
+      font-size: var(--ui-text-md, 15px);
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .hub-activity__actor {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .hub-activity__time {
+      min-width: 5rem;
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+      font-size: 0.8125rem;
+      text-align: end;
+      white-space: nowrap;
+    }
+    @media (max-width: 40rem) {
+      .hub-activity__row {
+        grid-template-columns: auto minmax(0, 1fr);
+        row-gap: 0.25rem;
+      }
+      .hub-activity__actor,
+      .hub-activity__time {
+        grid-column: 2;
+        min-width: 0;
+        text-align: start;
+      }
+    }
   `,
   template: `
-    <app-page-header [title]="t('admin.title')" [subtitle]="t('admin.hub.subtitle')">
-      <button type="button" class="btn btn--outline btn--sm" [disabled]="loading()" (click)="refreshNow()">
-        <app-icon name="refresh" size="0.875rem" />
-        {{ t('common.refreshNow') }}
-      </button>
-    </app-page-header>
+    <app-page-header
+      [title]="t('admin.title')"
+      [subtitle]="t('admin.hub.subtitle')"
+      [menuItems]="menuItems()"
+      [menuLabel]="t('ui.menu.moreActions')"
+      (menuSelect)="onMenu($event)"
+    />
 
     <app-page-stack>
       @if (!ready()) {
         <app-loading variant="summary" />
-      } @else if (attentionItems().length > 0) {
-        <section class="space-y-2" aria-labelledby="admin-hub-attention">
-          <h2 id="admin-hub-attention" class="section-title section-title--sm">{{ t('admin.hub.section.attention') }}</h2>
-          <app-summary-band [ariaLabel]="t('admin.hub.section.attention')" [items]="attentionItems()" />
+      } @else if (stats().length > 0) {
+        <section class="hub-stats" [attr.aria-label]="t('admin.hub.section.attention')">
+          @for (stat of stats(); track stat.id) {
+            <article class="hub-stat">
+              <p class="hub-stat__label">{{ stat.label }}</p>
+              <p class="hub-stat__value" [class.hub-stat__value--pending]="stat.pending">{{ stat.value ?? '—' }}</p>
+              @if (stat.hint) {
+                <p class="hub-stat__hint">{{ stat.hint }}</p>
+              }
+            </article>
+          }
         </section>
       }
 
-      @for (section of sections(); track section.headingKey; let i = $index) {
-        <section class="space-y-2" [attr.aria-labelledby]="'admin-hub-section-' + i">
-          <h2 [id]="'admin-hub-section-' + i" class="section-title section-title--sm">{{ t(section.headingKey) }}</h2>
-          <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      @for (section of sections(); track section.id) {
+        <section class="hub-section" [attr.aria-labelledby]="'admin-hub-' + section.id">
+          <h2 class="hub-section__title" [id]="'admin-hub-' + section.id">{{ t(section.headingKey) }}</h2>
+          <ul class="hub-grid">
             @for (entry of section.entries; track entry.path) {
               <li>
-                <ng-container [ngTemplateOutlet]="entryLink" [ngTemplateOutletContext]="{ $implicit: entry }" />
+                <a class="hub-card" [routerLink]="entry.path">
+                  <span class="hub-card__icon" aria-hidden="true">
+                    <app-icon [name]="entry.icon" size="1.1875rem" />
+                  </span>
+                  <span>
+                    <span class="hub-card__title">{{ t(entry.labelKey) }}</span>
+                    <span class="hub-card__hint">{{ t(entry.hintKey) }}</span>
+                  </span>
+                </a>
               </li>
             }
           </ul>
@@ -138,83 +321,36 @@ const RELATED_ENTRIES: readonly HubEntry[] = [
       }
 
       @if (auth.hasPermission('audit.view')) {
-        <section class="space-y-2" aria-labelledby="admin-hub-activity">
-          <div class="flex items-center justify-between gap-3">
-            <h2 id="admin-hub-activity" class="section-title section-title--sm">{{ t('admin.hub.recentActivity') }}</h2>
-            <a routerLink="/audit" class="text-xs no-underline hover:underline" style="color: var(--color-primary)">
-              {{ t('admin.hub.viewAudit') }}
+        <section class="grid gap-1" aria-labelledby="admin-hub-activity">
+          <div class="hub-activity__head">
+            <h2 id="admin-hub-activity" class="hub-activity__title">{{ t('admin.hub.recentActivity') }}</h2>
+            <a routerLink="/audit" class="hub-activity__link">
+              {{ t('admin.link.audit') }}
+              <app-icon name="arrow-right" size="1rem" />
             </a>
           </div>
 
-          <div class="card p-4">
-            @if (recentAudit().length === 0) {
-              <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('admin.hub.noRecentActivity') }}</p>
-            } @else {
-              <ul class="divide-y" style="border-color: var(--color-border)">
-                @for (log of recentAudit(); track log.id) {
-                  <li class="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span
-                          class="rounded px-1.5 py-0.5 font-mono text-xs font-semibold"
-                          [style.backgroundColor]="actionBadgeBg(log.action)"
-                          [style.color]="actionBadgeFg(log.action)"
-                        >
-                          {{ formatActionName(log.action) }}
-                        </span>
-                        @if (log.entity_type) {
-                          <span class="text-xs" style="color: var(--color-text-secondary)">
-                            {{ log.entity_type }} #{{ log.entity_id }}
-                          </span>
-                        }
-                      </div>
-                      <p class="mt-1 truncate text-xs" style="color: var(--color-text-secondary)">
-                        @if (log.user_id) {
-                          {{ t('admin.hub.actorUser', { id: log.user_id }) }}
-                        } @else {
-                          {{ t('admin.hub.actorSystem') }}
-                        }
-                      </p>
-                    </div>
-                    <time class="shrink-0 text-end text-xs tabular-nums" style="color: var(--color-text-secondary)" [attr.datetime]="log.created_at">
-                      {{ formatRelative(log.created_at) }}
-                    </time>
-                  </li>
-                }
-              </ul>
-            }
-          </div>
+          @if (recentAudit().length === 0) {
+            <p class="hint py-3">{{ t('admin.hub.noRecentActivity') }}</p>
+          } @else {
+            <ul class="hub-activity__list">
+              @for (log of recentAudit(); track log.id) {
+                <li class="hub-activity__row">
+                  <app-icon class="hub-activity__icon" [name]="actionIcon(log.action)" size="1rem" />
+                  <span class="hub-activity__text">
+                    {{ formatActionName(log.action) }}@if (log.entity_type) { · {{ log.entity_type }} #{{ log.entity_id }} }
+                  </span>
+                  <span class="hub-activity__actor">
+                    {{ log.user_id ? t('admin.hub.actorUser', { id: log.user_id }) : t('admin.hub.actorSystem') }}
+                  </span>
+                  <time class="hub-activity__time" [attr.datetime]="log.created_at">{{ formatRelative(log.created_at) }}</time>
+                </li>
+              }
+            </ul>
+          }
         </section>
       }
-
-      <section class="space-y-2" aria-labelledby="admin-hub-related">
-        <h2 id="admin-hub-related" class="section-title section-title--sm">{{ t('admin.hub.section.related') }}</h2>
-        <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          @for (entry of relatedEntries; track entry.path) {
-            <li>
-              <ng-container [ngTemplateOutlet]="entryLink" [ngTemplateOutletContext]="{ $implicit: entry }" />
-            </li>
-          }
-        </ul>
-      </section>
     </app-page-stack>
-
-    <ng-template #entryLink let-entry>
-      <a
-        [routerLink]="entry.path"
-        class="card card--interactive flex h-full items-center gap-3 p-3 no-underline"
-        style="color: var(--color-text)"
-      >
-        <span class="hub-entry-icon" aria-hidden="true">
-          <app-icon [name]="entry.icon" size="1rem" />
-        </span>
-        <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">{{ t(entry.labelKey) }}</span>
-          <span class="block truncate text-xs" style="color: var(--color-text-secondary)">{{ t(entry.hintKey) }}</span>
-        </span>
-        <app-icon name="chevron-right" size="0.875rem" aria-hidden="true" style="color: var(--color-text-secondary)" />
-      </a>
-    </ng-template>
   `,
 })
 export class AdminHub {
@@ -246,38 +382,50 @@ export class AdminHub {
 
   protected readonly sections = computed(() =>
     HUB_SECTIONS.map((section) => ({
-      headingKey: section.headingKey,
+      ...section,
       entries: section.entries.filter((entry) => this.visiblePaths().has(entry.path)),
     })).filter((section) => section.entries.length > 0),
   );
 
-  protected readonly relatedEntries = RELATED_ENTRIES;
-
-  protected readonly attentionItems = computed<readonly SummaryItem[]>(() => {
-    const items: SummaryItem[] = [];
+  protected readonly stats = computed<readonly HubStat[]>(() => {
+    const items: HubStat[] = [];
     if (this.auth.hasPermission('bank.withdraw.accept')) {
-      items.push(this.queueItem('admin.stat.pendingWithdrawals', this.pendingWithdrawalsCount()));
+      items.push(this.queueStat('withdrawals', 'admin.stat.pendingWithdrawals', this.pendingWithdrawalsCount()));
     }
     if (this.auth.hasPermission('regear.adjudicate')) {
-      items.push(this.queueItem('admin.stat.pendingRegears', this.pendingRegearsCount()));
+      items.push(this.queueStat('regears', 'admin.stat.pendingRegears', this.pendingRegearsCount()));
     }
-    items.push(this.queueItem('admin.stat.pendingSplits', this.pendingSplitsCount()));
+    items.push(this.queueStat('splits', 'admin.stat.pendingSplits', this.pendingSplitsCount()));
     if (this.auth.hasPermission('bank.view_others')) {
       const summary = this.bankSummary();
       items.push({
+        id: 'owed',
         label: this.t('admin.stat.openLiability'),
         value: summary ? this.formatCompact(summary.outstanding_total) : null,
-        hint: summary ? this.t('admin.hub.attention.openRequests', { count: summary.outstanding_count ?? 0 }) : undefined,
+        hint: summary
+          ? this.t('admin.hub.attention.openRequests', { count: summary.outstanding_count ?? 0 })
+          : null,
+        pending: false,
       });
     }
     return items;
   });
+
+  protected readonly menuItems = computed<readonly MenuItem[]>(() => [
+    { id: 'refresh', label: this.t('common.refreshNow'), icon: 'refresh', disabled: this.loading() },
+  ]);
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
   constructor() {
     void this.loadOverview();
+  }
+
+  protected onMenu(id: string): void {
+    if (id === 'refresh') {
+      void this.refreshNow();
+    }
   }
 
   protected async refreshNow(): Promise<void> {
@@ -343,12 +491,16 @@ export class AdminHub {
     this.ready.set(true);
   }
 
-  private queueItem(labelKey: TranslationKey, count: number | null): SummaryItem {
+  private queueStat(id: string, labelKey: TranslationKey, count: number | null): HubStat {
     return {
+      id,
       label: this.t(labelKey),
-      value: count,
-      tone: count !== null && count > 0 ? 'warning' : 'default',
-      hint: count === null ? undefined : this.t(count > 0 ? 'admin.hub.attention.waiting' : 'admin.hub.attention.none'),
+      value: count === null ? null : String(count),
+      pending: count !== null && count > 0,
+      hint:
+        count === null
+          ? null
+          : this.t(count > 0 ? 'admin.hub.attention.waiting' : 'admin.hub.attention.none'),
     };
   }
 
@@ -361,10 +513,10 @@ export class AdminHub {
     if (!Number.isFinite(num) || num === 0) return '0';
     const abs = Math.abs(num);
     if (abs >= 1_000_000_000) {
-      return `${(num / 1_000_000_000).toFixed(2)}B`;
+      return `${(num / 1_000_000_000).toFixed(2)}b`;
     }
     if (abs >= 1_000_000) {
-      return `${(num / 1_000_000).toFixed(2)}M`;
+      return `${(num / 1_000_000).toFixed(1)}m`;
     }
     if (abs >= 1_000) {
       return `${(num / 1_000).toFixed(1)}k`;
@@ -372,34 +524,27 @@ export class AdminHub {
     return num.toLocaleString(this.getLocale());
   }
 
+  /** `ROLE_ASSIGNED` reads as "Role assigned". */
   protected formatActionName(action: string): string {
-    return action.replace(/_/g, ' ');
+    const spaced = action.replace(/_/g, ' ').toLowerCase();
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
   }
 
-  protected actionBadgeBg(action: string): string {
-    if (action.includes('ACCEPT') || action.includes('CREATE') || action.includes('APPROVED')) {
-      return 'var(--color-success-container)';
+  /** A glyph for the kind of change; the text says what happened, the icon only groups it. */
+  protected actionIcon(action: string): IconName {
+    if (action.includes('WITHDRAW') || action.includes('TRANSACTION') || action.includes('SPLIT')) {
+      return 'coins';
     }
-    if (action.includes('REJECT') || action.includes('DELETE') || action.includes('WARN')) {
-      return 'var(--color-error-container)';
+    if (action.includes('ROLE') || action.includes('PERMISSION') || action.includes('BLOCK')) {
+      return 'shield';
     }
-    if (action.includes('UPDATE') || action.includes('SET') || action.includes('REQUEST')) {
-      return 'var(--color-warning-container)';
+    if (action.includes('EVENT')) {
+      return 'calendar';
     }
-    return 'var(--color-surface-2)';
-  }
-
-  protected actionBadgeFg(action: string): string {
-    if (action.includes('ACCEPT') || action.includes('CREATE') || action.includes('APPROVED')) {
-      return 'var(--color-success)';
+    if (action.includes('WARN')) {
+      return 'alert';
     }
-    if (action.includes('REJECT') || action.includes('DELETE') || action.includes('WARN')) {
-      return 'var(--color-error)';
-    }
-    if (action.includes('UPDATE') || action.includes('SET') || action.includes('REQUEST')) {
-      return 'var(--color-warning)';
-    }
-    return 'var(--color-text-secondary)';
+    return 'activity';
   }
 
   protected formatRelative(iso: string): string {

@@ -34,15 +34,13 @@ import type { TranslationKey } from '../../i18n/en';
 import { BlockUserDialog } from './block-user-dialog';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { Avatar } from '../../shared/components/avatar/avatar';
 import { Dialog } from '../../shared/components/dialog/dialog';
-import {
-  EntityHeader,
-  type EntityMenuItem,
-} from '../../shared/components/entity-header/entity-header';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
 import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
@@ -90,25 +88,27 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
 /**
  * Admin and officer member detail page.
  *
- * One record, so it uses the entity header: the status and role chips, the season XP band, and
- * the overflow menu (adjust, unlink, block or unblock). Sections switch with tabs: overview
- * (Albion link and Discord roles), combat intel, weapons, progression adjustment and warns.
+ * A profile-style hero (avatar, name, role / status / level tags, email and id, the season XP
+ * figures and the overflow menu with adjust, unlink, block or unblock), the member's live buffs,
+ * then sections in tabs: overview (Albion link and Discord roles), combat intel, weapons,
+ * progression adjustment and warns.
  */
 @Component({
   selector: 'app-user-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Avatar,
     BlockUserDialog,
     DataTable,
     DataTableCell,
     DatePipe,
     DecimalPipe,
     Dialog,
-    EntityHeader,
     ErrorState,
     FilterBar,
     Icon,
     Loading,
+    Menu,
     PageStack,
     RouterLink,
     SearchableSelect,
@@ -121,6 +121,144 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
     ProfileAchievements,
     UserBuffChips,
   ],
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+
+    .member-hero {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 1.5rem;
+    }
+    .member-hero__avatar {
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px var(--color-primary);
+    }
+    .member-hero__main {
+      display: grid;
+      min-width: 0;
+      gap: 0.625rem;
+    }
+    .member-hero__name {
+      margin: 0;
+      overflow-wrap: anywhere;
+      color: var(--color-text);
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .member-hero__chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .member-hero__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+    }
+    .member-hero__stats {
+      display: flex;
+      gap: 2.25rem;
+      margin: 0;
+    }
+    .member-stat {
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: center;
+      text-align: center;
+    }
+    .member-stat dt {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 500;
+    }
+    .member-stat dd {
+      margin: 0;
+      color: var(--color-text);
+      font-size: 1.75rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .member-hero__menu {
+      align-self: start;
+    }
+    @media (max-width: 64rem) {
+      .member-hero {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+      }
+      .member-hero__stats {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-content: flex-start;
+        gap: 1.5rem;
+      }
+      .member-hero__menu {
+        grid-column: 3;
+        grid-row: 1;
+      }
+      .member-stat {
+        align-items: flex-start;
+        text-align: start;
+      }
+    }
+    @media (max-width: 30rem) {
+      .member-hero {
+        gap: 1rem;
+      }
+      .member-stat dd {
+        font-size: 1.375rem;
+      }
+    }
+
+    .member-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.3125rem 0.75rem;
+      border-radius: var(--radius-pills, 999px);
+      --tag-tone: var(--color-text-secondary);
+      background: color-mix(in srgb, var(--tag-tone) 14%, transparent);
+      color: var(--tag-tone);
+      font-size: var(--ui-text-sm, 13px);
+      font-weight: 700;
+    }
+    .member-tag--role {
+      --tag-tone: var(--color-primary);
+    }
+    .member-tag--level {
+      --tag-tone: var(--color-warning);
+    }
+    .member-tag--blocked {
+      --tag-tone: var(--color-error);
+    }
+
+    .member-card {
+      padding: 1.5rem;
+      border-radius: var(--radius-2xl, 20px);
+      background: var(--color-surface);
+    }
+    @media (max-width: 40rem) {
+      .member-card {
+        padding: 1.125rem;
+      }
+    }
+    .member-card--alert {
+      background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface));
+    }
+    .member-card__title {
+      margin: 0;
+      color: var(--color-text);
+      font-size: var(--ui-text-lg, 18px);
+      font-weight: 700;
+    }
+  `,
   template: `
     @if (loading()) {
       <app-loading variant="detail" [label]="t('common.loading')" />
@@ -132,7 +270,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
         [message]="t('users.detail.notFound')"
         [hint]="t('ui.errorState.notFoundHint')"
       >
-        <a class="btn btn--outline btn--sm" routerLink="/users">
+        <a class="btn btn--soft btn--sm" routerLink="/users">
           <app-icon name="chevron-left" size="0.875rem" />
           {{ t('users.detail.back') }}
         </a>
@@ -146,46 +284,61 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
           </a>
         </div>
 
-        <app-entity-header
-          [title]="user.username"
-          [menuItems]="menuItems()"
-          [menuLabel]="t('entityHeader.moreActions')"
-          (menuSelect)="onMenu($event)"
-        >
-          <span entityBadges class="inline-flex flex-wrap items-center gap-1.5">
-            <app-status-chip
-              [value]="user.blocked ? 'blocked' : 'active'"
-              [label]="user.blocked ? t('users.status.blocked') : t('users.status.active')"
-              [toneOverride]="user.blocked ? 'error' : 'neutral'"
-              [icon]="user.blocked ? 'user-x' : undefined"
+        <header class="member-hero">
+          <app-avatar class="member-hero__avatar" [userId]="user.id" [username]="user.username" size="xl" />
+          <div class="member-hero__main">
+            <h1 class="member-hero__name">{{ user.username }}</h1>
+            <div class="member-hero__chips">
+              <span class="member-tag member-tag--role">
+                <app-icon name="shield" size="0.875rem" />
+                {{ user.role }}
+              </span>
+              @if (user.blocked) {
+                <span class="member-tag member-tag--blocked">
+                  <app-icon name="user-x" size="0.875rem" />
+                  {{ t('users.status.blocked') }}
+                </span>
+              } @else {
+                <span class="member-tag">{{ t('users.status.active') }}</span>
+              }
+              <span class="member-tag member-tag--level">
+                <app-icon name="trophy" size="0.875rem" />
+                {{ t('users.detail.levelTag', { level: progression()?.level ?? 1 }) }}
+              </span>
+            </div>
+            <p class="member-hero__meta">
+              <span>{{ user.email || t('common.noEmail') }}</span>
+              <span class="mono">ID #{{ user.id }}</span>
+            </p>
+          </div>
+          <dl class="member-hero__stats" [attr.aria-label]="t('profile.xp.title')">
+            <div class="member-stat">
+              <dt>{{ t('profile.xp.xp') }}</dt>
+              <dd>{{ formatAmount(progression()?.xp ?? 0) }}</dd>
+            </div>
+            <div class="member-stat">
+              <dt>{{ t('profile.xp.multiplier') }}</dt>
+              <dd>×{{ formatMultiplier(progression()?.multiplier ?? 1) }}</dd>
+            </div>
+            <div class="member-stat">
+              <dt>{{ t('profile.xp.rank') }}</dt>
+              <dd>{{ progression()?.rank != null ? '#' + progression()?.rank : t('profile.xp.unranked') }}</dd>
+            </div>
+          </dl>
+          @if (menuItems().length > 0) {
+            <app-menu
+              class="member-hero__menu"
+              [items]="menuItems()"
+              [label]="t('entityHeader.moreActions')"
+              (itemSelect)="onMenu($event)"
             />
-            <app-status-chip [value]="user.role" />
-          </span>
+          }
+        </header>
 
-          <div entityMeta class="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>{{ user.email || t('common.noEmail') }}</span>
-            <span class="mono">ID #{{ user.id }}</span>
-          </div>
-
-          <div entitySummary>
-            <app-summary-band [ariaLabel]="t('profile.xp.title')">
-              <app-stat [label]="t('profile.xp.level')" [value]="progression()?.level ?? 1" />
-              <app-stat [label]="t('profile.xp.xp')" [value]="formatAmount(progression()?.xp ?? 0)" />
-              <app-stat
-                [label]="t('profile.xp.multiplier')"
-                [value]="'×' + formatMultiplier(progression()?.multiplier ?? 1)"
-              />
-              <app-stat
-                [label]="t('profile.xp.rank')"
-                [value]="progression()?.rank != null ? '#' + progression()?.rank : t('profile.xp.unranked')"
-              />
-            </app-summary-band>
-            <app-user-buff-chips class="mt-3 block" [userId]="user.id" />
-          </div>
-        </app-entity-header>
+        <app-user-buff-chips class="block" [userId]="user.id" />
 
         @if (user.blocked) {
-          <section class="card p-4" role="status" aria-labelledby="member-blocked-heading">
+          <section class="member-card member-card--alert" role="status" aria-labelledby="member-blocked-heading">
             <div class="flex items-start gap-3">
               <app-icon name="user-x" size="1.25rem" color="var(--color-error)" />
               <div class="min-w-0">
@@ -212,10 +365,10 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
 
         <!-- ================= OVERVIEW ================= -->
         @if (activeTab() === 'overview') {
-          <section class="card p-4 grid gap-3" aria-labelledby="member-albion-heading">
+          <section class="member-card grid gap-3" aria-labelledby="member-albion-heading">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0">
-                <h2 id="member-albion-heading" class="section-title">{{ t('albion.title') }}</h2>
+                <h2 id="member-albion-heading" class="member-card__title">{{ t('albion.title') }}</h2>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <app-status-chip
@@ -224,7 +377,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
                   [toneOverride]="albionLink()?.linked ? 'success' : 'warning'"
                 />
                 @if (canManageLinks()) {
-                  <button type="button" class="btn btn--outline btn--sm" (click)="openLinkDialog()">
+                  <button type="button" class="btn btn--soft btn--sm" (click)="openLinkDialog()">
                     {{ albionLink()?.linked ? t('users.link.change') : t('albion.link_now') }}
                   </button>
                 }
@@ -232,10 +385,10 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
             </div>
           </section>
 
-          <section class="card p-4 grid gap-3" aria-labelledby="member-roles-heading">
+          <section class="member-card grid gap-3" aria-labelledby="member-roles-heading">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
-                <h2 id="member-roles-heading" class="section-title">{{ t('users.roles.title') }}</h2>
+                <h2 id="member-roles-heading" class="member-card__title">{{ t('users.roles.title') }}</h2>
                 <p class="hint mt-1">{{ t('users.roles.hint') }}</p>
               </div>
               @if (canManageRoles() && memberRoles()?.discord_id && addableRoleOptions().length > 0) {
@@ -270,7 +423,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
             } @else {
               <ul class="flex flex-wrap gap-2" role="list">
                 @for (role of heldRoles(); track role.role_id) {
-                  <li class="chip chip--neutral inline-flex items-center gap-1.5">
+                  <li class="member-tag">
                     <span>{{ role.role_name }}</span>
                     @if (role.is_staff) {
                       <span class="hint">{{ t('users.roles.staffAuto') }}</span>
@@ -300,10 +453,10 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
         <!-- ================= COMBAT ================= -->
         @if (activeTab() === 'combat') {
           @if (canViewPlayerIntel()) {
-            <section class="card p-4 grid gap-4" aria-labelledby="player-intel-heading">
+            <section class="member-card grid gap-4" aria-labelledby="player-intel-heading">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <h2 id="player-intel-heading" class="section-title">{{ t('intel.player.title') }}</h2>
+                  <h2 id="player-intel-heading" class="member-card__title">{{ t('intel.player.title') }}</h2>
                   <p class="hint mt-1">{{ t('intel.player.hint') }}</p>
                 </div>
                 <a class="btn btn--ghost btn--sm" routerLink="/intel">{{ t('intel.player.viewFullReport') }}</a>
@@ -401,9 +554,9 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
               }
             </section>
           } @else if (ownStanding(); as standing) {
-            <section class="card p-4 grid gap-4" aria-labelledby="own-standing-heading">
+            <section class="member-card grid gap-4" aria-labelledby="own-standing-heading">
               <div>
-                <h2 id="own-standing-heading" class="section-title">{{ t('intel.player.ownStanding.title') }}</h2>
+                <h2 id="own-standing-heading" class="member-card__title">{{ t('intel.player.ownStanding.title') }}</h2>
                 <p class="hint mt-1">{{ t('intel.player.ownStanding.hint') }}</p>
               </div>
               @if (standing.length > 0) {
@@ -431,9 +584,9 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
 
         <!-- ================= PROGRESSION ================= -->
         @if (activeTab() === 'progression') {
-          <form class="card p-4 grid gap-4" aria-labelledby="member-adjust-heading" (submit)="onAdjustSubmit($event)">
+          <form class="member-card grid gap-4" aria-labelledby="member-adjust-heading" (submit)="onAdjustSubmit($event)">
             <div>
-              <h2 id="member-adjust-heading" class="section-title">{{ t('users.adjust.title') }}</h2>
+              <h2 id="member-adjust-heading" class="member-card__title">{{ t('users.adjust.title') }}</h2>
               <p class="hint mt-1">{{ t('users.adjust.hint') }}</p>
             </div>
 
@@ -552,7 +705,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
           {{ t('users.adjust.hint') }}
         </p>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline btn--sm" (click)="closeConfirm()">
+          <button type="button" class="btn btn--ghost btn--sm" (click)="closeConfirm()">
             {{ t('common.cancel') }}
           </button>
           <button type="button" class="btn btn--primary btn--sm" (click)="confirmAdjust()" [disabled]="saving()">
@@ -617,7 +770,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
         </div>
 
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline btn--sm" (click)="closeLinkDialog()">
+          <button type="button" class="btn btn--ghost btn--sm" (click)="closeLinkDialog()">
             {{ t('common.cancel') }}
           </button>
         </div>
@@ -643,7 +796,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
           {{ t('users.link.unlinkConfirm', { name: albionLink()?.albion_player_name ?? '', username: member()?.username ?? '' }) }}
         </p>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline btn--sm" (click)="unlinkConfirmOpen.set(false)">
+          <button type="button" class="btn btn--ghost btn--sm" (click)="unlinkConfirmOpen.set(false)">
             {{ t('common.cancel') }}
           </button>
           <button type="button" class="btn btn--danger btn--sm" (click)="confirmUnlink()" [disabled]="savingLink()">
@@ -790,10 +943,10 @@ export class UserDetailPage {
   });
 
   /** Secondary actions. Block is the only destructive entry; it sits last, after a separator. */
-  protected readonly menuItems = computed<EntityMenuItem[]>(() => {
+  protected readonly menuItems = computed<MenuItem[]>(() => {
     const user = this.member();
     if (!user) return [];
-    const items: EntityMenuItem[] = [];
+    const items: MenuItem[] = [];
     if (this.canAdjust()) {
       items.push({ id: 'adjust', label: this.t('users.adjust.title') });
     }

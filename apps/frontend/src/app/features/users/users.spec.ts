@@ -86,7 +86,7 @@ describe('Users new member', () => {
     expect(compiled.textContent).toContain('users.create');
   });
 
-  it('labels role counts as current-page counts and provides a localized member link', async () => {
+  it('shows server totals on the filter pills and provides a member link', async () => {
     fixture.destroy();
     apiGet.mockReturnValue(of({
       items: [{ id: 9, username: 'Kay', email: 'kay@example.com', role: 'Member' }],
@@ -96,9 +96,23 @@ describe('Users new member', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent?.match(/common.currentPage/g)).toHaveLength(3);
+    expect(apiGet).toHaveBeenCalledWith('api/users', { page: 1, limit: 1, role: 'Officer' });
+    const allPill = element.querySelector('.members-pill--active');
+    expect(allPill?.textContent).toContain('users.filter.all');
+    expect(allPill?.textContent).toContain('50');
     const link = element.querySelector('a[href="/users/9"]');
     expect(link?.textContent).toContain('Kay');
+  });
+
+  it('renders the officer design by default and the admin design from the variant input', async () => {
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('users.title');
+    expect(element.textContent).not.toContain('users.admin.title');
+
+    fixture.componentRef.setInput('variant', 'admin');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(element.textContent).toContain('users.admin.title');
   });
 
   it('hides the new member action without users.create', async () => {
@@ -111,7 +125,7 @@ describe('Users new member', () => {
     expect(compiled.textContent).not.toContain('users.create');
   });
 
-  it('shows the email column only to holders of users.create or roles.manage', async () => {
+  it('shows emails under the name only when the API returns them, never as a blank column', async () => {
     const withEmails = of({
       items: [{ id: 9, username: 'Kay', email: 'kay@example.com', role: 'Member' }],
       total_items: 1, total_pages: 1, current_page: 1, limit: 10,

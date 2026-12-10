@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { Icon } from '../../shared/components/icon/icon';
 
 /** Longest block reason the backend accepts. */
 export const BLOCK_REASON_MAX = 500;
@@ -25,7 +26,32 @@ export const BLOCK_REASON_MAX = 500;
 @Component({
   selector: 'app-block-user-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Dialog],
+  imports: [Dialog, Icon],
+  styles: `
+    .block-effects {
+      display: grid;
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0.875rem 1rem;
+      border-radius: var(--radius-xl, 12px);
+      background: var(--color-surface-2);
+      list-style: none;
+    }
+    .block-effects__item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.625rem;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+    }
+    .block-effects__item app-icon {
+      margin-top: 0.1875rem;
+      color: var(--color-success);
+    }
+    .block-effects__item--lost app-icon {
+      color: var(--color-error);
+    }
+  `,
   template: `
     <app-dialog
       [title]="
@@ -39,17 +65,23 @@ export const BLOCK_REASON_MAX = 500;
     >
       <form id="block-user-form" class="grid gap-4" (submit)="confirm($event)">
         @if (mode() === 'block') {
-          <div class="grid gap-2">
+          <div class="grid gap-3">
             <p class="text-sm" style="color: var(--color-text)">
               {{ t('users.block.consequence', { name: member().username }) }}
             </p>
-            <ul
-              class="grid gap-1.5 text-sm"
-              style="color: var(--color-text-secondary); list-style: disc; padding-inline-start: 1.25rem"
-            >
-              <li>{{ t('users.block.effect.web') }}</li>
-              <li>{{ t('users.block.effect.bot') }}</li>
-              <li>{{ t('users.block.effect.discord') }}</li>
+            <ul class="block-effects">
+              <li class="block-effects__item block-effects__item--lost">
+                <app-icon name="close" size="0.875rem" />
+                <span>{{ t('users.block.effect.web') }}</span>
+              </li>
+              <li class="block-effects__item block-effects__item--lost">
+                <app-icon name="close" size="0.875rem" />
+                <span>{{ t('users.block.effect.bot') }}</span>
+              </li>
+              <li class="block-effects__item">
+                <app-icon name="check" size="0.875rem" />
+                <span>{{ t('users.block.effect.discord') }}</span>
+              </li>
             </ul>
             <p class="text-sm" style="color: var(--color-text-secondary)">
               {{ t('users.block.reversible') }}
@@ -81,13 +113,13 @@ export const BLOCK_REASON_MAX = 500;
         }
       </form>
       <div dialogFooter class="flex justify-end gap-2">
-        <button type="button" class="btn btn--outline btn--sm" (click)="closed.emit()">
+        <button type="button" class="btn btn--ghost" (click)="closed.emit()">
           {{ t('common.cancel') }}
         </button>
         <button
           type="submit"
           form="block-user-form"
-          class="btn btn--sm"
+          class="btn"
           [class.btn--danger]="mode() === 'block'"
           [class.btn--primary]="mode() === 'unblock'"
           [disabled]="saving()"

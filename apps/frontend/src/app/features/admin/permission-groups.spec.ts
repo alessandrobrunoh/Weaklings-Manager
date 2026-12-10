@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { groupPermissions, permissionParts } from './permission-groups';
+import { groupLabel, groupPermissions, permissionParts } from './permission-groups';
+
+describe('groupLabel', () => {
+  it('spells a resource key as a capitalised phrase', () => {
+    expect(groupLabel('events')).toBe('Events');
+    expect(groupLabel('progression_rewards')).toBe('Progression rewards');
+    expect(groupLabel('build-categories')).toBe('Build categories');
+  });
+
+  it('returns the key unchanged when nothing readable is left', () => {
+    expect(groupLabel('__')).toBe('__');
+  });
+});
 
 describe('permissionParts', () => {
   it('takes the last segment as the verb and the middle as the object', () => {

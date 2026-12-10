@@ -16,13 +16,11 @@ import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { roleSelectOptions } from '../../shared/discord/discord-options';
 
 /** Editable fields of one role, shared by the create and edit dialog. */
@@ -66,9 +64,10 @@ function moduleLabel(resource: string): string {
 }
 
 /**
- * Gestionale roles: a table of every role with its member link, its powers in one line and its
- * flags. Create and edit share one dialog; delete sits in the row menu behind a confirmation.
- * Detailed grants live on the Permissions page, which the header tabs and the hint link to.
+ * Gestionale roles in order of rank (highest priority first): one row per role with its flags,
+ * its linked Discord role, its priority and its powers in one line. Create and edit share one
+ * dialog; delete sits in the row menu behind a confirmation. Detailed grants live on the
+ * Permissions page, linked under the table. The shell draws the admin sidebar around this page.
  */
 @Component({
   selector: 'app-admin-roles',
@@ -77,114 +76,156 @@ function moduleLabel(resource: string): string {
     DataTable,
     DataTableCell,
     Dialog,
+    Icon,
     Menu,
     PageHeader,
     PageStack,
     RouterLink,
     SearchableSelect,
-    StatusChip,
-    SummaryBand,
-    Tabs,
   ],
+  styles: `
+    :host {
+      display: block;
+    }
+    .role-name {
+      color: var(--color-text);
+      font-size: var(--ui-text-md, 16px);
+      font-weight: 700;
+    }
+    .role-flags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      margin-top: 0.25rem;
+    }
+    .role-flag {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.1875rem 0.5rem;
+      border-radius: var(--radius-badges, 8px);
+      background: var(--color-surface-2);
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-xs, 12px);
+      font-weight: 700;
+    }
+    .discord-chip {
+      display: inline-flex;
+      max-width: 100%;
+      align-items: center;
+      padding: 0.3125rem 0.625rem;
+      overflow: hidden;
+      border-radius: var(--radius-badges, 8px);
+      --chip-tone: var(--color-discord, var(--color-blurple, var(--color-info)));
+      background: color-mix(in srgb, var(--chip-tone) 16%, transparent);
+      color: var(--chip-tone);
+      font-size: var(--ui-text-xs, 12px);
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .role-muted {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+    }
+    .role-footnote {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+    }
+    .role-footnote a {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      color: var(--color-text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .role-footnote a:hover {
+      text-decoration: underline;
+    }
+  `,
   template: `
-    <app-page-header [title]="t('admin.roles.title')" [subtitle]="t('admin.roles.hint')">
-      <app-tabs
-        pageTabs
-        [options]="sectionTabs()"
-        active="roles"
-        [ariaLabel]="t('admin.roles.title')"
-      />
+    <app-page-header [title]="t('nav.admin.roles')" [subtitle]="t('admin.roles.subtitle')">
       @if (matrix()) {
         <button type="button" class="btn btn--primary" (click)="openCreate()">
+          <app-icon name="plus" size="1rem" />
           {{ t('admin.roles.create') }}
         </button>
       }
     </app-page-header>
 
     <app-page-stack>
-      @if (matrix()) {
-        <app-summary-band [ariaLabel]="t('admin.roles.title')" [items]="summary()" />
-      }
+      <app-data-table
+        [columns]="columns"
+        [rows]="roles()"
+        [loading]="loading()"
+        [error]="!loading() && !matrix()"
+        (retry)="load()"
+        [trackBy]="trackRole"
+        [hideSearch]="true"
+        [hidePageSize]="true"
+        [syncUrl]="false"
+        [exportable]="false"
+        [pageSize]="25"
+        [mobileLayout]="'stack'"
+        [ariaLabel]="t('nav.admin.roles')"
+      >
+        <ng-template dataTableCell="name" let-row>
+          <span class="role-name">{{ row.role_name }}</span>
+          @if (row.is_default || row.is_staff || row.grants_staff) {
+            <span class="role-flags">
+              @if (row.is_default) {
+                <span class="role-flag">{{ t('admin.roles.default') }}</span>
+              }
+              @if (row.is_staff) {
+                <span class="role-flag">{{ t('admin.roles.staff') }}</span>
+              }
+              @if (row.grants_staff) {
+                <span class="role-flag">{{ t('admin.roles.staffEligible') }}</span>
+              }
+            </span>
+          }
+        </ng-template>
+        <ng-template dataTableCell="discord" let-row>
+          @if (row.discord_role_id) {
+            <span class="discord-chip">&#64;{{ discordRoleName(row.discord_role_id) }}</span>
+          } @else {
+            <span class="role-muted">{{ t('admin.roles.unlinked') }}</span>
+          }
+        </ng-template>
+        <ng-template dataTableCell="priority" let-row>
+          <span class="num">{{ row.priority }}</span>
+        </ng-template>
+        <ng-template dataTableCell="powers" let-row>
+          <span class="role-muted">{{ powersSummary(row) }}</span>
+        </ng-template>
+        <ng-template dataTableCell="actions" let-row>
+          <app-menu
+            [items]="rowMenuFor(row)"
+            [label]="t('admin.roles.rowActions', { name: row.role_name })"
+            (itemSelect)="onRowAction(row, $event)"
+          />
+        </ng-template>
+      </app-data-table>
 
-      <section class="card">
-        <p class="hint mb-3 flex flex-wrap items-center gap-3">
+      @if (matrix()) {
+        <p class="role-footnote">
           <span>{{ t('admin.roles.grantsHint') }}</span>
-          <a class="btn btn--outline btn--sm" routerLink="/admin/permissions">
+          <a routerLink="/admin/permissions">
             {{ t('admin.roles.openPermissions') }}
+            <app-icon name="arrow-right" size="0.875rem" />
           </a>
         </p>
-        <app-data-table
-          [columns]="columns"
-          [rows]="roles()"
-          [loading]="loading()"
-          [error]="!loading() && !matrix()"
-          (retry)="load()"
-          [trackBy]="trackRole"
-          [hideSearch]="true"
-          [hidePageSize]="true"
-          [syncUrl]="false"
-          [pageSize]="25"
-          [mobileLayout]="'stack'"
-          [ariaLabel]="t('admin.roles.title')"
-        >
-            <ng-template dataTableCell="name" let-row>
-              <span class="font-medium">{{ row.role_name }}</span>
-              @if (row.is_default) {
-                <span class="hint block">{{ t('admin.roles.defaultLocked') }}</span>
-              }
-            </ng-template>
-            <ng-template dataTableCell="powers" let-row>
-              <span class="hint">{{ powersSummary(row) }}</span>
-            </ng-template>
-            <ng-template dataTableCell="discord" let-row>
-              @if (row.discord_role_id) {
-                {{ discordRoleName(row.discord_role_id) }}
-              } @else {
-                <span class="hint">{{ t('admin.roles.unlinked') }}</span>
-              }
-            </ng-template>
-            <ng-template dataTableCell="flags" let-row>
-              <span class="flex flex-wrap gap-1">
-                @if (row.is_default) {
-                  <app-status-chip
-                    value="default"
-                    [label]="t('admin.roles.default')"
-                    [toneOverride]="'neutral'"
-                    [showDot]="false"
-                  />
-                }
-                @if (row.is_staff) {
-                  <app-status-chip
-                    value="staff"
-                    [label]="t('admin.roles.staff')"
-                    [toneOverride]="'neutral'"
-                    [showDot]="false"
-                  />
-                }
-                @if (row.grants_staff) {
-                  <app-status-chip
-                    value="staff_eligible"
-                    [label]="t('admin.roles.staffEligible')"
-                    [toneOverride]="'neutral'"
-                    [showDot]="false"
-                  />
-                }
-              </span>
-            </ng-template>
-            <ng-template dataTableCell="actions" let-row>
-              <app-menu
-                [items]="rowMenuFor(row)"
-                [label]="t('admin.roles.rowActions', { name: row.role_name })"
-                (itemSelect)="onRowAction(row, $event)"
-              />
-            </ng-template>
-        </app-data-table>
-      </section>
+      }
     </app-page-stack>
 
     @if (editorOpen()) {
       <app-dialog
         [title]="editing() ? t('admin.roles.edit') : t('admin.roles.create')"
+        [subtitle]="t('admin.roles.hint')"
         (closed)="closeEditor()"
       >
         <form id="role-editor-form" class="grid gap-4" (submit)="saveRole($event)">
@@ -270,7 +311,7 @@ function moduleLabel(resource: string): string {
           </fieldset>
         </form>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="closeEditor()">
+          <button type="button" class="btn btn--ghost" (click)="closeEditor()">
             {{ t('common.cancel') }}
           </button>
           <button
@@ -290,7 +331,7 @@ function moduleLabel(resource: string): string {
         <p>{{ t('admin.roles.deleteConfirm') }}</p>
         <p class="mt-2 font-medium">{{ role.role_name }}</p>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="deleteTarget.set(null)">
+          <button type="button" class="btn btn--ghost" (click)="deleteTarget.set(null)">
             {{ t('common.cancel') }}
           </button>
           <button type="button" class="btn btn--danger" [disabled]="busy()" (click)="confirmDelete()">
@@ -317,21 +358,12 @@ export class AdminRoles {
   protected readonly draft = signal<RoleDraft>(emptyDraft());
   protected readonly deleteTarget = signal<RolePermissionsView | null>(null);
 
-  protected readonly roles = computed(() => this.matrix()?.roles ?? []);
-
-  protected readonly summary = computed<SummaryItem[]>(() => {
-    const roles = this.roles();
-    return [
-      { label: this.t('nav.admin.roles'), value: roles.length },
-      { label: this.t('admin.roles.summaryLinked'), value: roles.filter((r) => r.discord_role_id).length },
-      { label: this.t('admin.roles.staffEligible'), value: roles.filter((r) => r.grants_staff).length },
-    ];
-  });
-
-  protected readonly sectionTabs = computed<TabOption[]>(() => [
-    { id: 'roles', label: this.t('nav.admin.roles'), link: ['/admin', 'roles'] },
-    { id: 'permissions', label: this.t('nav.admin.permissions'), link: ['/admin', 'permissions'] },
-  ]);
+  /** Rank order, as Discord resolves it: highest priority first, then by name. */
+  protected readonly roles = computed(() =>
+    [...(this.matrix()?.roles ?? [])].sort(
+      (a, b) => b.priority - a.priority || a.role_name.localeCompare(b.role_name),
+    ),
+  );
 
   /** Stable menu arrays, so the row menus do not get new inputs on every change check. */
   private readonly editOnlyItems = computed<MenuItem[]>(() => [
@@ -347,23 +379,21 @@ export class AdminRoles {
   protected readonly columns: readonly DataTableColumn<RolePermissionsView>[] = [
     {
       key: 'name',
-      label: 'common.name',
+      label: 'common.role',
       sortable: true,
       searchable: true,
       accessor: (role) => role.role_name,
       comparator: (a, b) => a.role_name.localeCompare(b.role_name),
     },
+    { key: 'discord', label: 'admin.roles.discordId' },
     {
       key: 'priority',
       label: 'admin.roles.priority',
       sortable: true,
-      align: 'right',
       accessor: (role) => role.priority,
       comparator: (a, b) => a.priority - b.priority,
     },
     { key: 'powers', label: 'admin.roles.powers' },
-    { key: 'discord', label: 'admin.roles.discordId' },
-    { key: 'flags', label: 'admin.roles.flags' },
     { key: 'actions', label: '', align: 'right' },
   ];
 
