@@ -15,22 +15,26 @@ import { ActivatedRoute, Router, RouterLink, type Params } from '@angular/router
 import { firstValueFrom } from 'rxjs';
 
 import type {
-  AlbionLinkStatus,
-  BattleDetail,
+  BattleRefreshMode,
+  BattleRefreshRun,
+  BattleRefreshStatus,
   BattleSummary,
   FightListItem,
   PaginatedData,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import {
   DataTable,
   type DataTableColumn,
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { Dialog } from '../../shared/components/dialog/dialog';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
@@ -43,10 +47,29 @@ import { battleOutcomeLabel, type BattleOutcomeType } from './battle-outcome';
 import { winRatePercent } from './battle-metrics';
 import {
   buildGuildScopeStats,
+  buildPersonalScopeStats,
   emptyScopeStats,
   type BattleScopeStats,
 } from './battle-scope-stats';
 
+/** How often a running battle sync is polled. */
+const SYNC_POLL_MS = 3000;
+/** How long the page follows a sync before it stops polling and says it is still running. */
+const SYNC_FOLLOW_LIMIT_MS: Record<BattleRefreshMode, number> = {
+  normal: 10 * 60_000,
+  force: 30 * 60_000,
+};
+/** Phases the battle-sync worker reports (`backend/src/battle_sync.rs`). */
+const SYNC_PHASES = [
+  'starting',
+  'recent',
+  'settle',
+  'backfill',
+  'fights',
+  'repair',
+  'intel',
+  'done',
+] as const;
 const PAGE_SIZE = 10;
 const BATTLE_REFRESH_INTERVAL_SECONDS = 5 * 60;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -74,13 +97,19 @@ function isOutcome(value: string): value is BattleOutcomeType {
  *
  * The guild tab reads canonical Fight aggregates; the personal tab retains
  * the raw AlbionBB battle view for per-battle detail and grouping workflows.
+ *
+ * Users with `fights.edit` get a sync button that asks the battle-sync worker for a run
+ * (`POST /api/battles/refresh`); admins (`admin.settings.manage`) also get a forced run behind a
+ * confirmation. The page polls the run's status, then reloads the list.
  */
 @Component({
   selector: 'app-battles',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Checkbox,
     DataTable,
     DataTableCell,
+    Dialog,
     FilterBar,
     Icon,
     PageHeader,
@@ -176,10 +205,38 @@ function isOutcome(value: string): value is BattleOutcomeType {
   `,
   template: `
     <app-page-header [title]="t('battles.title')" [subtitle]="t('battles.subtitle')">
-      <button type="button" class="btn btn--soft btn--sm" [disabled]="loading()" (click)="refreshNow()">
-        <app-icon name="refresh" size="0.875rem" />
-        {{ t('battles.refresh_now') }}
-      </button>
+      @if (canRefresh()) {
+        <button
+          type="button"
+          class="btn btn--soft btn--sm"
+          data-testid="battles-sync"
+          [disabled]="syncBusy()"
+          [attr.aria-busy]="syncBusy() ? 'true' : null"
+          (click)="requestSync('normal')"
+        >
+          @if (!syncBusy()) {
+            <app-icon name="refresh" size="0.875rem" />
+          }
+          <span aria-live="polite">{{ syncBusy() ? syncLabel() : t('battles.sync.refresh') }}</span>
+        </button>
+        @if (canForce()) {
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            data-testid="battles-force-sync"
+            [disabled]="syncBusy()"
+            (click)="forceDialogOpen.set(true)"
+          >
+            <app-icon name="zap" size="0.875rem" />
+            {{ t('battles.sync.force') }}
+          </button>
+        }
+      } @else {
+        <button type="button" class="btn btn--soft btn--sm" [disabled]="loading()" (click)="refreshNow()">
+          <app-icon name="refresh" size="0.875rem" />
+          {{ t('battles.refresh_now') }}
+        </button>
+      }
       <app-tabs
         pageTabs
         variant="segmented"
@@ -260,14 +317,15 @@ function isOutcome(value: string): value is BattleOutcomeType {
         >
           <ng-template dataTableCell="select" let-row>
             @if (isBattle(row)) {
-              <input
-                type="checkbox"
-                class="checkbox"
-                [checked]="isSelected(row.battle_id)"
-                (click)="$event.stopPropagation()"
-                (change)="toggleSelection(row.battle_id); $event.stopPropagation()"
-                [attr.aria-label]="t('battles.select') + ' #' + row.battle_id"
-              />
+              <!-- The row opens the battle on click; the checkbox only selects it. -->
+              <span (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <app-checkbox
+                  [inputId]="'battle-select-' + row.battle_id"
+                  [label]="'#' + row.battle_id"
+                  [checked]="isSelected(row.battle_id)"
+                  (checkedChange)="toggleSelection(row.battle_id)"
+                />
+              </span>
             }
           </ng-template>
 
@@ -328,11 +386,38 @@ function isOutcome(value: string): value is BattleOutcomeType {
           </div>
         </div>
       }
+
+      @if (forceDialogOpen()) {
+        <app-dialog
+          size="sm"
+          icon="zap"
+          [title]="t('battles.sync.forceTitle')"
+          [subtitle]="t('battles.sync.forceSubtitle')"
+          (closed)="forceDialogOpen.set(false)"
+        >
+          <p>{{ t('battles.sync.forceBody') }}</p>
+          <div dialogFooter>
+            <button type="button" class="btn btn--ghost btn--sm" (click)="forceDialogOpen.set(false)">
+              {{ t('common.cancel') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              data-testid="battles-force-confirm"
+              (click)="requestSync('force')"
+            >
+              <app-icon name="zap" size="0.75rem" />
+              {{ t('battles.sync.forceConfirm') }}
+            </button>
+          </div>
+        </app-dialog>
+      }
     </app-page-stack>
   `,
 })
 export class Battles {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly route = inject(ActivatedRoute);
@@ -347,6 +432,30 @@ export class Battles {
    */
   private loadGeneration = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private syncPollTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Wall-clock time after which the page stops following the current sync. */
+  private syncFollowUntil = 0;
+  private destroyed = false;
+
+  /** Asking the worker for a sync; the server enforces the same permissions. */
+  protected readonly canRefresh = computed(() => this.auth.hasPermission('fights.edit'));
+  protected readonly canForce = computed(() => this.auth.hasPermission('admin.settings.manage'));
+  protected readonly forceDialogOpen = signal(false);
+  /** A sync request is in flight. */
+  private readonly syncRequesting = signal(false);
+  /** The page is polling a sync it asked for (or found running). */
+  private readonly syncFollowing = signal(false);
+  /** Progress of the followed sync, once the worker has started it. */
+  private readonly syncRun = signal<BattleRefreshRun | null>(null);
+  protected readonly syncBusy = computed(() => this.syncRequesting() || this.syncFollowing());
+  protected readonly syncLabel = computed(() => {
+    const run = this.syncRun();
+    if (!run) return this.t('battles.sync.running');
+    return this.t('battles.sync.progress', {
+      phase: this.syncPhaseLabel(run.phase),
+      stored: run.stored,
+    });
+  });
 
   protected readonly PAGE_SIZE = PAGE_SIZE;
   protected readonly battles = signal<BattleListRow[]>([]);
@@ -522,9 +631,156 @@ export class Battles {
       untracked(() => void this.load());
     });
     this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
       if (this.searchTimer) clearTimeout(this.searchTimer);
+      this.clearSyncPoll();
     });
     this.startRefreshTimer();
+    void this.resumeSync();
+  }
+
+  /**
+   * Asks the battle-sync worker for a run. The server answers at once: started, already running
+   * (another request or the scheduled cycle), in cooldown, or no worker for this guild. A started
+   * or running sync is polled until it ends, then the list reloads.
+   */
+  protected async requestSync(mode: BattleRefreshMode): Promise<void> {
+    if (this.syncBusy()) return;
+    this.forceDialogOpen.set(false);
+    this.syncRequesting.set(true);
+    try {
+      const status = await firstValueFrom(
+        mode === 'force'
+          ? this.api.post<BattleRefreshStatus>('api/battles/refresh?force=true')
+          : this.api.post<BattleRefreshStatus>('api/battles/refresh'),
+      );
+      if (this.destroyed) return;
+      this.handleSyncAnswer(status, mode);
+    } catch (error) {
+      if (this.destroyed) return;
+      this.toasts.error(error instanceof Error ? error.message : this.t('battles.sync.failed'));
+    } finally {
+      this.syncRequesting.set(false);
+    }
+  }
+
+  private handleSyncAnswer(status: BattleRefreshStatus, mode: BattleRefreshMode): void {
+    switch (status.outcome) {
+      case 'started':
+        this.toasts.info(this.t('battles.sync.started'));
+        this.followSync(status, mode);
+        return;
+      case 'already_running':
+        this.toasts.info(this.t('battles.sync.alreadyRunning'));
+        this.followSync(status, status.current?.mode ?? mode);
+        return;
+      case 'cooldown': {
+        const seconds =
+          (mode === 'force' ? status.force_retry_after_seconds : status.retry_after_seconds) ?? 0;
+        this.toasts.info(this.t('battles.sync.cooldown', { seconds: Math.max(1, Math.ceil(seconds)) }));
+        // The stored list may still have changed since the last load: reading it is cheap.
+        this.refreshNow();
+        return;
+      }
+      default:
+        this.toasts.error(this.t('battles.sync.unavailable'));
+        this.refreshNow();
+    }
+  }
+
+  /** Picks up a sync someone asked for before this page opened, so its progress shows. */
+  private async resumeSync(): Promise<void> {
+    if (!isPlatformBrowser(this.platformId) || !this.canRefresh()) return;
+    try {
+      const status = await firstValueFrom(this.api.get<BattleRefreshStatus>('api/battles/refresh'));
+      if (this.destroyed || this.syncBusy()) return;
+      // Scheduled cycles run every few minutes; following them would keep the button busy.
+      if (status.running && status.current?.trigger === 'manual') {
+        this.followSync(status, status.current.mode);
+      }
+    } catch {
+      // The status is a convenience; the page works without it.
+    }
+  }
+
+  private followSync(status: BattleRefreshStatus, mode: BattleRefreshMode): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    if (!status.running) {
+      this.finishSync(status.last ?? null);
+      return;
+    }
+    this.syncFollowing.set(true);
+    this.syncRun.set(status.current ?? null);
+    this.syncFollowUntil = Date.now() + SYNC_FOLLOW_LIMIT_MS[mode];
+    this.scheduleSyncPoll();
+  }
+
+  private scheduleSyncPoll(): void {
+    this.clearSyncPoll();
+    this.syncPollTimer = setTimeout(() => void this.pollSync(), SYNC_POLL_MS);
+  }
+
+  private clearSyncPoll(): void {
+    if (this.syncPollTimer) clearTimeout(this.syncPollTimer);
+    this.syncPollTimer = null;
+  }
+
+  private async pollSync(): Promise<void> {
+    this.syncPollTimer = null;
+    let status: BattleRefreshStatus;
+    try {
+      status = await firstValueFrom(this.api.get<BattleRefreshStatus>('api/battles/refresh'));
+    } catch {
+      if (this.destroyed) return;
+      // A dropped poll is not a failed sync: keep trying until the follow limit.
+      if (Date.now() < this.syncFollowUntil) {
+        this.scheduleSyncPoll();
+      } else {
+        this.stopFollowingSync();
+        this.toasts.error(this.t('battles.sync.failed'));
+      }
+      return;
+    }
+    if (this.destroyed) return;
+    if (!status.running) {
+      this.finishSync(status.last ?? null);
+      return;
+    }
+    this.syncRun.set(status.current ?? null);
+    if (Date.now() >= this.syncFollowUntil) {
+      this.stopFollowingSync();
+      this.toasts.info(this.t('battles.sync.stillRunning'));
+      return;
+    }
+    this.scheduleSyncPoll();
+  }
+
+  private finishSync(run: BattleRefreshRun | null): void {
+    this.stopFollowingSync();
+    this.refreshNow();
+    if (run?.error) {
+      this.toasts.error(this.t('battles.sync.finishedWithIssues', { error: run.error }));
+      return;
+    }
+    this.toasts.success(
+      this.t('battles.sync.finished', {
+        stored: run?.stored ?? 0,
+        refreshed: run?.refreshed ?? 0,
+        fights: run?.fights_seeded ?? 0,
+      }),
+    );
+  }
+
+  private stopFollowingSync(): void {
+    this.clearSyncPoll();
+    this.syncFollowing.set(false);
+    this.syncRun.set(null);
+  }
+
+  private syncPhaseLabel(phase: string): string {
+    return (SYNC_PHASES as readonly string[]).includes(phase)
+      ? this.t(`battles.sync.phase.${phase}` as TranslationKey)
+      : phase;
   }
 
   protected openRow(row: BattleListRow): void {
@@ -702,10 +958,9 @@ export class Battles {
     const isGuildTab = this.tab() === 'guild';
     const path = isGuildTab ? 'api/fights' : 'api/battles/me';
     const query = this.query();
+    // No `min_players` on the guild tab: a fight whose battles have no stored snapshot yet
+    // reports 0 players, and the filter used to hide those fights entirely.
     const params: Record<string, string | number> = { page, limit };
-    if (isGuildTab) {
-      params['min_players'] = 10;
-    }
     if (query.search.trim()) {
       params['search'] = query.search.trim();
     }
@@ -743,9 +998,8 @@ export class Battles {
         if (generation !== this.loadGeneration) return;
         this.battles.set(response.items);
         this.totalItems.set(response.total_items);
-        const scopeStats = await this.buildPersonalScopeStats(response.items);
-        if (generation !== this.loadGeneration) return;
-        this.scopeStats.set(scopeStats);
+        // The server sends the caller's own line with each battle: no request per battle.
+        this.scopeStats.set(buildPersonalScopeStats(response.items));
       }
     } catch (error) {
       if (generation !== this.loadGeneration) return;
@@ -760,34 +1014,5 @@ export class Battles {
 
   private emptyScopeStats(): BattleScopeStats {
     return emptyScopeStats();
-  }
-
-  private async buildPersonalScopeStats(
-    battles: readonly BattleSummary[],
-  ): Promise<BattleScopeStats> {
-    const link = await firstValueFrom(this.api.get<AlbionLinkStatus>('api/albion/link/me'));
-    const linkedName = link.albion_player_name?.toLowerCase();
-    if (!link.linked || !linkedName) return this.emptyScopeStats();
-
-    const details = await Promise.all(
-      battles.map((battle) =>
-        firstValueFrom(this.api.get<BattleDetail>(`api/battles/${battle.battle_id}`)),
-      ),
-    );
-
-    return details.reduce<BattleScopeStats>((stats, detail) => {
-      const player = detail.players.find(
-        (candidate) => candidate.name.toLowerCase() === linkedName,
-      );
-      if (!player) return stats;
-      return {
-        ...stats,
-        battles: stats.battles + 1,
-        players: stats.players + 1,
-        kills: stats.kills + player.kills,
-        deaths: stats.deaths + player.deaths,
-        fame: stats.fame + player.kill_fame,
-      };
-    }, this.emptyScopeStats());
   }
 }
