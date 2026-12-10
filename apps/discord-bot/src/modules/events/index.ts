@@ -69,6 +69,7 @@ import {
   flashReadyView,
   guildSelectView,
   joinedView,
+  siteSignupView,
   linkedView,
   listView,
   manageView,
@@ -147,6 +148,8 @@ async function finishJoin(
   build: { build_id: number; name: string } | null,
   guild: string,
 ): Promise<UiMessage> {
+  // A role/build select still open from before the website-only signup must not sign up either.
+  if (!isFlash(event)) return siteSignupView(ctx.ui, event, 'join');
   await participate(ctx.api, event.id, build?.build_id ?? null, guild, isFlash(event));
   await eventsRuntime()
     .addToThread(ctx.guildId, event.id, ctx.user.id)
@@ -155,9 +158,13 @@ async function finishJoin(
   return joinedView(ctx.ui, event, build?.name ?? null);
 }
 
-/** Partecipa / Join: the flash mass signs up at once; an organized event asks role then build. */
+/**
+ * Join (button, `/event join`, `/join`): a flash mass signs up at once; an organized event or call
+ * to arms is signed up for on the website only, so the member gets the link.
+ */
 async function startJoin(ctx: BaseCtx, eventId: number, buildQuery: string | null): Promise<UiMessage> {
   const event = await getEvent(ctx.api, eventId);
+  if (!isFlash(event)) return siteSignupView(ctx.ui, event, 'join');
   if (!open(event)) return note(ctx.ui, 'info', 'events.signup.closedTitle', {}, 'events.signup.closedBody');
   const choice = await guildChoice(ctx, eventId);
   if (choice.kind === 'none') return note(ctx.ui, 'warning', 'events.signup.noGuildTitle', {}, 'events.signup.noGuildBody');
@@ -187,6 +194,7 @@ async function startJoin(ctx: BaseCtx, eventId: number, buildQuery: string | nul
 
 async function doLeave(ctx: BaseCtx, eventId: number): Promise<UiMessage> {
   const event = await getEvent(ctx.api, eventId);
+  if (!isFlash(event)) return siteSignupView(ctx.ui, event, 'leave');
   const title = ctx.ui.plain(event.title, 200);
   if (!(event.participants ?? []).some((p) => p.discord_id === ctx.user.id)) {
     return note(ctx.ui, 'info', 'events.signup.notSignedTitle', { title }, 'events.signup.notSignedBody');

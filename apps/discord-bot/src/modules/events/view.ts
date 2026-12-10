@@ -243,6 +243,23 @@ export function joinedView(ui: Kit, event: EventDetail | EventView, buildName: s
   });
 }
 
+/**
+ * Organized events and calls to arms are signed up for, and left, on the website only: Join and
+ * Leave (old card buttons, `/event join|leave`, `/join`, `/leave`) answer with the link instead.
+ */
+export function siteSignupView(ui: Kit, event: EventDetail | EventView, action: 'join' | 'leave'): UiMessage {
+  const title = ui.plain(event.title, 200);
+  return ui.notice('info', {
+    title: ui.t(action === 'join' ? 'events.siteOnly.joinTitle' : 'events.siteOnly.leaveTitle', { title }),
+    body: ui.t(action === 'join' ? 'events.siteOnly.joinBody' : 'events.siteOnly.leaveBody'),
+    actions: [
+      ui.row(
+        ui.openOnSite(`/events/${event.id}`, action === 'join' ? `✅ ${ui.t('events.card.signupSite')}` : ui.t('events.siteOnly.leaveButton')),
+      ),
+    ],
+  });
+}
+
 export function buildMatchView(ui: Kit, query: string, kind: 'none' | 'ambiguous', names: readonly string[]): UiMessage {
   const builds = names.slice(0, 25).map((n) => `**${ui.plain(n, 60)}**`).join(', ') || '—';
   const vars = { query: ui.plain(query, 60), builds };

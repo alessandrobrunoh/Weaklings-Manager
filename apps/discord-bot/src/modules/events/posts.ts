@@ -1,5 +1,5 @@
 import type { APIComponentInContainer } from 'discord.js';
-import type { Kit, UiMessage } from '../../ui/index.js';
+import { gallery, type Kit, type UiMessage } from '../../ui/index.js';
 import {
   isFinal,
   isFlash,
@@ -112,12 +112,23 @@ export function rosterLines(kit: Kit, event: EventDetail): string[] {
   return lines;
 }
 
+/**
+ * The buttons of a card. Organized events and calls to arms are signed up for on the website
+ * only, so their cards carry the website link first and no Join/Leave; flash masses keep their
+ * Discord buttons.
+ */
 function cardButtons(ctx: PostContext, event: EventDetail) {
   const { kit, ids } = ctx;
   if (isFinal(event.status)) {
+    if (!isFlash(event)) {
+      return kit.row(
+        kit.button({ label: kit.t('events.card.roster'), customId: ids.roster(event.id) }),
+        kit.openOnSite(`/events/${event.id}`, kit.t('events.card.report')),
+      );
+    }
     return kit.row(
-      kit.button({ label: kit.t(isFlash(event) ? 'events.flashCard.join' : 'events.card.join'), customId: ids.join(event.id), tone: 'success', disabled: true }),
-      kit.button({ label: kit.t(isFlash(event) ? 'events.flashCard.leave' : 'events.card.leave'), customId: ids.leave(event.id), disabled: true }),
+      kit.button({ label: kit.t('events.flashCard.join'), customId: ids.join(event.id), tone: 'success', disabled: true }),
+      kit.button({ label: kit.t('events.flashCard.leave'), customId: ids.leave(event.id), disabled: true }),
       kit.openOnSite(`/events/${event.id}`, kit.t('events.card.report')),
     );
   }
@@ -129,11 +140,9 @@ function cardButtons(ctx: PostContext, event: EventDetail) {
     );
   }
   return kit.row(
-    kit.button({ label: kit.t('events.card.join'), customId: ids.join(event.id), tone: 'success' }),
-    kit.button({ label: kit.t('events.card.leave'), customId: ids.leave(event.id) }),
+    kit.openOnSite(`/events/${event.id}`, `✅ ${kit.t('events.card.signupSite')}`),
     kit.button({ label: kit.t('events.card.roster'), customId: ids.roster(event.id) }),
     ...(event.is_link ? [] : [kit.button({ label: kit.t('events.card.manage'), customId: ids.manage(event.id) })]),
-    kit.openOnSite(`/events/${event.id}`, kit.t('events.card.site')),
   );
 }
 
@@ -213,22 +222,51 @@ export function eventCard(ctx: PostContext, event: EventDetail, options: { ping?
   });
 }
 
+export interface AnnouncementOptions {
+  /** Attachment name of the banner (`modules/events/banner.ts`) sent with the message, if any. */
+  banner?: string | null;
+}
+
 /**
- * The announcement in the events channel: who is pinged, when, and a link to the signup thread
- * (added once the thread exists). A flash mass announces with its card, buttons included.
+ * The announcement in the events channel: the event's banner, its name linking to the signup
+ * thread (once the thread exists, else the website), the start date big, the countdown and how
+ * many signed up, then the website signup link. A flash mass announces with its card, buttons
+ * included.
  */
-export function announcement(ctx: PostContext, event: EventDetail, threadUrl?: string | null): UiMessage {
+export function announcement(
+  ctx: PostContext,
+  event: EventDetail,
+  threadUrl?: string | null,
+  options: AnnouncementOptions = {},
+): UiMessage {
   const { kit } = ctx;
   if (isFlash(event)) return flashCard(ctx, event, true);
   const roles = roleMentions(kit, event);
-  const details = detailsLine(kit, event, false);
+  const start = startTime(event);
+  const siteUrl = kit.deepLink(`/events/${event.id}`);
+  const signedUp = kit.t.plural('events.announce.signedUp', event.participants?.length ?? 0);
+  const head = [
+    kit.header(area(kit, event)),
+    ...(roles.line ? [roles.line] : []),
+    `## ${event.call_to_arms ? '📣' : '⚔️'} [${kit.plain(event.title, 200)}](${threadUrl ?? siteUrl})`,
+    `### 🕒 ${kit.ts(start, 'D')} · ${kit.ts(start, 't')}`,
+    `⏳ ${kit.ts(start, 'R')} · 👥 ${signedUp}`,
+    `-# ${kit.t('events.announce.mass', { time: kit.ts(massTime(event), 't') })} · ${detailsLine(kit, event, false)}`,
+  ];
+  const blocks: APIComponentInContainer[] = [];
+  if (options.banner) {
+    blocks.push(gallery([{ url: `attachment://${options.banner}`, description: kit.t('events.announce.banner', { title: kit.truncate(event.title, 200) }) }]));
+  }
+  blocks.push(kit.text(head.join('\n')), kit.separator());
   return kit.card({
     tone: event.call_to_arms ? 'error' : 'brand',
-    area: area(kit, event),
-    ping: roles.line || undefined,
-    title: kit.plain(event.title, 200),
-    body: `${whenLine(kit, event)} · ${kit.ts(startTime(event), 'R')}\n${details}`,
-    actions: threadUrl ? [kit.row(kit.linkButton(kit.t('events.card.joinThread'), threadUrl))] : undefined,
+    blocks,
+    actions: [
+      kit.row(
+        kit.linkButton(`✅ ${kit.t('events.card.signupSite')}`, siteUrl),
+        ...(threadUrl ? [kit.linkButton(kit.t('events.card.joinThread'), threadUrl)] : []),
+      ),
+    ],
     mentions: { roles: roles.ids },
   });
 }
@@ -368,9 +406,13 @@ export function asEdit(message: UiMessage): UiMessage & { content: null; embeds:
   return { ...message, content: null, embeds: [] };
 }
 
-/** Whether a posted message carries the signup buttons of `eventId` (old or new custom ids). */
-export function carriesSignupButton(components: unknown, eventId: number, joinId: string): boolean {
-  const ids = new Set([`event:join:${eventId}`, joinId]);
+/**
+ * Whether a posted message is the signup card of `eventId`: it carries one of the card's own
+ * buttons (`cardIds`: Join on flash and older cards, Roster on website-signup cards) or the
+ * pre-framework `event:join:` id.
+ */
+export function carriesSignupButton(components: unknown, eventId: number, cardIds: readonly string[]): boolean {
+  const ids = new Set([`event:join:${eventId}`, ...cardIds]);
   const visit = (node: unknown): boolean => {
     if (Array.isArray(node)) return node.some(visit);
     if (!node || typeof node !== 'object') return false;

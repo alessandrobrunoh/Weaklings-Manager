@@ -6,8 +6,24 @@
       "accent_color": 12951641,
       "components": [
         {
+          "type": 12,
+          "items": [
+            {
+              "media": {
+                "url": "attachment://event-42-0123456789.png"
+              },
+              "description": "Banner for Castle Fight"
+            }
+          ]
+        },
+        {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Organized event\n<@&700000000000000001>\n### Castle Fight\nMass <t:1893526200:f> · Starts <t:1893528000:t> · <t:1893528000:R>\nComposition **Main ZvZ** · Organized by Officer"
+          "content": "-# ⚔ Iron Wolves · Organized event\n<@&700000000000000001>\n## ⚔️ [Castle Fight](https://discord.com/channels/1/2)\n### 🕒 <t:1893528000:D> · <t:1893528000:t>\n⏳ <t:1893528000:R> · 👥 **3** signed up\n-# Mass at <t:1893526200:t> · Composition **Main ZvZ** · Organized by Officer"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -15,7 +31,13 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Sign up in the thread",
+              "label": "✅ Sign up on the website",
+              "url": "https://guild.example/events/42"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Roster in the thread",
               "url": "https://discord.com/channels/1/2"
             }
           ]
