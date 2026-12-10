@@ -48,7 +48,30 @@ describe('regear queue navigation', () => {
     fixture.destroy();
   });
 
-  it('offers approve and a reject menu for pending queue items to adjudicators', async () => {
+  it('lands an officer on the queue when no tab is given', async () => {
+    const params = new BehaviorSubject(convertToParamMap({}));
+    const get = vi.fn().mockReturnValue(of({ items: [], total_items: 0 }));
+    await TestBed.configureTestingModule({
+      imports: [Regears],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: params.value }, queryParamMap: params } },
+        { provide: ApiService, useValue: { get } },
+        { provide: AuthService, useValue: { hasPermission: (permission: string) => permission === 'regear.adjudicate', profile: () => null } },
+        { provide: ToastService, useValue: { error: vi.fn() } },
+        TranslateService,
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(Regears);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(get).toHaveBeenCalledWith('api/regear/deaths', expect.objectContaining({ global: true, status: 'pending' }));
+    expect(get).toHaveBeenCalledWith('api/regear/deaths', expect.objectContaining({ history: true, status: 'approved' }));
+    fixture.destroy();
+  });
+
+  it('shows pending queue items as cards with pay back and reject to adjudicators', async () => {
     const params = new BehaviorSubject(convertToParamMap({ tab: 'queue' }));
     const death = {
       id: 42,
@@ -98,9 +121,12 @@ describe('regear queue navigation', () => {
     fixture.detectChanges();
 
     expect(get).toHaveBeenCalledWith('api/regear/deaths', expect.objectContaining({ global: true, status: 'pending' }));
-    expect(fixture.nativeElement.textContent).toContain('Approve');
+    const card = fixture.nativeElement.querySelector('.rg-card') as HTMLElement;
+    expect(card.textContent).toContain('Pay back');
+    expect(card.textContent).toContain('Reject');
+    expect(card.querySelector('.rg-proof')?.textContent).toContain('Death verified');
     expect(fixture.nativeElement.querySelector('a[href="/regears/42"]')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('app-status-chip')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.rg-card .btn--primary').length).toBe(1);
     fixture.destroy();
   });
 });

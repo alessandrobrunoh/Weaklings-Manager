@@ -87,30 +87,39 @@ const SLOT_ORDER: readonly BuildSlot[] = [
     }
     .request-flow {
       display: grid;
-      gap: 1.5rem;
+      gap: 1.25rem;
       min-width: 0;
     }
     .step {
       display: grid;
-      gap: 0.625rem;
+      gap: 0.875rem;
       min-width: 0;
+      padding: clamp(1.25rem, 3vw, 1.75rem);
+      border-radius: var(--radius-panels, 1.25rem);
+      background: var(--color-surface);
     }
     .step__head {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.75rem;
+    }
+    .step__title {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--color-text);
     }
     .step__num {
       display: inline-grid;
       flex-shrink: 0;
       place-items: center;
-      width: 1.5rem;
-      height: 1.5rem;
-      border: 1px solid var(--color-border-strong);
+      width: 1.75rem;
+      height: 1.75rem;
       border-radius: var(--radius-full);
+      background: var(--color-surface-2);
       color: var(--color-text-secondary);
-      font-size: var(--ui-text-xs);
-      font-weight: 600;
+      font-size: var(--ui-text-sm);
+      font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
     .option-group {
@@ -127,10 +136,10 @@ const SLOT_ORDER: readonly BuildSlot[] = [
       align-items: flex-start;
       gap: 0.625rem;
       min-width: 0;
-      padding: 0.75rem 0.875rem;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-cards);
-      background: var(--color-surface);
+      padding: 0.875rem 1rem;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md, 0.75rem);
+      background: var(--color-surface-2);
       cursor: pointer;
       transition:
         border-color var(--motion-fast),
@@ -232,7 +241,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
           <section class="step" aria-labelledby="regear-step-event">
             <div class="step__head">
               <span class="step__num" aria-hidden="true">1</span>
-              <h2 id="regear-step-event" class="section-title section-title--sm">{{ t('regears.newRequest.step.event') }}</h2>
+              <h2 id="regear-step-event" class="step__title">{{ t('regears.newRequest.step.event') }}</h2>
             </div>
             <p class="hint">{{ t('regears.newRequest.step.eventHint') }}</p>
             <fieldset class="option-group">
@@ -262,7 +271,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
             <section class="step" aria-labelledby="regear-step-build">
               <div class="step__head">
                 <span class="step__num" aria-hidden="true">2</span>
-                <h2 id="regear-step-build" class="section-title section-title--sm">{{ t('regears.newRequest.step.build') }}</h2>
+                <h2 id="regear-step-build" class="step__title">{{ t('regears.newRequest.step.build') }}</h2>
               </div>
               @if (event.comp_builds.length > 1) {
                 <p class="hint">{{ t('regears.newRequest.step.buildHint') }}</p>
@@ -304,7 +313,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
               <section class="step" aria-labelledby="regear-step-overrides">
                 <div class="step__head">
                   <span class="step__num" aria-hidden="true">3</span>
-                  <h2 id="regear-step-overrides" class="section-title section-title--sm">{{ t('regears.newRequest.step.overrides') }}</h2>
+                  <h2 id="regear-step-overrides" class="step__title">{{ t('regears.newRequest.step.overrides') }}</h2>
                 </div>
                 <p class="hint">{{ t('regears.newRequest.step.overridesHint') }}</p>
                 <p class="hint" aria-live="polite">
@@ -344,7 +353,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
               <section class="step" aria-labelledby="regear-step-review">
                 <div class="step__head">
                   <span class="step__num" aria-hidden="true">4</span>
-                  <h2 id="regear-step-review" class="section-title section-title--sm">{{ t('regears.newRequest.step.review') }}</h2>
+                  <h2 id="regear-step-review" class="step__title">{{ t('regears.newRequest.step.review') }}</h2>
                 </div>
                 <p class="hint">{{ t('regears.newRequest.step.reviewHint') }}</p>
                 <dl class="review-list">
@@ -388,7 +397,7 @@ const SLOT_ORDER: readonly BuildSlot[] = [
         </p>
       }
       <div dialogFooter class="flex justify-end gap-2">
-        <button type="button" class="btn btn--outline btn--sm" (click)="confirmOpen.set(false)">
+        <button type="button" class="btn btn--ghost btn--sm" (click)="confirmOpen.set(false)">
           {{ t('common.cancel') }}
         </button>
         <button

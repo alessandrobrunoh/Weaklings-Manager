@@ -122,15 +122,17 @@ describe('Bank withdrawal credit selection', () => {
     fixture.destroy();
   });
 
-  it('shows balances in the summary band and keeps a single primary action in the header', () => {
-    expect(fixture.nativeElement.querySelector('app-summary-band')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('.kpi-card')).toBeNull();
-    expect(fixture.nativeElement.querySelectorAll('app-page-header .btn--primary').length).toBe(1);
+  it('shows the ready balance with a single primary action on the page', () => {
+    const hero = fixture.nativeElement.querySelector('.wallet-hero') as HTMLElement;
+    expect(hero.textContent).toContain('Ready to withdraw');
+    expect(hero.textContent).toContain('2,906,418');
+    expect(fixture.nativeElement.querySelectorAll('.btn--primary').length).toBe(1);
+    expect(fixture.nativeElement.querySelector('.wallet-pending')).toBeNull();
   });
 
   it('requests only selected credits that fit the net balance', async () => {
     const requestButton = [...fixture.nativeElement.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Request withdrawal'),
+      button.textContent?.includes('Withdraw silver'),
     ) as HTMLButtonElement;
     requestButton.click();
     fixture.detectChanges();
@@ -198,7 +200,7 @@ describe('Bank withdrawal credit selection', () => {
     fixture.detectChanges();
 
     const requestButton = [...fixture.nativeElement.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Request withdrawal'),
+      button.textContent?.includes('Withdraw silver'),
     ) as HTMLButtonElement;
     requestButton.click();
     fixture.detectChanges();
