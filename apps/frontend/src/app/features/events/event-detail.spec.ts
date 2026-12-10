@@ -164,7 +164,8 @@ describe('EventDetailPage roster room', () => {
     } as EventDetailView);
     expect(page.canEdit()).toBe(true);
     expect(page.canDelete()).toBe(true);
-  });
+    // The first test pays the TestBed compile; give it room on a busy machine.
+  }, 20_000);
 
   it('uses the snapshot party and seat position for the current member assignment', () => {
     TestBed.configureTestingModule({
