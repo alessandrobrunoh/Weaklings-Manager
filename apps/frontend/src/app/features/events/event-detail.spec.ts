@@ -717,7 +717,6 @@ interface EventDetailGuildAttributionAccess {
   onSplitSelected(option: { id: number }): Promise<void>;
   performUnlinkSplit(splitId: number): Promise<void>;
   readonly joinError: WritableSignal<string | null>;
-  readonly showJoinConfirm: WritableSignal<boolean>;
   readonly draftPrimaryBuildId: WritableSignal<string>;
   readonly draftSecondaryBuildId: WritableSignal<string>;
   readonly fillValue: string;
@@ -726,14 +725,13 @@ interface EventDetailGuildAttributionAccess {
   toggleJoinForm(): void;
   loadParticipationGuilds(): Promise<void>;
   onJoinSubmit(submit: SubmitEvent): Promise<void>;
-  confirmJoin(): Promise<void>;
 }
 
 describe('EventDetailPage guild attribution', () => {
   const submitEvent = { preventDefault: () => undefined } as SubmitEvent;
 
-  // The join flow opens `<app-dialog>`, whose open-state effect calls the native
-  // `showModal()`; the test DOM lacks it, so stub it the same way `dialog.spec.ts` does.
+  // The page still hosts `<app-dialog>`s (edit, battles, structure), whose open-state effect
+  // calls the native `showModal()`; the test DOM lacks it, so stub it like `dialog.spec.ts`.
   beforeEach(() => {
     if (typeof HTMLDialogElement === 'undefined') return;
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -826,8 +824,6 @@ describe('EventDetailPage guild attribution', () => {
 
     page.draftPrimaryBuildId.set('7');
     await page.onJoinSubmit(submitEvent);
-    expect(page.showJoinConfirm()).toBe(true);
-    await page.confirmJoin();
 
     expect(post).toHaveBeenCalledWith('api/events/5/participate', expect.anything());
   });
@@ -858,7 +854,6 @@ describe('EventDetailPage guild attribution', () => {
 
     page.draftPrimaryBuildId.set('7');
     await page.onJoinSubmit(submitEvent);
-    await page.confirmJoin();
 
     expect(post).toHaveBeenCalledWith(
       'api/events/5/participate?guild_tenant_id=g1',
@@ -883,14 +878,12 @@ describe('EventDetailPage guild attribution', () => {
 
     page.draftPrimaryBuildId.set('7');
     await page.onJoinSubmit(submitEvent);
-    expect(page.showJoinConfirm()).toBe(false);
+    expect(post).not.toHaveBeenCalled();
     expect(page.joinError()).toBe('events.detail.join_guild_required');
 
     page.selectedGuildTenantId.set('g2');
     page.joinError.set(null);
     await page.onJoinSubmit(submitEvent);
-    expect(page.showJoinConfirm()).toBe(true);
-    await page.confirmJoin();
 
     expect(post).toHaveBeenCalledWith(
       'api/events/5/participate?guild_tenant_id=g2',
@@ -979,27 +972,27 @@ describe('EventDetailPage guild attribution', () => {
     });
 
     it('refuses a blocked primary or secondary build but always accepts Fill', async () => {
-      const { page } = createPage({ tenantKind: 'guild', signupOptions: signupOptions(true) });
+      const { page, post } = createPage({ tenantKind: 'guild', signupOptions: signupOptions(true) });
       page.toggleJoinForm();
       await vi.waitFor(() => expect(page.buildBlockReason(8)).not.toBeNull());
 
       page.draftPrimaryBuildId.set('8');
       await page.onJoinSubmit(submitEvent);
-      expect(page.showJoinConfirm()).toBe(false);
+      expect(post).not.toHaveBeenCalled();
       expect(page.joinError()).toBe('events.detail.build_not_declared');
 
       page.joinError.set(null);
       page.draftPrimaryBuildId.set('7');
       page.draftSecondaryBuildId.set('9');
       await page.onJoinSubmit(submitEvent);
-      expect(page.showJoinConfirm()).toBe(false);
+      expect(post).not.toHaveBeenCalled();
       expect(page.joinError()).toBe('events.detail.build_locked');
 
       page.joinError.set(null);
       page.draftPrimaryBuildId.set(page.fillValue);
       page.draftSecondaryBuildId.set('');
       await page.onJoinSubmit(submitEvent);
-      expect(page.showJoinConfirm()).toBe(true);
+      expect(post).toHaveBeenCalledWith('api/events/5/participate', expect.anything());
     });
 
     it('nudges a member who declared nothing towards My weapons', async () => {

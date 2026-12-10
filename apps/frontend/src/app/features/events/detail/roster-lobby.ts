@@ -63,6 +63,29 @@ export function compareSeatsByRole(left: EventRosterSeat, right: EventRosterSeat
   return roleRank(left.role) - roleRank(right.role) || left.position - right.position;
 }
 
+/** A run of seats sharing one role, as one party column lists them under a role label. */
+export interface SeatRoleGroup {
+  readonly role: string;
+  readonly seats: readonly EventRosterSeat[];
+}
+
+/**
+ * Splits seats (already ordered, e.g. with {@link compareSeatsByRole}) into consecutive runs of
+ * the same role, keeping their order.
+ */
+export function groupConsecutiveByRole(seats: readonly EventRosterSeat[]): SeatRoleGroup[] {
+  const groups: { role: string; seats: EventRosterSeat[] }[] = [];
+  for (const seat of seats) {
+    const last = groups[groups.length - 1];
+    if (last && last.role === seat.role) {
+      last.seats.push(seat);
+    } else {
+      groups.push({ role: seat.role, seats: [seat] });
+    }
+  }
+  return groups;
+}
+
 /** Every seat of one build, across all parties. */
 export interface LobbyBuildGroup {
   readonly buildId: number;
