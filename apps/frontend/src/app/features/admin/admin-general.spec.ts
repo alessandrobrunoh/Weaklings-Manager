@@ -50,12 +50,21 @@ describe('AdminGeneral', () => {
         {
           provide: ApiService,
           useValue: {
-            get: () => of({ primary: '#dc2626', secondary: null, tertiary: null }),
+            get: (path: string) =>
+              path === 'api/admin/settings'
+                ? of({ discord_locale: 'it', discord_event_timezone: 'Europe/Rome' })
+                : of({ primary: '#dc2626', secondary: null, tertiary: null }),
             put,
           },
         },
         { provide: BrandingService, useValue: branding },
-        { provide: AuthService, useValue: { profile: signal({ tenant_name: 'Weaklings' }) } },
+        {
+          provide: AuthService,
+          useValue: {
+            profile: signal({ tenant_id: 't1', tenant_name: 'Weaklings' }),
+            myTenants: () => Promise.resolve([{ id: 't1', name: 'Weaklings', slug: 'w', icon_hash: 'abc' }]),
+          },
+        },
         { provide: ToastService, useValue: toasts },
         { provide: TranslateService, useValue: { t: (key: string) => key } },
       ],
@@ -73,6 +82,30 @@ describe('AdminGeneral', () => {
   it('loads the saved colours into the form', () => {
     expect(hexInputs()[0].value).toBe('#dc2626');
     expect(hexInputs()[1].value).toBe('');
+  });
+
+  it('shows the Discord server icon as the guild logo and the guild name', () => {
+    const img = host().querySelector<HTMLImageElement>('.logo-card img');
+    expect(img?.getAttribute('src')).toBe('https://cdn.discordapp.com/icons/t1/abc.png?size=128');
+    expect(host().textContent).toContain('Weaklings');
+  });
+
+  it('saves only the language and time zone when only they changed', async () => {
+    put.mockReturnValue(of({ discord_locale: 'en', discord_event_timezone: 'Europe/Rome' }));
+    const component = fixture.componentInstance as unknown as { setLocale(value: string): void };
+    component.setLocale('en');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(saveButton()?.disabled).toBe(false);
+
+    await submit();
+
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledWith('api/admin/settings', {
+      discord_locale: 'en',
+      discord_event_timezone: 'Europe/Rome',
+    });
+    expect(host().textContent).toContain('admin.general.stateSaved');
   });
 
   it('labels every colour input and marks the section as affecting members', () => {

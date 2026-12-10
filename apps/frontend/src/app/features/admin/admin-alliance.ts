@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -25,14 +24,15 @@ import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { type SummaryItem, SummaryBand } from '../../shared/components/summary-band/summary-band';
 import { roleSelectOptions } from '../../shared/discord/discord-options';
+import { ADMIN_SETTINGS_STYLES } from './admin-settings.styles';
 
 /** A destructive or consequential action waiting for confirmation in a dialog. */
 type PendingAction =
@@ -41,14 +41,39 @@ type PendingAction =
   | { readonly kind: 'reinvite'; readonly guildId: string; readonly name: string };
 
 /**
- * Alliance settings. Sections: what this Discord's alliance is, who is in it (with pending
- * invites counted), and what is shared (the Discord roles and pings the alliance uses).
- * Linking, leaving and re-inviting happen in dialogs; the header carries one primary action.
+ * Alliance settings. A status banner (which alliance, where this guild stands), the member guilds
+ * table (with pending invites counted in its heading) and what is shared (the Discord roles and
+ * pings the alliance uses), as setting rows. Linking, leaving and re-inviting happen in dialogs;
+ * the header carries one primary action.
  */
 @Component({
   selector: 'app-admin-alliance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
+  styles: [
+    ADMIN_SETTINGS_STYLES,
+    `
+      .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+      }
+      .banner__fact {
+        display: inline-flex;
+        flex-shrink: 0;
+      }
+      .members-table {
+        margin-bottom: 1rem;
+      }
+      .guild-name {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        color: var(--color-text);
+      }
+    `,
+  ],
   imports: [
     Checkbox,
     ChoiceGroup,
@@ -58,13 +83,13 @@ type PendingAction =
     EmptyState,
     ErrorState,
     FilterBar,
+    Icon,
     Loading,
     Menu,
     PageHeader,
     PageStack,
     SearchableSelect,
     StatusChip,
-    SummaryBand,
   ],
   template: `
     <app-page-header
@@ -73,14 +98,29 @@ type PendingAction =
       [menuItems]="menuItems()"
       (menuSelect)="onMenu($event)"
     >
-      <div pageActions>
+      <div pageActions class="header-actions">
         @if (canAccept()) {
           <button type="button" class="btn btn--primary" (click)="acceptInvite()" [disabled]="saving()">
+            <app-icon name="check" size="1.125rem" />
             {{ t('admin.alliance.accept') }}
           </button>
         } @else if (needsSetup()) {
           <button type="button" class="btn btn--primary" (click)="openSetup()" [disabled]="saving()">
+            <app-icon name="link" size="1.125rem" />
             {{ t('admin.alliance.setup') }}
+          </button>
+        }
+        @if (!loading() && !loadFailed()) {
+          <!-- One primary per screen: Save steps down to soft while accept or link is offered. -->
+          <button
+            type="submit"
+            form="alliance-settings-form"
+            class="btn"
+            [class.btn--primary]="!canAccept() && !needsSetup()"
+            [class.btn--soft]="canAccept() || needsSetup()"
+            [disabled]="saving()"
+          >
+            {{ t('admin.discord.save') }}
           </button>
         }
       </div>
@@ -92,44 +132,51 @@ type PendingAction =
       } @else if (loadFailed()) {
         <app-error-state [retryLabel]="t('common.retry')" (retry)="load()" />
       } @else {
-        <section class="card p-4" aria-labelledby="alliance-about-heading">
-          <h2 id="alliance-about-heading" class="section-title">{{ t('admin.alliance.about') }}</h2>
-          <p class="mt-1 text-sm">{{ statusCopy() }}</p>
-          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-            <div class="min-w-0">
-              <dt class="hint">{{ t('admin.alliance.title') }}</dt>
-              <dd class="truncate">{{ context()?.alliance_name || t('common.none') }}</dd>
-            </div>
-            @if (context()?.kind === 'guild' && context()?.membership_status) {
-              <div>
-                <dt class="hint">{{ t('admin.alliance.yourStatus') }}</dt>
-                <dd class="mt-0.5">
-                  <app-status-chip [value]="context()!.membership_status!" [label]="statusLabel(context()!.membership_status!)" />
-                </dd>
-              </div>
-            }
-            @if (isAlliance()) {
-              <div>
-                <dt class="hint">{{ t('admin.alliance.albionLink') }}</dt>
-                <dd>{{ context()?.albion_alliance_id ? t('admin.alliance.linked') : t('admin.alliance.notLinked') }}</dd>
-              </div>
-            }
-          </dl>
+        <section class="banner banner--info" aria-labelledby="alliance-about-heading">
+          <h2 id="alliance-about-heading" class="sr-only">{{ t('admin.alliance.about') }}</h2>
+          <app-icon class="banner__icon" name="shield" size="1.375rem" />
+          <div class="banner__body">
+            <p class="banner__title">{{ context()?.alliance_name || t('admin.alliance.title') }}</p>
+            <p class="banner__text">{{ statusCopy() }}</p>
+          </div>
+          @if (context()?.kind === 'guild' && context()?.membership_status) {
+            <span class="banner__fact">
+              <span class="sr-only">{{ t('admin.alliance.yourStatus') }}:</span>
+              <app-status-chip [value]="context()!.membership_status!" [label]="statusLabel(context()!.membership_status!)" />
+            </span>
+          }
+          @if (isAlliance()) {
+            <span class="banner__fact">
+              <span class="sr-only">{{ t('admin.alliance.albionLink') }}:</span>
+              <app-status-chip
+                [value]="context()?.albion_alliance_id ? 'linked' : 'not_linked'"
+                [toneOverride]="context()?.albion_alliance_id ? 'success' : 'warning'"
+                [label]="context()?.albion_alliance_id ? t('admin.alliance.linked') : t('admin.alliance.notLinked')"
+              />
+            </span>
+          }
         </section>
 
-        <form class="grid gap-4" data-testid="alliance-settings-form" (submit)="save($event)">
+        <form id="alliance-settings-form" class="grid gap-[var(--page-gap,2rem)]" data-testid="alliance-settings-form" (submit)="save($event)">
           @if (isAlliance() || members().length > 0) {
-            <section class="card p-4" aria-labelledby="alliance-members-heading">
-              <h2 id="alliance-members-heading" class="section-title">{{ t('admin.alliance.members') }}</h2>
-              <p class="hint mt-1 max-w-2xl">
-                {{ isAlliance() ? t('admin.alliance.memberRolesHint') : t('admin.alliance.membersHint') }}
-              </p>
+            <section class="set-card" aria-labelledby="alliance-members-heading">
+              <div class="set-head">
+                <div>
+                  <h2 id="alliance-members-heading" class="set-head__title">{{ t('admin.alliance.members') }}</h2>
+                  <p class="set-head__hint">
+                    {{ isAlliance() ? t('admin.alliance.memberRolesHint') : t('admin.alliance.membersHint') }}
+                  </p>
+                </div>
+                @if (pendingCount() > 0) {
+                  <span class="chip chip--warning" [title]="t('admin.alliance.statPendingHint')">
+                    {{ t('admin.alliance.statPending') }}: {{ pendingCount() }}
+                  </span>
+                }
+              </div>
 
               @if (members().length > 0) {
-                <app-summary-band class="mt-3 block" [items]="summaryItems()" [ariaLabel]="t('admin.alliance.members')" />
-
                 <app-data-table
-                  class="mt-3 block"
+                  class="members-table block"
                   [columns]="memberColumns()"
                   [rows]="members()"
                   [trackBy]="trackMember"
@@ -139,7 +186,12 @@ type PendingAction =
                   mobileLayout="stack"
                 >
                   <ng-template dataTableCell="name" let-row>
-                    <span class="font-medium">{{ row.name }}</span>
+                    <span class="guild-name">
+                      <span class="font-semibold">{{ row.name }}</span>
+                      @if (isOwnGuild(row)) {
+                        <span class="chip chip--neutral">{{ t('admin.alliance.thisGuild') }}</span>
+                      }
+                    </span>
                   </ng-template>
                   <ng-template dataTableCell="status" let-row>
                     <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" />
@@ -170,53 +222,60 @@ type PendingAction =
                   </ng-template>
                 </app-data-table>
               } @else {
-                <app-empty-state class="mt-3 block" compact [message]="t('admin.alliance.membersEmpty')" />
+                <app-empty-state class="mb-4 block" compact [message]="t('admin.alliance.membersEmpty')" />
               }
             </section>
           }
 
-          <section class="card p-4" aria-labelledby="alliance-shared-heading">
-            <h2 id="alliance-shared-heading" class="section-title">{{ t('admin.alliance.sharedTitle') }}</h2>
-            <p class="hint mt-1 max-w-2xl">{{ t('admin.alliance.sharedHint') }}</p>
-
-            <div class="mt-4 grid max-w-md gap-1">
-              @if (isAlliance()) {
-                <span class="label">{{ t('admin.alliance.eventRole') }}</span>
-                <app-searchable-select
-                  [options]="roleOptions(eventRoleDraft())"
-                  [value]="eventRoleDraft()"
-                  [emptyLabel]="t('admin.allianceRole.disabled')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.alliance.eventRole')"
-                  (valueChange)="eventRoleDraft.set($event)"
-                />
-                <span class="hint">{{ t('admin.alliance.eventRoleHint') }}</span>
-              } @else {
-                <span class="label">{{ t('admin.allianceRole.title') }}</span>
-                <app-searchable-select
-                  [options]="roleOptions(allianceRoleDraft())"
-                  [value]="allianceRoleDraft()"
-                  [emptyLabel]="t('admin.allianceRole.disabled')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.allianceRole.title')"
-                  (valueChange)="allianceRoleDraft.set($event)"
-                />
-                <span class="hint">{{ allianceRoleHint() }}</span>
-                <span class="hint">{{ t('admin.allianceRole.roleHint') }}</span>
-              }
+          <section class="set-card" aria-labelledby="alliance-shared-heading">
+            <div class="set-head">
+              <div>
+                <h2 id="alliance-shared-heading" class="set-head__title">{{ t('admin.alliance.sharedTitle') }}</h2>
+                <p class="set-head__hint">{{ t('admin.alliance.sharedHint') }}</p>
+              </div>
             </div>
-
-            <div class="mt-4 flex justify-end">
-              <button type="submit" class="btn btn--primary" [disabled]="saving()">
-                {{ t('admin.discord.save') }}
-              </button>
-            </div>
+            @if (isAlliance()) {
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.alliance.eventRole') }}</span>
+                  <p class="set-row__hint">{{ t('admin.alliance.eventRoleHint') }}</p>
+                </div>
+                <div class="set-row__control">
+                  <app-searchable-select
+                    [options]="roleOptions(eventRoleDraft())"
+                    [value]="eventRoleDraft()"
+                    [emptyLabel]="t('admin.allianceRole.disabled')"
+                    [searchPlaceholder]="t('common.search')"
+                    [noMatchesLabel]="t('picker.noMatches')"
+                    [emptyOptionsLabel]="t('picker.empty')"
+                    [loading]="catalogLoading()"
+                    [ariaLabel]="t('admin.alliance.eventRole')"
+                    (valueChange)="eventRoleDraft.set($event)"
+                  />
+                </div>
+              </div>
+            } @else {
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.allianceRole.title') }}</span>
+                  <p class="set-row__hint">{{ allianceRoleHint() }}</p>
+                  <p class="set-row__hint">{{ t('admin.allianceRole.roleHint') }}</p>
+                </div>
+                <div class="set-row__control">
+                  <app-searchable-select
+                    [options]="roleOptions(allianceRoleDraft())"
+                    [value]="allianceRoleDraft()"
+                    [emptyLabel]="t('admin.allianceRole.disabled')"
+                    [searchPlaceholder]="t('common.search')"
+                    [noMatchesLabel]="t('picker.noMatches')"
+                    [emptyOptionsLabel]="t('picker.empty')"
+                    [loading]="catalogLoading()"
+                    [ariaLabel]="t('admin.allianceRole.title')"
+                    (valueChange)="allianceRoleDraft.set($event)"
+                  />
+                </div>
+              </div>
+            }
           </section>
         </form>
       }
@@ -263,7 +322,7 @@ type PendingAction =
         </div>
 
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="closeSetup()">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="closeSetup()">{{ t('common.cancel') }}</button>
           <button
             type="submit"
             class="btn btn--primary"
@@ -280,7 +339,7 @@ type PendingAction =
       <app-dialog size="sm" [title]="t(actionTitleKey(action))" (closed)="cancelAction()">
         <p class="text-sm">{{ actionBody(action) }}</p>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="cancelAction()">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="cancelAction()">{{ t('common.cancel') }}</button>
           <button
             type="button"
             class="btn"
@@ -339,22 +398,10 @@ export class AdminAlliance {
     ),
   );
 
-  protected readonly summaryItems = computed<SummaryItem[]>(() => {
-    const members = this.members();
-    const count = (status: AllianceMember['status']) =>
-      members.filter((member) => member.status === status).length;
-    const pending = count('pending');
-    return [
-      { label: this.t('admin.alliance.statActive'), value: count('active') },
-      {
-        label: this.t('admin.alliance.statPending'),
-        value: pending,
-        hint: this.t('admin.alliance.statPendingHint'),
-        tone: pending > 0 ? 'warning' : 'default',
-      },
-      { label: this.t('admin.alliance.statLeft'), value: count('left') },
-    ];
-  });
+  /** Invites guild owners still have to accept, counted in the members heading. */
+  protected readonly pendingCount = computed(
+    () => this.members().filter((member) => member.status === 'pending').length,
+  );
 
   protected readonly memberColumns = computed<readonly DataTableColumn<AllianceMember>[]>(() => {
     const columns: DataTableColumn<AllianceMember>[] = [
@@ -403,6 +450,10 @@ export class AdminAlliance {
 
   protected roleOptions(selectedId: string) {
     return roleSelectOptions(this.roles(), selectedId);
+  }
+
+  protected isOwnGuild(member: AllianceMember): boolean {
+    return member.guild_tenant_id === this.auth.profile()?.tenant_id;
   }
 
   protected memberRoleDraft(guildTenantId: string): string {
