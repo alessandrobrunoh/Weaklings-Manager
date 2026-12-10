@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -20,7 +19,6 @@ import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { channelSelectOptions, roleSelectOptions } from '../../shared/discord/discord-options';
 
 interface ApplicationsDraft {
@@ -298,45 +296,241 @@ const MESSAGE_GROUPS: readonly MessageGroup[] = [
   },
 ];
 
-/** Open/closed switch for the Discord applications panel. */
-const STATUS_TABS = ['open', 'closed'] as const;
-type StatusTab = (typeof STATUS_TABS)[number];
+/** One Discord channel or role picker in the Recruitment card. */
+interface PickerRow {
+  readonly field: keyof ApplicationsDraft;
+  readonly kind: 'channel' | 'role';
+  readonly labelKey: TranslationKey;
+  readonly hintKey: TranslationKey;
+  /** Label of the empty choice; the status role's empty choice pings @everyone. */
+  readonly emptyKey: TranslationKey;
+}
+
+/** Recruitment pickers, in the order an admin sets the flow up. */
+const PICKER_ROWS: readonly PickerRow[] = [
+  {
+    field: 'discord_applications_channel_id',
+    kind: 'channel',
+    labelKey: 'admin.applications.panelChannel',
+    hintKey: 'admin.applications.panelChannelHint',
+    emptyKey: 'admin.applications.placeholder',
+  },
+  {
+    field: 'discord_applications_manage_role_id',
+    kind: 'role',
+    labelKey: 'admin.applications.manageRole',
+    hintKey: 'admin.applications.manageRoleHint',
+    emptyKey: 'admin.applications.placeholder',
+  },
+  {
+    field: 'discord_applications_accepted_role_id',
+    kind: 'role',
+    labelKey: 'admin.applications.acceptedRole',
+    hintKey: 'admin.applications.acceptedRoleHint',
+    emptyKey: 'admin.applications.placeholder',
+  },
+  {
+    field: 'discord_tickets_archive_channel_id',
+    kind: 'channel',
+    labelKey: 'admin.applications.archiveCategory',
+    hintKey: 'admin.applications.archiveHint',
+    emptyKey: 'admin.applications.placeholder',
+  },
+  {
+    field: 'discord_applications_status_channel_id',
+    kind: 'channel',
+    labelKey: 'admin.applications.statusChannel',
+    hintKey: 'admin.applications.statusChannelHint',
+    emptyKey: 'admin.applications.placeholder',
+  },
+  {
+    field: 'discord_applications_status_role_id',
+    kind: 'role',
+    labelKey: 'admin.applications.statusRole',
+    hintKey: 'admin.applications.statusRoleHint',
+    emptyKey: 'admin.applications.statusRoleEveryone',
+  },
+];
 
 /**
- * Discord applications panel: open/closed state, channels, roles, and bot copy.
+ * Discord applications: whether recruitment is open, where the panel lives and who reviews, the
+ * public panel card, and the bot's copy (one collapsible group per message). Everything saves
+ * with the one primary action. There is no applicant queue or question editor: the backend has
+ * no list endpoint for applications. The shell draws the admin sidebar around this page.
  */
 @Component({
   selector: 'app-admin-applications',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Loading, PageHeader, PageStack, SearchableSelect, Tabs],
-  styles: [COMPACT_FEATURE_STYLES, `
-    .status-card {
+  imports: [Loading, PageHeader, PageStack, SearchableSelect],
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+
+    .apps-card {
+      display: grid;
+      gap: 0.25rem;
+      padding: 1.5rem;
+      border-radius: var(--radius-2xl, 20px);
+      background: var(--color-surface);
+    }
+    @media (max-width: 40rem) {
+      .apps-card {
+        padding: 1.125rem;
+      }
+    }
+    .apps-card__title {
+      margin: 0;
+      color: var(--color-text);
+      font-size: var(--ui-text-lg, 18px);
+      font-weight: 700;
+    }
+    .apps-card__hint {
+      margin: 0 0 0.75rem;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+    }
+
+    .setting-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
+      align-items: center;
+      gap: 0.5rem 1.5rem;
+      padding: 1rem 0;
+      border-top: 1px solid var(--color-border);
+    }
+    .setting-row:first-of-type {
+      border-top: 0;
+    }
+    .setting-row--switch {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    @media (max-width: 40rem) {
+      .setting-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .setting-row--switch {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+    }
+    .setting-row__label {
+      display: block;
+      color: var(--color-text);
+      font-size: var(--ui-text-md, 15px);
+      font-weight: 600;
+    }
+    .setting-row__hint {
+      display: block;
+      margin-top: 0.125rem;
+      color: var(--color-text-secondary);
+      font-size: 0.8125rem;
+    }
+    .setting-row__warning {
+      grid-column: 1 / -1;
+      margin: 0;
+      padding: 0.75rem;
+      border-radius: var(--radius-lg, 10px);
+      background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+      color: var(--color-text);
+      font-size: var(--ui-text-sm, 14px);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-flex;
+      width: 2.75rem;
+      height: 1.5rem;
+      flex-shrink: 0;
+    }
+    .switch input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .switch__track {
+      width: 100%;
+      height: 100%;
+      border-radius: var(--radius-pills, 999px);
+      background: var(--color-surface-3, var(--color-border));
+      transition: background-color 150ms ease;
+    }
+    .switch__track::after {
+      content: '';
+      position: absolute;
+      top: 0.1875rem;
+      left: 0.1875rem;
+      width: 1.125rem;
+      height: 1.125rem;
+      border-radius: 50%;
+      background: var(--color-text);
+      transition: transform 150ms ease;
+    }
+    .switch input:checked + .switch__track {
+      background: var(--color-primary);
+    }
+    .switch input:checked + .switch__track::after {
+      transform: translateX(1.25rem);
+    }
+    .switch input:focus-visible + .switch__track {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .switch__track,
+      .switch__track::after {
+        transition: none;
+      }
+    }
+
+    .message-group {
+      border-top: 1px solid var(--color-border);
+    }
+    .message-group:first-of-type {
+      border-top: 0;
+    }
+    .message-group summary {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-    }
-    .message-group {
-      margin: 0;
-      padding: 1rem;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-cards);
-      background: var(--color-surface-2);
-    }
-    .message-group legend {
-      padding-inline: 0.375rem;
+      padding: 0.875rem 0;
       color: var(--color-text);
-      font-size: var(--ui-text-sm);
+      font-size: var(--ui-text-md, 15px);
       font-weight: 600;
+      cursor: pointer;
+      list-style: none;
     }
-  `],
+    .message-group summary::-webkit-details-marker {
+      display: none;
+    }
+    .message-group summary::after {
+      content: '+';
+      color: var(--color-text-secondary);
+      font-weight: 500;
+    }
+    .message-group[open] summary::after {
+      content: '−';
+    }
+    .message-group summary:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .message-group__fields {
+      display: grid;
+      gap: 1rem;
+      padding-bottom: 1rem;
+    }
+  `,
   template: `
     <form (submit)="save($event)">
       <app-page-header
         [title]="t('admin.applications.title')"
-        [subtitle]="t('admin.applications.hint')"
-        [badge]="loaded() ? (isOpen() ? t('admin.applications.open') : t('admin.applications.closed')) : undefined"
+        [subtitle]="t('admin.applications.subtitle')"
       >
         @if (loaded()) {
           <button type="submit" class="btn btn--primary" [disabled]="saving()">
@@ -349,156 +543,60 @@ type StatusTab = (typeof STATUS_TABS)[number];
         @if (loading()) {
           <app-loading variant="detail" [label]="t('common.loading')" />
         } @else {
-          <section class="card">
-            <div class="status-card">
-              <div class="min-w-0">
-                <h2 class="section-title">{{ t('admin.applications.statusLabel') }}</h2>
-                <p class="hint mt-1 max-w-2xl">
-                  {{ isOpen() ? t('admin.applications.openHint') : t('admin.applications.closedHint') }}
-                </p>
-                <p class="hint mt-1 max-w-2xl">
-                  {{ t('admin.applications.saveStatusHint') }}
-                </p>
-              </div>
-              <app-tabs
-                variant="segmented"
-                [ariaLabel]="t('admin.applications.statusLabel')"
-                [options]="statusTabs()"
-                [active]="statusTab()"
-                (activeChange)="onStatusChange($event)"
-              />
-            </div>
-          </section>
+          <section class="apps-card" aria-labelledby="apps-recruitment">
+            <h2 id="apps-recruitment" class="apps-card__title">{{ t('admin.applications.recruitmentTitle') }}</h2>
+            <p class="apps-card__hint">{{ t('admin.applications.hint') }}</p>
 
-          <section class="card">
-            <h2 class="section-title">{{ t('admin.applications.channelsTitle') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">
-              {{ t('admin.applications.channelsHint') }}
-            </p>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <label>
-                <span class="label">{{ t('admin.applications.panelChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], draft().discord_applications_channel_id)"
-                  [value]="draft().discord_applications_channel_id"
-                  [emptyLabel]="t('admin.applications.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.applications.panelChannel')"
-                  (valueChange)="setDraft('discord_applications_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">
-                  {{ t('admin.applications.panelChannelHint') }}
+            <div class="setting-row setting-row--switch">
+              <label for="applications-open">
+                <span class="setting-row__label">{{ t('admin.applications.openLabel') }}</span>
+                <span class="setting-row__hint" id="applications-open-hint">
+                  {{ isOpen() ? t('admin.applications.openHint') : t('admin.applications.closedHint') }}
+                  {{ t('admin.applications.saveStatusHint') }}
                 </span>
               </label>
-              <label>
-                <span class="label">{{ t('admin.applications.archiveCategory') }}</span>
+              <span class="switch">
+                <input
+                  id="applications-open"
+                  type="checkbox"
+                  role="switch"
+                  aria-describedby="applications-open-hint"
+                  [checked]="isOpen()"
+                  (change)="onOpenChange($event)"
+                />
+                <span class="switch__track" aria-hidden="true"></span>
+              </span>
+            </div>
+
+            @for (row of pickerRows; track row.field) {
+              <div class="setting-row">
+                <div>
+                  <span class="setting-row__label" [id]="fieldId(row.field) + '-label'">{{ t(row.labelKey) }}</span>
+                  <span class="setting-row__hint">{{ t(row.hintKey) }}</span>
+                </div>
                 <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], draft().discord_tickets_archive_channel_id)"
-                  [value]="draft().discord_tickets_archive_channel_id"
-                  [emptyLabel]="t('admin.applications.placeholder')"
+                  [options]="row.kind === 'channel' ? channelOptions(['text'], draft()[row.field]) : roleOptions(draft()[row.field])"
+                  [value]="draft()[row.field]"
+                  [emptyLabel]="t(row.emptyKey)"
                   [searchPlaceholder]="t('common.search')"
                   [noMatchesLabel]="t('picker.noMatches')"
                   [emptyOptionsLabel]="t('picker.empty')"
                   [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.applications.archiveCategory')"
-                  (valueChange)="setDraft('discord_tickets_archive_channel_id', $event)"
+                  [ariaLabel]="t(row.labelKey)"
+                  (valueChange)="setDraft(row.field, $event)"
                 />
-                <span class="hint mt-1 block">
-                  {{ t('admin.applications.archiveHint') }}
-                </span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.applications.manageRole') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="roleOptions(draft().discord_applications_manage_role_id)"
-                  [value]="draft().discord_applications_manage_role_id"
-                  [emptyLabel]="t('admin.applications.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.applications.manageRole')"
-                  (valueChange)="setDraft('discord_applications_manage_role_id', $event)"
-                />
-                <span class="hint mt-1 block">
-                  {{ t('admin.applications.manageRoleHint') }}
-                </span>
-                @if (manageRoleUnlinked()) {
-                  <p
-                    class="mt-2 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-container)] p-3 text-sm text-[var(--color-text)]"
-                    role="status"
-                    data-testid="manage-role-unlinked"
-                  >
+                @if (row.field === 'discord_applications_manage_role_id' && manageRoleUnlinked()) {
+                  <p class="setting-row__warning" role="status" data-testid="manage-role-unlinked">
                     {{ t('admin.applications.manageRoleUnlinked') }}
                   </p>
                 }
-              </label>
-              <label>
-                <span class="label">{{ t('admin.applications.acceptedRole') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="roleOptions(draft().discord_applications_accepted_role_id)"
-                  [value]="draft().discord_applications_accepted_role_id"
-                  [emptyLabel]="t('admin.applications.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.applications.acceptedRole')"
-                  (valueChange)="setDraft('discord_applications_accepted_role_id', $event)"
-                />
-                <span class="hint mt-1 block">
-                  {{ t('admin.applications.acceptedRoleHint') }}
-                </span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.applications.statusChannel') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="channelOptions(['text'], draft().discord_applications_status_channel_id)"
-                  [value]="draft().discord_applications_status_channel_id"
-                  [emptyLabel]="t('admin.applications.placeholder')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.applications.statusChannel')"
-                  (valueChange)="setDraft('discord_applications_status_channel_id', $event)"
-                />
-                <span class="hint mt-1 block">
-                  {{ t('admin.applications.statusChannelHint') }}
-                </span>
-              </label>
-              <label>
-                <span class="label">{{ t('admin.applications.statusRole') }}</span>
-                <app-searchable-select
-                  class="mt-1 block"
-                  [options]="roleOptions(draft().discord_applications_status_role_id)"
-                  [value]="draft().discord_applications_status_role_id"
-                  [emptyLabel]="t('admin.applications.statusRoleEveryone')"
-                  [searchPlaceholder]="t('common.search')"
-                  [noMatchesLabel]="t('picker.noMatches')"
-                  [emptyOptionsLabel]="t('picker.empty')"
-                  [loading]="catalogLoading()"
-                  [ariaLabel]="t('admin.applications.statusRole')"
-                  (valueChange)="setDraft('discord_applications_status_role_id', $event)"
-                />
-                <span class="hint mt-1 block">
-                  {{ t('admin.applications.statusRoleHint') }}
-                </span>
-              </label>
-            </div>
+              </div>
+            }
           </section>
 
-          <section class="card">
-            <h2 class="section-title">{{ t('admin.applications.panelCardTitle') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">
+          <section class="apps-card" aria-labelledby="apps-panel">
+            <h2 id="apps-panel" class="apps-card__title">{{ t('admin.applications.panelCardTitle') }}</h2>
+            <p class="apps-card__hint">
               {{ t('admin.applications.panelCardHint') }}
             </p>
             <div class="grid gap-4">
@@ -536,16 +634,16 @@ type StatusTab = (typeof STATUS_TABS)[number];
             </div>
           </section>
 
-          <section class="card">
-            <h2 class="section-title">{{ t('admin.applications.messagesTitle') }}</h2>
-            <p class="hint mb-4 mt-1 max-w-2xl">
+          <section class="apps-card" aria-labelledby="apps-messages">
+            <h2 id="apps-messages" class="apps-card__title">{{ t('admin.applications.messagesTitle') }}</h2>
+            <p class="apps-card__hint">
               {{ t('admin.applications.messagesHint') }}
             </p>
-            <div class="grid gap-4 lg:grid-cols-2">
+            <div>
               @for (group of messageGroups; track group.legendKey) {
-                <fieldset class="message-group">
-                  <legend>{{ t(group.legendKey) }}</legend>
-                  <div class="grid gap-3">
+                <details class="message-group">
+                  <summary>{{ t(group.legendKey) }}</summary>
+                  <div class="message-group__fields">
                     @for (field of group.fields; track field.field) {
                       <label>
                         <span class="label">{{ t(field.labelKey) }}</span>
@@ -577,7 +675,7 @@ type StatusTab = (typeof STATUS_TABS)[number];
                       </label>
                     }
                   </div>
-                </fieldset>
+                </details>
               }
             </div>
           </section>
@@ -616,13 +714,7 @@ export class AdminApplications {
 
   protected readonly loaded = computed(() => !this.loading());
   protected readonly isOpen = computed(() => this.draft().discord_applications_open === 'true');
-  protected readonly statusTab = computed<StatusTab>(() => (this.isOpen() ? 'open' : 'closed'));
-  protected readonly statusTabs = computed<readonly TabOption[]>(() =>
-    STATUS_TABS.map((id) => ({
-      id,
-      label: this.t(id === 'open' ? 'admin.applications.open' : 'admin.applications.closed'),
-    })),
-  );
+  protected readonly pickerRows = PICKER_ROWS;
   protected readonly canManage = computed(() => this.auth.hasPermission('admin.settings.manage'));
 
   protected t = (key: TranslationKey) => this.translate.t(key);
@@ -651,8 +743,9 @@ export class AdminApplications {
     this.draft.update((draft) => ({ ...draft, [field]: value }));
   }
 
-  protected onStatusChange(id: string): void {
-    this.setDraft('discord_applications_open', id === 'open' ? 'true' : 'false');
+  protected onOpenChange(event: Event): void {
+    const open = (event.target as HTMLInputElement).checked;
+    this.setDraft('discord_applications_open', open ? 'true' : 'false');
   }
 
   protected updateField(field: keyof ApplicationsDraft, event: Event): void {

@@ -1,4 +1,3 @@
-import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,11 +21,22 @@ import { Loading } from '../../shared/components/loading/loading';
 import type { MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
-import { groupPermissions, permissionParts, type PermissionGroup } from './permission-groups';
+import { groupLabel, groupPermissions, permissionParts, type PermissionGroup } from './permission-groups';
 
 /** Save feedback shown above the matrix. */
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+/**
+ * Column tints, in rank order. Roles carry no colour of their own, so the tint only tells the
+ * columns apart; the role name in the header is what identifies a column.
+ */
+const COLUMN_TONES = [
+  'var(--color-primary)',
+  'var(--color-info)',
+  'var(--color-special, var(--color-iris-violet, var(--color-info)))',
+  'var(--color-success)',
+  'var(--color-warning)',
+] as const;
 
 /** Verb words of the permission keys, translated for the row titles. */
 const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
@@ -51,16 +61,19 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
 };
 
 /**
- * Role x permission matrix. Each box grants one permission to one role and
- * saves on its own. Rows are grouped by area and say in words who holds them.
+ * Role x permission matrix in one card: roles are columns in rank order, permissions are rows
+ * grouped by area under an uppercase label. Each box grants one permission to one role and saves
+ * on its own. The filter bar narrows the rows (search, area) and the columns (roles shown).
+ * The shell draws the admin sidebar around this page.
  */
 @Component({
   selector: 'app-admin-permissions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, FilterBar, Icon, Loading, PageHeader, PageStack, SummaryBand],
-  styles: [COMPACT_FEATURE_STYLES, `
+  imports: [EmptyState, ErrorState, FilterBar, Icon, Loading, PageHeader, PageStack],
+  styles: `
     :host {
       display: block;
+      min-width: 0;
     }
 
     .save-state {
@@ -72,51 +85,53 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
       font-size: var(--ui-text-sm);
       color: var(--color-text-secondary);
     }
-
     .save-state--saved {
       color: var(--color-success);
     }
-
     .save-state--error {
       color: var(--color-error);
     }
-
     .save-state__spin {
       animation: permissions-spin 900ms linear infinite;
     }
-
     @keyframes permissions-spin {
       to {
         transform: rotate(360deg);
       }
     }
-
     @media (prefers-reduced-motion: reduce) {
       .save-state__spin {
         animation: none;
       }
     }
 
-    .matrix-scroll {
+    .matrix-card {
       position: relative;
-      max-height: min(70vh, 40rem);
+      max-height: min(75vh, 48rem);
       overflow: auto;
       overscroll-behavior: contain;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-cards);
+      padding: 0.5rem 1.5rem 1rem;
+      border-radius: var(--radius-2xl, 20px);
       background-color: var(--color-surface);
+    }
+    .matrix-card:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    @media (max-width: 40rem) {
+      .matrix-card {
+        padding-inline: 0.75rem;
+      }
     }
 
     .matrix-table {
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      font-size: var(--ui-text-sm);
+      font-size: var(--ui-text-md, 15px);
     }
-
     .matrix-table th,
     .matrix-table td {
-      text-align: center;
       vertical-align: middle;
     }
 
@@ -124,92 +139,49 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
       position: sticky;
       top: 0;
       z-index: 2;
-      background-color: var(--color-surface-2);
+      padding: 1rem 0.5rem;
       border-bottom: 1px solid var(--color-border);
-      padding: 0.625rem 0.75rem;
-      min-width: 7.5rem;
-      vertical-align: top;
+      background-color: var(--color-surface);
+      color: var(--col-tone, var(--color-text));
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 700;
+      text-align: center;
+      min-width: 7rem;
+      white-space: nowrap;
     }
 
     .matrix-table .sticky-col {
       position: sticky;
       left: 0;
       z-index: 1;
-      text-align: left;
-      min-width: 13rem;
-      max-width: 18rem;
+      min-width: 12rem;
+      max-width: 22rem;
+      padding: 0.625rem 1rem 0.625rem 0;
       background-color: var(--color-surface);
-      border-right: 1px solid var(--color-border);
-      border-bottom: 1px solid var(--color-border);
-      padding: 0.625rem 0.75rem;
+      text-align: left;
+      font-weight: 500;
     }
-
     .matrix-table thead th.sticky-col {
       z-index: 3;
-      background-color: var(--color-surface-2);
-      border-bottom: 1px solid var(--color-border);
-    }
-
-    .role-name {
-      font-weight: 600;
-      color: var(--color-text);
-    }
-
-    .role-meta {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: 0.25rem 0.375rem;
-      margin-top: 0.25rem;
-      font-size: var(--ui-text-xs);
-      font-weight: 400;
-      color: var(--color-text-secondary);
-    }
-
-    .role-discord {
-      margin-top: 0.25rem;
-      font-size: var(--ui-text-xs);
-      color: var(--color-text-disabled);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 9rem;
-      margin-inline: auto;
+      color: var(--color-text-tertiary, var(--color-text-secondary));
     }
 
     .perm-title {
-      font-weight: 600;
       color: var(--color-text);
+      font-size: var(--ui-text-md, 15px);
+      font-weight: 500;
     }
-
     .perm-key {
       margin-top: 0.125rem;
+      color: var(--color-text-tertiary, var(--color-text-secondary));
       font-size: var(--ui-text-xs);
-      color: var(--color-text-secondary);
       overflow-wrap: anywhere;
     }
 
-    .grant-text {
-      margin-top: 0.25rem;
-      font-size: var(--ui-text-xs);
-      color: var(--color-text-secondary);
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-
-    .matrix-table tbody td.matrix-cell {
-      border-bottom: 1px solid var(--color-border);
-      border-right: 1px solid var(--color-border);
+    .matrix-cell {
       padding: 0;
+      text-align: center;
     }
-
-    .matrix-table tbody td.matrix-cell--granted {
-      background-color: var(--color-surface-hover);
-    }
-
     .cell-hit {
       display: flex;
       align-items: center;
@@ -218,47 +190,87 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
       min-height: 2.75rem;
       cursor: pointer;
     }
-
-    .matrix-table tbody tr.group-row th {
-      position: static;
-      background-color: var(--color-surface-2);
-      border-top: 1px solid var(--color-border);
-      border-bottom: 1px solid var(--color-border);
-      padding: 0;
-      text-align: left;
+    .cell-hit input {
+      width: 1.25rem;
+      height: 1.25rem;
+      accent-color: var(--col-tone, var(--color-primary));
+      cursor: pointer;
     }
 
+    .group-row th {
+      position: static;
+      padding: 1.25rem 0 0.375rem;
+      background: transparent;
+      text-align: left;
+    }
+    .group-row:not(:first-child) th {
+      border-top: 1px solid var(--color-border);
+    }
     .group-toggle {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      width: 100%;
-      padding: 0.5rem 0.75rem;
-      font-weight: 600;
-      color: var(--color-text);
+      padding: 0.25rem 0;
+      border: 0;
+      background: transparent;
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+      font: inherit;
+      font-size: var(--ui-text-xs, 12px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
       cursor: pointer;
-      text-align: left;
     }
-
     .group-toggle:hover {
-      color: var(--color-primary);
+      color: var(--color-text);
+    }
+    .group-toggle:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .group-count {
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+      font-weight: 600;
+      letter-spacing: 0;
     }
 
-    .matrix-table tbody tr.group-footer-row th,
-    .matrix-table tbody tr.group-footer-row td {
-      background-color: var(--color-surface-1);
-      border-bottom: 2px solid var(--color-border);
-      font-weight: 400;
-    }
-
+    .group-footer-row th,
     .group-footer-row td {
-      padding: 0.375rem;
+      padding-bottom: 0.75rem;
     }
-  `],
+    .group-footer-row th {
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+      font-size: var(--ui-text-xs, 12px);
+    }
+    .group-bulk {
+      padding: 0.25rem 0.625rem;
+      border: 0;
+      border-radius: var(--radius-pills, 999px);
+      background: transparent;
+      color: var(--color-text-secondary);
+      font: inherit;
+      font-size: var(--ui-text-xs, 12px);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .group-bulk:hover {
+      background: var(--color-surface-2);
+      color: var(--color-text);
+    }
+    .group-bulk:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    .matrix-footnote {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+    }
+  `,
   template: `
     <app-page-header
-      [title]="t('admin.permissions.title')"
-      [subtitle]="t('admin.permissions.hint')"
+      [title]="t('nav.admin.permissions')"
+      [subtitle]="t('admin.permissions.subtitle')"
       [menuItems]="menuItems()"
       [menuLabel]="t('ui.menu.moreActions')"
       (menuSelect)="onMenu($event)"
@@ -268,8 +280,6 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
       <app-loading variant="table" />
     } @else if (matrix(); as data) {
       <app-page-stack>
-        <app-summary-band [ariaLabel]="t('admin.permissions.title')" [items]="summaryItems()" />
-
         <app-filter-bar
           [searchLabel]="t('admin.permissions.searchPlaceholder')"
           [searchPlaceholder]="t('admin.permissions.searchPlaceholder')"
@@ -283,7 +293,7 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
             <select class="select select--sm" [value]="selectedModule()" (change)="onModuleChange($event)">
               <option value="all">{{ t('admin.permissions.allModules') }}</option>
               @for (mod of allModules(); track mod) {
-                <option [value]="mod">{{ mod }}</option>
+                <option [value]="mod">{{ groupLabel(mod) }}</option>
               }
             </select>
           </label>
@@ -291,7 +301,7 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
           <fieldset class="filter-field">
             <legend class="filter-field__label">{{ t('admin.permissions.showRoles') }}</legend>
             <div class="flex flex-wrap gap-x-4 gap-y-1">
-              @for (role of data.roles; track role.role_id) {
+              @for (role of rankedRoles(); track role.role_id) {
                 <label class="filter-check">
                   <input
                     type="checkbox"
@@ -306,7 +316,13 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
           </fieldset>
         </app-filter-bar>
 
-        <div class="save-state" role="status" aria-live="polite">
+        <div
+          class="save-state"
+          [class.save-state--saved]="saveState() === 'saved'"
+          [class.save-state--error]="saveState() === 'error'"
+          role="status"
+          aria-live="polite"
+        >
           @switch (saveState()) {
             @case ('saving') {
               <app-icon name="refresh" size="0.875rem" class="save-state__spin" />
@@ -330,40 +346,22 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
         @if (filteredGroups().length === 0) {
           <app-empty-state [message]="t('admin.permissions.emptyMatch')" icon="shield">
             @if (activeFilterCount() > 0) {
-              <button type="button" class="btn btn--outline btn--sm" (click)="clearFilters()">
+              <button type="button" class="btn btn--soft btn--sm" (click)="clearFilters()">
                 {{ t('common.clearFilters') }}
               </button>
             }
           </app-empty-state>
         } @else {
-          <div class="matrix-scroll" role="region" tabindex="0" [attr.aria-label]="t('admin.permissions.matrixLabel')">
+          <div class="matrix-card" role="region" tabindex="0" [attr.aria-label]="t('admin.permissions.matrixLabel')">
             <table class="matrix-table">
               <caption class="sr-only">{{ t('admin.permissions.matrixLabel') }}</caption>
               <thead>
                 <tr>
                   <th scope="col" class="sticky-col">
-                    <span class="font-semibold text-[var(--color-text)]">{{ t('admin.permissions.permission') }}</span>
+                    <span class="sr-only">{{ t('admin.permissions.permission') }}</span>
                   </th>
                   @for (role of visibleRoles(); track role.role_id) {
-                    <th scope="col">
-                      <div class="role-name">{{ role.role_name }}</div>
-                      <div class="role-meta">
-                        <span>{{ t('admin.permissions.priority') }} {{ role.priority }}</span>
-                        @if (role.is_default) {
-                          <span class="chip chip--neutral">{{ t('admin.permissions.isDefault') }}</span>
-                        }
-                        @if (role.is_staff) {
-                          <span class="chip chip--neutral">{{ t('admin.permissions.isStaff') }}</span>
-                        }
-                        @if (role.grants_staff && !role.is_staff) {
-                          <span class="chip chip--neutral">{{ t('admin.permissions.grantsStaff') }}</span>
-                        }
-                      </div>
-                      <div class="role-meta">{{ t('admin.permissions.grantedCount', { count: role.permissions.length }) }}</div>
-                      @if (role.discord_role_id) {
-                        <div class="mono role-discord">{{ role.discord_role_id }}</div>
-                      }
-                    </th>
+                    <th scope="col" [style.--col-tone]="roleTone(role.role_id)">{{ role.role_name }}</th>
                   }
                 </tr>
               </thead>
@@ -379,30 +377,25 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
                       >
                         <app-icon
                           [name]="isGroupCollapsed(group.resource) ? 'chevron-right' : 'chevron-down'"
-                          size="0.875rem"
+                          size="0.75rem"
                         />
-                        <span class="mono">{{ group.resource }}</span>
-                        <span class="chip chip--neutral">{{ group.keys.length }}</span>
+                        <span>{{ groupLabel(group.resource) }}</span>
+                        <span class="group-count">{{ group.keys.length }}</span>
                       </button>
                     </th>
                   </tr>
 
                   @if (!isGroupCollapsed(group.resource)) {
                     @for (permission of group.keys; track permission) {
-                      @let granters = grantedRoleNames(permission);
                       <tr>
                         <th scope="row" class="sticky-col">
                           <div class="perm-title">{{ permissionTitle(permission, group.resource) }}</div>
                           <div class="mono perm-key">{{ permission }}</div>
-                          <div class="grant-text">
-                            {{ granters.length > 0 ? t('admin.permissions.grantedTo', { roles: granters.join(', ') }) : t('admin.permissions.grantedToNone') }}
-                          </div>
                         </th>
                         @for (role of visibleRoles(); track role.role_id) {
-                          <td class="matrix-cell" [class.matrix-cell--granted]="hasPermission(role, permission)">
+                          <td class="matrix-cell" [style.--col-tone]="roleTone(role.role_id)">
                             <label class="cell-hit">
                               <input
-                                class="checkbox"
                                 type="checkbox"
                                 [attr.aria-label]="t('admin.permissions.cellLabel', { permission: permission, role: role.role_name })"
                                 [checked]="hasPermission(role, permission)"
@@ -421,8 +414,8 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
                         <td class="matrix-cell">
                           <button
                             type="button"
-                            class="btn btn--outline btn--sm w-full text-xs"
-                            [attr.aria-label]="t('admin.permissions.groupCellLabel', { action: allGranted ? t('admin.permissions.clearGroup') : t('admin.permissions.grantGroup'), area: group.resource, role: role.role_name })"
+                            class="group-bulk"
+                            [attr.aria-label]="t('admin.permissions.groupCellLabel', { action: allGranted ? t('admin.permissions.clearGroup') : t('admin.permissions.grantGroup'), area: groupLabel(group.resource), role: role.role_name })"
                             (click)="toggleGroup(role, group.keys, !allGranted)"
                           >
                             {{ allGranted ? t('admin.permissions.clearGroup') : t('admin.permissions.grantGroup') }}
@@ -435,6 +428,7 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
               </tbody>
             </table>
           </div>
+          <p class="matrix-footnote">{{ t('admin.permissions.hint') }}</p>
         }
       </app-page-stack>
     } @else {
@@ -466,6 +460,8 @@ export class AdminPermissions {
   protected readonly selectedRoleIds = signal<ReadonlySet<string>>(new Set());
   protected readonly collapsedGroups = signal<ReadonlySet<string>>(new Set());
 
+  protected readonly groupLabel = groupLabel;
+
   protected readonly saveState = computed<SaveState>(() =>
     this.pendingSaves() > 0 ? 'saving' : (this.saveOutcome() ?? 'idle'),
   );
@@ -496,16 +492,29 @@ export class AdminPermissions {
     return map;
   });
 
+  /** Every role in rank order: highest priority first, then by name. */
+  protected readonly rankedRoles = computed<RolePermissionsView[]>(() =>
+    [...(this.matrix()?.roles ?? [])].sort(
+      (a, b) => b.priority - a.priority || a.role_name.localeCompare(b.role_name),
+    ),
+  );
+
+  /** Column tint per role id, fixed by rank so hiding a column does not repaint the others. */
+  private readonly toneByRole = computed(() => {
+    const tones = new Map<string, string>();
+    this.rankedRoles().forEach((role, index) => {
+      tones.set(role.role_id, COLUMN_TONES[index % COLUMN_TONES.length]);
+    });
+    return tones;
+  });
+
   protected readonly visibleRoles = computed<RolePermissionsView[]>(() => {
-    const matrix = this.matrix();
-    if (!matrix) {
-      return [];
-    }
+    const roles = this.rankedRoles();
     const selected = this.selectedRoleIds();
     if (selected.size === 0) {
-      return matrix.roles;
+      return roles;
     }
-    return matrix.roles.filter((role) => selected.has(role.role_id));
+    return roles.filter((role) => selected.has(role.role_id));
   });
 
   protected readonly filteredGroups = computed<PermissionGroup[]>(() => {
@@ -536,33 +545,6 @@ export class AdminPermissions {
     );
   });
 
-  protected readonly summaryItems = computed<SummaryItem[]>(() => {
-    const matrix = this.matrix();
-    if (!matrix) {
-      return [];
-    }
-    const keys = this.permissionGroups().flatMap((group) => group.keys);
-    const ungranted = keys.filter((key) => !this.grantedByKey().has(key)).length;
-    const areas = this.permissionGroups().length;
-    return [
-      {
-        label: this.t('admin.permissions.roles'),
-        value: matrix.roles.length,
-        hint: this.t('admin.permissions.summaryRolesHint'),
-      },
-      {
-        label: this.t('admin.permissions.summaryPermissions'),
-        value: keys.length,
-        hint: this.t('admin.permissions.summaryPermissionsHint', { areas }),
-      },
-      {
-        label: this.t('admin.permissions.summaryUngranted'),
-        value: ungranted,
-        hint: this.t('admin.permissions.summaryUngrantedHint'),
-      },
-    ];
-  });
-
   protected readonly menuItems = computed<MenuItem[]>(() => [
     { id: 'expand', label: this.t('admin.permissions.expandAll'), icon: 'chevron-down' },
     { id: 'collapse', label: this.t('admin.permissions.collapseAll'), icon: 'chevron-right' },
@@ -587,6 +569,10 @@ export class AdminPermissions {
     void this.load();
   }
 
+  protected roleTone(roleId: string): string {
+    return this.toneByRole().get(roleId) ?? COLUMN_TONES[0];
+  }
+
   /** Row title in plain words: "Edit builds", "Manage applications". */
   protected permissionTitle(permission: string, resource: string): string {
     const { verb, object } = permissionParts(permission);
@@ -596,7 +582,7 @@ export class AdminPermissions {
     const verbKey = VERB_KEYS[verb];
     return this.t('admin.permissions.actionTitle', {
       verb: verbKey ? this.t(verbKey) : verb,
-      object: object || resource,
+      object: object || groupLabel(resource).toLowerCase(),
     });
   }
 

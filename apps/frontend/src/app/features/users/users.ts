@@ -4,6 +4,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -30,14 +31,12 @@ import {
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
-import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { searchAlbionPlayers } from '../../shared/albion/albion-player-search';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 
@@ -46,20 +45,45 @@ import { BlockUserDialog } from './block-user-dialog';
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
-const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
-  { value: 'SuperAdmin', label: 'SuperAdmin' },
-  { value: 'Admin', label: 'Admin' },
-  { value: 'Officer', label: 'Officer' },
-  { value: 'Member', label: 'Member' },
-];
+const ROLE_FILTERS: readonly Role[] = ['SuperAdmin', 'Admin', 'Officer', 'Member'];
 
 /**
- * Guild member directory.
+ * Which design the directory renders.
+ *
+ * - `officer`: the Guild menu's "Members" page: avatar, name and rank in plain rows.
+ * - `admin`: the Admin area's "Members & users" page: the same rows inside a table card with
+ *   tinted role chips, for the people who manage roles and access.
+ */
+export type UsersVariant = 'officer' | 'admin';
+
+/** One filter pill above the table. `count` is `null` until its total arrives. */
+interface FilterPill {
+  readonly id: string;
+  readonly label: string;
+  readonly count: number | null;
+}
+
+/** Totals behind the pills, one cheap `limit=1` request each. */
+interface PillCounts {
+  readonly all: number | null;
+  readonly roles: Readonly<Record<string, number>>;
+  readonly blocked: number | null;
+}
+
+const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
+
+/**
+ * Guild member directory, in two designs from one component.
  *
  * Server-paged against `GET /api/users`. The table owns page, page size and sort, mirrored to the
- * URL. Search (`search`), the role facet (`role`) and the status facet (`status`) are also URL
+ * URL. Search (`search`), the role pill (`role`) and the blocked pill (`status`) are also URL
  * params, so a shared link restores the same list. Row click and the name link open the
  * view-first member page at `/users/:userId`; blocking is in the row's "more actions" menu.
+ *
+ * The `variant` input (bindable from route data) picks the design. Without it, holders of the
+ * admin gate for this page (`roles.manage` or `admin.settings.manage`) get the admin design and
+ * everyone else the officer one. Data and actions are the same in both; they stay gated by
+ * permission, not by variant.
  */
 @Component({
   selector: 'app-users',
@@ -68,7 +92,6 @@ const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
     Avatar,
     BlockUserDialog,
     Dialog,
-    FilterBar,
     Icon,
     Menu,
     PageHeader,
@@ -78,68 +101,203 @@ const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
     RouterLink,
     SearchableSelect,
     StatusChip,
-    SummaryBand,
   ],
   styles: `
-    .workbench-page {
+    :host {
+      display: block;
       min-width: 0;
-      overflow: hidden;
     }
-    .workbench-page > section,
-    .workbench-page > app-data-table,
-    .workbench-page > app-filter-bar,
-    .workbench-page > app-summary-band {
+    .members-page,
+    .members-page > * {
       min-width: 0;
+    }
+
+    .members-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.625rem;
+    }
+    .members-search {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      flex: 1 1 16rem;
+      max-width: 20rem;
+      min-height: 2.75rem;
+      padding: 0 1rem;
+      border-radius: var(--radius-inputs, 12px);
+      background: var(--color-surface);
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+    }
+    .members-search:focus-within {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .members-search__input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--color-text);
+      font: inherit;
+      font-size: var(--ui-text-md, 15px);
+      font-weight: 500;
+    }
+    .members-search__input:focus {
+      outline: none;
+    }
+    .members-search__input::placeholder {
+      color: var(--color-text-tertiary, var(--color-text-secondary));
+    }
+
+    .members-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.625rem;
+    }
+    .members-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-height: 2.25rem;
+      padding: 0 1rem;
+      border: 0;
+      border-radius: var(--radius-pills, 999px);
+      background: var(--color-surface);
+      color: var(--color-text-secondary);
+      font: inherit;
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .members-pill:hover {
+      color: var(--color-text);
+    }
+    .members-pill:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .members-pill--active,
+    .members-pill--active:hover {
+      background: var(--color-text);
+      color: var(--color-bg);
+    }
+
+    .member-cell {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .member-cell__text {
+      display: grid;
+      min-width: 0;
+    }
+    .member-cell__name {
+      overflow: hidden;
+      color: var(--color-text);
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-decoration: none;
+      text-underline-offset: 2px;
+    }
+    .member-cell__name:hover {
+      text-decoration: underline;
+    }
+    .member-cell--officer .member-cell__name {
+      font-size: var(--ui-text-md, 16px);
+    }
+    .member-cell--admin .member-cell__name {
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 600;
+    }
+    .member-cell__email {
+      overflow: hidden;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-xs, 12px);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .member-rank {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm, 14px);
+      font-weight: 500;
+    }
+
+    .role-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.3125rem 0.625rem;
+      border-radius: var(--radius-badges, 8px);
+      font-size: var(--ui-text-xs, 12px);
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      --chip-tone: var(--color-text-secondary);
+      background: color-mix(in srgb, var(--chip-tone) 14%, transparent);
+      color: var(--chip-tone);
+    }
+    .role-chip--primary {
+      --chip-tone: var(--color-primary);
+    }
+    .role-chip--special {
+      --chip-tone: var(--color-special, var(--color-iris-violet, var(--color-info)));
+    }
+    .role-chip--info {
+      --chip-tone: var(--color-info);
     }
   `,
   template: `
     <app-page-header
-      [title]="t('users.title')"
-      [subtitle]="t('users.subtitle')"
+      [title]="isAdmin() ? t('users.admin.title') : t('users.title')"
+      [subtitle]="subtitle()"
       [menuItems]="headerMenuItems()"
       (menuSelect)="onHeaderAction($event)"
     >
       @if (canCreate()) {
-        <button type="button" class="btn btn--primary btn--sm" (click)="openCreate()">
-          <app-icon name="plus" size="0.875rem" />
+        <button type="button" class="btn btn--soft" (click)="openCreate()">
+          <app-icon name="plus" size="1rem" />
           {{ t('users.create') }}
         </button>
       }
     </app-page-header>
 
-    <app-page-stack class="workbench-page">
-      @if (!loading() && !loadFailed()) {
-        <app-summary-band [ariaLabel]="t('users.summaryLabel')" [items]="summaryItems()" />
-      }
-
-      <app-filter-bar
-        [searchLabel]="t('users.searchLabel')"
-        [searchPlaceholder]="t('users.searchPlaceholder')"
-        [query]="searchText()"
-        [activeCount]="activeCount()"
-        (queryChange)="onSearchText($event)"
-        (clear)="clearFilters()"
-      >
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('common.role') }}</span>
-          <select class="select select--sm" [value]="roleFilter()" (change)="onRoleFilter($event)">
-            <option value="">{{ t('common.all') }}</option>
-            @for (option of roleFilters; track option.value) {
-              <option [value]="option.value">{{ option.label }}</option>
-            }
-          </select>
+    <app-page-stack class="members-page">
+      <div class="members-filters">
+        <label class="members-search">
+          <app-icon name="search" size="1rem" />
+          <span class="sr-only">{{ t('users.searchLabel') }}</span>
+          <input
+            type="search"
+            class="members-search__input"
+            inputmode="search"
+            autocomplete="off"
+            [placeholder]="t('users.searchPlaceholder')"
+            [value]="searchText()"
+            (input)="onSearchText($any($event.target).value)"
+          />
         </label>
-        @if (canBlock()) {
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('users.status') }}</span>
-            <select class="select select--sm" [value]="statusFilter()" (change)="onStatusFilter($event)">
-              <option value="">{{ t('common.all') }}</option>
-              <option value="active">{{ t('users.status.active') }}</option>
-              <option value="blocked">{{ t('users.status.blocked') }}</option>
-            </select>
-          </label>
-        }
-      </app-filter-bar>
+
+        <div class="members-pills" role="group" [attr.aria-label]="t('users.filter.label')">
+          @for (pill of pills(); track pill.id) {
+            <button
+              type="button"
+              class="members-pill"
+              [class.members-pill--active]="pill.id === activePill()"
+              [attr.aria-pressed]="pill.id === activePill()"
+              (click)="selectPill(pill.id)"
+            >
+              {{ pill.label }}
+              @if (pill.count !== null) {
+                <span class="num">{{ pill.count }}</span>
+              }
+            </button>
+          }
+        </div>
+      </div>
 
       <app-data-table
         [columns]="columns()"
@@ -153,7 +311,7 @@ const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
         [totalItems]="totalItems()"
         [hideSearch]="true"
         mobileLayout="stack"
-        [ariaLabel]="t('users.title')"
+        [ariaLabel]="isAdmin() ? t('users.admin.title') : t('users.title')"
         emptyIcon="users"
         [rowClickable]="true"
         (rowClick)="openMember($event)"
@@ -162,28 +320,30 @@ const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
         (pageChange)="onTableChange($event)"
       >
         <ng-template dataTableCell="username" let-row>
-          <div class="flex min-w-0 items-center gap-2.5">
-            <app-avatar [userId]="row.id" [username]="row.username" size="sm" />
-            <a
-              class="min-w-0 truncate font-medium text-[var(--color-text)] underline-offset-2 hover:underline"
-              [routerLink]="['/users', row.id]"
-            >
-              {{ row.username }}
-            </a>
+          <div class="member-cell" [class.member-cell--officer]="!isAdmin()" [class.member-cell--admin]="isAdmin()">
+            @if (!isAdmin()) {
+              <app-avatar [userId]="row.id" [username]="row.username" size="sm" />
+            }
+            <span class="member-cell__text">
+              <a class="member-cell__name" [routerLink]="['/users', row.id]">{{ row.username }}</a>
+              @if (row.email) {
+                <span class="member-cell__email mono">{{ row.email }}</span>
+              }
+            </span>
           </div>
         </ng-template>
 
-        <ng-template dataTableCell="email" let-row>
-          <span class="font-mono text-xs text-[var(--color-text-secondary)]">{{ row.email ?? '' }}</span>
-        </ng-template>
-
         <ng-template dataTableCell="role" let-row>
-          <app-status-chip [value]="row.role" [label]="row.role" toneOverride="neutral" [showDot]="false" />
+          @if (isAdmin()) {
+            <span [class]="'role-chip ' + roleTone(row.role)">{{ row.role }}</span>
+          } @else {
+            <span class="member-rank">{{ row.role }}</span>
+          }
         </ng-template>
 
         <ng-template dataTableCell="status" let-row>
           @if (row.blocked) {
-            <app-status-chip value="blocked" toneOverride="error" [label]="t('users.status.blocked')" />
+            <app-status-chip value="blocked" toneOverride="error" icon="user-x" [label]="t('users.status.blocked')" />
           } @else {
             <app-status-chip value="active" toneOverride="success" [label]="t('users.status.active')" />
           }
@@ -215,9 +375,9 @@ const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
         icon="users"
         (closed)="closeCreate()"
       >
-        <form id="create-member-form" class="grid gap-3" (submit)="createMember($event)">
-          <p class="text-xs" style="color: var(--color-text-secondary)">{{ t('validation.requiredLegend') }}</p>
-          <label>
+        <form id="create-member-form" class="grid gap-4" (submit)="createMember($event)">
+          <p class="hint">{{ t('validation.requiredLegend') }}</p>
+          <label class="grid gap-1.5">
             <span class="label">{{ t('users.create.discord') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
             <app-searchable-select
               [options]="discordOptions()"
@@ -232,7 +392,7 @@ const ROLE_FILTERS: readonly { value: Role; label: string }[] = [
               (valueChange)="selectedDiscordId.set($event)"
             />
           </label>
-          <label>
+          <label class="grid gap-1.5">
             <span class="label">{{ t('users.create.albion') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
             <app-searchable-select
               [options]="albionOptions()"
@@ -276,6 +436,17 @@ export class Users {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
+  /** Design to render; bound from route data. Empty picks by permission (see the class doc). */
+  readonly variant = input<UsersVariant | ''>('');
+
+  protected readonly isAdmin = computed(() => {
+    const variant = this.variant();
+    if (variant) {
+      return variant === 'admin';
+    }
+    return this.auth.hasPermission('roles.manage') || this.auth.hasPermission('admin.settings.manage');
+  });
+
   protected readonly canCreate = computed(() => this.auth.hasPermission('users.create'));
   /** Blocking is gated by `roles.manage`, the same permission as role assignment. */
   protected readonly canBlock = computed(() => this.auth.hasPermission('roles.manage'));
@@ -287,21 +458,11 @@ export class Users {
   } | null>(null);
 
   protected readonly pageSize = PAGE_SIZE;
-  protected readonly roleFilters = ROLE_FILTERS;
   protected readonly users = signal<UserProfile[]>([]);
   protected readonly totalItems = signal(0);
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
-
-  protected readonly adminCount = computed(
-    () => this.users().filter((u) => u.role === 'SuperAdmin' || u.role === 'Admin').length,
-  );
-  protected readonly officerCount = computed(
-    () => this.users().filter((u) => u.role === 'Officer').length,
-  );
-  protected readonly memberCount = computed(
-    () => this.users().filter((u) => u.role === 'Member').length,
-  );
+  private readonly counts = signal<PillCounts>(EMPTY_COUNTS);
 
   protected readonly trackById = (user: UserProfile): unknown => user.id;
 
@@ -316,77 +477,81 @@ export class Users {
   private loadRequest = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Facet and search state the filter bar shows; mirrored to the URL. */
+  /** Search and facet state the filters show; mirrored to the URL. */
   protected readonly searchText = signal(this.initialQuery.search);
   protected readonly roleFilter = signal(this.initialQuery.columnFilters['role'] ?? '');
   protected readonly statusFilter = signal(this.initialQuery.columnFilters['status'] ?? '');
-  /** Filters in force, for the filter bar badge and clear button. Status only counts for `roles.manage`. */
-  protected readonly activeCount = computed(
-    () =>
-      (this.searchText().trim() ? 1 : 0) +
-      (this.roleFilter() ? 1 : 0) +
-      (this.canBlock() && this.statusFilter() ? 1 : 0),
-  );
 
-  private readonly emailColumn: DataTableColumn<UserProfile> = {
-    key: 'email',
-    label: 'common.email',
-    accessor: (user) => user.email ?? '',
+  /** "All", one pill per role, and "Blocked" for `roles.manage` holders (who alone see blocks). */
+  protected readonly pills = computed<readonly FilterPill[]>(() => {
+    const counts = this.counts();
+    const pills: FilterPill[] = [
+      { id: 'all', label: this.t('users.filter.all'), count: counts.all },
+      ...ROLE_FILTERS.map((role) => ({
+        id: `role:${role}`,
+        label: role,
+        count: counts.roles[role] ?? null,
+      })),
+    ];
+    if (this.canBlock()) {
+      pills.push({ id: 'status:blocked', label: this.t('users.status.blocked'), count: counts.blocked });
+    }
+    return pills;
+  });
+
+  protected readonly activePill = computed(() => {
+    if (this.canBlock() && this.statusFilter() === 'blocked') {
+      return 'status:blocked';
+    }
+    return this.roleFilter() ? `role:${this.roleFilter()}` : 'all';
+  });
+
+  protected readonly subtitle = computed(() => {
+    if (this.isAdmin()) {
+      return this.t('users.admin.subtitle');
+    }
+    const total = this.counts().all;
+    return total === null ? this.t('users.subtitle') : this.t('users.officer.subtitle', { count: total });
+  });
+
+  private readonly memberColumn: DataTableColumn<UserProfile> = {
+    key: 'username',
+    label: 'users.col.member',
+    sortable: true,
+    searchable: true,
+    accessor: (user) => user.username,
   };
 
-  private readonly baseColumns: readonly DataTableColumn<UserProfile>[] = [
-    {
-      key: 'username',
-      label: 'common.username',
-      sortable: true,
-      searchable: true,
-      accessor: (user) => user.username,
-    },
-    {
-      key: 'role',
-      label: 'common.role',
-      sortable: true,
-      accessor: (user) => user.role,
-    },
-    {
-      key: 'actions',
-      label: 'common.actions',
-    },
-  ];
-
   /** Blocked state is only reported to `roles.manage` holders, so only they get the column. */
-  private readonly statusColumn = computed<DataTableColumn<UserProfile>>(() => ({
+  private readonly statusColumn: DataTableColumn<UserProfile> = {
     key: 'status',
     label: 'users.status',
     accessor: (user) => (user.blocked ? 'blocked' : 'active'),
-  }));
+  };
+
+  private readonly actionsColumn: DataTableColumn<UserProfile> = {
+    key: 'actions',
+    label: 'common.actions',
+  };
 
   /**
    * Emails are only returned to `users.create`/`roles.manage` holders (plus a member's own row), so
-   * the column is hidden for everyone else instead of rendering a column of blanks.
+   * they ride under the name when present instead of filling a column of blanks.
    */
-  protected readonly columns = computed<readonly DataTableColumn<UserProfile>[]>(() => {
-    const [username, role, actions] = this.baseColumns;
-    const showEmail =
-      this.auth.hasPermission('users.create') || this.auth.hasPermission('roles.manage');
-    return [
-      username,
-      ...(showEmail ? [this.emailColumn] : []),
-      role,
-      ...(this.canBlock() ? [this.statusColumn()] : []),
-      actions,
-    ];
-  });
-
-  protected readonly summaryItems = computed<readonly SummaryItem[]>(() => [
-    { label: this.t('users.stat.total'), value: this.totalItems(), hint: this.t('common.totalResults') },
-    { label: this.t('users.stat.admins'), value: this.adminCount(), hint: this.t('common.currentPage') },
-    { label: this.t('users.stat.officers'), value: this.officerCount(), hint: this.t('common.currentPage') },
-    { label: this.t('users.stat.members'), value: this.memberCount(), hint: this.t('common.currentPage') },
+  protected readonly columns = computed<readonly DataTableColumn<UserProfile>[]>(() => [
+    this.isAdmin() ? { ...this.memberColumn, label: 'users.col.user' } : this.memberColumn,
+    {
+      key: 'role',
+      label: this.isAdmin() ? 'common.role' : 'users.col.rank',
+      sortable: true,
+      accessor: (user) => user.role,
+    },
+    ...(this.canBlock() ? [this.statusColumn] : []),
+    this.actionsColumn,
   ]);
 
   protected readonly headerMenuItems = computed<readonly MenuItem[]>(() => [
-    { id: 'refresh', label: this.t('common.refreshNow'), icon: 'sparkles', disabled: this.loading() },
+    { id: 'refresh', label: this.t('common.refreshNow'), icon: 'refresh', disabled: this.loading() },
   ]);
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
@@ -434,6 +599,21 @@ export class Users {
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchTimer));
     void this.load();
+    void this.loadCounts();
+  }
+
+  /** Tint class for a role chip in the admin design; unknown roles stay neutral. */
+  protected roleTone(role: string): string {
+    switch (role) {
+      case 'SuperAdmin':
+        return 'role-chip--primary';
+      case 'Admin':
+        return 'role-chip--special';
+      case 'Officer':
+        return 'role-chip--info';
+      default:
+        return '';
+    }
   }
 
   protected openMember(row: UserProfile): void {
@@ -459,11 +639,13 @@ export class Users {
   protected onHeaderAction(id: string): void {
     if (id === 'refresh') {
       void this.load();
+      void this.loadCounts();
     }
   }
 
   protected onBlockUpdated(): void {
     void this.load();
+    void this.loadCounts();
   }
 
   protected onTableChange(event: DataTablePageChange): void {
@@ -483,25 +665,19 @@ export class Users {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  protected onRoleFilter(event: Event): void {
-    this.roleFilter.set((event.target as HTMLSelectElement).value);
+  /** Pills are one exclusive choice: everyone, one role, or (for role managers) the blocked. */
+  protected selectPill(id: string): void {
+    if (id === 'status:blocked') {
+      this.roleFilter.set('');
+      this.statusFilter.set('blocked');
+    } else if (id.startsWith('role:')) {
+      this.roleFilter.set(id.slice('role:'.length));
+      this.statusFilter.set('');
+    } else {
+      this.roleFilter.set('');
+      this.statusFilter.set('');
+    }
     this.applyFacets();
-  }
-
-  protected onStatusFilter(event: Event): void {
-    this.statusFilter.set((event.target as HTMLSelectElement).value);
-    this.applyFacets();
-  }
-
-  protected clearFilters(): void {
-    clearTimeout(this.searchTimer);
-    this.searchText.set('');
-    this.roleFilter.set('');
-    this.statusFilter.set('');
-    this.tableSearch.set('');
-    this.tablePage.set(1);
-    this.writeFilterQuery({ search: null, role: null, status: null });
-    void this.load();
   }
 
   private applyFacets(): void {
@@ -606,7 +782,7 @@ export class Users {
       );
       this.toasts.success(this.t('users.create.success', { name: albionName ?? albionId }));
       this.closeCreate();
-      await this.load();
+      await Promise.all([this.load(), this.loadCounts()]);
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
     } finally {
@@ -664,6 +840,30 @@ export class Users {
       sort: sort?.columnKey,
       order: sort?.direction,
     };
+  }
+
+  /**
+   * Totals for the pills: everyone, each role and (for role managers) the blocked. Each is a
+   * `limit=1` page read for its `total_items`; a failed count leaves that pill without a number.
+   */
+  private async loadCounts(): Promise<void> {
+    const total = (params: Record<string, unknown>): Promise<number | null> =>
+      firstValueFrom(this.api.get<PaginatedData<UserProfile>>('api/users', { page: 1, limit: 1, ...params }))
+        .then((data) => data?.total_items ?? null)
+        .catch(() => null);
+    const [all, blocked, ...roleTotals] = await Promise.all([
+      total({}),
+      this.canBlock() ? total({ blocked: true }) : Promise.resolve(null),
+      ...ROLE_FILTERS.map((role) => total({ role })),
+    ]);
+    const roles: Record<string, number> = {};
+    ROLE_FILTERS.forEach((role, index) => {
+      const value = roleTotals[index];
+      if (value !== null) {
+        roles[role] = value;
+      }
+    });
+    this.counts.set({ all, roles, blocked });
   }
 
   protected async load(): Promise<void> {

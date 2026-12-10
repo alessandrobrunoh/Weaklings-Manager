@@ -35,6 +35,15 @@ export function groupPermissions(
   return [...groups.entries()].map(([resource, keys]) => ({ resource, keys }));
 }
 
+/**
+ * Readable name of a permission area for the matrix group labels and the area filter:
+ * `progression_rewards` becomes "Progression rewards".
+ */
+export function groupLabel(resource: string): string {
+  const spaced = resource.replace(/[_-]+/g, ' ').trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : resource;
+}
+
 export interface PermissionParts {
   /** Last segment of the key: `edit` for `comps.builds.edit`, `view_others` for `bank.view_others`. */
   readonly verb: string;
