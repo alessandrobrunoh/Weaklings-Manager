@@ -9,7 +9,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 
@@ -48,6 +49,7 @@ import type {
   UpdateEventBattlesRequest,
   UpdateEventRequest,
   UserProfile,
+  UserWeapon,
 } from '../../core/models/api.models';
 import { ApiError, ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -79,38 +81,51 @@ import {
   type CompStatusParty,
 } from './detail/event-comp-status';
 import type { TranslationKey } from '../../i18n/en';
-import { AbilityBar } from '../../shared/components/ability-bar/ability-bar';
 import { Avatar } from '../../shared/components/avatar/avatar';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
-import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
-import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import type { DataTableColumn } from '../../shared/components/data-table/data-table';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { EquipmentGrid } from '../../shared/components/equipment-grid/equipment-grid';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import {
   SearchDialog,
   SearchDialogOption,
 } from '../../shared/components/search-dialog/search-dialog';
-import { StatCard } from '../../shared/components/stat-card/stat-card';
-import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Select, type SelectOption } from '../../shared/components/select/select';
-import { TooltipDirective } from '../../shared/directives/tooltip.directive';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import type { TabOption } from '../../shared/components/tabs/tabs';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
+import { albionTierLabel } from '../../shared/data/albion-item-enchantment';
 import { EventBattlesTab } from './detail/event-battles-tab';
+import { EventDetailsTab } from './detail/event-details-tab';
+import { EventGlyph, roleGlyphName } from './detail/event-glyph';
 import { EventGuildBadge } from './detail/event-guild-badge';
 import { EventHeader } from './detail/event-header';
 import { EventOverviewTab } from './detail/event-overview-tab';
-import { EventMySpot } from './detail/event-my-spot';
+import {
+  EventMySpot,
+  type BringItem,
+  type BringList,
+  type PartyMate,
+  type PartyRoleTotal,
+} from './detail/event-my-spot';
 import { EventPartyStructure } from './detail/event-party-structure';
-import { EventRoleBoard } from './detail/event-role-board';
+import {
+  EventSignup,
+  type SignupBuildOption,
+  type SignupItem,
+  type SignupRoleOption,
+} from './detail/event-signup';
+import { EventSignupsTab } from './detail/event-signups-tab';
 import {
   compareSeatsByRole,
+  groupConsecutiveByRole,
+  LOBBY_ROLE_ORDER,
   partyForBoardNumber,
   partyHeading,
   partyRoleCounts,
@@ -119,6 +134,7 @@ import {
   roleLabelKey,
   seatPartyLabel,
   type PartyRoleCount,
+  type SeatRoleGroup,
 } from './detail/roster-lobby';
 import { EventSplitsTab } from './detail/event-splits-tab';
 import {
@@ -141,7 +157,31 @@ import {
  */
 const FILL_BUILD_VALUE = 'fill';
 
-type EventDetailTab = 'overview' | 'parties' | 'battles' | 'splits';
+/**
+ * `overview` is the viewer's own spot (sign-up flow, then what to bring), `parties` the roster
+ * board; `signups` is for managers only.
+ */
+type EventDetailTab = 'overview' | 'parties' | 'signups' | 'details' | 'battles' | 'splits';
+
+const EVENT_DETAIL_TABS: readonly EventDetailTab[] = [
+  'overview',
+  'parties',
+  'signups',
+  'details',
+  'battles',
+  'splits',
+];
+
+/** One row of the empty-seat picker: a waiting member, or a seated one who can move there. */
+interface SeatCandidate {
+  readonly userId: number;
+  readonly username: string;
+  /** "Waiting · Healer" or "In Party 1 · Fallen Staff". */
+  readonly detail: string;
+  readonly fit: WeaponFit | null;
+  /** The seat a seated candidate leaves; `null` for a waiting member. */
+  readonly seat: EventRosterSeat | null;
+}
 
 type PendingConfirm =
   | { kind: 'archive' }
@@ -153,7 +193,7 @@ type PendingConfirm =
   | { kind: 'remove-participant'; userId: number; username: string };
 
 function isEventDetailTab(value: string): value is EventDetailTab {
-  return value === 'overview' || value === 'parties' || value === 'battles' || value === 'splits';
+  return (EVENT_DETAIL_TABS as readonly string[]).includes(value);
 }
 
 /**
@@ -225,2650 +265,39 @@ interface AddEventMemberRequest {
   selector: 'app-event-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AbilityBar,
     Avatar,
-    DataTable,
-    DataTableCell,
-    Dialog,
     Checkbox,
+    Dialog,
     EmptyState,
     EquipmentGrid,
     ErrorState,
+    EventBattlesTab,
+    EventCompStatus,
+    EventDetailsTab,
+    EventGlyph,
+    EventGuildBadge,
+    EventHeader,
+    EventMySpot,
+    EventOverviewTab,
+    EventPartyStructure,
+    EventSignup,
+    EventSignupsTab,
+    EventSplitsTab,
     Icon,
     Loading,
+    Menu,
+    NgTemplateOutlet,
+    OwnershipScopeToggle,
     PageHeader,
     PageStack,
     SearchDialog,
-    StatCard,
-    StatusChip,
     Select,
-    TooltipDirective,
-    OwnershipScopeToggle,
-    RouterLink,
-    EventBattlesTab,
-    EventCompStatus,
-    EventGuildBadge,
-    EventHeader,
-    EventOverviewTab,
-    EventMySpot,
-    EventPartyStructure,
-    EventRoleBoard,
-    Tabs,
-    EventSplitsTab,
   ],
-  template: `
-    @if (loading()) {
-      <app-loading [label]="t('common.loading')" />
-    } @else if (event(); as detail) {
-      @if (detail.event_kind === 'flash') {
-        <app-page-header
-          [title]="detail.title"
-          [badge]="detail.is_link ? linkBadge(detail) : detail.archived_at ? t('events.archived') : t('events.flashMass')"
-        >
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            (click)="backToEvents()"
-            [appTooltip]="t('events.detail.back')"
-            tooltipPosition="bottom"
-          >
-            <app-icon name="chevron-left" size="0.875rem" />
-            {{ t('events.detail.back') }}
-          </button>
-        </app-page-header>
-        <app-page-stack>
-          <section class="card p-5 grid gap-4">
-            @if (detail.description) {
-              <p class="text-sm text-[var(--color-text-secondary)]">{{ detail.description }}</p>
-            }
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="surface p-3">
-                <span class="event-detail__label">{{ t('events.flashMass.mass') }}</span>
-                <p class="text-sm font-semibold text-[var(--color-text)] mt-0.5">
-                  {{ formatDate(detail.mass_time_utc ?? detail.event_date_utc) }}
-                </p>
-              </div>
-              <div class="surface p-3">
-                <span class="event-detail__label">{{ t('events.flashMass.start') }}</span>
-                <p class="text-sm font-semibold text-[var(--color-text)] mt-0.5">
-                  {{ formatDate(detail.start_time_utc ?? detail.event_date_utc) }}
-                </p>
-              </div>
-            </div>
-            <section>
-              <h2 class="text-sm font-semibold text-[var(--color-text)]">
-                {{ t('events.detail.participants') }} ({{ detail.participants.length }})
-              </h2>
-              @if (detail.participants.length > 0) {
-                <ul class="mt-2 grid gap-1">
-                  @for (participant of detail.participants; track participant.user_id) {
-                    <li class="text-sm text-[var(--color-text-secondary)]">
-                      {{ participant.username }}
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <p class="mt-2 text-sm text-[var(--color-text-tertiary)]">
-                  {{ t('events.detail.no_participants') }}
-                </p>
-              }
-            </section>
-            <p class="text-xs text-[var(--color-text-tertiary)]">
-              {{ t('events.flashMass.discordOnly') }}
-            </p>
-          </section>
-        </app-page-stack>
-      } @else {
-      <app-event-detail-header
-        [event]="detail"
-        [canEdit]="canEdit()"
-        [canDelete]="canDelete()"
-        [saving]="saving()"
-        [tab]="tab()"
-        [tabOptions]="tabOptions()"
-        (back)="backToEvents()"
-        (start)="start($event)"
-        (cancel)="requestCancel($event)"
-        (uncancel)="requestUncancel($event)"
-        (stop)="stop($event)"
-        (edit)="toggleEditForm()"
-        (archive)="requestArchive()"
-        (unarchive)="unarchiveEvent()"
-        (tabChange)="onTabChange($event)"
-      />
-
-      <!-- ================= EVENT STRIP: status, times, comp, capacity, your status ================= -->
-      <section class="event-strip" [attr.aria-label]="detail.title">
-        <div class="event-strip__main">
-          <div class="event-strip__chips">
-            <app-status-chip [value]="detail.status" />
-            @if (detail.call_to_arms) {
-              <span class="chip chip--warning font-bold text-xs" [appTooltip]="t('events.detail.cta_active')">
-                <span aria-hidden="true">★</span> CTA
-              </span>
-            }
-            @if (detail.regear) {
-              <span class="chip chip--tonal text-xs inline-flex items-center gap-1" [appTooltip]="t('events.detail.regear_active')">
-                <app-icon name="shield" size="0.75rem" />
-                {{ t('events.regear') }}
-              </span>
-            }
-            @if (detail.status === 'live') {
-              <span class="chip chip--success font-mono text-xs font-semibold inline-flex items-center gap-1.5">
-                <span class="live-dot" aria-hidden="true"></span>
-                {{ t('events.detail.countdown_live') }}
-              </span>
-            } @else if (detail.status === 'scheduled') {
-              <span class="chip chip--info font-mono text-xs inline-flex items-center gap-1">
-                <app-icon name="calendar" size="0.75rem" />
-                {{ countdownText() }}
-              </span>
-            } @else {
-              <span class="chip font-mono text-xs">{{ t('events.detail.countdown_ended') }}</span>
-            }
-          </div>
-
-          <dl class="event-strip__facts">
-            <div class="event-strip__fact">
-              <dt>{{ t('events.lobby.date') }}</dt>
-              <dd>{{ formatDay(detail.start_time_utc ?? detail.event_date_utc) }}</dd>
-            </div>
-            <div class="event-strip__fact">
-              <dt>{{ t('events.lobby.mass') }}</dt>
-              <dd>{{ formatTime(detail.mass_time_utc ?? detail.event_date_utc) }}</dd>
-            </div>
-            <div class="event-strip__fact">
-              <dt>{{ t('events.lobby.start') }}</dt>
-              <dd>{{ formatTime(detail.start_time_utc ?? detail.event_date_utc) }}</dd>
-            </div>
-            <div class="event-strip__fact">
-              <dt>{{ t('events.lobby.comp') }}</dt>
-              <dd>{{ detail.active_comp_name || detail.comp_name || t('events.detail.no_comp_linked') }}</dd>
-            </div>
-            <div class="event-strip__fact" data-event-caller>
-              <dt>{{ t('events.caller.label') }}</dt>
-              <dd [appTooltip]="t('events.caller.hint')">{{ callerLabel() }}</dd>
-            </div>
-            <div class="event-strip__fact">
-              <dt>{{ t('events.detail.capacity') }}</dt>
-              <dd class="event-strip__capacity">
-                <span class="font-mono">{{ rosterFilledSeats() }}/{{ rosterSeatCount() }}</span>
-                <span class="event-strip__meter" aria-hidden="true">
-                  <span [style.width.%]="fillPercent(rosterFilledSeats(), rosterSeatCount())"></span>
-                </span>
-              </dd>
-            </div>
-          </dl>
-
-          @if (detail.description) {
-            <p class="event-strip__description">{{ detail.description }}</p>
-          }
-        </div>
-
-        <div class="event-strip__me">
-          @if (ownRosterSeat(); as seat) {
-            <button
-              type="button"
-              class="my-status my-status--seated"
-              [style.--role-accent]="roleAccent(seat.role)"
-              (click)="onTabChange('overview')"
-            >
-              <span class="my-status__label">{{ t('events.lobby.yourSpot') }}</span>
-              <span class="my-status__value">
-                {{ t('events.lobby.statusSeated', { role: rosterSeatRoleLabel(seat), party: seatPartyName(seat), position: seat.position }) }}
-              </span>
-            </button>
-          } @else if (currentParticipant()) {
-            <button type="button" class="my-status my-status--waiting" (click)="onTabChange('overview')">
-              <span class="my-status__label">{{ t('events.lobby.yourSpot') }}</span>
-              <span class="my-status__value">{{ t('events.lobby.statusWaiting') }}</span>
-            </button>
-          } @else if (!detail.archived_at) {
-            <button type="button" class="btn btn--primary my-status__join" (click)="toggleJoinForm()">
-              <app-icon name="plus" size="1rem" />
-              {{ t('events.participate') }}
-            </button>
-          }
-        </div>
-      </section>
-
-      <app-page-stack>
-        @if ((tab() === 'overview' || tab() === 'parties') && rosterSnapshotState() !== 'ready') {
-          @if (rosterSnapshotState() === 'error') {
-            <section class="card p-6 border-[var(--color-error)] text-center space-y-2">
-              <app-icon name="alert" size="2rem" color="var(--color-danger)" />
-              <h2 class="text-sm font-bold text-[var(--color-text)]">{{ t('events.roster.unavailable') }}</h2>
-              <p class="text-xs text-[var(--color-text-secondary)]">{{ rosterSnapshotError() }}</p>
-              <button type="button" class="btn btn--outline btn--sm mt-2" (click)="load()">
-                {{ t('common.retry') }}
-              </button>
-            </section>
-          } @else {
-            <section class="card p-6 text-center">
-              <app-loading [label]="t('events.roster.loading')" />
-            </section>
-          }
-        }
-
-        @switch (tab()) {
-          <!-- ================= TAB 1: OVERVIEW — your spot and the role board ================= -->
-          @case ('overview') {
-            @if (rosterSnapshotState() === 'ready' && rosterSnapshot(); as roster) {
-              <div class="lobby-overview">
-                <app-event-my-spot
-                  [participant]="currentParticipant()"
-                  [seat]="ownRosterSeat()"
-                  [parties]="roster.parties"
-                  [canJoin]="!detail.archived_at"
-                  [archived]="!!detail.archived_at"
-                  [weaponIcon]="mySpotWeaponIcon()"
-                  [items]="mySpotItems()"
-                  [mainAbilities]="ownSeatAbilityRows()"
-                  [swapAbilities]="ownSeatSwapAbilityRows()"
-                  (join)="toggleJoinForm()"
-                  (changeBuild)="toggleJoinForm()"
-                  (leave)="leave(detail.id)"
-                  (showInParty)="showOwnSeatInParty()"
-                />
-                <app-event-role-board
-                  [seats]="roster.seats"
-                  [parties]="roster.parties"
-                  [bench]="roster.bench"
-                  [currentUserId]="currentUserId()"
-                  [buildIcons]="buildIconMap()"
-                  (inspect)="onSeatWeaponClick($event)"
-                />
-              </div>
-            }
-          }
-
-          <!-- ================= TAB 2: PARTIES — the live board ================= -->
-          @case ('parties') {
-            @if (rosterSnapshotState() === 'ready' && rosterSnapshot(); as roster) {
-              @if (canManageParticipants()) {
-                <div class="party-mode-switch">
-                  <app-tabs
-                    variant="segmented"
-                    [options]="partiesModeOptions()"
-                    [active]="partiesMode()"
-                    (activeChange)="setPartiesMode($event)"
-                  />
-                </div>
-              }
-              @if (partiesMode() === 'structure' && canManageParticipants()) {
-                <app-event-party-structure
-                  [eventId]="detail.id"
-                  [roster]="roster"
-                  [extraRoles]="extraRosterRoles()"
-                  (changed)="load(true)"
-                  (addRole)="openRosterRoleManager($event)"
-                  (removeRole)="removeRosterRole($event)"
-                />
-              } @else {
-              <div class="party-room">
-                <p class="sr-only" aria-live="polite" aria-atomic="true">{{ rosterAnnouncement() }}</p>
-
-                <div class="party-toolbar">
-                  <div class="party-toolbar__status">
-                    <span class="live-dot" aria-hidden="true"></span>
-                    <strong>{{ t('events.lobby.live') }}</strong>
-                    <span class="party-toolbar__hint">{{ t('events.lobby.liveHint') }}</span>
-                  </div>
-                  <div class="party-toolbar__actions">
-                    @if (canManageParticipants()) {
-                      <button
-                        type="button"
-                        class="btn btn--primary btn--sm"
-                        [disabled]="rosterCommandSaving() || roster.bench.length === 0"
-                        (click)="autoFillServerRoster()"
-                        [appTooltip]="t('events.detail.auto_fill_hint')"
-                      >
-                        <app-icon name="sparkles" size="0.875rem" />
-                        {{ t('events.detail.auto_fill') }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn--outline btn--sm"
-                        [disabled]="rosterCommandSaving() || rosterSuggestionsLoading() || roster.bench.length === 0"
-                        (click)="openRosterSuggestions()"
-                      >
-                        <app-icon name="zap" size="0.875rem" />
-                        {{ rosterSuggestionsLoading() ? t('events.roster.calculating') : t('events.roster.suggest') }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn--outline btn--sm"
-                        [disabled]="memberSaving() || rosterCommandSaving()"
-                        (click)="openMemberPicker()"
-                      >
-                        <app-icon name="plus" size="0.875rem" />
-                        {{ t('events.lobby.addMember') }}
-                      </button>
-                    }
-                    @if (canEdit()) {
-                      <button type="button" class="btn btn--outline btn--sm" (click)="openRosterRoleManager()">
-                        <app-icon name="settings" size="0.875rem" />
-                        {{ t('events.lobby.extraRoles') }}
-                      </button>
-                    }
-                    <button type="button" class="btn btn--ghost btn--sm" (click)="copyRosterForDiscord()">
-                      <app-icon name="discord" size="0.875rem" />
-                      {{ t('events.detail.copy_discord') }}
-                    </button>
-                  </div>
-                </div>
-
-                @if (rosterSwapSource(); as source) {
-                  <div class="party-mode" role="status">
-                    <app-icon name="refresh" size="1rem" />
-                    <div class="min-w-0 flex-1">
-                      <p class="party-mode__title">{{ t('events.lobby.pickedSeat', { name: source.participant?.username ?? '' }) }}</p>
-                      <p class="party-mode__hint">{{ t('events.lobby.pickedHint') }}</p>
-                    </div>
-                    <button type="button" class="btn btn--outline btn--sm" (click)="cancelRosterCommandMode()">
-                      {{ t('events.detail.cancel_swap') }}
-                    </button>
-                  </div>
-                } @else if (rosterAssignTarget(); as target) {
-                  <div class="party-mode" role="status">
-                    <app-icon name="plus" size="1rem" />
-                    <p class="party-mode__title min-w-0 flex-1">
-                      {{ t('events.detail.pick_bench_member', { party: seatPartyName(target), position: target.position, build: target.build_name }) }}
-                    </p>
-                    <button type="button" class="btn btn--outline btn--sm" (click)="cancelRosterCommandMode()">
-                      {{ t('events.detail.cancel_swap') }}
-                    </button>
-                  </div>
-                } @else if (canManageParticipants()) {
-                  <p class="party-room__hint">{{ t('events.lobby.manageHint') }}</p>
-                }
-
-                <div class="party-room__layout">
-                  <!-- Waiting list: signed-up players without a seat -->
-                  <aside
-                    class="party-bench"
-                    [class.party-bench--drop]="isDropTargetBench()"
-                    [attr.aria-label]="t('events.lobby.waitingList')"
-                    (dragover)="onBenchDragOver($event)"
-                    (dragleave)="onBenchDragLeave($event)"
-                    (drop)="onBenchDrop($event)"
-                  >
-                    <header class="party-bench__head">
-                      <h3 class="party-bench__title">{{ t('events.lobby.waitingList') }}</h3>
-                      <span class="party-bench__count">{{ roster.bench.length }}</span>
-                    </header>
-                    @if (roster.bench.length > 0) {
-                      <input
-                        class="input input--sm"
-                        type="search"
-                        [attr.aria-label]="t('events.lobby.benchSearch')"
-                        [placeholder]="t('events.lobby.benchSearch')"
-                        [value]="benchSearch()"
-                        (input)="onBenchSearchInput($event)"
-                      />
-                    }
-                    @if (assignWeaponKey()) {
-                      <p class="party-bench__sorted" role="status">
-                        {{ t('events.lobby.sortedForWeapon', { weapon: assignWeaponName() }) }}
-                      </p>
-                    }
-                    @if (isDropTargetBench()) {
-                      <p class="party-bench__drop">{{ t('events.detail.drop_to_bench') }}</p>
-                    }
-                    <ul class="party-bench__list">
-                      @for (member of filteredRosterBench(); track member.user_id) {
-                        <li
-                          class="bench-card"
-                          [class.bench-card--mine]="member.user_id === currentUserId()"
-                          [class.bench-card--dragging]="draggedBenchMember()?.user_id === member.user_id"
-                          [class.bench-card--draggable]="canManageParticipants()"
-                          [attr.draggable]="canManageParticipants() && !rosterCommandSaving()"
-                          (dragstart)="onBenchMemberDragStart($event, member)"
-                          (dragend)="onDragEnd()"
-                        >
-                          <div class="bench-card__who">
-                            <app-avatar [username]="member.username" size="sm" />
-                            <div class="min-w-0">
-                              <p class="bench-card__name">
-                                {{ member.username }}
-                                @if (member.user_id === currentUserId()) {
-                                  <span class="seat__you">{{ t('events.lobby.you') }}</span>
-                                }
-                              </p>
-                              <p class="bench-card__builds">
-                                <span>{{ member.primary_build_id === null ? t('events.detail.fill_option') : member.primary_build_name }}</span>
-                                @if (member.secondary_build_name) {
-                                  <span class="bench-card__alt">· {{ member.secondary_build_name }}</span>
-                                }
-                              </p>
-                              @if (benchFit(member); as fit) {
-                                <p class="bench-card__fit">
-                                  <span class="chip" [class]="'chip chip--' + fit.tone">
-                                    @if (fit.icon) {
-                                      <app-icon [name]="fit.icon" size="0.6875rem" />
-                                    }
-                                    {{ fit.label }}
-                                  </span>
-                                </p>
-                              }
-                            </div>
-                            <app-event-guild-badge [guild]="member.guild" />
-                          </div>
-                          @if (canManageParticipants()) {
-                            @if (rosterAssignTarget(); as target) {
-                              <button
-                                type="button"
-                                class="btn btn--primary btn--sm bench-card__place"
-                                [disabled]="rosterCommandSaving()"
-                                (click)="assignBenchMemberToServerSeat(member.user_id)"
-                              >
-                                {{ t('events.lobby.placeHere', { party: seatPartyName(target), position: target.position }) }}
-                              </button>
-                            } @else {
-                              <button
-                                type="button"
-                                class="icon-btn icon-btn--danger"
-                                [disabled]="rosterCommandSaving()"
-                                (click)="requestRemoveParticipant(member)"
-                                [appTooltip]="t('events.detail.remove_participant')"
-                                [attr.aria-label]="t('events.detail.remove_participant') + ': ' + member.username"
-                              >
-                                <app-icon name="user-x" size="0.875rem" />
-                              </button>
-                            }
-                          }
-                        </li>
-                      } @empty {
-                        <li class="party-bench__empty">{{ t('events.lobby.waitingEmpty') }}</li>
-                      }
-                    </ul>
-                  </aside>
-
-                  <!-- Parties: every party side by side so players can be moved between them -->
-                  <div class="party-grid">
-                    @for (party of rosterParties(); track party.partyNumber) {
-                      <section class="party-card" [attr.aria-labelledby]="'party-heading-' + party.partyNumber">
-                        <header class="party-card__head">
-                          <div class="party-card__title-row">
-                            <h3 class="party-card__title" [id]="'party-heading-' + party.partyNumber">
-                              {{ rosterPartyHeading(party) }}
-                            </h3>
-                            @if (party.eventParty; as eventParty) {
-                              <span class="party-card__comp">{{ eventParty.comp_name }}</span>
-                            }
-                            <span class="party-card__count">
-                              {{ t('events.lobby.seatsCount', { filled: rosterPartyFilledSeats(party), total: party.seats.length }) }}
-                            </span>
-                          </div>
-                          <div class="party-card__meter" aria-hidden="true">
-                            <span [style.width.%]="fillPercent(rosterPartyFilledSeats(party), party.seats.length)"></span>
-                          </div>
-                          <ul class="party-card__roles">
-                            @for (count of partyRoles(party); track count.role) {
-                              <li class="party-card__role" [style.--role-accent]="roleAccent(count.role)">
-                                <span class="party-card__role-dot" aria-hidden="true"></span>
-                                {{ roleNameFor(count.role) }}
-                                <span class="font-mono">{{ count.filled }}/{{ count.total }}</span>
-                              </li>
-                            }
-                          </ul>
-                        </header>
-
-                        <ol class="party-card__seats" [attr.aria-label]="rosterPartyHeading(party)">
-                          @for (seat of party.seats; track seat.key + ':' + (seat.participant?.user_id ?? 'open')) {
-                            <li
-                              class="seat"
-                              [id]="'event-seat-' + seat.key"
-                              [style.--role-accent]="roleAccent(seat.role)"
-                              [class.seat--open]="seat.participant === null"
-                              [class.seat--mine]="seat.participant !== null && seat.participant.user_id === currentUserId()"
-                              [class.seat--picked]="rosterSwapSource()?.key === seat.key"
-                              [class.seat--target]="rosterAssignTarget()?.key === seat.key"
-                              [class.seat--drop]="dropTargetSeatKey() === seat.key"
-                              [class.seat--dragging]="draggedSeat()?.key === seat.key"
-                              [class.seat--highlight]="highlightedSeatKey() === seat.key"
-                              [class.seat--blocked]="carriedFit(seat)?.fit === 'locked'"
-                              [attr.draggable]="canManageParticipants() && seat.participant !== null && !rosterCommandSaving()"
-                              (dragstart)="onSeatDragStart($event, seat)"
-                              (dragend)="onDragEnd()"
-                              (dragover)="onSeatDragOver($event, seat)"
-                              (dragleave)="onSeatDragLeave($event, seat)"
-                              (drop)="onSeatDrop($event, seat)"
-                            >
-                              <button
-                                type="button"
-                                class="seat__weapon"
-                                (click)="onSeatWeaponClick(seat)"
-                                (mouseenter)="onSeatWeaponMouseEnter(seat, $event)"
-                                (mouseleave)="onSeatWeaponMouseLeave()"
-                                [attr.aria-label]="t('events.lobby.buildDetails', { build: seat.build_name })"
-                              >
-                                @if (seatWeaponIconUrl(seat); as icon) {
-                                  <img [src]="icon" alt="" loading="lazy" />
-                                } @else {
-                                  <span aria-hidden="true">{{ roleGlyphFor(seat.role) }}</span>
-                                }
-                              </button>
-
-                              <div class="seat__body">
-                                <p class="seat__build">
-                                  <span class="seat__build-name">{{ seat.build_name }}</span>
-                                  <span class="seat__role">{{ rosterSeatRoleLabel(seat) }}</span>
-                                  @if (carriedFit(seat); as fit) {
-                                    <span
-                                      class="seat__carried chip"
-                                      [class]="'seat__carried chip chip--' + fit.tone"
-                                      [attr.aria-label]="t('events.compStatus.carriedFit', { name: fit.username, level: fit.label })"
-                                    >
-                                      @if (fit.icon) {
-                                        <app-icon [name]="fit.icon" size="0.6875rem" />
-                                      }
-                                      {{ fit.label }}
-                                    </span>
-                                  }
-                                </p>
-                                @if (seat.participant; as occupant) {
-                                  <p class="seat__occupant">
-                                    <app-avatar [username]="occupant.username" size="xs" />
-                                    <span class="seat__name">{{ occupant.username }}</span>
-                                    @if (occupant.user_id === currentUserId()) {
-                                      <span class="seat__you">{{ t('events.lobby.you') }}</span>
-                                    }
-                                    @if (seatLevel(seat); as level) {
-                                      <span class="seat__level chip" [class]="'seat__level chip chip--' + level.tone">
-                                        @if (level.icon) {
-                                          <app-icon [name]="level.icon" size="0.6875rem" />
-                                        }
-                                        {{ level.label }}
-                                      </span>
-                                    }
-                                    <app-event-guild-badge [guild]="occupant.guild" />
-                                  </p>
-                                  @if (seatWarning(seat); as warning) {
-                                    <p class="seat__warn">
-                                      <span class="chip" [class]="warning === 'locked' ? 'chip chip--error' : 'chip chip--warning'">
-                                        <app-icon [name]="warning === 'locked' ? 'lock' : 'alert'" size="0.6875rem" />
-                                        {{ warning === 'locked' ? t('weapons.warn.locked') : t('weapons.warn.notDeclared') }}
-                                      </span>
-                                    </p>
-                                  }
-                                } @else {
-                                  <p class="seat__occupant seat__occupant--open">{{ t('events.lobby.openSeat') }}</p>
-                                }
-                              </div>
-
-                              @if (canManageParticipants()) {
-                                <div class="seat__actions">
-                                  @if (rosterSwapSource(); as source) {
-                                    @if (source.key !== seat.key) {
-                                      <button
-                                        type="button"
-                                        class="btn btn--primary btn--sm"
-                                        [disabled]="rosterCommandSaving()"
-                                        (click)="swapServerRosterSeats(seat)"
-                                      >
-                                        {{ seat.participant ? t('events.detail.swap_here') : t('events.lobby.moveHere') }}
-                                      </button>
-                                    }
-                                  } @else if (rosterAssignTarget()) {
-                                    <!-- Waiting for a pick from the waiting list -->
-                                  } @else if (seat.participant; as occupant) {
-                                    <button
-                                      type="button"
-                                      class="icon-btn"
-                                      [disabled]="rosterCommandSaving()"
-                                      (click)="beginRosterSwap(seat)"
-                                      [appTooltip]="t('events.detail.swap_seat')"
-                                      [attr.aria-label]="t('events.detail.swap_seat') + ': ' + occupant.username"
-                                    >
-                                      <app-icon name="refresh" size="0.875rem" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      class="icon-btn"
-                                      [disabled]="rosterCommandSaving()"
-                                      (click)="clearServerRosterSeat(seat)"
-                                      [appTooltip]="t('events.lobby.unseat')"
-                                      [attr.aria-label]="t('events.lobby.unseat') + ': ' + occupant.username"
-                                    >
-                                      <app-icon name="chevron-left" size="0.875rem" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      class="icon-btn icon-btn--danger"
-                                      [disabled]="rosterCommandSaving()"
-                                      (click)="requestRemoveParticipant(occupant)"
-                                      [appTooltip]="t('events.detail.remove_participant')"
-                                      [attr.aria-label]="t('events.detail.remove_participant') + ': ' + occupant.username"
-                                    >
-                                      <app-icon name="user-x" size="0.875rem" />
-                                    </button>
-                                  } @else {
-                                    <button
-                                      type="button"
-                                      class="btn btn--outline btn--sm"
-                                      [disabled]="rosterCommandSaving() || roster.bench.length === 0"
-                                      (click)="selectRosterAssignTarget(seat)"
-                                    >
-                                      <app-icon name="plus" size="0.75rem" />
-                                      {{ t('events.detail.assign') }}
-                                    </button>
-                                  }
-                                </div>
-                              }
-                            </li>
-                          }
-                        </ol>
-                      </section>
-                    } @empty {
-                      <p class="party-room__hint">{{ t('events.detail.no_parties') }}</p>
-                    }
-                  </div>
-
-                  <!-- Comp status: fill per role, weapon levels, parties and suggestions; stays in view -->
-                  <app-event-comp-status
-                    class="party-status"
-                    [parties]="compStatusParties()"
-                    [bench]="roster.bench"
-                    [carried]="carriedMember()"
-                    [canManage]="canManageParticipants()"
-                    [busy]="rosterCommandSaving()"
-                    (revealSeat)="revealSeat($event)"
-                    (revealParty)="revealParty($event)"
-                    (place)="assignBenchMemberToSeatDirect($event.userId, $event.seat)"
-                  />
-                </div>
-              </div>
-              }
-            }
-          }
-
-          <!-- ================= TAB 3: BATTLES — performance, intel and linked battles ================= -->
-          @case ('battles') {
-            @defer (on immediate) {
-              <app-event-overview-tab
-                [event]="detail"
-                [eventLossEstimate]="eventLossEstimate()"
-                [canViewOpponents]="canViewOpponents()"
-              />
-              <app-event-battles-tab
-                [event]="detail"
-                [canEdit]="canEdit()"
-                (toggleBattleLinkForm)="toggleBattleLinkForm()"
-              />
-            } @placeholder {
-              <app-loading [label]="t('common.loading')" />
-            }
-          }
-
-          <!-- ================= TAB 4: LOOT & SPLITS ================= -->
-          @case ('splits') {
-            @defer (on immediate) {
-              <app-event-splits-tab
-                [event]="detail"
-                [canEdit]="canEdit()"
-                (addSplit)="showSplitSearch.set(true)"
-                (unlinkSplit)="unlinkSplit($event)"
-              />
-            } @placeholder {
-              <app-loading [label]="t('common.loading')" />
-            }
-          }
-        }
-      </app-page-stack>
-      }
-    } @else if (loadFailed()) {
-      <app-error-state
-        [message]="t('common.error')"
-        [retryLabel]="t('common.retry')"
-        (retry)="load()"
-      />
-    } @else {
-      <app-empty-state [message]="t('common.empty')" icon="calendar" />
-    }
-
-    <!-- ================= MODAL DIALOGS ================= -->
-
-    <!-- 1. EDIT EVENT DIALOG -->
-    @if (showEditForm()) {
-      <app-dialog [title]="t('common.edit')" size="lg" (closed)="toggleEditForm()">
-        <form class="grid gap-4" (submit)="onUpdateSubmit($event)">
-          <p class="text-xs" style="color: var(--color-text-secondary)">{{ t('validation.requiredLegend') }}</p>
-          <label>
-            <span class="label">{{ t('common.name') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-            <input
-              class="input"
-              type="text"
-              required
-              [value]="draftTitle()"
-              (input)="onTitleChange($event)"
-            />
-          </label>
-
-          <label>
-            <span class="label">{{ t('common.description') }}</span>
-            <textarea
-              class="textarea"
-              rows="3"
-              [value]="draftDescription()"
-              (input)="onDescriptionChange($event)"
-            ></textarea>
-          </label>
-
-          <div class="grid gap-4 sm:grid-cols-4">
-            <div>
-              <span class="label">{{ t('events.detail.comp') }}</span>
-              <div class="flex items-center gap-2">
-                <div
-                  class="flex-1 input flex items-center bg-[var(--color-surface-2)] text-xs truncate"
-                >
-                  <span class="truncate">{{
-                    draftCompTitle() || t('events.detail.no_comp_linked')
-                  }}</span>
-                </div>
-                <button
-                  type="button"
-                  class="btn btn--outline btn--sm whitespace-nowrap"
-                  (click)="showCompSearch.set(true)"
-                >
-                  {{ t('events.detail.link_comp') }}
-                </button>
-                @if (draftCompId()) {
-                  <button
-                    type="button"
-                    class="btn btn--danger btn--sm"
-                    (click)="unlinkComp()"
-                    [attr.aria-label]="t('events.detail.unlink_comp')"
-                  >
-                    <app-icon name="close" size="0.875rem" />
-                  </button>
-                }
-              </div>
-            </div>
-
-            <label>
-              <span class="label">{{ t('common.date') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-              <input
-                class="input"
-                type="date"
-                required
-                [value]="draftEventDate()"
-                (input)="onEventDateChange($event)"
-              />
-            </label>
-
-            <label>
-              <span class="label">Mass <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-              <input
-                class="input"
-                type="time"
-                required
-                [value]="draftMassTime()"
-                (input)="onMassTimeChange($event)"
-              />
-            </label>
-
-            <label>
-              <span class="label">Start <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
-              <input
-                class="input"
-                type="time"
-                required
-                [value]="draftStartTime()"
-                (input)="onStartTimeChange($event)"
-              />
-            </label>
-          </div>
-
-          <label class="grid gap-1">
-            <span class="label">{{ t('events.caller.label') }}</span>
-            <select
-              class="select"
-              data-field="event-caller"
-              aria-describedby="edit-event-caller-hint"
-              (change)="draftCallerId.set($any($event.target).value)"
-            >
-              @for (choice of callerChoices(); track choice.userId) {
-                <option [value]="choice.userId" [selected]="draftCallerId() === '' + choice.userId">
-                  {{ choice.isCreator ? t('events.caller.creator', { name: choice.username }) : choice.username }}
-                </option>
-              }
-              @if (callerReset(); as creator) {
-                <option [value]="resetCaller" [selected]="draftCallerId() === resetCaller">
-                  {{ t('events.caller.reset', { name: creator }) }}
-                </option>
-              }
-            </select>
-            <span id="edit-event-caller-hint" class="hint">{{ t('events.caller.hint') }}</span>
-          </label>
-
-          <div class="flex flex-wrap items-center gap-6 pt-2">
-            <app-checkbox inputId="edit-event-call-to-arms" [label]="t('events.call_to_arms')"
-              [checked]="draftCallToArms()" (checkedChange)="draftCallToArms.set($event)" />
-            <app-checkbox inputId="edit-event-regear" [label]="t('events.regear')"
-              [checked]="draftRegear()" (checkedChange)="draftRegear.set($event)" />
-            @if (canPingAlliance()) {
-              <app-checkbox inputId="edit-event-ping-alliance" [label]="t('events.pingAlliance')"
-                [checked]="draftPingAlliance()" (checkedChange)="draftPingAlliance.set($event)" />
-            }
-          </div>
-
-          <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
-            <button type="button" class="btn btn--ghost btn--sm" (click)="toggleEditForm()">
-              {{ t('common.cancel') }}
-            </button>
-            <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
-              {{ t('common.save') }}
-            </button>
-          </div>
-        </form>
-      </app-dialog>
-    }
-
-    <!-- 2. PARTICIPATE / CHANGE BUILD DIALOG -->
-    @if (showJoinForm()) {
-      <app-dialog
-        [title]="currentParticipant() ? t('events.detail.change_build') : t('events.participate')"
-        size="xl"
-        (closed)="toggleJoinForm()"
-      >
-        <form class="grid gap-4" (submit)="onJoinSubmit($event)">
-          @if (compLoading() || participationGuildsState() === 'loading') {
-            <app-loading [label]="t('common.loading')" />
-          } @else {
-            @if (isAllianceTenant()) {
-              @switch (participationGuildsState()) {
-                @case ('error') {
-                  <div class="surface p-3 border border-[var(--color-danger)]" role="alert">
-                    <p class="text-xs text-[var(--color-danger)] font-semibold">
-                      {{ t('events.detail.join_guild_load_error') }}
-                    </p>
-                    <button
-                      type="button"
-                      class="btn btn--ghost btn--sm mt-2"
-                      (click)="loadParticipationGuilds()"
-                    >
-                      {{ t('events.detail.join_guild_retry') }}
-                    </button>
-                  </div>
-                }
-                @case ('ready') {
-                  @if (participationGuilds().length === 0) {
-                    <div class="surface p-3 border border-[var(--color-danger)]" role="alert">
-                      <p class="text-xs text-[var(--color-danger)] font-semibold">
-                        {{ t('events.detail.join_guild_none') }}
-                      </p>
-                    </div>
-                  } @else if (requiresGuildChoice()) {
-                    <section class="build-choice-panel" aria-labelledby="join-guild-choice-title">
-                      <span id="join-guild-choice-title" class="label">
-                        {{ t('events.detail.join_guild_label') }}
-                        <span aria-hidden="true">*</span>
-                      </span>
-                      <app-select
-                        size="sm"
-                        [options]="participationGuildSelectOptions()"
-                        [value]="selectedGuildTenantId()"
-                        [placeholder]="t('events.detail.join_guild_placeholder')"
-                        [required]="true"
-                        ariaLabelledBy="join-guild-choice-title"
-                        ariaDescribedBy="join-guild-choice-hint"
-                        (valueChange)="onGuildChange($event)"
-                      />
-                      <p
-                        id="join-guild-choice-hint"
-                        class="text-xs text-[var(--color-text-secondary)]"
-                      >
-                        {{ t('events.detail.join_guild_hint') }}
-                      </p>
-                    </section>
-                  }
-                }
-              }
-            }
-            @if (availableBuilds().length === 0) {
-              <p class="text-xs text-[var(--color-text-secondary)]">
-                {{ t('events.detail.no_builds') }}
-              </p>
-            }
-            @if (showWeaponsHint()) {
-              <div class="surface flex flex-wrap items-center gap-2 p-3 border border-[var(--color-border)]" role="note">
-                <app-icon name="info" size="1rem" />
-                <p class="min-w-0 flex-1 text-xs text-[var(--color-text-secondary)]">
-                  {{ t('events.detail.weapons_hint') }}
-                </p>
-                <a
-                  class="btn btn--outline btn--sm"
-                  routerLink="/profile"
-                  [queryParams]="{ tab: 'weapons' }"
-                  (click)="showJoinForm.set(false)"
-                >
-                  {{ t('events.detail.weapons_hint_link') }}
-                </a>
-              </div>
-            } @else if (signupOptions()?.has_declared_weapons) {
-              <p class="text-xs text-[var(--color-text-secondary)]">{{ t('events.detail.weapons_limited') }}</p>
-            }
-            <section class="build-choice-panel" aria-labelledby="primary-build-choice-title">
-              <div class="flex items-center justify-between gap-3">
-                <span id="primary-build-choice-title" class="label">{{ t('events.detail.primary_build') }} *</span>
-                @if (isFillSelected()) {
-                  <span class="chip chip--info">Fill</span>
-                }
-              </div>
-              <div class="build-choice-grid">
-                <button
-                  type="button"
-                  class="build-choice-card build-choice-card--fill"
-                  [class.build-choice-card--selected]="isFillSelected()"
-                  [attr.aria-pressed]="isFillSelected()"
-                  (click)="selectJoinPrimary(fillValue)"
-                >
-                  <span class="build-choice-card__glyph">＋</span>
-                  <span class="build-choice-card__copy">
-                    <strong>{{ t('events.detail.fill_option') }}</strong>
-                    <small>Partecipa senza build</small>
-                  </span>
-                </button>
-                @for (section of joinBuildSections(); track section.key) {
-                @if (section.title) {
-                  <p class="build-choice-party">{{ section.title }}</p>
-                }
-                @for (entry of section.entries; track entry.build_id) {
-                  <button
-                    type="button"
-                    class="build-choice-card"
-                    [class.build-choice-card--selected]="isSelectedBuild(draftPrimaryBuildId(), entry.build_id)"
-                    [attr.aria-pressed]="isSelectedBuild(draftPrimaryBuildId(), entry.build_id)"
-                    [disabled]="buildBlockReason(entry.build_id) !== null"
-                    (click)="selectJoinPrimary(buildIdValue(entry.build_id))"
-                  >
-                    @if (buildWeaponIcon(entry.build_id); as iconUrl) {
-                      <img class="build-choice-card__icon" [src]="iconUrl" [alt]="entry.build.name" width="64" height="64" loading="lazy" />
-                    } @else {
-                      <span class="build-choice-card__glyph">{{ roleGlyph(entry.build.role) }}</span>
-                    }
-                    <span class="build-choice-card__copy">
-                      <strong>{{ entry.build.name }}</strong>
-                      <small>{{ roleLabelName(entry.build.role) }} · {{ entry.build.category_name || t('comps.noCategory') }}</small>
-                      @if (buildBlockReason(entry.build_id); as reason) {
-                        <small class="build-choice-card__reason">
-                          <app-icon name="lock" size="0.6875rem" />
-                          {{ reason }}
-                        </small>
-                      }
-                    </span>
-                  </button>
-                }
-                }
-              </div>
-            </section>
-
-            @if (!isFillSelected()) {
-              <div
-                class="surface flex items-center gap-3 p-3 border border-[var(--color-border)]"
-                aria-live="polite"
-              >
-                <app-icon name="swords" size="1rem" />
-                <div class="min-w-0">
-                  <p class="label mb-0.5">{{ t('events.detail.primary_build') }}</p>
-                  <p class="text-sm font-semibold text-[var(--color-text)] truncate">
-                    {{ selectedJoinWeapon()?.openalbion_item_name || t('events.detail.join_confirm_weapon_missing') }}
-                  </p>
-                </div>
-              </div>
-
-              <section class="build-choice-panel" aria-labelledby="secondary-build-choice-title">
-                <div class="flex items-center justify-between gap-3">
-                  <span id="secondary-build-choice-title" class="label">{{ t('events.detail.secondary_build') }}</span>
-                  <span class="text-xs text-[var(--color-text-secondary)]">{{ t('events.detail.optional_label') }}</span>
-                </div>
-                <div class="build-choice-grid">
-                  <button
-                    type="button"
-                    class="build-choice-card build-choice-card--none"
-                    [class.build-choice-card--selected]="!draftSecondaryBuildId()"
-                    [attr.aria-pressed]="!draftSecondaryBuildId()"
-                    (click)="selectJoinSecondary('')"
-                  >
-                    <span class="build-choice-card__glyph">×</span>
-                    <span class="build-choice-card__copy">
-                      <strong>{{ t('events.detail.none') }}</strong>
-                      <small>{{ t('events.detail.no_secondary') }}</small>
-                    </span>
-                  </button>
-                  @for (section of joinBuildSections(); track section.key) {
-                  @if (section.title) {
-                    <p class="build-choice-party">{{ section.title }}</p>
-                  }
-                  @for (entry of section.entries; track entry.build_id) {
-                    <button
-                      type="button"
-                      class="build-choice-card"
-                      [class.build-choice-card--selected]="isSelectedBuild(draftSecondaryBuildId(), entry.build_id)"
-                      [attr.aria-pressed]="isSelectedBuild(draftSecondaryBuildId(), entry.build_id)"
-                      [disabled]="buildBlockReason(entry.build_id) !== null"
-                      (click)="selectJoinSecondary(buildIdValue(entry.build_id))"
-                    >
-                      @if (buildWeaponIcon(entry.build_id); as iconUrl) {
-                        <img class="build-choice-card__icon" [src]="iconUrl" [alt]="entry.build.name" width="64" height="64" loading="lazy" />
-                      } @else {
-                        <span class="build-choice-card__glyph">{{ roleGlyph(entry.build.role) }}</span>
-                      }
-                      <span class="build-choice-card__copy">
-                        <strong>{{ entry.build.name }}</strong>
-                        <small>{{ roleLabelName(entry.build.role) }}</small>
-                        @if (buildBlockReason(entry.build_id); as reason) {
-                          <small class="build-choice-card__reason">
-                            <app-icon name="lock" size="0.6875rem" />
-                            {{ reason }}
-                          </small>
-                        }
-                      </span>
-                    </button>
-                  }
-                  }
-                </div>
-              </section>
-            }
-
-            @if (joinError()) {
-              <p class="text-xs text-[var(--color-danger)] font-semibold">{{ joinError() }}</p>
-            }
-
-            <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
-              <button type="button" class="btn btn--ghost btn--sm" (click)="toggleJoinForm()">
-                {{ t('common.cancel') }}
-              </button>
-              <button type="submit" class="btn btn--primary btn--sm" [disabled]="joinSubmitting() || guildChoiceBlocked()">
-                {{ currentParticipant() ? t('common.save') : t('events.participate') }}
-              </button>
-            </div>
-          }
-        </form>
-      </app-dialog>
-    }
-
-    <!-- 3. JOIN CONFIRMATION DIALOG -->
-    @if (showJoinConfirm()) {
-      <app-dialog
-        [title]="t('events.participate')"
-        [subtitle]="t('events.detail.join_confirm_hint')"
-        size="sm"
-        (closed)="cancelJoinConfirm()"
-      >
-        <div class="space-y-3">
-          @if (isFillSelected()) {
-            <div class="surface p-3">
-              <p class="label">{{ t('common.role') }}</p>
-              <p class="text-sm font-semibold text-[var(--color-text)]">
-                {{ t('events.detail.fill_option') }}
-              </p>
-              <p class="mt-1 text-xs text-[var(--color-text-secondary)]">
-                {{ t('events.detail.join_confirm_fill') }}
-              </p>
-            </div>
-          } @else {
-            <div class="surface p-3 space-y-2">
-              <div>
-                <p class="label">{{ t('events.detail.join_confirm_slot') }}</p>
-                <p class="text-sm font-semibold text-[var(--color-text)]">
-                  {{ selectedJoinBuild()?.build?.name || t('events.detail.join_confirm_build_fallback') }}
-                  @if (selectedJoinBuild()?.build?.role; as role) {
-                    <span class="text-xs text-[var(--color-text-secondary)]">
-                      &middot; {{ roleLabelName(role) }}
-                    </span>
-                  }
-                </p>
-              </div>
-              <div class="pt-2 border-t border-[var(--color-border)]">
-                <p class="label">{{ t('events.detail.join_confirm_weapon') }}</p>
-                <p class="text-sm font-semibold text-[var(--color-text)]">
-                  {{ selectedJoinWeapon()?.openalbion_item_name || t('events.detail.join_confirm_weapon_missing') }}
-                </p>
-              </div>
-            </div>
-          }
-
-          @if (draftSecondaryBuildId() && !isFillSelected()) {
-            <p class="text-xs text-[var(--color-text-secondary)]">
-              {{ t('events.detail.join_confirm_secondary') }}
-              {{ selectedJoinSecondaryBuild()?.build?.name || t('events.detail.join_confirm_secondary_fallback') }}
-            </p>
-          }
-
-          @if (selectedParticipationGuild(); as guild) {
-            <div class="surface p-3">
-              <p class="label">{{ t('events.detail.join_guild_label') }}</p>
-              <p class="text-sm font-semibold text-[var(--color-text)]">{{ guild.name }}</p>
-            </div>
-          }
-        </div>
-        <div dialogFooter>
-          <button type="button" class="btn btn--ghost btn--sm" (click)="cancelJoinConfirm()">
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            class="btn btn--primary btn--sm"
-            [disabled]="joinSubmitting()"
-            (click)="confirmJoin()"
-          >
-            {{ t('common.confirm') }}
-          </button>
-        </div>
-      </app-dialog>
-    }
-
-    <!-- 4. MANAGE BATTLES DIALOG -->
-    @if (showBattleLinkForm()) {
-      <app-dialog
-        [title]="t('events.detail.manage_battles')"
-        size="md"
-        (closed)="toggleBattleLinkForm()"
-      >
-        <form class="grid gap-4" (submit)="onBattleLinksSubmit($event)">
-          <div>
-            <div class="flex justify-between items-center mb-2">
-              <span class="label font-medium text-xs">{{ t('events.detail.battle_ids') }}</span>
-              <button
-                type="button"
-                class="btn btn--outline btn--sm text-xs"
-                (click)="openBattleSearch()"
-              >
-                <app-icon name="search" size="0.75rem" />
-                {{ t('events.detail.search_battles') }}
-              </button>
-            </div>
-
-            <div class="flex gap-2 mb-3">
-              <input
-                type="text"
-                class="input flex-1 text-xs"
-                placeholder="Enter or paste Battle ID (e.g. 1054231)"
-                [value]="manualBattleIdInput()"
-                (input)="manualBattleIdInput.set($any($event.target).value)"
-                (keydown.enter)="$event.preventDefault(); addManualBattleId()"
-              />
-              <button
-                type="button"
-                class="btn btn--outline btn--sm text-xs"
-                [disabled]="!canAddManualBattleId()"
-                (click)="addManualBattleId()"
-              >
-                <app-icon name="plus" size="0.75rem" />
-                {{ t('common.add') }}
-              </button>
-            </div>
-
-            <div class="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
-              @for (link of draftBattleLinks(); track link.id) {
-                <div class="flex items-center gap-2">
-                  <div
-                    class="flex-1 input flex items-center bg-[var(--color-surface-2)] text-xs truncate"
-                  >
-                    <span class="truncate">{{ link.title }}</span>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn btn--danger btn--sm"
-                    (click)="removeDraftBattle(link.id)"
-                    [attr.aria-label]="t('events.detail.remove_battle')"
-                  >
-                    <app-icon name="close" size="0.875rem" />
-                  </button>
-                </div>
-              } @empty {
-                <p class="text-xs text-[var(--color-text-secondary)] py-4 text-center">
-                  {{ t('events.detail.no_battles_linked') }}
-                </p>
-              }
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
-            <button type="button" class="btn btn--ghost btn--sm" (click)="toggleBattleLinkForm()">
-              {{ t('common.cancel') }}
-            </button>
-            <button type="submit" class="btn btn--primary btn--sm" [disabled]="battleLinksSaving()">
-              {{ t('common.save') }}
-            </button>
-          </div>
-        </form>
-      </app-dialog>
-    }
-
-    <!-- 4. EXTRA ROSTER ROLES DIALOG -->
-    @if (rosterRoleManagerOpen()) {
-      <app-dialog [title]="t('events.lobby.extraRolesTitle')" size="md" (closed)="closeRosterRoleManager()">
-        <div class="grid gap-4">
-          <p class="text-sm text-[var(--color-text-secondary)]">{{ t('events.lobby.extraRolesBody') }}</p>
-          <section
-            aria-labelledby="fill-role-heading"
-            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3.5"
-          >
-            <h2
-              id="fill-role-heading"
-              class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)]"
-            >
-              {{ t('events.detail.fill_role_title') }}
-            </h2>
-            <p class="mt-1 text-xs text-[var(--color-text-secondary)]">
-              {{ t('events.detail.unlimited_role') }}
-            </p>
-          </section>
-
-          <form class="grid gap-2" (submit)="addRosterRole($event)">
-            @if ((rosterSnapshot()?.parties?.length ?? 0) > 1) {
-              <label for="extra-roster-party" class="label">{{ t('events.parties.rolePartyLabel') }}</label>
-              <select
-                id="extra-roster-party"
-                name="party_id"
-                class="select"
-                [value]="draftRosterRolePartyId()"
-                (change)="onDraftRosterRolePartyChange($event)"
-              >
-                @for (party of rosterSnapshot()?.parties ?? []; track party.id) {
-                  <option [value]="party.id">{{ eventPartyName(party) }}</option>
-                }
-              </select>
-            }
-            <label for="extra-roster-build" class="label">{{ t('events.detail.add_roster_build') }}</label>
-            <app-ownership-scope-toggle
-              [scope]="rosterBuildScope()"
-              (scopeChange)="setRosterBuildScope($event)"
-            />
-            <div class="flex gap-2">
-              <select
-                id="extra-roster-build"
-                name="build_id"
-                class="select flex-1"
-                required
-                [value]="draftRosterRoleBuildId()"
-                (change)="onDraftRosterRoleBuildChange($event)"
-              >
-                <option value="">{{ t('events.detail.select_build') }}</option>
-                @for (build of availableExtraRoleBuilds(); track build.id) {
-                  <option [value]="build.id">
-                    {{ extraBuildLabel(build) }}
-                  </option>
-                }
-              </select>
-              <button
-                type="submit"
-                class="btn btn--primary btn--sm"
-                [disabled]="rosterRoleSaving()"
-              >
-                {{ t('common.add') }}
-              </button>
-            </div>
-            @if (rosterRoleError()) {
-              <p class="text-xs text-[var(--color-danger)] font-medium" aria-live="polite">
-                {{ rosterRoleError() }}
-              </p>
-            }
-          </form>
-
-          <section aria-labelledby="extra-roles-heading">
-            <h2 id="extra-roles-heading" class="label">{{ t('events.detail.extra_roles') }}</h2>
-            <div class="mt-2 grid gap-2">
-              @for (role of extraRosterRoles(); track role.id) {
-                <div class="surface flex min-h-11 items-center justify-between gap-3 px-3.5 py-2">
-                  <span class="text-xs font-semibold text-[var(--color-text)]">{{
-                    role.name
-                  }}@if ((rosterSnapshot()?.parties?.length ?? 0) > 1) {
-                    <span class="font-normal text-[var(--color-text-secondary)]"> · {{ extraRolePartyName(role) }}</span>
-                  }</span>
-                  <button
-                    type="button"
-                    class="btn btn--danger btn--sm text-xs py-0.5 px-2"
-                    (click)="removeRosterRole(role)"
-                    [disabled]="rosterRoleSaving()"
-                  >
-                    {{ t('events.detail.remove_role') }}
-                  </button>
-                </div>
-              } @empty {
-                <p class="text-xs text-[var(--color-text-secondary)] py-2">
-                  {{ t('events.detail.no_extra_roles') }}
-                </p>
-              }
-            </div>
-          </section>
-        </div>
-      </app-dialog>
-    }
-
-    <!-- 4b. ROSTER SUGGESTIONS PREVIEW -->
-    @if (rosterSuggestionsOpen()) {
-      <app-dialog
-        [title]="t('events.detail.suggestion_title')"
-        size="lg"
-        (closed)="closeRosterSuggestions()"
-      >
-        <div class="grid gap-4">
-          <p class="text-xs text-[var(--color-text-secondary)]">
-            {{ t('events.detail.suggestion_body') }}
-          </p>
-
-          @if (rosterSuggestionRows().length > 0) {
-            <div class="overflow-x-auto">
-              <table class="table text-xs">
-                <thead>
-                  <tr>
-                    <th class="text-left">{{ t('events.detail.seat') }}</th>
-                    <th class="text-left">{{ t('events.detail.member') }}</th>
-                    <th class="text-left">{{ t('events.detail.weaponLevel') }}</th>
-                    <th class="text-left">{{ t('events.detail.preference') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of rosterSuggestionRows(); track row.seatKey) {
-                    <tr>
-                      <td class="font-medium text-[var(--color-text)]">
-                        {{ row.buildName }} · {{ row.position }}
-                      </td>
-                      <td>{{ row.username }}</td>
-                      <td>
-                        @if (row.proficiency; as level) {
-                          <span class="chip" [class]="'chip chip--' + level.tone">{{ level.label }}</span>
-                        } @else {
-                          <span class="text-secondary">—</span>
-                        }
-                      </td>
-                      <td class="text-secondary">{{ row.preferenceLabel }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <p class="text-xs text-disabled italic">
-              {{ t('events.detail.no_free_seat') }}
-            </p>
-          }
-
-          @if ((rosterSuggestions()?.unplaced_members?.length ?? 0) > 0) {
-            <p class="text-xs text-warning">
-              ⚠ {{ t('events.detail.unplaced', { count: rosterSuggestions()?.unplaced_members?.length ?? 0 }) }}
-            </p>
-          }
-          @if ((rosterSuggestions()?.unfilled_seats?.length ?? 0) > 0) {
-            <p class="text-xs text-warning">
-              ⚠ {{ t('events.detail.unfilled', { count: rosterSuggestions()?.unfilled_seats?.length ?? 0 }) }}
-            </p>
-          }
-        </div>
-
-        <div dialogFooter class="flex items-center justify-end gap-2 w-full">
-          <button type="button" class="btn btn--outline btn--sm" (click)="closeRosterSuggestions()">
-            {{ t('events.detail.suggestion_dismiss') }}
-          </button>
-          <button
-            type="button"
-            class="btn btn--primary btn--sm"
-            [disabled]="rosterCommandSaving() || rosterSuggestionRows().length === 0"
-            (click)="applyRosterSuggestions()"
-          >
-            {{ t('events.detail.suggestion_apply') }}
-          </button>
-        </div>
-      </app-dialog>
-    }
-
-    <!-- 5. ADD MEMBER DIALOGS -->
-    @if (draftMember(); as member) {
-      <app-dialog [title]="t('events.lobby.addMember')" size="md" (closed)="closeMemberForm()">
-        <form class="grid gap-4" (submit)="onMemberSubmit($event)">
-          <div class="surface flex items-center gap-3 p-3">
-            <app-avatar [username]="member.title" size="sm" />
-            <div class="min-w-0">
-              <p class="label">{{ t('events.detail.member') }}</p>
-              <p class="text-sm font-semibold text-[var(--color-text)] truncate">
-                {{ member.title }}
-              </p>
-            </div>
-          </div>
-
-          @if (compLoading()) {
-            <app-loading [label]="t('common.loading')" />
-          } @else {
-            <label>
-              <span class="label">Build / slot primaria *</span>
-              <select
-                class="select"
-                required
-                [value]="draftMemberPrimaryBuildId()"
-                (change)="onMemberPrimaryBuildChange($event)"
-              >
-                <option value="">{{ t('events.detail.select_build_slot') }}</option>
-                <option [value]="fillValue">{{ t('events.detail.fill_option') }}</option>
-                @for (entry of availableBuilds(); track entry.build_id) {
-                  <option [value]="entry.build_id">
-                    {{ entry.build.name }} &middot; {{ roleLabelName(entry.build.role) }}
-                    @if (entry.build.category_name) {
-                      ({{ entry.build.category_name }})
-                    }
-                  </option>
-                }
-              </select>
-            </label>
-
-            @if (draftMemberPrimaryBuildId() && draftMemberPrimaryBuildId() !== fillValue) {
-              <label>
-                <span class="label">Build / slot secondaria</span>
-                <select
-                  class="select"
-                  [value]="draftMemberSecondaryBuildId()"
-                  (change)="onMemberSecondaryBuildChange($event)"
-                >
-                  <option value="">{{ t('common.none') }} ({{ t('common.optional') }})</option>
-                  @for (entry of availableBuilds(); track entry.build_id) {
-                    <option [value]="entry.build_id">
-                      {{ entry.build.name }} &middot; {{ roleLabelName(entry.build.role) }}
-                    </option>
-                  }
-                </select>
-              </label>
-            }
-
-            @if (memberError()) {
-              <p class="text-xs font-semibold text-[var(--color-danger)]" aria-live="polite">
-                {{ memberError() }}
-              </p>
-            }
-
-            <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
-              <button type="button" class="btn btn--ghost btn--sm" (click)="closeMemberForm()">
-                {{ t('common.cancel') }}
-              </button>
-              <button type="submit" class="btn btn--primary btn--sm" [disabled]="memberSaving()">
-                {{ t('common.confirm') }}
-              </button>
-            </div>
-          }
-        </form>
-      </app-dialog>
-    }
-
-    <!-- 6. SEARCH DIALOGS -->
-    @if (showMemberSearch()) {
-      <app-search-dialog
-        title="Add a Member"
-        [options]="memberSearchOptions()"
-        [loading]="memberSearchLoading()"
-        [showDateFilters]="false"
-        (filterChange)="onMemberSearchFilter($event)"
-        (select)="onMemberSelected($event)"
-        (close)="closeMemberSearch()"
-      />
-    }
-    @if (showCompSearch()) {
-      <app-search-dialog
-        [title]="t('events.detail.link_comp')"
-        [options]="compSearchOptions()"
-        [loading]="compSearchLoading()"
-        [showDateFilters]="true"
-        [showOwnershipScope]="true"
-        [scope]="compSearchScope()"
-        (scopeChange)="setCompSearchScope($event)"
-        (filterChange)="onCompSearchFilter($event)"
-        (select)="onCompSelected($event)"
-        (close)="showCompSearch.set(false)"
-      />
-    }
-
-    @if (showBattleSearch()) {
-      <app-search-dialog
-        [title]="t('events.detail.search_battles')"
-        [options]="battleSearchOptions()"
-        [loading]="battleSearchLoading()"
-        [showDateFilters]="false"
-        (filterChange)="onBattleSearchFilter($event)"
-        (select)="onBattleSelected($event)"
-        (close)="showBattleSearch.set(false)"
-      />
-    }
-
-    @if (showSplitSearch()) {
-      <app-search-dialog
-        [title]="t('events.detail.link_split')"
-        [options]="splitSearchOptions()"
-        [loading]="splitSearchLoading()"
-        [showDateFilters]="true"
-        (filterChange)="onSplitSearchFilter($event)"
-        (select)="onSplitSelected($event)"
-        (close)="showSplitSearch.set(false)"
-      />
-    }
-
-    <!-- 7. CONFIRMATION DIALOG -->
-    @if (visiblePendingConfirm(); as confirm) {
-      <app-dialog [title]="confirmTitle(confirm)" size="sm" (closed)="cancelConfirm()">
-        <p class="text-sm text-[var(--color-text)]">{{ confirmMessage(confirm) }}</p>
-        <div dialogFooter>
-          <button type="button" class="btn btn--ghost btn--sm" (click)="cancelConfirm()">
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            class="btn btn--sm"
-            [class.btn--danger]="confirm.kind !== 'archive' && confirm.kind !== 'uncancel'"
-            [class.btn--tonal]="confirm.kind === 'archive' || confirm.kind === 'uncancel'"
-            (click)="runConfirm()"
-          >
-            {{ confirmActionLabel(confirm) }}
-          </button>
-        </div>
-      </app-dialog>
-    }
-
-    <!-- 8. SEAT DETAILS & ABILITIES DIALOG (on item click) -->
-    @if (inspectDialogSeat(); as seat) {
-      <app-dialog
-        [title]="seat.build_name"
-        [subtitle]="
-          'Party ' +
-          seat.party_number +
-          ' · Pos. #' +
-          seat.position +
-          ' · ' +
-          rosterSeatRoleLabel(seat) +
-          (seat.participant ? ' (' + seat.participant.username + ')' : ' (Libero)')
-        "
-        size="lg"
-        (closed)="inspectDialogSeat.set(null)"
-      >
-        <div class="space-y-4">
-          <!-- Role & Player info banner -->
-          <div
-            class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)]"
-          >
-            <div class="flex items-center gap-3">
-              <span class="font-mono text-2xl font-black" [class]="roleGlyphColor(seat.role)">
-                {{ roleGlyph(seat.role) }}
-              </span>
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="chip font-bold text-xs" [class]="roleChip(seat.role)">
-                    {{ rosterSeatRoleLabel(seat) }}
-                  </span>
-                  <span class="text-sm font-bold text-white">{{ seat.build_name }}</span>
-                  <span class="text-xs font-mono text-[var(--color-text-secondary)]"
-                    >#{{ seat.position }}</span
-                  >
-                </div>
-                @if (seat.participant; as p) {
-                  <div
-                    class="flex items-center gap-1.5 mt-1 text-xs text-[var(--color-text-secondary)]"
-                  >
-                    <app-avatar [username]="p.username" size="xs" />
-                    <span>{{ t('events.detail.assigned_to') }} <strong class="text-white">{{ p.username }}</strong></span>
-                  </div>
-                } @else {
-                  <span class="text-xs text-[var(--color-text-tertiary)] italic">{{ t('events.detail.seat_open') }}</span>
-                }
-              </div>
-            </div>
-
-            @if (rosterSeatBuildItems(seat).some((i) => i.loadout === 'swap')) {
-              <div
-                class="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
-              >
-                <button
-                  type="button"
-                  class="px-2.5 py-1 text-xs rounded-md font-medium transition-all"
-                  [class.bg-white/10]="dialogLoadout() === 'main'"
-                  [class.text-white]="dialogLoadout() === 'main'"
-                  [class.text-[var(--color-text-secondary)]]="dialogLoadout() !== 'main'"
-                  (click)="dialogLoadout.set('main')"
-                >
-                  Main Set
-                </button>
-                <button
-                  type="button"
-                  class="px-2.5 py-1 text-xs rounded-md font-medium transition-all"
-                  [class.bg-white/10]="dialogLoadout() === 'swap'"
-                  [class.text-white]="dialogLoadout() === 'swap'"
-                  [class.text-[var(--color-text-secondary)]]="dialogLoadout() !== 'swap'"
-                  (click)="dialogLoadout.set('swap')"
-                >
-                  Swap Set
-                </button>
-              </div>
-            }
-          </div>
-
-          <!-- Equipment Paper Doll & Abilità Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-            <div class="md:col-span-6">
-              <div
-                class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
-              >
-                <p
-                  class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-3"
-                >
-                  Equipaggiamento {{ dialogLoadout() === 'main' ? 'Principale' : 'di Swap' }}
-                </p>
-                <app-equipment-grid [items]="dialogItems(seat)" />
-              </div>
-            </div>
-
-            <div class="md:col-span-6 space-y-3">
-              <p
-                class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]"
-              >
-                {{ t('events.detail.abilities_and_passives') }}
-              </p>
-
-              @let rows = dialogAbilityRows(seat);
-              @if (rows.length > 0) {
-                <div class="space-y-2 max-h-[360px] overflow-y-auto scrollbar-thin pr-1">
-                  @for (row of rows; track row.slot) {
-                    <div
-                      class="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] space-y-2"
-                    >
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-white">{{ row.itemName }}</span>
-                        <span class="chip chip--neutral font-mono text-xs uppercase">{{
-                          row.slot
-                        }}</span>
-                      </div>
-
-                      <div class="grid gap-1.5">
-                        @for (slot of row.slots; track slot.label + slot.index) {
-                          @let chosen = selectedChoiceInSlot(slot);
-                          @if (chosen) {
-                            <div
-                              class="flex items-center gap-2.5 rounded-lg bg-[var(--color-surface)] px-2.5 py-1.5 border border-white/5"
-                            >
-                              <span
-                                class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-white/10 text-white min-w-6 text-center"
-                              >
-                                {{ slot.label }}
-                              </span>
-                              <img
-                                [src]="iconUrlForSpell(chosen.id)"
-                                [alt]="chosen.name"
-                                class="h-6 w-6 rounded object-contain border border-white/10 bg-black/40"
-                                loading="lazy"
-                              />
-                              <div class="min-w-0 flex-1">
-                                <p class="text-xs font-semibold text-white truncate">
-                                  {{ chosen.name }}
-                                </p>
-                              </div>
-                            </div>
-                          }
-                        }
-                      </div>
-                    </div>
-                  }
-                </div>
-              } @else {
-                <p
-                  class="text-xs text-[var(--color-text-secondary)] p-4 rounded-lg bg-[var(--color-surface-2)] text-center"
-                >
-                  {{ t('events.detail.no_abilities_selection') }}
-                </p>
-              }
-            </div>
-          </div>
-        </div>
-
-        <div dialogFooter>
-          <button
-            type="button"
-            class="btn btn--outline btn--sm"
-            (click)="inspectDialogSeat.set(null)"
-          >
-            {{ t('common.close') }}
-          </button>
-        </div>
-      </app-dialog>
-    }
-
-    <!-- 9. FLOATING WEAPON SPELLS TOOLTIP (on hover) -->
-    @if (activeWeaponTooltip(); as tip) {
-      <div
-        class="fixed z-50 pointer-events-none rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3 shadow-2xl backdrop-blur-md max-w-xs transition-opacity duration-150"
-        [style.left.px]="tip.x"
-        [style.top.px]="tip.y"
-      >
-        <div class="flex items-center gap-2.5 pb-2 mb-2 border-b border-white/10">
-          @if (tip.icon) {
-            <img
-              [src]="tip.icon"
-              [alt]="tip.name"
-              class="h-8 w-8 object-contain rounded-md border border-white/10 bg-white/5 p-0.5"
-            />
-          }
-          <div class="min-w-0 flex-1">
-            <p class="text-xs font-bold text-white truncate">{{ tip.name }}</p>
-            @if (tip.tier) {
-              <span class="text-xs font-mono text-[var(--color-primary)] font-semibold">{{
-                tip.tier
-              }}</span>
-            }
-          </div>
-        </div>
-
-        @if (tip.spells.length > 0) {
-          <div class="space-y-1.5">
-            <p
-              class="text-xs uppercase font-bold tracking-wider text-[var(--color-text-tertiary)]"
-            >
-              {{ t('events.detail.abilities_selected') }}
-            </p>
-            @for (spell of tip.spells; track spell.key + spell.name) {
-              <div
-                class="flex items-center gap-2 rounded-md bg-white/5 px-2 py-1 border border-white/5"
-              >
-                <span
-                  class="font-mono text-xs font-bold px-1.5 py-0.2 rounded bg-white/10 text-white min-w-5 text-center"
-                >
-                  {{ spell.key }}
-                </span>
-                @if (spell.iconUrl) {
-                  <img
-                    [src]="spell.iconUrl"
-                    [alt]="spell.name"
-                    class="h-5 w-5 rounded object-contain"
-                  />
-                }
-                <span class="text-xs text-white font-medium truncate">{{ spell.name }}</span>
-              </div>
-            }
-          </div>
-        } @else {
-          <p class="text-xs text-[var(--color-text-secondary)] italic">
-            {{ t('events.detail.no_abilities_short') }}
-          </p>
-        }
-      </div>
-    }
-  `,
-  styles: `
-    @layer components {
-      :host {
-        display: block;
-        color: var(--color-text);
-      }
-      /* Resolve legacy dark-theme utility classes through semantic tokens. */
-      :host ::ng-deep [class~='text-white'] {
-        color: var(--color-text) !important;
-      }
-      :host ::ng-deep [class~='text-secondary'] {
-        color: var(--color-text-secondary) !important;
-      }
-      :host ::ng-deep [class~='text-disabled'] {
-        color: var(--color-text-disabled) !important;
-      }
-      :host ::ng-deep [class~='hover:text-white']:hover {
-        color: var(--color-text) !important;
-      }
-      :host ::ng-deep [class~='bg-white/5'] {
-        background-color: color-mix(in srgb, var(--color-text) 5%, transparent) !important;
-      }
-      :host ::ng-deep [class~='bg-white/10'] {
-        background-color: color-mix(in srgb, var(--color-text) 10%, transparent) !important;
-      }
-      :host ::ng-deep [class~='border-white/5'],
-      :host ::ng-deep [class~='border-white/10'] {
-        border-color: color-mix(in srgb, var(--color-text) 16%, transparent) !important;
-      }
-      :host ::ng-deep [class~='bg-black/40'] {
-        background-color: var(--color-surface-3) !important;
-      }
-      :host ::ng-deep .rounded-xl,
-      :host ::ng-deep .rounded-2xl {
-        border-radius: var(--radius-cards);
-        box-shadow: none;
-      }
-      :host ::ng-deep .rounded-lg,
-      :host ::ng-deep .rounded-md {
-        border-radius: var(--radius-cards);
-        box-shadow: none;
-      }
-      :host ::ng-deep .border {
-        border-color: var(--color-border);
-      }
-      .event-detail__label {
-        color: var(--color-text-secondary);
-        font-family: var(--font-universalsans);
-        font-size: 0.75rem;
-        font-weight: 600;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-      }
-      .event-detail__value {
-        color: var(--color-text);
-        font-family: var(--font-geistmono, monospace);
-        font-size: clamp(1.25rem, 2vw, 1.5rem);
-        font-weight: 600;
-        letter-spacing: -0.02em;
-      }
-      .event-detail__value-sm {
-        color: var(--color-text);
-        font-family: var(--font-geistmono, monospace);
-        font-size: 1rem;
-        font-weight: 600;
-      }
-      .build-choice-panel {
-        display: grid;
-        gap: 0.625rem;
-        padding: 0.875rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface-1);
-      }
-      .build-choice-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-        gap: 0.625rem;
-        max-height: min(38vh, 25rem);
-        overflow-y: auto;
-        padding: 0.125rem;
-      }
-      .build-choice-card {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.625rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface);
-        color: var(--color-text);
-        cursor: pointer;
-        text-align: left;
-        transition: border-color var(--motion-fast), background-color var(--motion-fast), transform var(--motion-fast);
-      }
-      .build-choice-card:hover,
-      .build-choice-card:focus-visible,
-      .build-choice-card--selected {
-        border-color: var(--color-primary);
-        background: var(--color-primary-container);
-        transform: translateY(-1px);
-      }
-      .build-choice-card__icon,
-      .build-choice-card__glyph {
-        display: inline-flex;
-        width: 4rem;
-        height: 4rem;
-        flex: 0 0 auto;
-        align-items: center;
-        justify-content: center;
-        object-fit: contain;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface-2);
-      }
-      .build-choice-card__glyph {
-        color: var(--color-primary);
-        font-size: 1.25rem;
-        font-weight: 700;
-      }
-      .build-choice-card__copy {
-        display: grid;
-        min-width: 0;
-        gap: 0.2rem;
-      }
-      .build-choice-card__copy strong,
-      .build-choice-card__copy small {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .build-choice-card__copy small {
-        color: var(--color-text-secondary);
-        font-size: 0.75rem;
-      }
-      .build-choice-card:disabled {
-        cursor: not-allowed;
-        transform: none;
-        border-style: dashed;
-        background: var(--color-surface-2);
-      }
-      .build-choice-card:disabled:hover {
-        border-color: var(--color-border);
-      }
-      .build-choice-card__copy small.build-choice-card__reason {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.25rem;
-        color: var(--color-text);
-        font-weight: 600;
-      }
-      .event-detail__sub {
-        color: var(--color-text-secondary);
-        font-size: 0.75rem;
-        margin-top: 0.25rem;
-      }
-      .event-detail__section-header {
-        align-items: center;
-        border-bottom: 1px solid var(--color-border);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 1rem;
-        justify-content: space-between;
-        padding: 0.875rem 1.25rem;
-      }
-      .event-detail__empty {
-        color: var(--color-text-secondary);
-        font-size: 0.8125rem;
-        padding: 1.5rem;
-      }
-      .event-detail__fill-bar {
-        background: var(--color-surface-2);
-        border-radius: var(--radius-full);
-        height: 0.375rem;
-        overflow: hidden;
-      }
-      .event-detail__fill-bar span {
-        background: var(--color-warning);
-        border-radius: inherit;
-        display: block;
-        height: 100%;
-        min-width: 0.25rem;
-        transition: width 0.2s ease;
-      }
-      .event-detail__party-tab--active {
-        border-bottom-color: var(--color-primary);
-        color: var(--color-text);
-      }
-      .event-detail__roster-live {
-        color: var(--color-text-secondary);
-        font-size: 0.75rem;
-        margin: 0;
-        min-height: 1.125rem;
-      }
-      .event-detail__assignment-summary {
-        align-items: flex-end;
-        color: var(--color-text-secondary);
-        display: flex;
-        flex-direction: column;
-        font-size: 0.8125rem;
-        gap: 0.125rem;
-        text-align: end;
-      }
-      .event-detail__assignment-summary strong {
-        color: var(--color-text);
-        font-size: 0.9375rem;
-        font-weight: 600;
-      }
-      .event-detail__roster-seat {
-        align-items: center;
-        display: grid;
-        gap: 0.75rem;
-        grid-template-columns: minmax(0, 1fr) auto;
-        padding: 0.75rem 1rem;
-      }
-    }
-    /* The board below sits outside the layer: an unlayered global reset would otherwise win
-       over its borders and padding. */
-      /* ---------- Event strip ---------- */
-      .event-strip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        margin-bottom: 1.25rem;
-        padding: 1rem 1.25rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface);
-      }
-      .event-strip__main {
-        display: grid;
-        flex: 1 1 32rem;
-        min-width: 0;
-        gap: 0.75rem;
-      }
-      .event-strip__chips {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.375rem;
-      }
-      .event-strip__facts {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem 1.75rem;
-      }
-      .event-strip__fact dt {
-        font-size: 0.75rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--color-text-secondary);
-      }
-      .event-strip__fact dd {
-        margin-top: 0.125rem;
-        font-size: 0.875rem;
-        font-weight: 600;
-        color: var(--color-text);
-      }
-      .event-strip__capacity {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-      }
-      .event-strip__meter {
-        display: inline-block;
-        width: 4.5rem;
-        height: 0.375rem;
-        overflow: hidden;
-        border-radius: var(--radius-full);
-        background: var(--color-surface-2, var(--color-surface-muted));
-      }
-      .event-strip__meter > span {
-        display: block;
-        height: 100%;
-        border-radius: inherit;
-        background: var(--color-success);
-        transition: width 300ms ease;
-      }
-      .event-strip__description {
-        max-width: 64rem;
-        font-size: 0.8125rem;
-        color: var(--color-text-secondary);
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .event-strip__me {
-        flex: none;
-      }
-      .my-status {
-        display: grid;
-        gap: 0.125rem;
-        min-width: 13rem;
-        padding: 0.625rem 0.875rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-smallcards);
-        background: var(--color-surface-2, var(--color-surface-muted));
-        text-align: left;
-        transition: border-color var(--motion-fast), background-color var(--motion-fast);
-      }
-      .my-status:hover {
-        border-color: var(--color-border-strong);
-      }
-      .my-status:focus-visible {
-        outline: 2px solid var(--color-primary);
-        outline-offset: 2px;
-      }
-      .my-status--seated {
-        border-color: color-mix(in oklab, var(--role-accent) 60%, var(--color-border));
-        border-left: 4px solid var(--role-accent);
-      }
-      .my-status--waiting {
-        border-left: 4px solid var(--color-warning);
-      }
-      .my-status__label {
-        font-size: 0.75rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--color-text-secondary);
-      }
-      .my-status__value {
-        font-size: 0.875rem;
-        font-weight: 700;
-        color: var(--color-text);
-      }
-      .my-status__join {
-        min-height: 2.75rem;
-        padding-inline: 1.25rem;
-      }
-      .live-dot {
-        display: inline-block;
-        width: 0.5rem;
-        height: 0.5rem;
-        flex: none;
-        border-radius: var(--radius-full);
-        background: var(--color-success);
-        box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-success) 60%, transparent);
-        animation: live-pulse 2s ease-out infinite;
-      }
-      @keyframes live-pulse {
-        0% {
-          box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-success) 55%, transparent);
-        }
-        70% {
-          box-shadow: 0 0 0 0.375rem transparent;
-        }
-        100% {
-          box-shadow: 0 0 0 0 transparent;
-        }
-      }
-
-      /* ---------- Overview ---------- */
-      .lobby-overview {
-        display: grid;
-        gap: 1rem;
-        align-items: start;
-      }
-      @media (min-width: 64rem) {
-        .lobby-overview {
-          grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-        }
-      }
-
-      /* ---------- Parties board ---------- */
-      .party-room {
-        display: grid;
-        gap: 0.875rem;
-      }
-      .party-toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        padding: 0.75rem 1rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface);
-      }
-      .party-toolbar__status {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 0.8125rem;
-        color: var(--color-text);
-      }
-      .party-toolbar__hint {
-        color: var(--color-text-secondary);
-      }
-      .party-toolbar__actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-      }
-      .party-mode {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.75rem 1rem;
-        border: 1px solid var(--color-primary);
-        border-radius: var(--radius-cards);
-        background: var(--color-primary-container);
-        color: var(--color-text);
-      }
-      .party-mode__title {
-        font-size: 0.875rem;
-        font-weight: 700;
-      }
-      .party-mode__hint,
-      .party-room__hint {
-        font-size: 0.8125rem;
-        color: var(--color-text-secondary);
-      }
-      .party-room__layout {
-        display: grid;
-        gap: 1rem;
-        align-items: start;
-      }
-      /* Below the three-column width the comp status sits above the board, full width. */
-      .party-status {
-        order: -1;
-        grid-column: 1 / -1;
-      }
-      @media (min-width: 64rem) {
-        .party-room__layout {
-          grid-template-columns: 18rem minmax(0, 1fr);
-        }
-        .party-bench {
-          position: sticky;
-          top: 1rem;
-          max-height: calc(100vh - 2rem);
-        }
-      }
-      @media (min-width: 96rem) {
-        .party-room__layout {
-          grid-template-columns: 18rem minmax(0, 1fr) 19rem;
-        }
-        .party-status {
-          order: 0;
-          grid-column: auto;
-          position: sticky;
-          top: 1rem;
-          max-height: calc(100vh - 2rem);
-          overflow-y: auto;
-          overscroll-behavior: contain;
-        }
-      }
-      .party-bench {
-        display: grid;
-        grid-template-rows: auto auto auto 1fr;
-        gap: 0.625rem;
-        min-height: 0;
-        padding: 0.875rem;
-        border: 1px solid var(--color-border);
-        border-top: 4px solid var(--color-warning);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface);
-        transition: border-color var(--motion-fast), background-color var(--motion-fast);
-      }
-      .party-bench--drop {
-        border-color: var(--color-warning);
-        border-style: dashed;
-        background: var(--color-warning-container);
-      }
-      .party-bench__head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-      }
-      .party-bench__title {
-        font-family: var(--font-display);
-        font-size: 0.875rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
-        text-transform: uppercase;
-        color: var(--color-text);
-      }
-      .party-bench__count {
-        min-width: 1.75rem;
-        padding: 0.125rem 0.5rem;
-        border-radius: var(--radius-full);
-        background: var(--color-warning-container);
-        color: var(--color-warning);
-        font-family: var(--font-mono);
-        font-size: 0.8125rem;
-        font-weight: 700;
-        text-align: center;
-      }
-      .party-bench__drop {
-        padding: 0.625rem;
-        border: 2px dashed var(--color-warning);
-        border-radius: var(--radius-md);
-        font-size: 0.8125rem;
-        font-weight: 700;
-        text-align: center;
-        color: var(--color-warning);
-      }
-      .party-bench__list {
-        display: grid;
-        align-content: start;
-        gap: 0.5rem;
-        min-height: 0;
-        overflow-y: auto;
-      }
-      .party-bench__empty {
-        padding: 1.5rem 0.5rem;
-        font-size: 0.8125rem;
-        text-align: center;
-        color: var(--color-text-secondary);
-      }
-      .bench-card {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.625rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-smallcards);
-        background: var(--color-surface-1, var(--color-bg));
-        transition: border-color var(--motion-fast), opacity var(--motion-fast);
-      }
-      .bench-card--draggable {
-        cursor: grab;
-      }
-      .bench-card--draggable:hover {
-        border-color: var(--color-border-strong);
-      }
-      .bench-card--mine {
-        border-color: var(--color-primary);
-      }
-      .bench-card--dragging {
-        opacity: 0.4;
-      }
-      .bench-card__who {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        min-width: 0;
-      }
-      .bench-card__who > .min-w-0 {
-        flex: 1;
-      }
-      .bench-card__name {
-        display: flex;
-        align-items: center;
-        gap: 0.375rem;
-        overflow: hidden;
-        font-size: 0.8125rem;
-        font-weight: 700;
-        color: var(--color-text);
-        white-space: nowrap;
-      }
-      .bench-card__builds {
-        overflow: hidden;
-        font-size: 0.75rem;
-        color: var(--color-text-secondary);
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .bench-card__fit {
-        margin-top: 0.25rem;
-      }
-      .party-bench__sorted {
-        font-size: 0.75rem;
-        color: var(--color-text-secondary);
-      }
-      .seat__warn {
-        margin-top: 0.25rem;
-      }
-      .bench-card__alt {
-        color: var(--color-text-muted);
-      }
-      .bench-card__place {
-        grid-column: 1 / -1;
-        justify-self: stretch;
-      }
-      .party-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-        gap: 1rem;
-        align-items: start;
-      }
-      .party-card {
-        overflow: hidden;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-cards);
-        background: var(--color-surface);
-      }
-      .party-card__head {
-        display: grid;
-        gap: 0.5rem;
-        padding: 0.875rem 1rem 0.75rem;
-        border-bottom: 1px solid var(--color-border);
-        background: var(--color-surface-2, var(--color-surface-muted));
-      }
-      .party-card__title-row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 0.75rem;
-      }
-      .party-card__title {
-        font-family: var(--font-display);
-        font-size: 1rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
-        text-transform: uppercase;
-        color: var(--color-text);
-      }
-      .party-card__comp {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 0.75rem;
-        color: var(--color-text-secondary);
-      }
-      .build-choice-party {
-        grid-column: 1 / -1;
-        margin: 0.25rem 0 0;
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: var(--color-text-secondary);
-      }
-      .party-mode-switch {
-        display: flex;
-        margin-bottom: 0.75rem;
-      }
-      .party-card__count {
-        font-family: var(--font-mono);
-        font-size: 0.8125rem;
-        font-weight: 600;
-        color: var(--color-text-secondary);
-      }
-      .party-card__meter {
-        height: 0.375rem;
-        overflow: hidden;
-        border-radius: var(--radius-full);
-        background: var(--color-surface);
-      }
-      .party-card__meter > span {
-        display: block;
-        height: 100%;
-        border-radius: inherit;
-        background: var(--color-success);
-        transition: width 300ms ease;
-      }
-      .party-card__roles {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem 0.75rem;
-      }
-      .party-card__role {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3125rem;
-        font-size: 0.75rem;
-        color: var(--color-text-secondary);
-      }
-      .party-card__role-dot {
-        width: 0.5rem;
-        height: 0.5rem;
-        border-radius: var(--radius-full);
-        background: var(--role-accent);
-      }
-      .party-card__seats {
-        display: grid;
-      }
-      .seat {
-        position: relative;
-        display: flex;
-        min-height: 3.75rem;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.5rem 0.75rem 0.5rem 1rem;
-        border-bottom: 1px solid var(--color-border);
-        background: var(--color-surface);
-        transition: background-color var(--motion-fast), box-shadow var(--motion-fast), opacity var(--motion-fast);
-        animation: seat-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
-      }
-      .seat::before {
-        content: '';
-        position: absolute;
-        inset: 0 auto 0 0;
-        width: 4px;
-        background: var(--role-accent);
-      }
-      .seat:last-child {
-        border-bottom: 0;
-      }
-      .seat[draggable='true'] {
-        cursor: grab;
-      }
-      .seat:hover {
-        background: var(--color-surface-hover);
-      }
-      .seat--open {
-        background: transparent;
-        animation: none;
-      }
-      .seat--open::before {
-        opacity: 0.35;
-      }
-      .seat--mine {
-        background: color-mix(in oklab, var(--color-primary) 12%, var(--color-surface));
-      }
-      .seat--picked,
-      .seat--target,
-      .seat--highlight {
-        box-shadow: inset 0 0 0 2px var(--color-primary);
-      }
-      .seat--drop {
-        box-shadow: inset 0 0 0 2px var(--color-success);
-        background: var(--color-success-container);
-      }
-      .seat--dragging {
-        opacity: 0.4;
-      }
-      .seat--blocked {
-        opacity: 0.55;
-      }
-      .seat__carried {
-        flex: none;
-        margin-left: auto;
-        box-shadow: 0 0 0 1px currentColor;
-      }
-      .seat__level {
-        flex: none;
-      }
-      @keyframes seat-in {
-        from {
-          transform: scale(0.97);
-          background: color-mix(in oklab, var(--role-accent) 22%, var(--color-surface));
-        }
-        to {
-          transform: scale(1);
-        }
-      }
-      .seat__weapon {
-        display: inline-flex;
-        width: 2.75rem;
-        height: 2.75rem;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        padding: 0.125rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface-2, var(--color-surface-muted));
-        color: var(--role-accent);
-        font-size: 0.75rem;
-        font-weight: 800;
-        transition: border-color var(--motion-fast), transform var(--motion-fast);
-      }
-      .seat__weapon:hover {
-        border-color: var(--role-accent);
-        transform: translateY(-1px);
-      }
-      .seat__weapon:focus-visible {
-        outline: 2px solid var(--color-primary);
-        outline-offset: 2px;
-      }
-      .seat__weapon img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        pointer-events: none;
-      }
-      .seat__body {
-        display: grid;
-        flex: 1;
-        min-width: 0;
-        gap: 0.125rem;
-      }
-      .seat__build {
-        display: flex;
-        min-width: 0;
-        align-items: baseline;
-        gap: 0.5rem;
-      }
-      .seat__build-name {
-        overflow: hidden;
-        font-size: 0.8125rem;
-        font-weight: 700;
-        color: var(--color-text);
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .seat__role {
-        flex: none;
-        font-size: 0.75rem;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--role-accent);
-      }
-      .seat__occupant {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        gap: 0.375rem;
-        font-size: 0.8125rem;
-        color: var(--color-text);
-      }
-      .seat__occupant--open {
-        font-style: italic;
-        color: var(--color-text-muted);
-      }
-      .seat__name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .seat__you {
-        flex: none;
-        padding: 0 0.375rem;
-        border-radius: var(--radius-badges);
-        background: var(--color-primary);
-        color: var(--color-on-primary);
-        font-size: 0.75rem;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-      }
-      .seat__actions {
-        display: flex;
-        flex: none;
-        align-items: center;
-        gap: 0.25rem;
-      }
-      .icon-btn {
-        display: inline-flex;
-        width: 2rem;
-        height: 2rem;
-        align-items: center;
-        justify-content: center;
-        border-radius: var(--radius-md);
-        color: var(--color-text-secondary);
-        transition: background-color var(--motion-fast), color var(--motion-fast);
-      }
-      .icon-btn:hover:not(:disabled) {
-        background: var(--color-surface-active);
-        color: var(--color-text);
-      }
-      .icon-btn--danger:hover:not(:disabled) {
-        background: var(--color-error-container);
-        color: var(--color-error);
-      }
-      .icon-btn:focus-visible {
-        outline: 2px solid var(--color-primary);
-        outline-offset: 2px;
-      }
-      .icon-btn:disabled {
-        cursor: not-allowed;
-        opacity: 0.5;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .event-detail__fill-bar span,
-        .event-strip__meter > span,
-        .party-card__meter > span,
-        .seat,
-        .seat__weapon,
-        .bench-card,
-        .party-bench,
-        .my-status {
-          transition: none;
-        }
-        .seat,
-        .live-dot {
-          animation: none;
-        }
-      }
-  `,
+  templateUrl: './event-detail.html',
+  styleUrl: './event-detail.css',
+  host: {
+    '(document:keydown.escape)': 'closeSeatPicker()',
+  },
 })
 export class EventDetailPage {
   private readonly api = inject(ApiService);
@@ -2923,7 +352,8 @@ export class EventDetailPage {
     );
   });
   protected readonly showEditForm = signal(false);
-  protected readonly tab = signal<EventDetailTab>('overview');
+  /** Tab the viewer picked; `null` shows the default of their view (see `activeTab`). */
+  protected readonly tab = signal<EventDetailTab | null>(null);
   protected readonly pendingConfirm = signal<PendingConfirm | null>(null);
   protected readonly saving = signal(false);
 
@@ -2932,12 +362,6 @@ export class EventDetailPage {
 
   // Roster Builder Interactive Signals
   protected readonly rosterView = signal<'parties' | 'roles' | 'table'>('parties');
-  /** Parties tab mode: seat players, or edit the parties themselves (managers only). */
-  protected readonly partiesMode = signal<'assign' | 'structure'>('assign');
-  protected readonly partiesModeOptions = computed<TabOption[]>(() => [
-    { id: 'assign', label: this.t('events.parties.modeAssign') },
-    { id: 'structure', label: this.t('events.parties.modeStructure') },
-  ]);
   /** Party grouping of the signup builds, from the server's signup options. */
   protected readonly signupParties = computed<readonly EventSignupPartyGroup[]>(
     () => this.signupOptions()?.parties ?? [],
@@ -2957,20 +381,500 @@ export class EventDetailPage {
   /** The bundled ability catalog, loaded once and keyed by tier-stripped base identifier. */
   protected readonly abilityCatalog = signal<Record<string, OpenAlbionItemAbilities>>({});
 
+  /**
+   * Managers (the creator, the caller's officers with `events.manage`, or a link's owner) get the
+   * manage view: roster board first. Everyone else gets the member view: their own spot first.
+   */
+  protected readonly manageView = computed(() => this.canManageParticipants());
+
+  /** The tab on screen: the one picked, or the default of the view. */
+  protected readonly activeTab = computed<EventDetailTab>(() => {
+    const picked = this.tab();
+    if (picked && (picked !== 'signups' || this.manageView())) return picked;
+    return this.manageView() ? 'parties' : 'overview';
+  });
+
   protected readonly tabOptions = computed<TabOption[]>(() => {
     const detail = this.event();
     const battlesCount = detail?.battles.length ?? 0;
     const splitsCount = detail?.splits.length ?? 0;
+    const spot: TabOption = {
+      id: 'overview',
+      label: this.currentParticipant() ? this.t('events.lobby.yourSpot') : this.t('events.page.tabSignUp'),
+    };
+    const battles: TabOption = { id: 'battles', label: this.t('events.tab.battles'), count: battlesCount };
+    const splits: TabOption = { id: 'splits', label: this.t('events.tab.splits'), count: splitsCount };
+    const details: TabOption = { id: 'details', label: this.t('events.page.tabDetails') };
+    if (this.manageView()) {
+      return [
+        { id: 'parties', label: this.t('events.tab.roster') },
+        {
+          id: 'signups',
+          label: this.t('events.page.tabSignups'),
+          count: detail?.participants.length ?? 0,
+        },
+        details,
+        battles,
+        splits,
+        spot,
+      ];
+    }
     return [
-      { id: 'overview', label: this.t('events.tab.overview') },
+      spot,
       {
         id: 'parties',
-        label: `${this.t('events.tab.parties')} (${this.rosterFilledSeats()}/${this.rosterSeatCount()})`,
+        label: this.t('events.tab.parties'),
+        count: `${this.rosterFilledSeats()}/${this.rosterSeatCount()}`,
       },
-      { id: 'battles', label: `${this.t('events.tab.battles')} (${battlesCount})` },
-      { id: 'splits', label: `${this.t('events.tab.splits')} (${splitsCount})` },
+      details,
+      battles,
+      splits,
     ];
   });
+
+  /** The viewer created the event ("Your event" pill). */
+  protected readonly isOwner = computed(() => {
+    const userId = this.auth.profile()?.user_id;
+    return userId !== undefined && this.event()?.created_by === userId;
+  });
+
+  /** "Sat 12 Dec · 20:00" for the header's date pill. */
+  protected readonly headerDateLabel = computed(() => {
+    const detail = this.event();
+    if (!detail) return '';
+    const start = detail.start_time_utc ?? detail.event_date_utc;
+    return `${this.formatDay(start)} · ${this.formatTime(start)}`;
+  });
+
+  /** "Mass 19:30 · Start 20:00 · Called by Kraviz". */
+  protected readonly headerMeta = computed(() => {
+    const detail = this.event();
+    if (!detail) return '';
+    return this.t('events.page.metaLine', {
+      mass: this.formatTime(detail.mass_time_utc ?? detail.event_date_utc),
+      start: this.formatTime(detail.start_time_utc ?? detail.event_date_utc),
+      caller: this.callerLabel(),
+    });
+  });
+
+  /** Countdown for the Details tab while the event is still ahead. */
+  protected readonly detailsCountdown = computed(() =>
+    this.event()?.status === 'scheduled' ? this.countdownText() : '',
+  );
+
+  // ---------------- Sign-up flow (role → build) ----------------
+
+  /** The sign-up flow replaces "your spot" for a non-member, or while a member changes build. */
+  protected readonly showSignup = computed(() => {
+    const detail = this.event();
+    if (!detail || detail.archived_at) return false;
+    return this.currentParticipant() === null || this.showJoinForm();
+  });
+
+  /** Role picked in step 1; `null` follows the role of the drafted build. */
+  protected readonly signupRole = signal<string | null>(null);
+
+  /** Weapons the viewer declared, for "Your main" / "You can play" on the build cards. */
+  protected readonly myWeapons = signal<ParticipantWeapon[]>([]);
+  private signupPreparedFor = 0;
+
+  protected readonly effectiveSignupRole = computed<string | null>(() => {
+    const picked = this.signupRole();
+    if (picked) return picked;
+    const buildId = Number(this.draftPrimaryBuildId());
+    return buildId > 0 ? (this.buildIndex().get(buildId)?.build.role ?? null) : null;
+  });
+
+  /** Every role of the signup builds, with the seats still open for it on the roster. */
+  protected readonly signupRoles = computed<SignupRoleOption[]>(() => {
+    const roster = this.rosterSnapshot();
+    const buildsPerRole = new Map<string, number>();
+    for (const entry of this.availableBuilds()) {
+      buildsPerRole.set(entry.build.role, (buildsPerRole.get(entry.build.role) ?? 0) + 1);
+    }
+    const rank = (role: string) => {
+      const index = LOBBY_ROLE_ORDER.indexOf(role);
+      return index === -1 ? LOBBY_ROLE_ORDER.length : index;
+    };
+    return [...buildsPerRole.entries()]
+      .sort(([left], [right]) => rank(left) - rank(right) || left.localeCompare(right))
+      .map(([role, builds]) => {
+        const seats = roster?.seats.filter((seat) => seat.role === role) ?? null;
+        return {
+          role,
+          label: this.roleNameFor(role),
+          builds,
+          total: seats ? seats.length : null,
+          open: seats ? seats.filter((seat) => seat.participant === null).length : null,
+        };
+      });
+  });
+
+  /** The weapons used to judge the viewer's fit: their declarations, else their signup's. */
+  private readonly viewerWeapons = computed<readonly ParticipantWeapon[]>(() => {
+    const declared = this.myWeapons();
+    return declared.length > 0 ? declared : (this.currentParticipant()?.weapons ?? []);
+  });
+
+  protected readonly signupBuilds = computed<SignupBuildOption[]>(() =>
+    this.availableBuilds().map((entry) => {
+      const fit = weaponFit(this.viewerWeapons(), entry.build.weapon_key);
+      return {
+        buildId: entry.build_id,
+        name: entry.build.name,
+        role: entry.build.role,
+        iconUrl: this.buildIconMap().get(entry.build_id) ?? '',
+        fit: fit === 'main' || fit === 'basic' ? fit : null,
+        blockReason: this.buildBlockReason(entry.build_id),
+      };
+    }),
+  );
+
+  /** Main-loadout items of the drafted build, for the "You'll bring" strip. */
+  protected readonly signupBringItems = computed<SignupItem[]>(() => {
+    const buildId = Number(this.draftPrimaryBuildId());
+    if (!(buildId > 0)) return [];
+    const detail = this.buildDetails().get(buildId);
+    if (!detail) return [];
+    return [...detail.items]
+      .filter((item) => (item.loadout ?? 'main') === 'main')
+      .sort(sortBySlotOrder)
+      .map((item) => ({ name: item.openalbion_item_name, iconUrl: this.renderItemIconUrl(item) }))
+      .filter((item) => item.iconUrl !== '');
+  });
+
+  protected readonly signupTier = computed(() => {
+    const weapon = this.selectedJoinWeapon();
+    return weapon ? albionTierLabel(weapon.openalbion_item_tier, weapon.openalbion_item_enchantment) : '';
+  });
+
+  /** "None" first, then every build the viewer may pick other than the first choice. */
+  protected readonly signupSecondaryOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('events.detail.none') },
+    ...this.availableBuilds()
+      .filter(
+        (entry) =>
+          String(entry.build_id) !== this.draftPrimaryBuildId() &&
+          this.buildBlockReason(entry.build_id) === null,
+      )
+      .map((entry) => ({
+        value: String(entry.build_id),
+        label: `${entry.build.name} · ${this.roleLabelName(entry.build.role)}`,
+      })),
+  ]);
+
+  protected readonly canSubmitSignup = computed(
+    () =>
+      !this.joinSubmitting() &&
+      !this.guildChoiceBlocked() &&
+      (this.isFillSelected() || Number(this.draftPrimaryBuildId()) > 0),
+  );
+
+  protected selectSignupRole(role: string): void {
+    this.signupRole.set(role);
+    const draft = this.selectedJoinBuild();
+    if (draft && draft.build.role !== role) {
+      this.draftPrimaryBuildId.set('');
+      this.draftSecondaryBuildId.set('');
+    }
+    this.joinError.set(null);
+  }
+
+  // ---------------- Your spot ----------------
+
+  /** The build the member brings: their seat's, else their first choice. */
+  private readonly mySpotBuildId = computed<number | null>(
+    () => this.ownRosterSeat()?.build_id ?? this.currentParticipant()?.primary_build_id ?? null,
+  );
+
+  protected readonly mySpotRole = computed(() => {
+    const seat = this.ownRosterSeat();
+    if (seat) return seat.role;
+    const buildId = this.mySpotBuildId();
+    return buildId === null ? '' : (this.buildDetails().get(buildId)?.role ?? '');
+  });
+
+  protected readonly mySpotRoleLabel = computed(() => {
+    const seat = this.ownRosterSeat();
+    return seat ? this.rosterSeatRoleLabel(seat) : this.roleNameFor(this.mySpotRole());
+  });
+
+  protected readonly mySpotPartyName = computed(() => {
+    const seat = this.ownRosterSeat();
+    return seat ? this.seatPartyName(seat) : '';
+  });
+
+  /** "Sat 12 Dec · Mass 19:30". */
+  protected readonly mySpotSchedule = computed(() => {
+    const detail = this.event();
+    if (!detail) return '';
+    const mass = detail.mass_time_utc ?? detail.event_date_utc;
+    return this.t('events.page.schedule', { day: this.formatDay(mass), time: this.formatTime(mass) });
+  });
+
+  protected readonly mySpotCountdown = computed(() => {
+    const status = this.event()?.status;
+    return status === 'scheduled' || status === 'live' ? this.countdownText() : '';
+  });
+
+  /** The "What to bring" checklist of the member's build. */
+  protected readonly mySpotBring = computed<BringList | null>(() => {
+    const buildId = this.mySpotBuildId();
+    if (buildId === null) return null;
+    const detail = this.buildDetails().get(buildId);
+    if (!detail) return null;
+    const toItem = (item: BuildItemSlot): BringItem => ({
+      slot: item.slot,
+      name: item.openalbion_item_name,
+      iconUrl: this.renderItemIconUrl(item),
+      tier: albionTierLabel(item.openalbion_item_tier, item.openalbion_item_enchantment),
+      spells: this.itemSelectedSpells(item),
+    });
+    const sorted = [...detail.items].sort(sortBySlotOrder);
+    const main = sorted.filter((item) => (item.loadout ?? 'main') === 'main');
+    const weapon = main.find((item) => item.slot === 'weapon');
+    return {
+      buildName: detail.name,
+      weapon: weapon ? toItem(weapon) : null,
+      gear: main.filter((item) => GEAR_SLOTS.includes(item.slot)).map(toItem),
+      extras: main.filter((item) => EXTRA_SLOTS.includes(item.slot)).map(toItem),
+      swaps: sorted.filter((item) => item.loadout === 'swap').map(toItem),
+    };
+  });
+
+  /** The board party the member sits in. */
+  private readonly mySpotParty = computed<EventRosterParty | null>(() => {
+    const seat = this.ownRosterSeat();
+    return seat ? (this.rosterParties().find((party) => party.partyNumber === seat.party_number) ?? null) : null;
+  });
+
+  protected readonly mySpotPartyLabel = computed(() => {
+    const party = this.mySpotParty();
+    return party
+      ? this.t('events.page.partyFill', {
+          party: this.rosterPartyHeading(party),
+          filled: this.rosterPartyFilledSeats(party),
+          total: party.seats.length,
+        })
+      : '';
+  });
+
+  protected readonly mySpotPartySeats = computed<PartyMate[]>(() => {
+    const userId = this.currentUserId();
+    return (this.mySpotParty()?.seats ?? []).map((seat) => ({
+      key: seat.key,
+      username: seat.participant?.username ?? null,
+      buildName: seat.build_name,
+      iconUrl: this.seatWeaponIconUrl(seat),
+      role: seat.role,
+      isMe: seat.participant !== null && seat.participant.user_id === userId,
+    }));
+  });
+
+  protected readonly mySpotRoleTotals = computed<PartyRoleTotal[]>(() => {
+    const party = this.mySpotParty();
+    return party
+      ? partyRoleCounts(party.seats).map((count) => ({
+          role: count.role,
+          label: this.roleNameFor(count.role),
+          count: count.total,
+        }))
+      : [];
+  });
+
+  // ---------------- Roster board ----------------
+
+  protected readonly roleGlyphName = roleGlyphName;
+
+  /** Seats of a board party under one label per role. */
+  protected partyRoleGroups(party: EventRosterParty): SeatRoleGroup[] {
+    return groupConsecutiveByRole(party.seats);
+  }
+
+  protected readonly rosterMenuItems = computed<MenuItem[]>(() => {
+    const benchEmpty = (this.rosterSnapshot()?.bench.length ?? 0) === 0;
+    const items: MenuItem[] = [
+      {
+        id: 'suggest',
+        label: this.rosterSuggestionsLoading()
+          ? this.t('events.roster.calculating')
+          : this.t('events.roster.suggest'),
+        icon: 'zap',
+        disabled: benchEmpty || this.rosterSuggestionsLoading() || this.rosterCommandSaving(),
+      },
+      {
+        id: 'add-member',
+        label: this.t('events.lobby.addMember'),
+        icon: 'plus',
+        disabled: this.memberSaving() || this.rosterCommandSaving(),
+      },
+    ];
+    if (this.canEdit()) {
+      items.push({ id: 'extra-roles', label: this.t('events.lobby.extraRoles'), icon: 'settings' });
+    }
+    items.push({ id: 'structure', label: this.t('events.page.editStructure'), icon: 'list' });
+    return items;
+  });
+
+  protected onRosterMenu(id: string): void {
+    switch (id) {
+      case 'suggest':
+        void this.openRosterSuggestions();
+        break;
+      case 'add-member':
+        this.openMemberPicker();
+        break;
+      case 'extra-roles':
+        this.openRosterRoleManager();
+        break;
+      case 'structure':
+        this.tab.set('details');
+        break;
+    }
+  }
+
+  protected readonly partyMenuItems = computed<MenuItem[]>(() => {
+    const items: MenuItem[] = [
+      { id: 'structure', label: this.t('events.page.editStructure'), icon: 'list' },
+    ];
+    if (this.canEdit()) {
+      items.push({ id: 'extra-role', label: this.t('events.page.addExtraRole'), icon: 'plus' });
+    }
+    return items;
+  });
+
+  protected onPartyMenu(id: string, party: EventRosterParty): void {
+    if (id === 'extra-role') {
+      this.openRosterRoleManager(party.eventParty?.id);
+    } else {
+      this.tab.set('details');
+    }
+  }
+
+  protected readonly seatMenuItems = computed<MenuItem[]>(() => [
+    {
+      id: 'swap',
+      label: this.t('events.detail.swap_seat'),
+      icon: 'refresh',
+      disabled: this.rosterCommandSaving(),
+    },
+    {
+      id: 'unseat',
+      label: this.t('events.lobby.unseat'),
+      icon: 'chevron-left',
+      disabled: this.rosterCommandSaving(),
+    },
+    {
+      id: 'remove',
+      label: this.t('events.detail.remove_participant'),
+      icon: 'user-x',
+      danger: true,
+      separatorBefore: true,
+      disabled: this.rosterCommandSaving(),
+    },
+  ]);
+
+  protected onSeatMenu(id: string, seat: EventRosterSeat): void {
+    const occupant = seat.participant;
+    if (!occupant) return;
+    switch (id) {
+      case 'swap':
+        this.beginRosterSwap(seat);
+        break;
+      case 'unseat':
+        void this.clearServerRosterSeat(seat);
+        break;
+      case 'remove':
+        this.requestRemoveParticipant(occupant);
+        break;
+    }
+  }
+
+  /** Key of the empty seat whose "who plays this" picker is open. */
+  protected readonly seatPickerKey = signal<string | null>(null);
+  protected readonly seatPickerQuery = signal('');
+  private readonly pickerSearch = viewChild<ElementRef<HTMLInputElement>>('pickerSearch');
+
+  /** Waiting members who play the seat's weapon at Main or Basic (all of them for a weapon-less seat). */
+  protected canPlayCount(seat: EventRosterSeat): number {
+    const bench = this.rosterSnapshot()?.bench ?? [];
+    if (!seat.weapon_key) return bench.length;
+    return bench.filter((member) => {
+      const fit = weaponFit(member.weapons, seat.weapon_key);
+      return fit === 'main' || fit === 'basic';
+    }).length;
+  }
+
+  /**
+   * The picker's rows: waiting members first (best fit first), then seated members who play the
+   * weapon. A search widens it to every member of the event whose name matches.
+   */
+  protected readonly seatPickerCandidates = computed<SeatCandidate[]>(() => {
+    const target = this.rosterAssignTarget();
+    const roster = this.rosterSnapshot();
+    if (!target || !roster || this.seatPickerKey() !== target.key) return [];
+    const query = this.seatPickerQuery().trim().toLowerCase();
+    const weaponKey = target.weapon_key;
+    const matches = (name: string) => !query || name.toLowerCase().includes(query);
+    const plays = (fit: WeaponFit | null) => fit === 'main' || fit === 'basic';
+
+    const waiting = sortBenchForWeapon(roster.bench, weaponKey)
+      .filter((member) => matches(member.username))
+      .map((member) => ({
+        userId: member.user_id,
+        username: member.username,
+        detail: this.t('events.page.candidateWaiting', {
+          build: member.primary_build_id === null ? this.t('events.page.fillTitle') : member.primary_build_name,
+        }),
+        fit: weaponFit(member.weapons, weaponKey),
+        seat: null,
+      }));
+
+    const seated = roster.seats
+      .filter((seat) => seat.participant !== null && seat.key !== target.key)
+      .map((seat) => ({ seat, fit: weaponFit(seat.participant!.weapons, weaponKey) }))
+      .filter(({ seat, fit }) => matches(seat.participant!.username) && (query !== '' || plays(fit)))
+      .map(({ seat, fit }) => ({
+        userId: seat.participant!.user_id,
+        username: seat.participant!.username,
+        detail: this.t('events.page.candidateSeated', {
+          party: this.seatPartyName(seat),
+          build: seat.build_name,
+        }),
+        fit,
+        seat,
+      }));
+
+    return [...waiting, ...seated];
+  });
+
+  protected toggleSeatPicker(seat: EventRosterSeat): void {
+    if (this.seatPickerKey() === seat.key) {
+      this.closeSeatPicker();
+      return;
+    }
+    this.rosterSwapSource.set(null);
+    this.rosterAssignTarget.set(seat);
+    this.seatPickerQuery.set('');
+    this.seatPickerKey.set(seat.key);
+  }
+
+  protected closeSeatPicker(): void {
+    if (this.seatPickerKey() === null) return;
+    this.seatPickerKey.set(null);
+    this.seatPickerQuery.set('');
+    this.rosterAssignTarget.set(null);
+  }
+
+  protected async pickCandidate(candidate: SeatCandidate, target: EventRosterSeat): Promise<void> {
+    this.seatPickerKey.set(null);
+    if (candidate.seat) {
+      await this.performSeatSwap(candidate.seat, target);
+    } else {
+      await this.assignBenchMemberToSeatDirect(candidate.userId, target);
+    }
+    this.rosterAssignTarget.set(null);
+  }
 
   protected readonly showBattleLinkForm = signal(false);
   protected readonly showCompSearch = signal(false);
@@ -3089,8 +993,8 @@ export class EventDetailPage {
   protected readonly draftMassTime = signal('19:30');
   protected readonly draftStartTime = signal('20:00');
 
+  /** A signed-up member is changing their pick: the sign-up flow replaces "your spot". */
   protected readonly showJoinForm = signal(false);
-  protected readonly showJoinConfirm = signal(false);
   /** Eligible guilds for signup attribution; only fetched in an alliance tenant. */
   protected readonly participationGuilds = signal<ParticipationGuildOption[]>([]);
   protected readonly participationGuildsState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -3939,7 +1843,9 @@ export class EventDetailPage {
         this.eventId = Number(id);
         this.showEditForm.set(false);
         this.showJoinForm.set(false);
-        this.tab.set('overview');
+        this.signupRole.set(null);
+        this.seatPickerKey.set(null);
+        this.tab.set(null);
         this.pendingConfirm.set(null);
         void this.load();
         void this.loadAllianceContext();
@@ -3982,6 +1888,11 @@ export class EventDetailPage {
         this.previouslyFocusedMemberTrigger.focus();
         this.previouslyFocusedMemberTrigger = null;
       }
+    });
+
+    // The empty-seat picker opens with its search focused, so a keyboard user lands inside it.
+    effect(() => {
+      this.pickerSearch()?.nativeElement.focus();
     });
   }
 
@@ -4142,10 +2053,6 @@ export class EventDetailPage {
       : seatPartyLabel(seat, (position) => this.partyDefaultName(position));
   }
 
-  protected setPartiesMode(mode: string): void {
-    this.partiesMode.set(mode === 'structure' ? 'structure' : 'assign');
-  }
-
   protected selectRosterParty(partyNumber: number): void {
     this.selectedRosterPartyNumber.set(partyNumber);
   }
@@ -4264,7 +2171,7 @@ export class EventDetailPage {
     const key = this.rosterSeatKey(seat);
     if (!roster) return;
 
-    await this.runServerRosterCommand('Posto liberato.', () =>
+    await this.runServerRosterCommand(this.t('events.page.toastUnseated'), () =>
       firstValueFrom(
         this.api.delete<EventRosterView>(
           `api/events/${this.eventId}/roster/seats/${encodeURIComponent(key)}`,
@@ -4280,7 +2187,7 @@ export class EventDetailPage {
     const targetKey = this.rosterSeatKey(target);
     if (!source || !roster || source.key === targetKey) return;
 
-    await this.runServerRosterCommand('Posti scambiati.', () =>
+    await this.runServerRosterCommand(this.t('events.page.toastSwapped'), () =>
       firstValueFrom(
         this.api.post<EventRosterView>(`api/events/${this.eventId}/roster/swaps`, {
           source_seat_key: source.key,
@@ -4414,7 +2321,7 @@ export class EventDetailPage {
     const targetKey = this.rosterSeatKey(target);
     if (!roster || sourceKey === targetKey) return;
 
-    await this.runServerRosterCommand('Posti scambiati.', () =>
+    await this.runServerRosterCommand(this.t('events.page.toastSwapped'), () =>
       firstValueFrom(
         this.api.post<EventRosterView>(`api/events/${this.eventId}/roster/swaps`, {
           source_seat_key: sourceKey,
@@ -4447,7 +2354,7 @@ export class EventDetailPage {
     const roster = this.rosterSnapshot();
     if (!roster) return;
 
-    await this.runServerRosterCommand('Roster compilato automaticamente.', () =>
+    await this.runServerRosterCommand(this.t('events.page.toastAutoFilled'), () =>
       firstValueFrom(
         this.api.post<EventRosterView>(`api/events/${this.eventId}/roster/auto-fill`, {
           expected_roster_version: roster.roster_version,
@@ -5101,6 +3008,7 @@ export class EventDetailPage {
 
   protected onTabChange(value: string): void {
     if (isEventDetailTab(value)) {
+      this.closeSeatPicker();
       this.tab.set(value);
     }
   }
@@ -5405,13 +3313,54 @@ export class EventDetailPage {
       participation?.secondary_build_id ? String(participation.secondary_build_id) : '',
     );
     this.joinError.set(null);
+    this.signupRole.set(null);
     this.showJoinForm.set(true);
+    this.tab.set('overview');
+    this.loadSignupData();
+  }
+
+  /** Loads what the sign-up flow needs: availability, the guild list (alliance) and the builds. */
+  private loadSignupData(): void {
     void this.loadSignupOptions();
+    void this.loadMyWeapons();
     if (this.isAllianceTenant()) {
       void this.loadParticipationGuilds();
     }
     if (this.availableBuilds().length === 0) {
       void this.loadActiveComp();
+    }
+  }
+
+  /**
+   * A viewer who is not signed up sees the sign-up flow straight away, so its data loads with
+   * the event, once per event.
+   */
+  private prepareSignupOnce(detail: EventDetailView): void {
+    if (this.signupPreparedFor === detail.id || detail.archived_at) return;
+    const userId = this.auth.profile()?.user_id ?? null;
+    if (userId !== null && detail.participants.some((member) => member.user_id === userId)) return;
+    this.signupPreparedFor = detail.id;
+    void this.loadSignupOptions();
+    void this.loadMyWeapons();
+    if (this.isAllianceTenant()) void this.loadParticipationGuilds();
+  }
+
+  /** The viewer's declared weapons; without them the build cards just show no level. */
+  private async loadMyWeapons(): Promise<void> {
+    try {
+      const rows = await firstValueFrom(this.api.get<UserWeapon[]>('api/users/me/weapons'));
+      this.myWeapons.set(
+        Array.isArray(rows)
+          ? rows.map((row) => ({
+              weapon_key: row.weapon_key,
+              proficiency: row.proficiency,
+              locked: row.locked,
+              certified: row.certified,
+            }))
+          : [],
+      );
+    } catch {
+      this.myWeapons.set([]);
     }
   }
 
@@ -5487,6 +3436,10 @@ export class EventDetailPage {
     this.draftPrimaryBuildId.set(value);
     if (value === FILL_BUILD_VALUE) {
       this.draftSecondaryBuildId.set('');
+    } else {
+      const role = this.buildIndex().get(Number(value))?.build.role;
+      if (role) this.signupRole.set(role);
+      if (this.draftSecondaryBuildId() === value) this.draftSecondaryBuildId.set('');
     }
     this.joinError.set(null);
   }
@@ -5541,15 +3494,8 @@ export class EventDetailPage {
       return;
     }
 
-    // Keep the selection dialog open only long enough to choose a build. The API is called from the
-    // explicit confirmation dialog so the selected build and its main-hand weapon can be reviewed.
-    this.showJoinForm.set(false);
-    this.showJoinConfirm.set(true);
-  }
-
-  protected cancelJoinConfirm(): void {
-    this.showJoinConfirm.set(false);
-    this.showJoinForm.set(true);
+    // The sign-up bar already shows the role and build being confirmed, so it sends right away.
+    await this.confirmJoin();
   }
 
   protected async confirmJoin(): Promise<void> {
@@ -5559,8 +3505,6 @@ export class EventDetailPage {
     const isFill = this.isFillSelected();
     const primaryBuildId = isFill ? null : Number(this.draftPrimaryBuildId());
     if (primaryBuildId !== null && primaryBuildId <= 0) {
-      this.showJoinConfirm.set(false);
-      this.showJoinForm.set(true);
       this.joinError.set(this.t('events.detail.primary_required'));
       return;
     }
@@ -5585,7 +3529,8 @@ export class EventDetailPage {
       );
       this.event.set(this.keepCopyMarkers(detail, updated));
       await this.loadRosterSnapshot();
-      this.showJoinConfirm.set(false);
+      this.showJoinForm.set(false);
+      this.signupRole.set(null);
       this.toasts.success(this.t('events.detail.joined'));
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
@@ -5742,6 +3687,7 @@ export class EventDetailPage {
         return;
       }
       this.realtimeRoster.connect(eventId);
+      this.prepareSignupOnce(detail);
       void this.loadAbilityCatalog();
       await Promise.all([
         this.loadRosterSnapshot(silent, generation, eventId),
@@ -6101,6 +4047,11 @@ interface CompSlotGroup {
   readonly role: BuildRole;
   readonly slots: readonly CompSlotRow[];
 }
+
+/** Main-loadout slots listed as gear cards under the weapon in "What to bring". */
+const GEAR_SLOTS: readonly BuildSlot[] = ['off_hand', 'head', 'armor', 'shoes', 'cape'];
+/** Main-loadout slots listed under "Also bring". */
+const EXTRA_SLOTS: readonly BuildSlot[] = ['food', 'potion', 'bag', 'mount'];
 
 const SLOT_ORDER: BuildSlot[] = [
   'weapon',

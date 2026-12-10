@@ -1,0 +1,1350 @@
+@if (loading()) {
+  <app-loading [label]="t('common.loading')" />
+} @else if (event(); as detail) {
+  @if (detail.event_kind === 'flash') {
+    <app-page-header
+      [title]="detail.title"
+      [badge]="detail.is_link ? linkBadge(detail) : detail.archived_at ? t('events.archived') : t('events.flashMass')"
+    >
+      <button type="button" class="btn btn--ghost btn--sm" (click)="backToEvents()">
+        <app-icon name="chevron-left" size="0.875rem" />
+        {{ t('events.detail.back') }}
+      </button>
+    </app-page-header>
+    <app-page-stack>
+      <section class="card flash">
+        @if (detail.description) {
+          <p class="flash__description">{{ detail.description }}</p>
+        }
+        <dl class="flash__times">
+          <div>
+            <dt>{{ t('events.flashMass.mass') }}</dt>
+            <dd>{{ formatDate(detail.mass_time_utc ?? detail.event_date_utc) }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('events.flashMass.start') }}</dt>
+            <dd>{{ formatDate(detail.start_time_utc ?? detail.event_date_utc) }}</dd>
+          </div>
+        </dl>
+        <section>
+          <h2 class="flash__heading">
+            {{ t('events.detail.participants') }} ({{ detail.participants.length }})
+          </h2>
+          @if (detail.participants.length > 0) {
+            <ul class="flash__list">
+              @for (participant of detail.participants; track participant.user_id) {
+                <li>{{ participant.username }}</li>
+              }
+            </ul>
+          } @else {
+            <p class="flash__muted">{{ t('events.detail.no_participants') }}</p>
+          }
+        </section>
+        <p class="flash__muted">{{ t('events.flashMass.discordOnly') }}</p>
+      </section>
+    </app-page-stack>
+  } @else {
+    <div class="event-page">
+      <app-event-detail-header
+        [event]="detail"
+        [manage]="manageView()"
+        [isOwner]="isOwner()"
+        [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
+        [saving]="saving()"
+        [dateLabel]="headerDateLabel()"
+        [metaLine]="headerMeta()"
+        [going]="detail.participants.length"
+        [capacity]="rosterSeatCount()"
+        [tab]="activeTab()"
+        [tabOptions]="tabOptions()"
+        (back)="backToEvents()"
+        (edit)="toggleEditForm()"
+        (copyDiscord)="copyRosterForDiscord()"
+        (start)="start($event)"
+        (cancel)="requestCancel($event)"
+        (uncancel)="requestUncancel($event)"
+        (stop)="stop($event)"
+        (archive)="requestArchive()"
+        (unarchive)="unarchiveEvent()"
+        (tabChange)="onTabChange($event)"
+      />
+
+      <p class="sr-only" aria-live="polite" aria-atomic="true">{{ rosterAnnouncement() }}</p>
+
+      @switch (activeTab()) {
+        <!-- ================= YOUR SPOT: sign-up flow, then what to bring ================= -->
+        @case ('overview') {
+          @if (showSignup()) {
+            <app-event-signup
+              [roles]="signupRoles()"
+              [selectedRole]="effectiveSignupRole()"
+              [builds]="signupBuilds()"
+              [selectedBuild]="draftPrimaryBuildId()"
+              [fillValue]="fillValue"
+              [bringItems]="signupBringItems()"
+              [tierLabel]="signupTier()"
+              [secondaryOptions]="signupSecondaryOptions()"
+              [secondary]="draftSecondaryBuildId()"
+              [loading]="compLoading() && availableBuilds().length === 0"
+              [changing]="currentParticipant() !== null"
+              [canSubmit]="canSubmitSignup()"
+              [error]="joinError()"
+              [showWeaponsHint]="showWeaponsHint()"
+              [weaponsLimited]="!!signupOptions()?.has_declared_weapons"
+              (roleChange)="selectSignupRole($event)"
+              (buildChange)="selectJoinPrimary($event)"
+              (secondaryChange)="selectJoinSecondary($event)"
+              (submitted)="onJoinSubmit($event)"
+              (cancelled)="showJoinForm.set(false)"
+            >
+              @if (isAllianceTenant()) {
+                <div signupGuild class="signup-guild">
+                  @switch (participationGuildsState()) {
+                    @case ('error') {
+                      <div class="signup-guild__alert" role="alert">
+                        <p>{{ t('events.detail.join_guild_load_error') }}</p>
+                        <button type="button" class="btn btn--ghost btn--sm" (click)="loadParticipationGuilds()">
+                          {{ t('events.detail.join_guild_retry') }}
+                        </button>
+                      </div>
+                    }
+                    @case ('ready') {
+                      @if (participationGuilds().length === 0) {
+                        <div class="signup-guild__alert" role="alert">
+                          <p>{{ t('events.detail.join_guild_none') }}</p>
+                        </div>
+                      } @else if (requiresGuildChoice()) {
+                        <section class="signup-guild__choice" aria-labelledby="join-guild-choice-title">
+                          <span id="join-guild-choice-title" class="label">
+                            {{ t('events.detail.join_guild_label') }}
+                            <span aria-hidden="true">*</span>
+                          </span>
+                          <app-select
+                            size="sm"
+                            [options]="participationGuildSelectOptions()"
+                            [value]="selectedGuildTenantId()"
+                            [placeholder]="t('events.detail.join_guild_placeholder')"
+                            [required]="true"
+                            ariaLabelledBy="join-guild-choice-title"
+                            ariaDescribedBy="join-guild-choice-hint"
+                            (valueChange)="onGuildChange($event)"
+                          />
+                          <p id="join-guild-choice-hint" class="signup-guild__hint">
+                            {{ t('events.detail.join_guild_hint') }}
+                          </p>
+                        </section>
+                      }
+                    }
+                    @default {
+                      <app-loading [label]="t('common.loading')" />
+                    }
+                  }
+                </div>
+              }
+            </app-event-signup>
+          } @else if (currentParticipant(); as me) {
+            @if (rosterSnapshotState() === 'error') {
+              <ng-container [ngTemplateOutlet]="rosterError" />
+            } @else if (rosterSnapshotState() === 'loading') {
+              <app-loading [label]="t('events.roster.loading')" />
+            } @else {
+              <app-event-my-spot
+                [seated]="ownRosterSeat() !== null"
+                [fill]="me.primary_build_id === null && ownRosterSeat() === null"
+                [role]="mySpotRole()"
+                [roleLabel]="mySpotRoleLabel()"
+                [partyName]="mySpotPartyName()"
+                [schedule]="mySpotSchedule()"
+                [countdown]="mySpotCountdown()"
+                [bring]="mySpotBring()"
+                [partyLabel]="mySpotPartyLabel()"
+                [partySeats]="mySpotPartySeats()"
+                [roleTotals]="mySpotRoleTotals()"
+                [archived]="!!detail.archived_at"
+                [busy]="joinSubmitting()"
+                (changeBuild)="toggleJoinForm()"
+                (leave)="leave(detail.id)"
+                (showInParty)="showOwnSeatInParty()"
+              />
+            }
+          } @else {
+            <app-empty-state icon="calendar" [message]="t('events.page.archivedNoSignup')" />
+          }
+        }
+
+        <!-- ================= ROSTER: waiting bar and the party board ================= -->
+        @case ('parties') {
+          @if (rosterSnapshotState() === 'error') {
+            <ng-container [ngTemplateOutlet]="rosterError" />
+          } @else if (rosterSnapshotState() === 'loading' || !rosterSnapshot()) {
+            <app-loading [label]="t('events.roster.loading')" />
+          } @else if (rosterSnapshot(); as roster) {
+            <section
+              class="waiting"
+              [class.waiting--drop]="isDropTargetBench()"
+              aria-labelledby="waiting-title"
+              (dragover)="onBenchDragOver($event)"
+              (dragleave)="onBenchDragLeave($event)"
+              (drop)="onBenchDrop($event)"
+            >
+              <div class="waiting__text">
+                <h2 id="waiting-title" class="waiting__title">
+                  {{ roster.bench.length === 1 ? t('events.page.waitingOne') : t('events.page.waitingMany', { count: roster.bench.length }) }}
+                </h2>
+                <p class="waiting__sub">
+                  {{ t('events.page.seatsFilled', { filled: rosterFilledSeats(), total: rosterSeatCount() }) }}
+                </p>
+              </div>
+              @if (isDropTargetBench()) {
+                <p class="waiting__drop">{{ t('events.detail.drop_to_bench') }}</p>
+              } @else if (roster.bench.length > 0) {
+                <ul class="waiting__people" [attr.aria-label]="t('events.lobby.waitingList')">
+                  @for (member of filteredRosterBench(); track member.user_id) {
+                    <li
+                      class="waiting__chip"
+                      [class.waiting__chip--mine]="member.user_id === currentUserId()"
+                      [class.waiting__chip--dragging]="draggedBenchMember()?.user_id === member.user_id"
+                      [class.waiting__chip--draggable]="manageView()"
+                      [attr.draggable]="manageView() && !rosterCommandSaving()"
+                      [title]="member.primary_build_id === null ? t('events.page.fillTitle') : member.primary_build_name"
+                      (dragstart)="onBenchMemberDragStart($event, member)"
+                      (dragend)="onDragEnd()"
+                    >
+                      <app-avatar [username]="member.username" size="xs" />
+                      <span>{{ member.username }}</span>
+                      <app-event-guild-badge [guild]="member.guild" />
+                    </li>
+                  }
+                </ul>
+              }
+              @if (manageView()) {
+                <div class="waiting__actions">
+                  <button
+                    type="button"
+                    class="btn btn--soft"
+                    [disabled]="rosterCommandSaving() || roster.bench.length === 0"
+                    [title]="t('events.detail.auto_fill_hint')"
+                    (click)="autoFillServerRoster()"
+                  >
+                    <app-event-glyph name="wand" size="1.125rem" />
+                    {{ t('events.page.fillEmptySeats') }}
+                  </button>
+                  <app-menu
+                    appearance="outline"
+                    [items]="rosterMenuItems()"
+                    [label]="t('events.page.rosterActions')"
+                    (itemSelect)="onRosterMenu($event)"
+                  />
+                </div>
+              }
+            </section>
+
+            @if (rosterSwapSource(); as source) {
+              <div class="swap-mode" role="status">
+                <app-icon name="refresh" size="1rem" />
+                <div class="swap-mode__text">
+                  <p class="swap-mode__title">{{ t('events.lobby.pickedSeat', { name: source.participant?.username ?? '' }) }}</p>
+                  <p class="swap-mode__hint">{{ t('events.lobby.pickedHint') }}</p>
+                </div>
+                <button type="button" class="btn btn--ghost btn--sm" (click)="cancelRosterCommandMode()">
+                  {{ t('events.detail.cancel_swap') }}
+                </button>
+              </div>
+            } @else if (manageView()) {
+              <p class="board-hint">{{ t('events.page.boardHint') }}</p>
+            }
+
+            <div class="board">
+              @for (party of rosterParties(); track party.partyNumber) {
+                <section class="party" [attr.aria-labelledby]="'party-heading-' + party.partyNumber">
+                  <header class="party__head">
+                    <div class="party__heading">
+                      <h3 class="party__title" [id]="'party-heading-' + party.partyNumber">{{ rosterPartyHeading(party) }}</h3>
+                      @if (party.eventParty; as eventParty) {
+                        <span class="party__comp">{{ eventParty.comp_name }}</span>
+                      }
+                    </div>
+                    <span class="party__count">{{ rosterPartyFilledSeats(party) }} / {{ party.seats.length }}</span>
+                    @if (manageView()) {
+                      <app-menu
+                        [items]="partyMenuItems()"
+                        [label]="t('events.page.partyActions', { party: rosterPartyHeading(party) })"
+                        (itemSelect)="onPartyMenu($event, party)"
+                      />
+                    }
+                  </header>
+
+                  @for (group of partyRoleGroups(party); track group.role) {
+                    <div class="party__group" [style.--role-accent]="roleAccent(group.role)">
+                      <p class="party__role">
+                        <app-event-glyph [name]="roleGlyphName(group.role)" size="0.875rem" />
+                        {{ roleNameFor(group.role) }}
+                      </p>
+                      <ol class="party__seats">
+                        @for (seat of group.seats; track seat.key + ':' + (seat.participant?.user_id ?? 'open')) {
+                          <li
+                            class="seat"
+                            [id]="'event-seat-' + seat.key"
+                            [class.seat--open]="seat.participant === null"
+                            [class.seat--mine]="seat.participant !== null && seat.participant.user_id === currentUserId()"
+                            [class.seat--picked]="rosterSwapSource()?.key === seat.key"
+                            [class.seat--target]="seatPickerKey() === seat.key"
+                            [class.seat--drop]="dropTargetSeatKey() === seat.key"
+                            [class.seat--dragging]="draggedSeat()?.key === seat.key"
+                            [class.seat--highlight]="highlightedSeatKey() === seat.key"
+                            [class.seat--blocked]="carriedFit(seat)?.fit === 'locked'"
+                            [class.seat--draggable]="manageView() && seat.participant !== null"
+                            [attr.draggable]="manageView() && seat.participant !== null && !rosterCommandSaving()"
+                            (dragstart)="onSeatDragStart($event, seat)"
+                            (dragend)="onDragEnd()"
+                            (dragover)="onSeatDragOver($event, seat)"
+                            (dragleave)="onSeatDragLeave($event, seat)"
+                            (drop)="onSeatDrop($event, seat)"
+                          >
+                            <span class="seat__bar" aria-hidden="true"></span>
+                            <button
+                              type="button"
+                              class="seat__weapon"
+                              (click)="onSeatWeaponClick(seat)"
+                              (mouseenter)="onSeatWeaponMouseEnter(seat, $event)"
+                              (mouseleave)="onSeatWeaponMouseLeave()"
+                              [attr.aria-label]="t('events.lobby.buildDetails', { build: seat.build_name })"
+                            >
+                              @if (seatWeaponIconUrl(seat); as icon) {
+                                <img [src]="icon" alt="" width="32" height="32" loading="lazy" />
+                              } @else {
+                                <app-event-glyph [name]="roleGlyphName(seat.role)" size="1rem" />
+                              }
+                            </button>
+
+                            <div class="seat__body">
+                              @if (seat.participant; as occupant) {
+                                <p class="seat__name">
+                                  <span class="seat__username">{{ occupant.username }}</span>
+                                  @if (occupant.user_id === currentUserId()) {
+                                    <span class="seat__you">({{ t('events.page.youLower') }})</span>
+                                  }
+                                  <app-event-guild-badge [guild]="occupant.guild" />
+                                </p>
+                              } @else {
+                                <p class="seat__name seat__name--open">{{ t('events.page.emptySeat') }}</p>
+                              }
+                              <p class="seat__build">
+                                <span class="seat__build-name">{{ seat.build_name }}</span>
+                                @if (carriedFit(seat); as fit) {
+                                  <span
+                                    class="seat__chip"
+                                    [class]="'seat__chip seat__chip--' + fit.tone"
+                                    [attr.aria-label]="t('events.compStatus.carriedFit', { name: fit.username, level: fit.label })"
+                                  >
+                                    @if (fit.icon) {
+                                      <app-icon [name]="fit.icon" size="0.6875rem" />
+                                    }
+                                    {{ fit.label }}
+                                  </span>
+                                } @else if (seatWarning(seat); as warning) {
+                                  <span class="seat__chip" [class]="warning === 'locked' ? 'seat__chip seat__chip--error' : 'seat__chip seat__chip--warning'">
+                                    <app-icon [name]="warning === 'locked' ? 'lock' : 'alert'" size="0.6875rem" />
+                                    {{ warning === 'locked' ? t('weapons.warn.locked') : t('weapons.warn.notDeclared') }}
+                                  </span>
+                                } @else if (seatLevel(seat); as level) {
+                                  <span class="seat__chip" [class]="'seat__chip seat__chip--' + level.tone">
+                                    @if (level.icon) {
+                                      <app-icon [name]="level.icon" size="0.6875rem" />
+                                    }
+                                    {{ level.label }}
+                                  </span>
+                                }
+                              </p>
+                            </div>
+
+                            @if (manageView()) {
+                              <div class="seat__actions">
+                                @if (rosterSwapSource(); as source) {
+                                  @if (source.key !== seat.key) {
+                                    <button
+                                      type="button"
+                                      class="btn btn--primary btn--sm"
+                                      [disabled]="rosterCommandSaving()"
+                                      (click)="swapServerRosterSeats(seat)"
+                                    >
+                                      {{ seat.participant ? t('events.detail.swap_here') : t('events.lobby.moveHere') }}
+                                    </button>
+                                  }
+                                } @else if (seat.participant; as occupant) {
+                                  <app-menu
+                                    [items]="seatMenuItems()"
+                                    [label]="t('events.page.seatActions', { name: occupant.username })"
+                                    (itemSelect)="onSeatMenu($event, seat)"
+                                  />
+                                  <app-event-glyph class="seat__grip" name="grip" size="1rem" />
+                                } @else {
+                                  <button
+                                    type="button"
+                                    class="seat__candidates"
+                                    [class.seat__candidates--some]="canPlayCount(seat) > 0"
+                                    aria-haspopup="dialog"
+                                    [attr.aria-expanded]="seatPickerKey() === seat.key"
+                                    [attr.aria-label]="t('events.page.pickForSeat', { build: seat.build_name, count: canPlayCount(seat) })"
+                                    [disabled]="rosterCommandSaving()"
+                                    (click)="toggleSeatPicker(seat)"
+                                  >
+                                    {{ t('events.page.canPlayCount', { count: canPlayCount(seat) }) }}
+                                    <app-icon name="chevron-down" size="0.875rem" />
+                                  </button>
+                                }
+                              </div>
+                            }
+
+                            @if (seatPickerKey() === seat.key) {
+                              <div class="picker-backdrop" (click)="closeSeatPicker()"></div>
+                              <div
+                                class="picker"
+                                role="dialog"
+                                [attr.aria-labelledby]="'picker-title-' + seat.key"
+                                (keydown.escape)="closeSeatPicker()"
+                              >
+                                <p class="picker__title" [id]="'picker-title-' + seat.key">
+                                  {{ t('events.page.whoPlays', { build: seat.build_name }) }}
+                                </p>
+                                <p class="picker__hint">{{ t('events.page.whoPlaysHint') }}</p>
+                                <ul class="picker__list">
+                                  @for (candidate of seatPickerCandidates(); track candidate.userId) {
+                                    <li>
+                                      <button
+                                        type="button"
+                                        class="picker__row"
+                                        [disabled]="rosterCommandSaving() || candidate.fit === 'locked'"
+                                        (click)="pickCandidate(candidate, seat)"
+                                      >
+                                        <app-avatar [username]="candidate.username" size="sm" />
+                                        <span class="picker__who">
+                                          <span class="picker__name">{{ candidate.username }}</span>
+                                          <span class="picker__detail" [class.picker__detail--seated]="candidate.seat !== null">
+                                            {{ candidate.detail }}
+                                          </span>
+                                        </span>
+                                        @switch (candidate.fit) {
+                                          @case ('main') {
+                                            <span class="picker__fit picker__fit--main">
+                                              <app-event-glyph name="star" size="0.875rem" />
+                                              {{ t('weapons.proficiency.main') }}
+                                            </span>
+                                          }
+                                          @case ('basic') {
+                                            <span class="picker__fit">
+                                              <app-icon name="check" size="0.875rem" />
+                                              {{ t('events.page.canPlay') }}
+                                            </span>
+                                          }
+                                          @case ('locked') {
+                                            <span class="picker__fit picker__fit--locked">
+                                              <app-icon name="lock" size="0.875rem" />
+                                              {{ t('weapons.locked') }}
+                                            </span>
+                                          }
+                                        }
+                                      </button>
+                                    </li>
+                                  } @empty {
+                                    <li class="picker__empty">{{ t('events.page.nobodyFits') }}</li>
+                                  }
+                                </ul>
+                                <label class="picker__search">
+                                  <app-icon name="search" size="0.875rem" />
+                                  <input
+                                    #pickerSearch
+                                    type="search"
+                                    [placeholder]="t('events.page.searchMember')"
+                                    [attr.aria-label]="t('events.page.searchMember')"
+                                    [value]="seatPickerQuery()"
+                                    (input)="seatPickerQuery.set($any($event.target).value)"
+                                  />
+                                </label>
+                              </div>
+                            }
+                          </li>
+                        }
+                      </ol>
+                    </div>
+                  }
+                </section>
+              } @empty {
+                <p class="board-hint">{{ t('events.detail.no_parties') }}</p>
+              }
+            </div>
+
+            @if (manageView()) {
+              <app-event-comp-status
+                class="board-status"
+                [parties]="compStatusParties()"
+                [bench]="roster.bench"
+                [carried]="carriedMember()"
+                [canManage]="true"
+                [busy]="rosterCommandSaving()"
+                (revealSeat)="revealSeat($event)"
+                (revealParty)="revealParty($event)"
+                (place)="assignBenchMemberToSeatDirect($event.userId, $event.seat)"
+              />
+            }
+          }
+        }
+
+        <!-- ================= SIGN-UPS (managers) ================= -->
+        @case ('signups') {
+          <app-event-signups-tab
+            [participants]="detail.participants"
+            [seats]="rosterSnapshot()?.seats ?? []"
+            [currentUserId]="currentUserId()"
+            [canManage]="manageView()"
+            [busy]="memberSaving() || rosterCommandSaving()"
+            (addMember)="openMemberPicker()"
+            (remove)="requestRemoveParticipant($event)"
+          />
+        }
+
+        <!-- ================= DETAILS: facts, then the party structure for managers ================= -->
+        @case ('details') {
+          <app-event-details-tab [event]="detail" [callerLabel]="callerLabel()" [countdown]="detailsCountdown()">
+            @if (manageView() && rosterSnapshot(); as roster) {
+              <section class="structure-block" aria-labelledby="structure-title">
+                <header class="structure-block__head">
+                  <div>
+                    <h2 id="structure-title" class="structure-block__title">{{ t('events.page.structureTitle') }}</h2>
+                    <p class="structure-block__hint">{{ t('events.page.structureHint') }}</p>
+                  </div>
+                  @if (canEdit()) {
+                    <button type="button" class="btn btn--soft" (click)="openRosterRoleManager()">
+                      <app-icon name="settings" size="1rem" />
+                      {{ t('events.lobby.extraRoles') }}
+                    </button>
+                  }
+                </header>
+                <app-event-party-structure
+                  [eventId]="detail.id"
+                  [roster]="roster"
+                  [extraRoles]="extraRosterRoles()"
+                  (changed)="load(true)"
+                  (addRole)="openRosterRoleManager($event)"
+                  (removeRole)="removeRosterRole($event)"
+                />
+              </section>
+            }
+          </app-event-details-tab>
+        }
+
+        <!-- ================= BATTLES: performance, intel and linked battles ================= -->
+        @case ('battles') {
+          @defer (on immediate) {
+            <app-event-overview-tab
+              [event]="detail"
+              [eventLossEstimate]="eventLossEstimate()"
+              [canViewOpponents]="canViewOpponents()"
+            />
+            <app-event-battles-tab
+              [event]="detail"
+              [canEdit]="canEdit()"
+              (toggleBattleLinkForm)="toggleBattleLinkForm()"
+            />
+          } @placeholder {
+            <app-loading [label]="t('common.loading')" />
+          }
+        }
+
+        <!-- ================= LOOT & SPLITS ================= -->
+        @case ('splits') {
+          @defer (on immediate) {
+            <app-event-splits-tab
+              [event]="detail"
+              [canEdit]="canEdit()"
+              (addSplit)="showSplitSearch.set(true)"
+              (unlinkSplit)="unlinkSplit($event)"
+            />
+          } @placeholder {
+            <app-loading [label]="t('common.loading')" />
+          }
+        }
+      }
+    </div>
+  }
+} @else if (loadFailed()) {
+  <app-error-state [message]="t('common.error')" [retryLabel]="t('common.retry')" (retry)="load()" />
+} @else {
+  <app-empty-state [message]="t('common.empty')" icon="calendar" />
+}
+
+<ng-template #rosterError>
+  <section class="roster-error" role="alert">
+    <app-icon name="alert" size="2rem" color="var(--color-danger)" />
+    <h2 class="roster-error__title">{{ t('events.roster.unavailable') }}</h2>
+    <p class="roster-error__text">{{ rosterSnapshotError() }}</p>
+    <button type="button" class="btn btn--soft btn--sm" (click)="load()">{{ t('common.retry') }}</button>
+  </section>
+</ng-template>
+
+<!-- ================= MODAL DIALOGS ================= -->
+
+<!-- 1. EDIT EVENT DIALOG -->
+@if (showEditForm()) {
+  <app-dialog [title]="t('common.edit')" size="lg" (closed)="toggleEditForm()">
+    <form class="grid gap-4" (submit)="onUpdateSubmit($event)">
+      <p class="text-xs" style="color: var(--color-text-secondary)">{{ t('validation.requiredLegend') }}</p>
+      <label>
+        <span class="label">{{ t('common.name') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
+        <input
+          class="input"
+          type="text"
+          required
+          [value]="draftTitle()"
+          (input)="onTitleChange($event)"
+        />
+      </label>
+
+      <label>
+        <span class="label">{{ t('common.description') }}</span>
+        <textarea
+          class="textarea"
+          rows="3"
+          [value]="draftDescription()"
+          (input)="onDescriptionChange($event)"
+        ></textarea>
+      </label>
+
+      <div class="grid gap-4 sm:grid-cols-4">
+        <div>
+          <span class="label">{{ t('events.detail.comp') }}</span>
+          <div class="flex items-center gap-2">
+            <div
+              class="flex-1 input flex items-center bg-[var(--color-surface-2)] text-xs truncate"
+            >
+              <span class="truncate">{{
+                draftCompTitle() || t('events.detail.no_comp_linked')
+              }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn--outline btn--sm whitespace-nowrap"
+              (click)="showCompSearch.set(true)"
+            >
+              {{ t('events.detail.link_comp') }}
+            </button>
+            @if (draftCompId()) {
+              <button
+                type="button"
+                class="btn btn--danger btn--sm"
+                (click)="unlinkComp()"
+                [attr.aria-label]="t('events.detail.unlink_comp')"
+              >
+                <app-icon name="close" size="0.875rem" />
+              </button>
+            }
+          </div>
+        </div>
+
+        <label>
+          <span class="label">{{ t('common.date') }} <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
+          <input
+            class="input"
+            type="date"
+            required
+            [value]="draftEventDate()"
+            (input)="onEventDateChange($event)"
+          />
+        </label>
+
+        <label>
+          <span class="label">Mass <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
+          <input
+            class="input"
+            type="time"
+            required
+            [value]="draftMassTime()"
+            (input)="onMassTimeChange($event)"
+          />
+        </label>
+
+        <label>
+          <span class="label">Start <span style="color: var(--color-error)" aria-hidden="true">*</span></span>
+          <input
+            class="input"
+            type="time"
+            required
+            [value]="draftStartTime()"
+            (input)="onStartTimeChange($event)"
+          />
+        </label>
+      </div>
+
+      <label class="grid gap-1">
+        <span class="label">{{ t('events.caller.label') }}</span>
+        <select
+          class="select"
+          data-field="event-caller"
+          aria-describedby="edit-event-caller-hint"
+          (change)="draftCallerId.set($any($event.target).value)"
+        >
+          @for (choice of callerChoices(); track choice.userId) {
+            <option [value]="choice.userId" [selected]="draftCallerId() === '' + choice.userId">
+              {{ choice.isCreator ? t('events.caller.creator', { name: choice.username }) : choice.username }}
+            </option>
+          }
+          @if (callerReset(); as creator) {
+            <option [value]="resetCaller" [selected]="draftCallerId() === resetCaller">
+              {{ t('events.caller.reset', { name: creator }) }}
+            </option>
+          }
+        </select>
+        <span id="edit-event-caller-hint" class="hint">{{ t('events.caller.hint') }}</span>
+      </label>
+
+      <div class="flex flex-wrap items-center gap-6 pt-2">
+        <app-checkbox inputId="edit-event-call-to-arms" [label]="t('events.call_to_arms')"
+          [checked]="draftCallToArms()" (checkedChange)="draftCallToArms.set($event)" />
+        <app-checkbox inputId="edit-event-regear" [label]="t('events.regear')"
+          [checked]="draftRegear()" (checkedChange)="draftRegear.set($event)" />
+        @if (canPingAlliance()) {
+          <app-checkbox inputId="edit-event-ping-alliance" [label]="t('events.pingAlliance')"
+            [checked]="draftPingAlliance()" (checkedChange)="draftPingAlliance.set($event)" />
+        }
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
+        <button type="button" class="btn btn--ghost btn--sm" (click)="toggleEditForm()">
+          {{ t('common.cancel') }}
+        </button>
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+          {{ t('common.save') }}
+        </button>
+      </div>
+    </form>
+  </app-dialog>
+}
+
+<!-- 4. MANAGE BATTLES DIALOG -->
+@if (showBattleLinkForm()) {
+  <app-dialog
+    [title]="t('events.detail.manage_battles')"
+    size="md"
+    (closed)="toggleBattleLinkForm()"
+  >
+    <form class="grid gap-4" (submit)="onBattleLinksSubmit($event)">
+      <div>
+        <div class="flex justify-between items-center mb-2">
+          <span class="label font-medium text-xs">{{ t('events.detail.battle_ids') }}</span>
+          <button
+            type="button"
+            class="btn btn--outline btn--sm text-xs"
+            (click)="openBattleSearch()"
+          >
+            <app-icon name="search" size="0.75rem" />
+            {{ t('events.detail.search_battles') }}
+          </button>
+        </div>
+
+        <div class="flex gap-2 mb-3">
+          <input
+            type="text"
+            class="input flex-1 text-xs"
+            placeholder="Enter or paste Battle ID (e.g. 1054231)"
+            [value]="manualBattleIdInput()"
+            (input)="manualBattleIdInput.set($any($event.target).value)"
+            (keydown.enter)="$event.preventDefault(); addManualBattleId()"
+          />
+          <button
+            type="button"
+            class="btn btn--outline btn--sm text-xs"
+            [disabled]="!canAddManualBattleId()"
+            (click)="addManualBattleId()"
+          >
+            <app-icon name="plus" size="0.75rem" />
+            {{ t('common.add') }}
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+          @for (link of draftBattleLinks(); track link.id) {
+            <div class="flex items-center gap-2">
+              <div
+                class="flex-1 input flex items-center bg-[var(--color-surface-2)] text-xs truncate"
+              >
+                <span class="truncate">{{ link.title }}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn--danger btn--sm"
+                (click)="removeDraftBattle(link.id)"
+                [attr.aria-label]="t('events.detail.remove_battle')"
+              >
+                <app-icon name="close" size="0.875rem" />
+              </button>
+            </div>
+          } @empty {
+            <p class="text-xs text-[var(--color-text-secondary)] py-4 text-center">
+              {{ t('events.detail.no_battles_linked') }}
+            </p>
+          }
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
+        <button type="button" class="btn btn--ghost btn--sm" (click)="toggleBattleLinkForm()">
+          {{ t('common.cancel') }}
+        </button>
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="battleLinksSaving()">
+          {{ t('common.save') }}
+        </button>
+      </div>
+    </form>
+  </app-dialog>
+}
+
+<!-- 4. EXTRA ROSTER ROLES DIALOG -->
+@if (rosterRoleManagerOpen()) {
+  <app-dialog [title]="t('events.lobby.extraRolesTitle')" size="md" (closed)="closeRosterRoleManager()">
+    <div class="grid gap-4">
+      <p class="text-sm text-[var(--color-text-secondary)]">{{ t('events.lobby.extraRolesBody') }}</p>
+      <section
+        aria-labelledby="fill-role-heading"
+        class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3.5"
+      >
+        <h2
+          id="fill-role-heading"
+          class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)]"
+        >
+          {{ t('events.detail.fill_role_title') }}
+        </h2>
+        <p class="mt-1 text-xs text-[var(--color-text-secondary)]">
+          {{ t('events.detail.unlimited_role') }}
+        </p>
+      </section>
+
+      <form class="grid gap-2" (submit)="addRosterRole($event)">
+        @if ((rosterSnapshot()?.parties?.length ?? 0) > 1) {
+          <label for="extra-roster-party" class="label">{{ t('events.parties.rolePartyLabel') }}</label>
+          <select
+            id="extra-roster-party"
+            name="party_id"
+            class="select"
+            [value]="draftRosterRolePartyId()"
+            (change)="onDraftRosterRolePartyChange($event)"
+          >
+            @for (party of rosterSnapshot()?.parties ?? []; track party.id) {
+              <option [value]="party.id">{{ eventPartyName(party) }}</option>
+            }
+          </select>
+        }
+        <label for="extra-roster-build" class="label">{{ t('events.detail.add_roster_build') }}</label>
+        <app-ownership-scope-toggle
+          [scope]="rosterBuildScope()"
+          (scopeChange)="setRosterBuildScope($event)"
+        />
+        <div class="flex gap-2">
+          <select
+            id="extra-roster-build"
+            name="build_id"
+            class="select flex-1"
+            required
+            [value]="draftRosterRoleBuildId()"
+            (change)="onDraftRosterRoleBuildChange($event)"
+          >
+            <option value="">{{ t('events.detail.select_build') }}</option>
+            @for (build of availableExtraRoleBuilds(); track build.id) {
+              <option [value]="build.id">
+                {{ extraBuildLabel(build) }}
+              </option>
+            }
+          </select>
+          <button
+            type="submit"
+            class="btn btn--primary btn--sm"
+            [disabled]="rosterRoleSaving()"
+          >
+            {{ t('common.add') }}
+          </button>
+        </div>
+        @if (rosterRoleError()) {
+          <p class="text-xs text-[var(--color-danger)] font-medium" aria-live="polite">
+            {{ rosterRoleError() }}
+          </p>
+        }
+      </form>
+
+      <section aria-labelledby="extra-roles-heading">
+        <h2 id="extra-roles-heading" class="label">{{ t('events.detail.extra_roles') }}</h2>
+        <div class="mt-2 grid gap-2">
+          @for (role of extraRosterRoles(); track role.id) {
+            <div class="surface flex min-h-11 items-center justify-between gap-3 px-3.5 py-2">
+              <span class="text-xs font-semibold text-[var(--color-text)]">{{
+                role.name
+              }}@if ((rosterSnapshot()?.parties?.length ?? 0) > 1) {
+                <span class="font-normal text-[var(--color-text-secondary)]"> · {{ extraRolePartyName(role) }}</span>
+              }</span>
+              <button
+                type="button"
+                class="btn btn--danger btn--sm text-xs py-0.5 px-2"
+                (click)="removeRosterRole(role)"
+                [disabled]="rosterRoleSaving()"
+              >
+                {{ t('events.detail.remove_role') }}
+              </button>
+            </div>
+          } @empty {
+            <p class="text-xs text-[var(--color-text-secondary)] py-2">
+              {{ t('events.detail.no_extra_roles') }}
+            </p>
+          }
+        </div>
+      </section>
+    </div>
+  </app-dialog>
+}
+
+<!-- 4b. ROSTER SUGGESTIONS PREVIEW -->
+@if (rosterSuggestionsOpen()) {
+  <app-dialog
+    [title]="t('events.detail.suggestion_title')"
+    size="lg"
+    (closed)="closeRosterSuggestions()"
+  >
+    <div class="grid gap-4">
+      <p class="text-xs text-[var(--color-text-secondary)]">
+        {{ t('events.detail.suggestion_body') }}
+      </p>
+
+      @if (rosterSuggestionRows().length > 0) {
+        <div class="overflow-x-auto">
+          <table class="table text-xs">
+            <thead>
+              <tr>
+                <th class="text-left">{{ t('events.detail.seat') }}</th>
+                <th class="text-left">{{ t('events.detail.member') }}</th>
+                <th class="text-left">{{ t('events.detail.weaponLevel') }}</th>
+                <th class="text-left">{{ t('events.detail.preference') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rosterSuggestionRows(); track row.seatKey) {
+                <tr>
+                  <td class="font-medium text-[var(--color-text)]">
+                    {{ row.buildName }} · {{ row.position }}
+                  </td>
+                  <td>{{ row.username }}</td>
+                  <td>
+                    @if (row.proficiency; as level) {
+                      <span class="chip" [class]="'chip chip--' + level.tone">{{ level.label }}</span>
+                    } @else {
+                      <span class="text-secondary">—</span>
+                    }
+                  </td>
+                  <td class="text-secondary">{{ row.preferenceLabel }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="text-xs text-disabled italic">
+          {{ t('events.detail.no_free_seat') }}
+        </p>
+      }
+
+      @if ((rosterSuggestions()?.unplaced_members?.length ?? 0) > 0) {
+        <p class="text-xs text-warning">
+          ⚠ {{ t('events.detail.unplaced', { count: rosterSuggestions()?.unplaced_members?.length ?? 0 }) }}
+        </p>
+      }
+      @if ((rosterSuggestions()?.unfilled_seats?.length ?? 0) > 0) {
+        <p class="text-xs text-warning">
+          ⚠ {{ t('events.detail.unfilled', { count: rosterSuggestions()?.unfilled_seats?.length ?? 0 }) }}
+        </p>
+      }
+    </div>
+
+    <div dialogFooter class="flex items-center justify-end gap-2 w-full">
+      <button type="button" class="btn btn--outline btn--sm" (click)="closeRosterSuggestions()">
+        {{ t('events.detail.suggestion_dismiss') }}
+      </button>
+      <button
+        type="button"
+        class="btn btn--primary btn--sm"
+        [disabled]="rosterCommandSaving() || rosterSuggestionRows().length === 0"
+        (click)="applyRosterSuggestions()"
+      >
+        {{ t('events.detail.suggestion_apply') }}
+      </button>
+    </div>
+  </app-dialog>
+}
+
+<!-- 5. ADD MEMBER DIALOGS -->
+@if (draftMember(); as member) {
+  <app-dialog [title]="t('events.lobby.addMember')" size="md" (closed)="closeMemberForm()">
+    <form class="grid gap-4" (submit)="onMemberSubmit($event)">
+      <div class="surface flex items-center gap-3 p-3">
+        <app-avatar [username]="member.title" size="sm" />
+        <div class="min-w-0">
+          <p class="label">{{ t('events.detail.member') }}</p>
+          <p class="text-sm font-semibold text-[var(--color-text)] truncate">
+            {{ member.title }}
+          </p>
+        </div>
+      </div>
+
+      @if (compLoading()) {
+        <app-loading [label]="t('common.loading')" />
+      } @else {
+        <label>
+          <span class="label">Build / slot primaria *</span>
+          <select
+            class="select"
+            required
+            [value]="draftMemberPrimaryBuildId()"
+            (change)="onMemberPrimaryBuildChange($event)"
+          >
+            <option value="">{{ t('events.detail.select_build_slot') }}</option>
+            <option [value]="fillValue">{{ t('events.detail.fill_option') }}</option>
+            @for (entry of availableBuilds(); track entry.build_id) {
+              <option [value]="entry.build_id">
+                {{ entry.build.name }} &middot; {{ roleLabelName(entry.build.role) }}
+                @if (entry.build.category_name) {
+                  ({{ entry.build.category_name }})
+                }
+              </option>
+            }
+          </select>
+        </label>
+
+        @if (draftMemberPrimaryBuildId() && draftMemberPrimaryBuildId() !== fillValue) {
+          <label>
+            <span class="label">Build / slot secondaria</span>
+            <select
+              class="select"
+              [value]="draftMemberSecondaryBuildId()"
+              (change)="onMemberSecondaryBuildChange($event)"
+            >
+              <option value="">{{ t('common.none') }} ({{ t('common.optional') }})</option>
+              @for (entry of availableBuilds(); track entry.build_id) {
+                <option [value]="entry.build_id">
+                  {{ entry.build.name }} &middot; {{ roleLabelName(entry.build.role) }}
+                </option>
+              }
+            </select>
+          </label>
+        }
+
+        @if (memberError()) {
+          <p class="text-xs font-semibold text-[var(--color-danger)]" aria-live="polite">
+            {{ memberError() }}
+          </p>
+        }
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
+          <button type="button" class="btn btn--ghost btn--sm" (click)="closeMemberForm()">
+            {{ t('common.cancel') }}
+          </button>
+          <button type="submit" class="btn btn--primary btn--sm" [disabled]="memberSaving()">
+            {{ t('common.confirm') }}
+          </button>
+        </div>
+      }
+    </form>
+  </app-dialog>
+}
+
+<!-- 6. SEARCH DIALOGS -->
+@if (showMemberSearch()) {
+  <app-search-dialog
+    title="Add a Member"
+    [options]="memberSearchOptions()"
+    [loading]="memberSearchLoading()"
+    [showDateFilters]="false"
+    (filterChange)="onMemberSearchFilter($event)"
+    (select)="onMemberSelected($event)"
+    (close)="closeMemberSearch()"
+  />
+}
+@if (showCompSearch()) {
+  <app-search-dialog
+    [title]="t('events.detail.link_comp')"
+    [options]="compSearchOptions()"
+    [loading]="compSearchLoading()"
+    [showDateFilters]="true"
+    [showOwnershipScope]="true"
+    [scope]="compSearchScope()"
+    (scopeChange)="setCompSearchScope($event)"
+    (filterChange)="onCompSearchFilter($event)"
+    (select)="onCompSelected($event)"
+    (close)="showCompSearch.set(false)"
+  />
+}
+
+@if (showBattleSearch()) {
+  <app-search-dialog
+    [title]="t('events.detail.search_battles')"
+    [options]="battleSearchOptions()"
+    [loading]="battleSearchLoading()"
+    [showDateFilters]="false"
+    (filterChange)="onBattleSearchFilter($event)"
+    (select)="onBattleSelected($event)"
+    (close)="showBattleSearch.set(false)"
+  />
+}
+
+@if (showSplitSearch()) {
+  <app-search-dialog
+    [title]="t('events.detail.link_split')"
+    [options]="splitSearchOptions()"
+    [loading]="splitSearchLoading()"
+    [showDateFilters]="true"
+    (filterChange)="onSplitSearchFilter($event)"
+    (select)="onSplitSelected($event)"
+    (close)="showSplitSearch.set(false)"
+  />
+}
+
+<!-- 7. CONFIRMATION DIALOG -->
+@if (visiblePendingConfirm(); as confirm) {
+  <app-dialog [title]="confirmTitle(confirm)" size="sm" (closed)="cancelConfirm()">
+    <p class="text-sm text-[var(--color-text)]">{{ confirmMessage(confirm) }}</p>
+    <div dialogFooter>
+      <button type="button" class="btn btn--ghost btn--sm" (click)="cancelConfirm()">
+        {{ t('common.cancel') }}
+      </button>
+      <button
+        type="button"
+        class="btn btn--sm"
+        [class.btn--danger]="confirm.kind !== 'archive' && confirm.kind !== 'uncancel'"
+        [class.btn--tonal]="confirm.kind === 'archive' || confirm.kind === 'uncancel'"
+        (click)="runConfirm()"
+      >
+        {{ confirmActionLabel(confirm) }}
+      </button>
+    </div>
+  </app-dialog>
+}
+
+<!-- 8. SEAT DETAILS & ABILITIES DIALOG (on item click) -->
+@if (inspectDialogSeat(); as seat) {
+  <app-dialog
+    [title]="seat.build_name"
+    [subtitle]="
+      'Party ' +
+      seat.party_number +
+      ' · Pos. #' +
+      seat.position +
+      ' · ' +
+      rosterSeatRoleLabel(seat) +
+      (seat.participant ? ' (' + seat.participant.username + ')' : ' (Libero)')
+    "
+    size="lg"
+    (closed)="inspectDialogSeat.set(null)"
+  >
+    <div class="space-y-4">
+      <!-- Role & Player info banner -->
+      <div
+        class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)]"
+      >
+        <div class="flex items-center gap-3">
+          <span class="font-mono text-2xl font-black" [class]="roleGlyphColor(seat.role)">
+            {{ roleGlyph(seat.role) }}
+          </span>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="chip font-bold text-xs" [class]="roleChip(seat.role)">
+                {{ rosterSeatRoleLabel(seat) }}
+              </span>
+              <span class="text-sm font-bold text-white">{{ seat.build_name }}</span>
+              <span class="text-xs font-mono text-[var(--color-text-secondary)]"
+                >#{{ seat.position }}</span
+              >
+            </div>
+            @if (seat.participant; as p) {
+              <div
+                class="flex items-center gap-1.5 mt-1 text-xs text-[var(--color-text-secondary)]"
+              >
+                <app-avatar [username]="p.username" size="xs" />
+                <span>{{ t('events.detail.assigned_to') }} <strong class="text-white">{{ p.username }}</strong></span>
+              </div>
+            } @else {
+              <span class="text-xs text-[var(--color-text-tertiary)] italic">{{ t('events.detail.seat_open') }}</span>
+            }
+          </div>
+        </div>
+
+        @if (rosterSeatBuildItems(seat).some((i) => i.loadout === 'swap')) {
+          <div
+            class="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
+          >
+            <button
+              type="button"
+              class="px-2.5 py-1 text-xs rounded-md font-medium transition-all"
+              [class.bg-white/10]="dialogLoadout() === 'main'"
+              [class.text-white]="dialogLoadout() === 'main'"
+              [class.text-[var(--color-text-secondary)]]="dialogLoadout() !== 'main'"
+              (click)="dialogLoadout.set('main')"
+            >
+              Main Set
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 text-xs rounded-md font-medium transition-all"
+              [class.bg-white/10]="dialogLoadout() === 'swap'"
+              [class.text-white]="dialogLoadout() === 'swap'"
+              [class.text-[var(--color-text-secondary)]]="dialogLoadout() !== 'swap'"
+              (click)="dialogLoadout.set('swap')"
+            >
+              Swap Set
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- Equipment Paper Doll & Abilità Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <div class="md:col-span-6">
+          <div
+            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
+          >
+            <p
+              class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-3"
+            >
+              Equipaggiamento {{ dialogLoadout() === 'main' ? 'Principale' : 'di Swap' }}
+            </p>
+            <app-equipment-grid [items]="dialogItems(seat)" />
+          </div>
+        </div>
+
+        <div class="md:col-span-6 space-y-3">
+          <p
+            class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]"
+          >
+            {{ t('events.detail.abilities_and_passives') }}
+          </p>
+
+          @let rows = dialogAbilityRows(seat);
+          @if (rows.length > 0) {
+            <div class="space-y-2 max-h-[360px] overflow-y-auto scrollbar-thin pr-1">
+              @for (row of rows; track row.slot) {
+                <div
+                  class="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] space-y-2"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-white">{{ row.itemName }}</span>
+                    <span class="chip chip--neutral font-mono text-xs uppercase">{{
+                      row.slot
+                    }}</span>
+                  </div>
+
+                  <div class="grid gap-1.5">
+                    @for (slot of row.slots; track slot.label + slot.index) {
+                      @let chosen = selectedChoiceInSlot(slot);
+                      @if (chosen) {
+                        <div
+                          class="flex items-center gap-2.5 rounded-lg bg-[var(--color-surface)] px-2.5 py-1.5 border border-white/5"
+                        >
+                          <span
+                            class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-white/10 text-white min-w-6 text-center"
+                          >
+                            {{ slot.label }}
+                          </span>
+                          <img
+                            [src]="iconUrlForSpell(chosen.id)"
+                            [alt]="chosen.name"
+                            class="h-6 w-6 rounded object-contain border border-white/10 bg-black/40"
+                            loading="lazy"
+                          />
+                          <div class="min-w-0 flex-1">
+                            <p class="text-xs font-semibold text-white truncate">
+                              {{ chosen.name }}
+                            </p>
+                          </div>
+                        </div>
+                      }
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <p
+              class="text-xs text-[var(--color-text-secondary)] p-4 rounded-lg bg-[var(--color-surface-2)] text-center"
+            >
+              {{ t('events.detail.no_abilities_selection') }}
+            </p>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div dialogFooter>
+      <button
+        type="button"
+        class="btn btn--outline btn--sm"
+        (click)="inspectDialogSeat.set(null)"
+      >
+        {{ t('common.close') }}
+      </button>
+    </div>
+  </app-dialog>
+}
+
+<!-- 9. FLOATING WEAPON SPELLS TOOLTIP (on hover) -->
+@if (activeWeaponTooltip(); as tip) {
+  <div
+    class="fixed z-50 pointer-events-none rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3 shadow-2xl backdrop-blur-md max-w-xs transition-opacity duration-150"
+    [style.left.px]="tip.x"
+    [style.top.px]="tip.y"
+  >
+    <div class="flex items-center gap-2.5 pb-2 mb-2 border-b border-white/10">
+      @if (tip.icon) {
+        <img
+          [src]="tip.icon"
+          [alt]="tip.name"
+          class="h-8 w-8 object-contain rounded-md border border-white/10 bg-white/5 p-0.5"
+        />
+      }
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-bold text-white truncate">{{ tip.name }}</p>
+        @if (tip.tier) {
+          <span class="text-xs font-mono text-[var(--color-primary)] font-semibold">{{
+            tip.tier
+          }}</span>
+        }
+      </div>
+    </div>
+
+    @if (tip.spells.length > 0) {
+      <div class="space-y-1.5">
+        <p
+          class="text-xs uppercase font-bold tracking-wider text-[var(--color-text-tertiary)]"
+        >
+          {{ t('events.detail.abilities_selected') }}
+        </p>
+        @for (spell of tip.spells; track spell.key + spell.name) {
+          <div
+            class="flex items-center gap-2 rounded-md bg-white/5 px-2 py-1 border border-white/5"
+          >
+            <span
+              class="font-mono text-xs font-bold px-1.5 py-0.2 rounded bg-white/10 text-white min-w-5 text-center"
+            >
+              {{ spell.key }}
+            </span>
+            @if (spell.iconUrl) {
+              <img
+                [src]="spell.iconUrl"
+                [alt]="spell.name"
+                class="h-5 w-5 rounded object-contain"
+              />
+            }
+            <span class="text-xs text-white font-medium truncate">{{ spell.name }}</span>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="text-xs text-[var(--color-text-secondary)] italic">
+        {{ t('events.detail.no_abilities_short') }}
+      </p>
+    }
+  </div>
+}
