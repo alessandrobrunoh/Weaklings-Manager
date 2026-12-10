@@ -23,8 +23,9 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { StatCard } from '../../shared/components/stat-card/stat-card';
+import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
+import { IntelStats, type IntelStatItem, dossierStats } from './intel-stats';
 
 /**
  * Dossier for one enemy guild built from battle evidence.
@@ -43,21 +44,43 @@ import { StatCard } from '../../shared/components/stat-card/stat-card';
     EmptyState,
     ErrorState,
     Icon,
+    IntelStats,
     Loading,
     PageHeader,
-    PageStack,
+    RoleTag,
     RouterLink,
-    StatCard,
+    WeaponIcon,
   ],
-  styles: [`
-    :host { display: block; color: var(--color-text); }
-    :host ::ng-deep .rounded-xl, :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg, :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg, :host ::ng-deep .shadow-xl {
-      border-radius: var(--radius-cards);
-      box-shadow: none;
+  styleUrls: ['./intel-ui.css'],
+  styles: `
+    .histogram {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
-  `],
+    .histogram__row {
+      display: grid;
+      grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) 2.5rem;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .histogram__name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 30rem) {
+      .histogram__row {
+        grid-template-columns: minmax(0, 1fr) 2.5rem;
+      }
+      .histogram__row .i-bar {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+    }
+  `,
   template: `
     @if (loading()) {
       <app-loading />
@@ -67,73 +90,54 @@ import { StatCard } from '../../shared/components/stat-card/stat-card';
       <app-empty-state icon="alert" [message]="t('intel.opponents.guild.notFound')" />
     } @else {
       @if (dossier(); as g) {
-        <a
-          class="mb-4 inline-flex items-center gap-1.5 text-sm no-underline text-[var(--color-text-secondary)]"
-          routerLink="/intel/opponents"
-        >
-          <app-icon name="chevron-right" size="0.9rem" class="rotate-180" />
+        <a class="i-back" routerLink="/intel/opponents">
+          <app-icon name="chevron-left" size="1rem" />
           {{ t('intel.opponents.back') }}
         </a>
 
         <app-page-header [title]="g.name" [subtitle]="subtitle(g)">
           @if (g.current_alliance_name) {
-            <span headerActions class="chip chip--neutral">{{ g.current_alliance_name }}</span>
+            <span headerActions class="chip">{{ g.current_alliance_name }}</span>
           }
           @if (g.is_watchlisted) {
-            <span headerActions class="chip chip--warning">{{ t('intel.opponents.watchlisted') }}</span>
+            <span headerActions class="chip chip--warning">
+              <app-icon name="alert" size="0.875rem" />
+              {{ t('intel.opponents.watchlisted') }}
+            </span>
           }
         </app-page-header>
 
-        <app-page-stack>
-          <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <app-stat-card [label]="t('intel.opponents.battlesFought')" [value]="g.battles_fought" />
-            <app-stat-card
-              [label]="t('intel.opponents.ourKills')"
-              [value]="g.our_kills"
-              tone="success"
-            />
-            <app-stat-card
-              [label]="t('intel.opponents.theirKills')"
-              [value]="g.their_kills"
-              tone="danger"
-            />
-            <app-stat-card
-              [label]="t('intel.kd')"
-              [value]="kdRatio(g)"
-              [tone]="g.our_kills >= g.their_kills ? 'success' : 'danger'"
-            />
-          </div>
+        <div class="i-page">
+          <app-intel-stats [items]="stats(g)" />
 
           @if (g.notes) {
-            <section class="card p-4">
-              <h2 class="eyebrow mb-2">{{ t('intel.detail.notes') }}</h2>
-              <p class="whitespace-pre-wrap text-sm text-[var(--color-text-secondary)]">{{ g.notes }}</p>
+            <section class="i-card" aria-labelledby="intel-eg-notes">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-eg-notes">{{ t('intel.detail.notes') }}</h2>
+              </div>
+              <p class="i-note whitespace-pre-wrap">{{ g.notes }}</p>
             </section>
           }
 
-          <section class="card p-4">
-            <h2 class="eyebrow mb-3">{{ t('intel.opponents.guild.aliasHistory') }}</h2>
+          <section class="i-card" aria-labelledby="intel-eg-aliases">
+            <div class="i-card__head">
+              <h2 class="i-card__title" id="intel-eg-aliases">{{ t('intel.opponents.guild.aliasHistory') }}</h2>
+            </div>
             @if (g.aliases.length === 0) {
-              <p class="text-sm text-[var(--color-text-secondary)]">{{ t('intel.opponents.guild.aliasEmpty') }}</p>
+              <p class="i-empty">{{ t('intel.opponents.guild.aliasEmpty') }}</p>
             } @else {
-              <div class="grid gap-4 lg:grid-cols-2">
+              <div class="i-grid i-grid--2">
                 @for (group of g.aliases; track group.kind) {
                   <div>
-                    <h3 class="text-sm font-medium mb-2" style="color: var(--color-text)">
-                      {{ aliasKindLabel(group.kind) }}
-                    </h3>
+                    <h3 class="i-label">{{ aliasKindLabel(group.kind) }}</h3>
                     @if (group.values.length === 0) {
-                      <p class="text-sm text-[var(--color-text-secondary)]">
-                        {{ t('intel.opponents.guild.aliasEmpty') }}
-                      </p>
+                      <p class="i-empty">{{ t('intel.opponents.guild.aliasEmpty') }}</p>
                     } @else {
-                      <ol class="divide-y" style="border-color: var(--color-border)">
+                      <ol class="i-rows">
                         @for (value of group.values; track value.value + value.first_seen_at) {
-                          <li class="flex items-center justify-between gap-3 py-2 first:pt-0">
-                            <span class="min-w-0 truncate text-sm" style="color: var(--color-text)">
-                              {{ value.value }}
-                            </span>
-                            <span class="mono shrink-0 text-xs" style="color: var(--color-text-secondary)">
+                          <li class="i-row">
+                            <span class="i-row__title">{{ value.value }}</span>
+                            <span class="i-row__meta shrink-0 tabular-nums">
                               {{ value.first_seen_at | date: 'mediumDate' }} – {{ value.last_seen_at | date: 'mediumDate' }}
                             </span>
                           </li>
@@ -146,89 +150,87 @@ import { StatCard } from '../../shared/components/stat-card/stat-card';
             }
           </section>
 
-          <section class="card overflow-x-auto">
-            <h2 class="eyebrow p-4 pb-0">{{ t('intel.opponents.guild.roster') }}</h2>
-            @if (g.roster.length === 0) {
-              <p class="p-4 text-sm text-[var(--color-text-secondary)]">
-                {{ t('intel.opponents.guild.rosterEmpty') }}
-              </p>
-            } @else {
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>{{ t('common.name') }}</th>
-                    <th>{{ t('common.role') }}</th>
-                    <th>{{ t('intel.opponents.weapon') }}</th>
-                    <th class="text-right">{{ t('intel.detail.itemPower') }}</th>
-                    <th>{{ t('intel.detail.lastSeen') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (player of g.roster; track player.id) {
-                    <tr>
-                      <td>
-                        <a
-                          class="no-underline hover:underline"
-                          style="color: var(--color-text)"
-                          [routerLink]="['/intel/opponents/players', player.id]"
-                        >
-                          {{ player.name }}
-                        </a>
-                      </td>
-                      <td>
-                        @if (player.role) {
-                          <span class="chip chip--neutral text-xs capitalize">{{ roleLabel(player.role) }}</span>
-                        } @else {
-                          <span class="text-xs italic" style="color: var(--color-text-tertiary)">
-                            {{ t('intel.opponents.role.unobserved') }}
-                          </span>
-                        }
-                      </td>
-                      <td class="text-sm text-[var(--color-text-secondary)]">
-                        {{ prettyWeapon(player.main_hand_item_id) }}
-                      </td>
-                      <td class="mono text-right">
-                        {{ player.item_power !== null ? (player.item_power | number: '1.0-0') : '—' }}
-                      </td>
-                      <td class="text-sm text-[var(--color-text-secondary)]">
-                        {{ player.last_seen_at | date: 'short' }}
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
+          <section class="i-section" aria-labelledby="intel-eg-roster">
+            <div class="i-section__head">
+              <h2 class="i-section__title" id="intel-eg-roster">{{ t('intel.opponents.guild.roster') }}</h2>
+            </div>
+            <div class="i-card">
+              @if (g.roster.length === 0) {
+                <p class="i-empty">{{ t('intel.opponents.guild.rosterEmpty') }}</p>
+              } @else {
+                <div class="i-table">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ t('common.name') }}</th>
+                        <th scope="col">{{ t('common.role') }}</th>
+                        <th scope="col">{{ t('intel.opponents.weapon') }}</th>
+                        <th scope="col" class="i-num">{{ t('intel.detail.itemPower') }}</th>
+                        <th scope="col">{{ t('intel.detail.lastSeen') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (player of g.roster; track player.id) {
+                        <tr>
+                          <td>
+                            <a class="i-link" [routerLink]="['/intel/opponents/players', player.id]">{{ player.name }}</a>
+                          </td>
+                          <td>
+                            @if (player.role && knownRole(player.role)) {
+                              <app-role-tag [role]="observed(player.role)" />
+                            } @else if (player.role) {
+                              <span class="chip chip--sm">{{ roleLabel(player.role) }}</span>
+                            } @else {
+                              <span class="i-faint text-xs italic">{{ t('intel.opponents.role.unobserved') }}</span>
+                            }
+                          </td>
+                          <td>
+                            @if (player.main_hand_item_id) {
+                              <span class="i-weapon i-muted">
+                                <app-weapon-icon size="sm" [weaponKey]="player.main_hand_item_id" [fallback]="prettyWeapon(player.main_hand_item_id).charAt(0)" />
+                                {{ prettyWeapon(player.main_hand_item_id) }}
+                              </span>
+                            } @else {
+                              <span class="i-faint">—</span>
+                            }
+                          </td>
+                          <td class="i-num">
+                            {{ player.item_power !== null ? (player.item_power | number: '1.0-0') : '—' }}
+                          </td>
+                          <td class="i-muted whitespace-nowrap">{{ player.last_seen_at | date: 'short' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
           </section>
 
-          <section class="card p-4">
-            <h2 class="eyebrow mb-3">{{ t('intel.opponents.guild.weaponHistogram') }}</h2>
+          <section class="i-card" aria-labelledby="intel-eg-weapons">
+            <div class="i-card__head">
+              <h2 class="i-card__title" id="intel-eg-weapons">{{ t('intel.opponents.guild.weaponHistogram') }}</h2>
+            </div>
             @if (g.weapon_histogram.length === 0) {
-              <p class="text-sm text-[var(--color-text-secondary)]">
-                {{ t('intel.opponents.guild.weaponHistogramEmpty') }}
-              </p>
+              <p class="i-empty">{{ t('intel.opponents.guild.weaponHistogramEmpty') }}</p>
             } @else {
-              <div class="space-y-2">
+              <ul class="histogram">
                 @for (bucket of g.weapon_histogram; track bucket.main_hand_item_id) {
-                  <div class="flex items-center gap-3">
-                    <span class="w-36 shrink-0 truncate text-xs" style="color: var(--color-text-secondary)">
-                      {{ prettyWeapon(bucket.main_hand_item_id) }}
+                  <li class="histogram__row">
+                    <span class="i-weapon histogram__name">
+                      <app-weapon-icon size="sm" [weaponKey]="bucket.main_hand_item_id" [fallback]="prettyWeapon(bucket.main_hand_item_id).charAt(0)" />
+                      <span class="truncate text-sm font-semibold">{{ prettyWeapon(bucket.main_hand_item_id) }}</span>
                     </span>
-                    <div class="h-2 flex-1 overflow-hidden rounded-full" style="background: var(--color-surface-2)">
-                      <div
-                        class="h-full rounded-full"
-                        style="background: var(--color-primary)"
-                        [style.width.%]="weaponBarWidth(bucket.count, g)"
-                      ></div>
-                    </div>
-                    <span class="mono w-10 shrink-0 text-right text-xs" style="color: var(--color-text-secondary)">
-                      {{ bucket.count }}
+                    <span class="i-bar" aria-hidden="true">
+                      <span [style.width.%]="weaponBarWidth(bucket.count, g)"></span>
                     </span>
-                  </div>
+                    <span class="i-num text-sm font-bold">{{ bucket.count }}</span>
+                  </li>
                 }
-              </div>
+              </ul>
             }
           </section>
-        </app-page-stack>
+        </div>
       }
     }
   `,
@@ -280,6 +282,16 @@ export class EnemyGuildDetailPage {
       return this.t('intel.opponents.guild.aliasKind.alliance');
     }
     return this.t('intel.opponents.guild.aliasKind.name');
+  }
+
+  protected stats(dossier: EnemyGuildDossier): readonly IntelStatItem[] {
+    return dossierStats(this.t, dossier, this.kdRatio(dossier));
+  }
+
+  protected readonly observed = toObservedRole;
+
+  protected knownRole(role: string): boolean {
+    return toObservedRole(role) !== 'unknown';
   }
 
   protected roleLabel(role: string): string {

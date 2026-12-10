@@ -8,6 +8,7 @@ import type { TranslationKey } from '../../i18n/en';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Loading } from '../../shared/components/loading/loading';
 import { Meter } from '../../shared/components/meter/meter';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 
@@ -15,44 +16,56 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
 @Component({
   selector: 'app-kill-ledger',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Meter],
+  imports: [Meter, WeaponIcon],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <section class="card p-4" [attr.aria-labelledby]="id()">
-      <h2 class="eyebrow" [id]="id()">{{ title() }}</h2>
-      <p class="mb-3 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ hint() }}</p>
+    <section class="i-card h-full" [attr.aria-labelledby]="id()">
+      <div class="i-card__head">
+        <div>
+          <h2 class="i-card__title" [id]="id()">{{ title() }}</h2>
+          <p class="i-card__hint">{{ hint() }}</p>
+        </div>
+      </div>
       @if (ledger().kills === 0) {
-        <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ki.none') }}</p>
+        <p class="i-empty">{{ t('intel.ki.none') }}</p>
       } @else {
-        <div class="overflow-x-auto">
+        <div class="i-table">
           <table class="table">
             <thead>
               <tr>
                 <th scope="col">{{ t('intel.pd.killer') }}</th>
                 <th scope="col">{{ t('intel.pd.weapon') }}</th>
-                <th scope="col" class="text-right">{{ t('intel.kills') }}</th>
+                <th scope="col" class="i-num">{{ t('intel.kills') }}</th>
               </tr>
             </thead>
             <tbody>
               @for (killer of ledger().killers; track killer.name) {
                 <tr>
-                  <th scope="row" class="font-medium">
-                    {{ killer.name }}
-                    @if (killer.guild_name) {
-                      <span class="ml-1 text-xs font-normal" style="color: var(--color-text-tertiary)">{{ killer.guild_name }}</span>
-                    }
+                  <th scope="row">
+                    <span class="i-name__text">
+                      {{ killer.name }}
+                      @if (killer.guild_name) {
+                        <span class="i-name__sub">{{ killer.guild_name }}</span>
+                      }
+                    </span>
                   </th>
-                  <td>{{ fmt.weapon(killer.weapon) }}</td>
-                  <td class="mono text-right">{{ fmt.int(killer.kills) }}</td>
+                  <td>
+                    <span class="i-weapon i-muted">
+                      <app-weapon-icon size="sm" [weaponKey]="killer.weapon" [fallback]="fmt.weapon(killer.weapon).charAt(0)" />
+                      {{ fmt.weapon(killer.weapon) }}
+                    </span>
+                  </td>
+                  <td class="i-num font-bold">{{ fmt.int(killer.kills) }}</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
 
-        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div class="i-grid i-grid--sm-2 mt-6">
           <div role="group" [attr.aria-labelledby]="id() + '-weapons'">
-            <h3 class="mb-2 text-sm font-medium" [id]="id() + '-weapons'">{{ t('intel.ki.weapons') }}</h3>
-            <div class="space-y-2">
+            <h3 class="i-label" [id]="id() + '-weapons'">{{ t('intel.ki.weapons') }}</h3>
+            <div class="i-meters">
               @for (weapon of ledger().weapons; track weapon.weapon) {
                 <app-meter
                   [label]="fmt.weapon(weapon.weapon)"
@@ -62,13 +75,13 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
                   [tone]="tone()"
                 />
               } @empty {
-                <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</p>
+                <p class="i-empty">{{ t('intel.pd.nothing') }}</p>
               }
             </div>
           </div>
           <div role="group" [attr.aria-labelledby]="id() + '-guilds'">
-            <h3 class="mb-2 text-sm font-medium" [id]="id() + '-guilds'">{{ guildsTitle() }}</h3>
-            <div class="space-y-2">
+            <h3 class="i-label" [id]="id() + '-guilds'">{{ guildsTitle() }}</h3>
+            <div class="i-meters">
               @for (guild of ledger().guilds; track guild.name) {
                 <app-meter
                   [label]="guild.name"
@@ -78,7 +91,7 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
                   [tone]="tone()"
                 />
               } @empty {
-                <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</p>
+                <p class="i-empty">{{ t('intel.pd.nothing') }}</p>
               }
             </div>
           </div>
@@ -109,11 +122,14 @@ export class KillLedger {
   selector: 'app-intel-killers',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ErrorState, IntelPeriod, KillLedger, Loading],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <div class="flex flex-col gap-4">
-      <app-intel-period />
+    <div class="i-page">
+      <div class="i-toolbar">
+        <app-intel-period />
+      </div>
       @if (data(); as d) {
-        <div class="grid gap-4 lg:grid-cols-2" [attr.aria-busy]="loading()" [class.opacity-60]="loading()">
+        <div class="i-grid i-grid--2" [attr.aria-busy]="loading()" [class.i-busy]="loading()">
           <app-kill-ledger
             id="intel-ki-against"
             [ledger]="d.against_us"

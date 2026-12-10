@@ -71,27 +71,32 @@ export function parts<T extends string>(
   selector: 'app-member-lifetime',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Meter],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <section class="card p-4" aria-labelledby="intel-life">
-      <h2 class="eyebrow" id="intel-life">{{ t('intel.life.title') }}</h2>
-      <p class="mt-1 mb-3 text-xs" style="color: var(--color-text-secondary)">{{ hint() }}</p>
+    <section class="i-card" aria-labelledby="intel-life">
+      <div class="i-card__head">
+        <div>
+          <h2 class="i-card__title" id="intel-life">{{ t('intel.life.title') }}</h2>
+          <p class="i-card__hint">{{ hint() }}</p>
+        </div>
+      </div>
       @if (lifetime(); as life) {
-        <div class="grid gap-4 lg:grid-cols-3">
-          <div class="overflow-x-auto">
+        <div class="i-grid i-grid--3">
+          <div class="i-table">
             <table class="table">
               <thead>
                 <tr>
                   <th scope="col"><span class="sr-only">{{ t('intel.patterns.factor') }}</span></th>
-                  <th scope="col" class="text-right">{{ t('intel.life.member') }}</th>
-                  <th scope="col" class="text-right">{{ t('intel.life.median') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.life.member') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.life.median') }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (row of rows(); track row.key) {
                   <tr>
-                    <th scope="row" class="font-medium">{{ t(row.label) }}</th>
-                    <td class="mono text-right">{{ row.value > 0 ? fmt.compact(row.value) : '—' }}</td>
-                    <td class="mono text-right" style="color: var(--color-text-secondary)">
+                    <th scope="row">{{ t(row.label) }}</th>
+                    <td class="i-num font-semibold">{{ row.value > 0 ? fmt.compact(row.value) : '—' }}</td>
+                    <td class="i-num i-muted">
                       {{ row.median === null ? '—' : fmt.compact(row.median) }}
                       @if (row.times !== null && row.value > 0) {
                         <span class="ml-1 text-xs">{{ t('intel.life.times', { n: fmt.dec(row.times, 1) }) }}</span>
@@ -104,11 +109,11 @@ export function parts<T extends string>(
           </div>
 
           <div aria-labelledby="intel-life-pve" role="group">
-            <h3 class="mb-2 text-sm font-medium" id="intel-life-pve">{{ t('intel.life.pveWhere') }}</h3>
+            <h3 class="i-label" id="intel-life-pve">{{ t('intel.life.pveWhere') }}</h3>
             @if (pveParts().length === 0) {
-              <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</p>
+              <p class="i-empty">{{ t('intel.pd.nothing') }}</p>
             } @else {
-              <div class="space-y-2">
+              <div class="i-meters">
                 @for (part of pveParts(); track part.label) {
                   <app-meter
                     [label]="t(part.label)"
@@ -123,11 +128,11 @@ export function parts<T extends string>(
           </div>
 
           <div aria-labelledby="intel-life-gathering" role="group">
-            <h3 class="mb-2 text-sm font-medium" id="intel-life-gathering">{{ t('intel.life.gatheringWhat') }}</h3>
+            <h3 class="i-label" id="intel-life-gathering">{{ t('intel.life.gatheringWhat') }}</h3>
             @if (gatheringParts().length === 0) {
-              <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</p>
+              <p class="i-empty">{{ t('intel.pd.nothing') }}</p>
             } @else {
-              <div class="space-y-2">
+              <div class="i-meters">
                 @for (part of gatheringParts(); track part.label) {
                   <app-meter
                     [label]="t(part.label)"
@@ -142,7 +147,7 @@ export function parts<T extends string>(
           </div>
         </div>
       } @else {
-        <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.life.none') }}</p>
+        <p class="i-empty">{{ t('intel.life.none') }}</p>
       }
     </section>
   `,

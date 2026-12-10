@@ -49,11 +49,17 @@ export function weekdayNames(locale: string): string[] {
   selector: 'app-intel-patterns',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Chart, EmptyState],
+  styleUrls: ['./intel-ui.css'],
+  host: { class: 'i-page' },
   template: `
-    <div class="grid gap-4 lg:grid-cols-3">
-      <section class="card p-4 lg:col-span-2" aria-labelledby="intel-rhythm">
-        <h2 class="eyebrow" id="intel-rhythm">{{ t('intel.patterns.rhythm') }}</h2>
-        <p class="mt-1 mb-2 text-xs" style="color: var(--color-text-secondary)">{{ rhythmHint() }}</p>
+    <div class="i-grid i-grid--3">
+      <section class="i-card i-span-2" aria-labelledby="intel-rhythm">
+        <div class="i-card__head">
+          <div>
+            <h2 class="i-card__title" id="intel-rhythm">{{ t('intel.patterns.rhythm') }}</h2>
+            <p class="i-card__hint">{{ rhythmHint() }}</p>
+          </div>
+        </div>
         @if (rhythm(); as chart) {
           <app-chart
             [option]="chart.option"
@@ -67,71 +73,79 @@ export function weekdayNames(locale: string): string[] {
         }
       </section>
 
-      <section class="card p-4" aria-labelledby="intel-factors">
-        <h2 class="eyebrow" id="intel-factors">{{ t('intel.patterns.factors') }}</h2>
-        <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">{{ factorsHint() }}</p>
+      <section class="i-card" aria-labelledby="intel-factors">
+        <div class="i-card__head">
+          <div>
+            <h2 class="i-card__title" id="intel-factors">{{ t('intel.patterns.factors') }}</h2>
+            <p class="i-card__hint">{{ factorsHint() }}</p>
+          </div>
+        </div>
         @if (hasFactors()) {
-          <table class="table mt-2">
-            <thead>
-              <tr>
-                <th scope="col"><span class="sr-only">{{ t('intel.patterns.factor') }}</span></th>
-                <th scope="col" class="text-right">{{ t('intel.patterns.inWins') }}</th>
-                <th scope="col" class="text-right">{{ t('intel.patterns.inLosses') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (factor of factors(); track factor.key) {
+          <div class="i-table">
+            <table class="table">
+              <thead>
                 <tr>
-                  <th scope="row" class="font-medium">{{ t(factorLabel(factor.key)) }}</th>
-                  <td class="mono text-right">{{ factorValue(factor, factor.wins_avg) }}</td>
-                  <td class="mono text-right">{{ factorValue(factor, factor.losses_avg) }}</td>
+                  <th scope="col"><span class="sr-only">{{ t('intel.patterns.factor') }}</span></th>
+                  <th scope="col" class="i-num">{{ t('intel.patterns.inWins') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.patterns.inLosses') }}</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (factor of factors(); track factor.key) {
+                  <tr>
+                    <th scope="row">{{ t(factorLabel(factor.key)) }}</th>
+                    <td class="i-num">{{ factorValue(factor, factor.wins_avg) }}</td>
+                    <td class="i-num">{{ factorValue(factor, factor.losses_avg) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         } @else {
-          <p class="mt-3 text-sm" style="color: var(--color-text-secondary)">{{ t('intel.patterns.factorsNone') }}</p>
+          <p class="i-empty">{{ t('intel.patterns.factorsNone') }}</p>
         }
       </section>
     </div>
 
-    <section class="card mt-4 p-4" aria-labelledby="intel-sessions">
-      <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="eyebrow" id="intel-sessions">{{ t('intel.patterns.sessions') }}</h2>
-        <p class="text-xs" style="color: var(--color-text-secondary)">
+    <section class="i-section" aria-labelledby="intel-sessions">
+      <div class="i-section__head">
+        <h2 class="i-section__title" id="intel-sessions">{{ t('intel.patterns.sessions') }}</h2>
+        <p class="i-note i-note--small">
           {{ t('intel.patterns.sessionsHint', { shown: sessions().length, total: sessionCount() }) }}
         </p>
       </div>
-      @if (sessions().length > 0) {
-        <div class="overflow-x-auto">
-          <table class="table">
-            <thead>
-              <tr>
-                <th scope="col">{{ t('common.date') }}</th>
-                <th scope="col">{{ t('intel.patterns.window') }}</th>
-                <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
-                <th scope="col" class="text-right">{{ t('intel.col.record') }}</th>
-                <th scope="col" class="text-right">{{ t('intel.kd') }}</th>
-                <th scope="col" class="text-right">{{ t('intel.patterns.peak') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (session of sessions(); track session.started_at) {
+      <div class="i-card">
+        @if (sessions().length > 0) {
+          <div class="i-table">
+            <table class="table">
+              <thead>
                 <tr>
-                  <td>{{ fmt.date(session.started_at) }}</td>
-                  <td class="mono">{{ window(session) }}</td>
-                  <td class="mono text-right">{{ fmt.int(session.fights) }}</td>
-                  <td class="mono whitespace-nowrap text-right">{{ session.wins }} / {{ session.losses }} / {{ session.draws }}</td>
-                  <td class="mono text-right">{{ kd(session) }}</td>
-                  <td class="mono text-right">{{ fmt.int(session.peak_players) }}</td>
+                  <th scope="col">{{ t('common.date') }}</th>
+                  <th scope="col">{{ t('intel.patterns.window') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.col.record') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.kd') }}</th>
+                  <th scope="col" class="i-num">{{ t('intel.patterns.peak') }}</th>
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <app-empty-state compact [message]="t('intel.ov.empty')" />
-      }
+              </thead>
+              <tbody>
+                @for (session of sessions(); track session.started_at) {
+                  <tr>
+                    <td class="whitespace-nowrap font-semibold">{{ fmt.date(session.started_at) }}</td>
+                    <td class="whitespace-nowrap i-muted">{{ window(session) }}</td>
+                    <td class="i-num">{{ fmt.int(session.fights) }}</td>
+                    <td class="i-num i-muted">{{ session.wins }} / {{ session.losses }} / {{ session.draws }}</td>
+                    <td class="i-num">{{ kd(session) }}</td>
+                    <td class="i-num">{{ fmt.int(session.peak_players) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <app-empty-state compact [message]="t('intel.ov.empty')" />
+        }
+      </div>
     </section>
   `,
 })

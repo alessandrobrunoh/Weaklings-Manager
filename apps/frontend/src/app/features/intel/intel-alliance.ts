@@ -9,12 +9,12 @@ import { DataTable, type DataTableColumn } from '../../shared/components/data-ta
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Meter } from '../../shared/components/meter/meter';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
+import { IntelStats, type IntelStatItem } from './intel-stats';
 
 /**
  * Intel alliance: how much each guild of our side weighs, and whether we do better together.
@@ -26,43 +26,59 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
 @Component({
   selector: 'app-intel-alliance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, EmptyState, ErrorState, IntelPeriod, Loading, Meter, PageStack, SummaryBand],
+  imports: [DataTable, DataTableCell, EmptyState, ErrorState, Icon, IntelPeriod, IntelStats, Loading, Meter],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <app-page-stack>
-      <app-intel-period />
+    <div class="i-page">
+      <div class="i-toolbar">
+        <app-intel-period />
+      </div>
       @if (data(); as d) {
         @if (d.fights === 0) {
           <app-empty-state icon="users" [message]="t('intel.al.empty')" />
         } @else {
-          <div class="flex flex-col gap-4" [attr.aria-busy]="loading()" [class.opacity-60]="loading()">
-            <app-summary-band [ariaLabel]="t('intel.al.kpisAria')" [items]="summary()" />
-            <p class="text-sm" style="color: var(--color-text-secondary)">{{ answer() }}</p>
+          <div class="i-page" [attr.aria-busy]="loading()" [class.i-busy]="loading()">
+            <div class="flex flex-col gap-4">
+              <app-intel-stats [ariaLabel]="t('intel.al.kpisAria')" [items]="summary()" />
+              <p class="i-callout i-callout--info">
+                <app-icon name="info" size="1rem" class="mt-0.5 shrink-0" />
+                <span>{{ answer() }}</span>
+              </p>
+            </div>
 
-            <section class="card p-4" aria-labelledby="intel-al-weight">
-              <h2 class="eyebrow" id="intel-al-weight">{{ t('intel.al.weight') }}</h2>
-              <p class="mb-3 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.al.weightHint') }}</p>
-              <div class="grid gap-4 sm:grid-cols-2">
+            <section class="i-card" aria-labelledby="intel-al-weight">
+              <div class="i-card__head">
+                <div>
+                  <h2 class="i-card__title" id="intel-al-weight">{{ t('intel.al.weight') }}</h2>
+                  <p class="i-card__hint">{{ t('intel.al.weightHint') }}</p>
+                </div>
+              </div>
+              <div class="i-grid i-grid--sm-2">
                 <div role="group" aria-labelledby="intel-al-players">
-                  <h3 class="mb-2 text-sm font-medium" id="intel-al-players">{{ t('intel.al.playerShare') }}</h3>
-                  @for (guild of d.guilds; track guild.name) {
-                    <app-meter
-                      [label]="guild.name"
-                      [value]="guild.player_share ?? 0"
-                      [display]="fmt.pct(guild.player_share)"
-                      [tone]="guild.own ? 'primary' : 'neutral'"
-                    />
-                  }
+                  <h3 class="i-label" id="intel-al-players">{{ t('intel.al.playerShare') }}</h3>
+                  <div class="i-meters">
+                    @for (guild of d.guilds; track guild.name) {
+                      <app-meter
+                        [label]="guild.name"
+                        [value]="guild.player_share ?? 0"
+                        [display]="fmt.pct(guild.player_share)"
+                        [tone]="guild.own ? 'primary' : 'neutral'"
+                      />
+                    }
+                  </div>
                 </div>
                 <div role="group" aria-labelledby="intel-al-kills">
-                  <h3 class="mb-2 text-sm font-medium" id="intel-al-kills">{{ t('intel.al.killShare') }}</h3>
-                  @for (guild of d.guilds; track guild.name) {
-                    <app-meter
-                      [label]="guild.name"
-                      [value]="guild.kill_share ?? 0"
-                      [display]="fmt.pct(guild.kill_share)"
-                      [tone]="guild.own ? 'primary' : 'neutral'"
-                    />
-                  }
+                  <h3 class="i-label" id="intel-al-kills">{{ t('intel.al.killShare') }}</h3>
+                  <div class="i-meters">
+                    @for (guild of d.guilds; track guild.name) {
+                      <app-meter
+                        [label]="guild.name"
+                        [value]="guild.kill_share ?? 0"
+                        [display]="fmt.pct(guild.kill_share)"
+                        [tone]="guild.own ? 'primary' : 'neutral'"
+                      />
+                    }
+                  </div>
                 </div>
               </div>
             </section>
@@ -75,28 +91,30 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
               [emptyLabel]="'intel.al.empty'"
             >
               <ng-template dataTableCell="name" let-row>
-                <span class="font-medium">{{ row.name }}</span>
-                @if (row.own) {
-                  <span class="chip chip--info ml-2">{{ t('intel.al.own') }}</span>
-                }
+                <span class="inline-flex flex-wrap items-center gap-2">
+                  <span class="font-semibold">{{ row.name }}</span>
+                  @if (row.own) {
+                    <span class="chip chip--sm chip--info">{{ t('intel.al.own') }}</span>
+                  }
+                </span>
               </ng-template>
               <ng-template dataTableCell="fights" let-row>
-                <span class="mono">{{ fmt.int(row.fights) }}</span>
+                <span class="tabular-nums">{{ fmt.int(row.fights) }}</span>
               </ng-template>
               <ng-template dataTableCell="win_rate" let-row>
-                <span class="mono">{{ fmt.pct(row.win_rate) }}</span>
+                <span class="tabular-nums font-semibold">{{ fmt.pct(row.win_rate) }}</span>
               </ng-template>
               <ng-template dataTableCell="avg_players" let-row>
-                <span class="mono">{{ fmt.dec(row.avg_players, 1) }}</span>
+                <span class="tabular-nums">{{ fmt.dec(row.avg_players, 1) }}</span>
               </ng-template>
               <ng-template dataTableCell="kills" let-row>
-                <span class="mono">{{ fmt.int(row.kills) }}</span>
+                <span class="tabular-nums">{{ fmt.int(row.kills) }}</span>
               </ng-template>
               <ng-template dataTableCell="deaths" let-row>
-                <span class="mono">{{ fmt.int(row.deaths) }}</span>
+                <span class="tabular-nums">{{ fmt.int(row.deaths) }}</span>
               </ng-template>
               <ng-template dataTableCell="kill_fame" let-row>
-                <span class="mono">{{ fmt.compact(row.kill_fame) }}</span>
+                <span class="tabular-nums">{{ fmt.compact(row.kill_fame) }}</span>
               </ng-template>
             </app-data-table>
           </div>
@@ -106,7 +124,7 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
       } @else {
         <app-loading [label]="t('common.loading')" />
       }
-    </app-page-stack>
+    </div>
   `,
 })
 export class IntelAlliancePage {
@@ -122,7 +140,7 @@ export class IntelAlliancePage {
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) => this.translate.t(key, params);
 
-  protected readonly summary = computed<readonly SummaryItem[]>(() => {
+  protected readonly summary = computed<readonly IntelStatItem[]>(() => {
     const d = this.data();
     if (!d) return [];
     const f = this.fmt;

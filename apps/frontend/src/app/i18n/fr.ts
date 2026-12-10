@@ -2450,6 +2450,7 @@ export const fr: TranslationDict = {
   'intel.detail.roles': 'Rôles',
   'intel.detail.weapons': 'Armes',
   'intel.detail.battles': 'Batailles sources',
+  'intel.detail.battlesLinked': '{n} liées',
   'intel.detail.similar': 'Comps ennemies similaires',
   'intel.detail.counters': 'Nos comps contre eux',
   'intel.detail.recommended': 'Meilleure réponse prouvée',

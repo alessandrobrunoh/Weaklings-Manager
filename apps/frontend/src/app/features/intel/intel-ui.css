@@ -1,0 +1,467 @@
+/*
+ * Intel page vocabulary, shared by every Intel component through `styleUrls`.
+ *
+ * Intel has no screens of its own in the design, so it borrows the patterns of the designed
+ * officer and admin pages: sections with a 22/700 title (Splits), cards with an 18/700 title and
+ * hairline rows (Finance), tables inside a card (Members, Audit log). Every colour and radius is a
+ * semantic token, so the pages follow the global theme.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+  color: var(--color-text);
+}
+
+/* Page rhythm under the header: 32px between blocks (24px on phones). */
+.i-page,
+:host(.i-page) {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .i-page,
+  :host(.i-page) {
+    gap: 2rem;
+  }
+}
+
+/* Period selector on the left, a second control or the period text on the right. */
+.i-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.i-busy {
+  opacity: 0.6;
+  transition: opacity 150ms ease;
+}
+
+/* Section: a 22/700 title, an optional hint, then its cards. */
+.i-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.i-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+}
+
+.i-section__title {
+  margin: 0;
+  color: var(--color-text-heading);
+  font-size: var(--ui-text-xl, 1.375rem);
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+
+/* Quiet line of context: period shown, scope notes, coverage. */
+.i-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--ui-text-md, 0.875rem);
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.i-note--small {
+  color: var(--color-text-tertiary);
+  font-size: var(--ui-text-sm, 0.8125rem);
+}
+
+/* Card: surface, 16px radius, 24px padding (20px on phones). */
+.i-card {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--color-card-border, var(--color-border));
+  border-radius: var(--radius-cards);
+  background: var(--color-surface);
+}
+
+@media (min-width: 48rem) {
+  .i-card {
+    padding: 1.5rem;
+  }
+}
+
+.i-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 1rem;
+  min-width: 0;
+}
+
+.i-card__head > div {
+  min-width: 0;
+}
+
+.i-card__title {
+  margin: 0;
+  color: var(--color-text-heading);
+  font-size: var(--ui-text-card, 1.125rem);
+  font-weight: 700;
+  line-height: 1.5rem;
+}
+
+.i-card__hint {
+  margin: 0.25rem 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--ui-text-sm, 0.8125rem);
+  font-weight: 500;
+  line-height: 1.125rem;
+}
+
+/* Small uppercase label above a group inside a card. */
+.i-label {
+  margin: 0 0 0.75rem;
+  color: var(--color-text-tertiary);
+  font-size: var(--ui-text-2xs, 0.6875rem);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.i-empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--ui-text-md, 0.875rem);
+  font-weight: 500;
+}
+
+/* Responsive card grids: one column on phones, two or three from 1024px. */
+.i-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+
+@media (min-width: 40rem) {
+  .i-grid--sm-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .i-grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .i-grid--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .i-span-2 {
+    grid-column: span 2 / span 2;
+  }
+  .i-span-all {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Stack of meters. */
+.i-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+/* Hairline rows (Finance "Money in"): label left, figure right. */
+.i-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.i-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.i-row:first-child {
+  padding-top: 0;
+}
+
+.i-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.i-row--start {
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+a.i-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.i-row:hover .i-row__title {
+  text-decoration: underline;
+}
+
+.i-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.i-row__title {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--ui-text-md, 0.875rem);
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.i-row__meta {
+  color: var(--color-text-secondary);
+  font-size: var(--ui-text-sm, 0.8125rem);
+  font-weight: 500;
+  line-height: 1.125rem;
+}
+
+.i-row__value {
+  flex-shrink: 0;
+  font-size: var(--ui-text-md, 0.875rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* A table inside a card scrolls inside itself, never the page. */
+.i-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.i-table th[scope='row'] {
+  font-weight: 600;
+}
+
+.i-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.i-muted {
+  color: var(--color-text-secondary);
+}
+
+.i-faint {
+  color: var(--color-text-tertiary);
+}
+
+.i-good {
+  color: var(--color-success);
+}
+
+.i-bad {
+  color: var(--color-error);
+}
+
+/* Links in tables and rows: the name is the link. */
+.i-link {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.i-link:hover {
+  text-decoration: underline;
+}
+
+.i-link--muted {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+/* "All fights →" beside a section title. */
+.i-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-text);
+  font-size: var(--ui-text-md, 0.875rem);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.i-more:hover {
+  color: var(--color-primary-text, var(--color-primary));
+}
+
+.i-link:focus-visible,
+.i-more:focus-visible,
+a.i-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Weapon icon plus its name. */
+.i-weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.i-weapons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Name with a quiet secondary line or suffix (guild, Albion name). */
+.i-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.i-name__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.i-name__sub {
+  color: var(--color-text-tertiary);
+  font-size: var(--ui-text-xs, 0.75rem);
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+/* Back link above a detail page header. */
+.i-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 1rem;
+  color: var(--color-text-secondary);
+  font-size: var(--ui-text-md, 0.875rem);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.i-back:hover {
+  color: var(--color-text);
+}
+
+.i-back:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Callout inside the page: a tinted strip with an icon (Feedback kit). */
+.i-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--ui-text-md, 0.875rem);
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.i-callout--warning {
+  border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+  background: var(--color-warning-container);
+}
+
+.i-callout--warning app-icon {
+  color: var(--color-warning);
+}
+
+.i-callout--success {
+  border-color: color-mix(in oklab, var(--color-success) 40%, transparent);
+  background: var(--color-success-container);
+}
+
+.i-callout--info app-icon {
+  color: var(--color-info);
+}
+
+/* Horizontal share bar (weapon usage). */
+.i-bar {
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+}
+
+.i-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+/* Filter bar above a table (search, select, pager). */
+.i-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.i-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.i-field__label {
+  color: var(--color-text-secondary);
+  font-size: var(--ui-text-sm, 0.8125rem);
+  font-weight: 600;
+}
+
+.i-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

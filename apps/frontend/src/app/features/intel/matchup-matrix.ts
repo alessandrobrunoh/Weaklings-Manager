@@ -20,8 +20,10 @@ import { IntelFormat } from './intel-format';
   selector: 'app-matchup-matrix',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DataTable, DataTableCell, RouterLink],
+  styleUrls: ['./intel-ui.css'],
+  host: { class: 'i-page' },
   template: `
-    <p class="mb-2 text-xs" style="color: var(--color-text-secondary)">{{ coverageText() }}</p>
+    <p class="i-note">{{ coverageText() }}</p>
     <app-data-table
       [columns]="columns()"
       [rows]="rows()"
@@ -34,27 +36,25 @@ import { IntelFormat } from './intel-format';
       [emptyLabel]="'intel.noMatchups'"
     >
       <ng-template dataTableCell="our_comp" let-row>
-        <a class="font-medium no-underline hover:underline" style="color: var(--color-text)" [routerLink]="['/comps', row.our_comp_id]">
-          {{ row.our_comp_name }}
-        </a>
+        <a class="i-link" [routerLink]="['/comps', row.our_comp_id]">{{ row.our_comp_name }}</a>
       </ng-template>
       <ng-template dataTableCell="enemy" let-row>
-        <a
-          class="text-sm no-underline hover:underline"
-          style="color: var(--color-text-secondary)"
-          [routerLink]="['/intel/opponents/scouts', row.scouted_comp_id]"
-        >
+        <a class="i-link i-link--muted" [routerLink]="['/intel/opponents/scouts', row.scouted_comp_id]">
           {{ scoutName(row.scouted_comp_id) }}
         </a>
       </ng-template>
       <ng-template dataTableCell="fights" let-row>
-        <span class="mono">{{ row.wins + row.losses }}</span>
+        <span class="tabular-nums">{{ row.wins + row.losses }}</span>
       </ng-template>
       <ng-template dataTableCell="record" let-row>
-        <span class="mono">{{ row.wins }} / {{ row.losses }}</span>
+        <span class="tabular-nums whitespace-nowrap">
+          <span class="i-good">{{ row.wins }}</span>
+          <span class="i-faint"> / </span>
+          <span class="i-bad">{{ row.losses }}</span>
+        </span>
       </ng-template>
       <ng-template dataTableCell="win_rate" let-row>
-        <span class="mono">{{ fmt.pct(winRate(row)) }}</span>
+        <span class="tabular-nums font-semibold">{{ fmt.pct(winRate(row)) }}</span>
       </ng-template>
     </app-data-table>
   `,

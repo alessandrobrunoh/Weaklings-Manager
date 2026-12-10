@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -24,9 +24,11 @@ import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Meter } from '../../shared/components/meter/meter';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { StatCard } from '../../shared/components/stat-card/stat-card';
+import { RoleTag, roleLabelKey, toObservedRole } from '../../shared/components/role-tag/role-tag';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
+import { IntelFormat } from './intel-format';
+import { IntelStats, type IntelStatItem } from './intel-stats';
 
 /**
  * Dossier for one scouted enemy composition.
@@ -41,28 +43,79 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
   selector: 'app-intel-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
     DecimalPipe,
     EmptyState,
     ErrorState,
     Icon,
+    IntelStats,
     Loading,
     Meter,
     PageHeader,
-    PageStack,
+    RoleTag,
     RouterLink,
-    StatCard,
     StatusChip,
+    WeaponIcon,
   ],
-  styles: [`
-    :host { display: block; color: var(--color-text); }
-    :host ::ng-deep .rounded-xl, :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg, :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg, :host ::ng-deep .shadow-xl {
-      border-radius: var(--radius-cards);
-      box-shadow: none;
+  styleUrls: ['./intel-ui.css'],
+  styles: `
+    .battle-chip {
+      color: var(--color-text-secondary);
+      text-decoration: none;
+      transition:
+        background-color 150ms ease,
+        color 150ms ease;
     }
-  `],
+    .battle-chip:hover {
+      background: var(--color-surface-3, var(--color-surface-2));
+      color: var(--color-text);
+    }
+    .battle-chip:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .recommended {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin-bottom: 1rem;
+      padding: 1rem;
+      border: 1px solid color-mix(in oklab, var(--color-success) 40%, transparent);
+      border-radius: var(--radius-lg, 12px);
+      background: var(--color-success-container);
+    }
+    .recommended__label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      color: var(--color-success);
+      font-size: var(--ui-text-2xs, 0.6875rem);
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+    .edit-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+    }
+    @media (min-width: 40rem) {
+      .edit-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .edit-grid__wide {
+        grid-column: 1 / -1;
+      }
+    }
+    .check-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.625rem;
+      align-self: end;
+      min-height: 2.75rem;
+      font-size: var(--ui-text-md, 0.875rem);
+      font-weight: 600;
+    }
+  `,
   template: `
     @if (loading()) {
       <app-loading />
@@ -72,280 +125,258 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
       <app-empty-state icon="alert" [message]="t('intel.detail.notFound')" />
     } @else {
       @if (scout(); as s) {
-        <a
-          class="mb-4 inline-flex items-center gap-1.5 text-sm no-underline text-[var(--color-text-secondary)]"
-          routerLink="/intel/opponents"
-        >
-          <app-icon name="chevron-right" size="0.9rem" class="rotate-180" />
+        <a class="i-back" routerLink="/intel/opponents">
+          <app-icon name="chevron-left" size="1rem" />
           {{ t('intel.opponents.back') }}
         </a>
 
         <app-page-header [title]="s.opponent_guild_name" [subtitle]="s.name">
-          <app-status-chip [value]="s.category" />
-          @if (s.is_archived) {
-            <span class="chip">{{ t('intel.detail.archived') }}</span>
-          }
+          <span headerActions class="inline-flex flex-wrap items-center gap-2">
+            <app-status-chip [value]="s.category" />
+            @if (s.is_archived) {
+              <span class="chip">{{ t('intel.detail.archived') }}</span>
+            }
+          </span>
           @if (canManage()) {
             @if (editing()) {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                [disabled]="saving()"
-                (click)="saveEdit()"
-              >
-                {{ t('common.save') }}
-              </button>
-              <button
-                type="button"
-                class="btn btn--ghost btn--sm"
-                [disabled]="saving()"
-                (click)="cancelEdit()"
-              >
+              <button type="button" class="btn btn--ghost" [disabled]="saving()" (click)="cancelEdit()">
                 {{ t('common.cancel') }}
               </button>
+              <button type="button" class="btn btn--primary" [disabled]="saving()" (click)="saveEdit()">
+                <app-icon name="check" size="1rem" />
+                {{ t('common.save') }}
+              </button>
             } @else {
-              <button type="button" class="btn btn--outline btn--sm" (click)="startEdit()">
+              <button type="button" class="btn btn--soft" (click)="startEdit()">
+                <app-icon name="edit" size="1rem" />
                 {{ t('common.edit') }}
               </button>
             }
           }
         </app-page-header>
 
-        <app-page-stack>
-        @if (editing()) {
-          <section class="card p-4">
-            <div class="grid gap-3 sm:grid-cols-2">
-              <label>
-                <span class="label">{{ t('common.name') }}</span>
-                <input
-                  class="input"
-                  type="text"
-                  [value]="draftName()"
-                  (input)="onDraftName($event)"
-                />
-              </label>
-              <label class="flex items-end gap-2 pb-2">
-                <input
-                  type="checkbox"
-                  class="checkbox"
-                  [checked]="draftArchived()"
-                  (change)="onDraftArchived($event)"
-                />
-                <span>{{ t('intel.detail.archive') }}</span>
-              </label>
-              <label class="sm:col-span-2">
-                <span class="label">{{ t('intel.detail.notes') }}</span>
-                <textarea
-                  class="input"
-                  rows="3"
-                  [value]="draftNotes()"
-                  (input)="onDraftNotes($event)"
-                ></textarea>
-              </label>
-            </div>
-          </section>
-        } @else if (s.notes) {
-          <section class="card p-4">
-            <h2 class="eyebrow mb-2">{{ t('intel.detail.notes') }}</h2>
-            <p class="whitespace-pre-wrap text-sm text-[var(--color-text-secondary)]">
-              {{ s.notes }}
-            </p>
-          </section>
-        }
-
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <app-stat-card [label]="t('intel.players')" [value]="s.player_count.toString()" />
-          <app-stat-card [label]="t('intel.avgIp')" [value]="(s.avg_ip | number: '1.0-0') ?? '—'" />
-          <app-stat-card
-            [label]="t('intel.threat')"
-            [value]="s.threat_score.toString()"
-            tone="danger"
-          />
-          <app-stat-card
-            [label]="t('intel.fights')"
-            [value]="s.source_battle_count.toString()"
-            [sub]="t('intel.detail.lastSeen') + ' ' + (s.saved_at | date: 'shortDate')"
-          />
-        </div>
-
-        @if (s.source_battle_ids && s.source_battle_ids.length > 0) {
-          <section class="card p-4">
-            <div class="flex items-center justify-between mb-2">
-              <h2 class="eyebrow mb-0">Source Battles</h2>
-              <span class="text-xs text-[var(--color-text-secondary)] font-mono">
-                {{ s.source_battle_ids.length }} linked
-              </span>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              @for (battleId of s.source_battle_ids; track battleId) {
-                <a
-                  class="chip chip--neutral hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] font-mono text-xs no-underline inline-flex items-center gap-1.5 transition-colors"
-                  [routerLink]="['/battles', battleId]"
-                >
-                  <app-icon name="swords" size="0.75rem" />
-                  <span>#{{ battleId }}</span>
-                </a>
-              }
-            </div>
-          </section>
-        }
-
-        @if (!s.full_weapon_coverage) {
-          <div
-            class="mb-6 flex items-start gap-2.5 rounded-2xl border p-3.5 text-sm bg-[var(--color-warning-container)] border-[var(--color-warning)] text-warning"
-            role="note"
-          >
-            <app-icon name="info" size="1rem" />
-            <span>
-              {{ t('intel.partialCoverage') }} — {{ s.weapon_sample_size }}/{{ s.player_count }}.
-              {{ t('intel.partialCoverageHint') }}
-            </span>
-          </div>
-        }
-
-        <div class="grid gap-4 lg:grid-cols-2">
-          <!-- Composition shape -->
-          <section class="card p-4">
-            <h2 class="eyebrow mb-2">{{ t('intel.detail.roles') }}</h2>
-            @for (role of roleRows(); track role.name) {
-              <app-meter
-                [label]="role.name"
-                [value]="role.count"
-                [max]="s.player_count"
-                [display]="role.count.toString()"
-              />
-            }
-          </section>
-
-          <section class="card p-4">
-            <h2 class="eyebrow mb-2">{{ t('intel.detail.weapons') }}</h2>
-            @if (weaponRows().length === 0) {
-              <p class="text-sm text-[var(--color-text-secondary)]">—</p>
-            } @else {
-              @for (weapon of weaponRows(); track weapon.name) {
-                <app-meter
-                  [label]="prettyWeapon(weapon.name)"
-                  [value]="weapon.count"
-                  [max]="s.weapon_sample_size || 1"
-                  [display]="weapon.count.toString()"
-                  tone="neutral"
-                />
-              }
-            }
-          </section>
-
-          <!-- What has actually worked -->
-          <section class="card p-4">
-            <h2 class="eyebrow mb-2">{{ t('intel.detail.counters') }}</h2>
-            @if (s.recommended_counter; as best) {
-              <div
-                class="mb-3 rounded-2xl p-3 bg-[var(--color-success-container)]"
-              >
-                <p class="eyebrow text-success">
-                  {{ t('intel.detail.recommended') }}
-                </p>
-                <a
-                  class="mt-0.5 block font-medium no-underline text-[var(--color-text)]"
-                  [routerLink]="['/comps', best.comp_id]"
-                >
-                  {{ best.comp_name }}
-                </a>
-                <p class="mono mt-1 text-xs text-[var(--color-text-secondary)]">
-                  {{ best.wins }}–{{ best.losses }} · {{ best.win_rate | number: '1.0-0' }}%
-                </p>
+        <div class="i-page">
+          @if (editing()) {
+            <section class="i-card" [attr.aria-label]="t('common.edit')">
+              <div class="edit-grid">
+                <label class="i-field">
+                  <span class="i-field__label">{{ t('common.name') }}</span>
+                  <input class="input" type="text" [value]="draftName()" (input)="onDraftName($event)" />
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" class="checkbox" [checked]="draftArchived()" (change)="onDraftArchived($event)" />
+                  <span>{{ t('intel.detail.archive') }}</span>
+                </label>
+                <label class="i-field edit-grid__wide">
+                  <span class="i-field__label">{{ t('intel.detail.notes') }}</span>
+                  <textarea class="textarea" rows="3" [value]="draftNotes()" (input)="onDraftNotes($event)"></textarea>
+                </label>
               </div>
-            } @else {
-              <p class="mb-3 text-sm text-[var(--color-text-secondary)]">
-                {{ t('intel.detail.noCounter') }}
-              </p>
-            }
+            </section>
+          } @else if (s.notes) {
+            <section class="i-card" aria-labelledby="intel-sd-notes">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-sd-notes">{{ t('intel.detail.notes') }}</h2>
+              </div>
+              <p class="i-note whitespace-pre-wrap">{{ s.notes }}</p>
+            </section>
+          }
 
-            @for (row of s.matchups; track row.our_comp_id) {
-              <div class="flex items-center justify-between border-t py-2" style="border-color: var(--color-border)">
-                <a
-                  class="truncate text-sm no-underline text-[var(--color-text)]"
-                  [routerLink]="['/comps', row.our_comp_id]"
-                >
-                  {{ row.our_comp_name }}
-                </a>
-                <span class="mono shrink-0 text-xs">
-                  <span class="text-success">{{ row.wins }}</span>
-                  <span style="color: var(--color-text-disabled)">/</span>
-                  <span class="text-error">{{ row.losses }}</span>
+          <app-intel-stats [items]="stats(s)" />
+
+          @if (!s.full_weapon_coverage) {
+            <p class="i-callout i-callout--warning" role="note">
+              <app-icon name="alert" size="1rem" class="mt-0.5 shrink-0" />
+              <span>
+                {{ t('intel.partialCoverage') }} — {{ s.weapon_sample_size }}/{{ s.player_count }}.
+                {{ t('intel.partialCoverageHint') }}
+              </span>
+            </p>
+          }
+
+          @if (s.source_battle_ids && s.source_battle_ids.length > 0) {
+            <section class="i-card" aria-labelledby="intel-sd-battles">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-sd-battles">{{ t('intel.detail.battles') }}</h2>
+                <span class="i-note i-note--small tabular-nums">
+                  {{ t('intel.detail.battlesLinked', { n: s.source_battle_ids.length }) }}
                 </span>
               </div>
-            }
-          </section>
-
-          <section class="card p-4">
-            <h2 class="eyebrow mb-2">{{ t('intel.detail.similar') }}</h2>
-            @if (similar().length === 0) {
-              <p class="text-sm text-[var(--color-text-secondary)]">—</p>
-            } @else {
-              @for (hit of similar(); track hit.id) {
-                <a
-                  class="flex items-center justify-between border-t py-2 no-underline"
-                  style="border-color: var(--color-border); color: var(--color-text)"
-                  [routerLink]="['/intel/opponents/scouts', hit.id]"
-                >
-                  <span class="truncate text-sm">{{ hit.name }}</span>
-                  <span class="mono shrink-0 text-xs" [style.color]="simColor(hit)">
-                    {{ hit.score }}%{{ hit.full_weapon_coverage ? '' : '*' }}
-                  </span>
-                </a>
-              }
-              @if (hasSampledSimilarity()) {
-                <p class="mt-2 text-xs text-[var(--color-text-secondary)]">
-                  * {{ t('intel.partialCoverage') }}
-                </p>
-              }
-            }
-          </section>
-
-          <!-- Observed roster -->
-          <section class="card overflow-x-auto lg:col-span-2">
-            <h2 class="eyebrow p-4 pb-0">{{ t('intel.detail.roster') }}</h2>
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>{{ t('common.player') }}</th>
-                  <th>{{ t('common.role') }}</th>
-                  <th>{{ t('intel.detail.weapons') }}</th>
-                  <th class="text-right">{{ t('intel.detail.itemPower') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (player of s.players; track player.name) {
-                  <tr>
-                    <td>{{ player.name }}</td>
-                    <td>
-                      <span class="capitalize">{{ player.role.replace('_', ' ') }}</span>
-                      @if (player.role_inferred) {
-                        <!-- decorative=false: the default hides the icon from
-                             the accessibility tree via aria-hidden, which
-                             would silently swallow this aria-label too — the
-                             "inferred, not observed" signal is real content
-                             here, not decoration. -->
-                        <app-icon
-                          name="info"
-                          size="0.8rem"
-                          class="ml-1 align-middle"
-                          [decorative]="false"
-                          [attr.aria-label]="t('intel.detail.inferredRole')"
-                        />
-                      }
-                    </td>
-                    <td class="text-sm text-[var(--color-text-secondary)]">
-                      {{ player.weapon ? prettyWeapon(player.weapon) : '—' }}
-                    </td>
-                    <td class="mono text-right">{{ player.item_power | number: '1.0-0' }}</td>
-                  </tr>
+              <ul class="i-chips">
+                @for (battleId of s.source_battle_ids; track battleId) {
+                  <li>
+                    <a class="chip battle-chip tabular-nums" [routerLink]="['/battles', battleId]">
+                      <app-icon name="swords" size="0.75rem" />
+                      #{{ battleId }}
+                    </a>
+                  </li>
                 }
-              </tbody>
-            </table>
+              </ul>
+            </section>
+          }
+
+          <div class="i-grid i-grid--2">
+            <section class="i-card" aria-labelledby="intel-sd-roles">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-sd-roles">{{ t('intel.detail.roles') }}</h2>
+              </div>
+              <div class="i-meters">
+                @for (role of roleRows(); track role.name) {
+                  <app-meter
+                    [label]="roleName(role.name)"
+                    [value]="role.count"
+                    [max]="s.player_count"
+                    [display]="role.count.toString()"
+                  />
+                }
+              </div>
+            </section>
+
+            <section class="i-card" aria-labelledby="intel-sd-weapons">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-sd-weapons">{{ t('intel.detail.weapons') }}</h2>
+              </div>
+              @if (weaponRows().length === 0) {
+                <p class="i-empty">—</p>
+              } @else {
+                <div class="i-meters">
+                  @for (weapon of weaponRows(); track weapon.name) {
+                    <app-meter
+                      [label]="prettyWeapon(weapon.name)"
+                      [value]="weapon.count"
+                      [max]="s.weapon_sample_size || 1"
+                      [display]="weapon.count.toString()"
+                      tone="neutral"
+                    />
+                  }
+                </div>
+              }
+            </section>
+
+            <section class="i-card" aria-labelledby="intel-sd-counters">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-sd-counters">{{ t('intel.detail.counters') }}</h2>
+              </div>
+              @if (s.recommended_counter; as best) {
+                <div class="recommended">
+                  <span class="recommended__label">
+                    <app-icon name="check" size="0.75rem" />
+                    {{ t('intel.detail.recommended') }}
+                  </span>
+                  <a class="i-link" [routerLink]="['/comps', best.comp_id]">{{ best.comp_name }}</a>
+                  <span class="i-row__meta tabular-nums">
+                    {{ best.wins }}–{{ best.losses }} · {{ best.win_rate | number: '1.0-0' }}%
+                  </span>
+                </div>
+              } @else {
+                <div class="mb-4">
+                  <p class="i-empty">{{ t('intel.detail.noCounter') }}</p>
+                </div>
+              }
+
+              <ul class="i-rows">
+                @for (row of s.matchups; track row.our_comp_id) {
+                  <li>
+                    <a class="i-row" [routerLink]="['/comps', row.our_comp_id]">
+                      <span class="i-row__title">{{ row.our_comp_name }}</span>
+                      <span class="i-row__value">
+                        <span class="i-good">{{ row.wins }}</span>
+                        <span class="i-faint"> / </span>
+                        <span class="i-bad">{{ row.losses }}</span>
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
+
+            <section class="i-card" aria-labelledby="intel-sd-similar">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-sd-similar">{{ t('intel.detail.similar') }}</h2>
+              </div>
+              @if (similar().length === 0) {
+                <p class="i-empty">—</p>
+              } @else {
+                <ul class="i-rows">
+                  @for (hit of similar(); track hit.id) {
+                    <li>
+                      <a class="i-row" [routerLink]="['/intel/opponents/scouts', hit.id]">
+                        <span class="i-row__title">{{ hit.name }}</span>
+                        <span class="i-row__value" [style.color]="simColor(hit)">
+                          {{ hit.score }}%{{ hit.full_weapon_coverage ? '' : '*' }}
+                        </span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+                @if (hasSampledSimilarity()) {
+                  <p class="i-note i-note--small mt-3">* {{ t('intel.partialCoverage') }}</p>
+                }
+              }
+            </section>
+          </div>
+
+          <section class="i-section" aria-labelledby="intel-sd-roster">
+            <div class="i-section__head">
+              <h2 class="i-section__title" id="intel-sd-roster">{{ t('intel.detail.roster') }}</h2>
+            </div>
+            <div class="i-card">
+              <div class="i-table">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ t('common.player') }}</th>
+                      <th scope="col">{{ t('common.role') }}</th>
+                      <th scope="col">{{ t('intel.detail.weapons') }}</th>
+                      <th scope="col" class="i-num">{{ t('intel.detail.itemPower') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (player of s.players; track player.name) {
+                      <tr>
+                        <th scope="row">{{ player.name }}</th>
+                        <td>
+                          <span class="inline-flex items-center gap-1">
+                            @if (knownRole(player.role)) {
+                              <app-role-tag [role]="observed(player.role)" />
+                            } @else {
+                              <span class="capitalize">{{ player.role.replace('_', ' ') }}</span>
+                            }
+                            @if (player.role_inferred) {
+                              <!-- decorative=false: the default hides the icon from
+                                   the accessibility tree via aria-hidden, which
+                                   would silently swallow this aria-label too — the
+                                   "inferred, not observed" signal is real content
+                                   here, not decoration. -->
+                              <app-icon
+                                name="info"
+                                size="0.875rem"
+                                class="i-faint"
+                                [decorative]="false"
+                                [attr.aria-label]="t('intel.detail.inferredRole')"
+                              />
+                            }
+                          </span>
+                        </td>
+                        <td>
+                          @if (player.weapon) {
+                            <span class="i-weapon i-muted">
+                              <app-weapon-icon size="sm" [weaponKey]="player.weapon" [fallback]="prettyWeapon(player.weapon).charAt(0)" />
+                              {{ prettyWeapon(player.weapon) }}
+                            </span>
+                          } @else {
+                            <span class="i-faint">—</span>
+                          }
+                        </td>
+                        <td class="i-num">{{ player.item_power | number: '1.0-0' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </section>
         </div>
-        </app-page-stack>
       }
     }
   `,
@@ -371,7 +402,35 @@ export class IntelDetailPage {
 
   protected readonly canManage = computed(() => this.auth.hasPermission('intel.edit'));
 
-  protected t = (key: TranslationKey) => this.translate.t(key);
+  private readonly fmt = inject(IntelFormat);
+
+  protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
+    this.translate.t(key, params);
+
+  protected readonly observed = toObservedRole;
+
+  protected knownRole(role: string): boolean {
+    return toObservedRole(role) !== 'unknown';
+  }
+
+  /** A role key of the scout's role tally as a readable name (`battle_mount` becomes "Battle mount"). */
+  protected roleName(role: string): string {
+    return this.knownRole(role) ? this.t(roleLabelKey(toObservedRole(role))) : this.fmt.role(role);
+  }
+
+  /** Players, average IP, threat and source fights, as stat cards. */
+  protected stats(scout: ScoutedCompDetail): readonly IntelStatItem[] {
+    return [
+      { label: this.t('intel.players'), value: this.fmt.int(scout.player_count) },
+      { label: this.t('intel.avgIp'), value: this.fmt.int(scout.avg_ip) },
+      { label: this.t('intel.threat'), value: scout.threat_score, tone: 'danger' },
+      {
+        label: this.t('intel.fights'),
+        value: this.fmt.int(scout.source_battle_count),
+        hint: `${this.t('intel.detail.lastSeen')} ${this.fmt.date(scout.saved_at)}`,
+      },
+    ];
+  }
 
   protected readonly roleRows = computed(() =>
     Object.entries(this.scout()?.roles ?? {})

@@ -6,11 +6,16 @@ import { IntelService } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
+import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { IntelFormat } from './intel-format';
+import { IntelStats, type IntelStatItem } from './intel-stats';
 
 interface RoleCoverageRow {
+  /** Role key as the backend sends it (`battle_mount`). */
+  readonly key: string;
+  /** Whether the key is a known build role, shown as a role tag. */
+  readonly known: boolean;
   readonly role: string;
   readonly needed: number;
   readonly filled: number;
@@ -24,32 +29,43 @@ interface RoleCoverageRow {
 @Component({
   selector: 'app-guild-operations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, StatusChip, SummaryBand],
+  imports: [EmptyState, IntelStats, RoleTag, StatusChip],
+  styleUrls: ['./intel-ui.css'],
   template: `
     @if (ops(); as o) {
-      <section class="flex flex-col gap-4" aria-labelledby="intel-ops-title">
-        <h2 class="eyebrow" id="intel-ops-title">{{ t('intel.ops.title') }}</h2>
-        <app-summary-band [ariaLabel]="t('intel.ops.title')" [items]="summary()" />
-        <div class="grid gap-4 lg:grid-cols-2">
-          <section class="card p-4" aria-labelledby="intel-ops-roles">
-            <h3 class="text-sm font-medium" id="intel-ops-roles">{{ t('intel.roleCoverage') }}</h3>
+      <section class="i-section" aria-labelledby="intel-ops-title">
+        <div class="i-section__head">
+          <h2 class="i-section__title" id="intel-ops-title">{{ t('intel.ops.title') }}</h2>
+        </div>
+        <app-intel-stats [ariaLabel]="t('intel.ops.title')" [items]="summary()" />
+        <div class="i-grid i-grid--2">
+          <section class="i-card" aria-labelledby="intel-ops-roles">
+            <div class="i-card__head">
+              <h3 class="i-card__title" id="intel-ops-roles">{{ t('intel.roleCoverage') }}</h3>
+            </div>
             @if (roleRows().length > 0) {
-              <div class="mt-2 overflow-x-auto">
+              <div class="i-table">
                 <table class="table">
                   <thead>
                     <tr>
                       <th scope="col">{{ t('common.role') }}</th>
-                      <th scope="col" class="text-right">{{ t('guild.roster.roleNeeded') }}</th>
-                      <th scope="col" class="text-right">{{ t('guild.roster.roleFilled') }}</th>
+                      <th scope="col" class="i-num">{{ t('guild.roster.roleNeeded') }}</th>
+                      <th scope="col" class="i-num">{{ t('guild.roster.roleFilled') }}</th>
                       <th scope="col">{{ t('common.status') }}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of roleRows(); track row.role) {
+                    @for (row of roleRows(); track row.key) {
                       <tr>
-                        <td>{{ row.role }}</td>
-                        <td class="mono text-right">{{ fmt.int(row.needed) }}</td>
-                        <td class="mono text-right">{{ fmt.int(row.filled) }}</td>
+                        <th scope="row">
+                          @if (row.known) {
+                            <app-role-tag [role]="observed(row.key)" />
+                          } @else {
+                            <span class="capitalize">{{ row.role }}</span>
+                          }
+                        </th>
+                        <td class="i-num">{{ fmt.int(row.needed) }}</td>
+                        <td class="i-num">{{ fmt.int(row.filled) }}</td>
                         <td>
                           @if (row.filled < row.needed) {
                             <app-status-chip
@@ -71,12 +87,14 @@ interface RoleCoverageRow {
             }
           </section>
 
-          <section class="card p-4" aria-labelledby="intel-ops-inactive">
-            <h3 class="text-sm font-medium" id="intel-ops-inactive">{{ t('guild.roster.inactive') }}</h3>
+          <section class="i-card" aria-labelledby="intel-ops-inactive">
+            <div class="i-card__head">
+              <h3 class="i-card__title" id="intel-ops-inactive">{{ t('guild.roster.inactive') }}</h3>
+            </div>
             @if (o.inactive_members.length > 0) {
-              <ul class="mt-3 flex flex-wrap gap-2">
+              <ul class="i-chips">
                 @for (name of o.inactive_members; track name) {
-                  <li class="chip chip--neutral">{{ name }}</li>
+                  <li class="chip">{{ name }}</li>
                 }
               </ul>
             } @else {
@@ -101,7 +119,9 @@ export class GuildOperations {
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) => this.translate.t(key, params);
 
-  protected readonly summary = computed<readonly SummaryItem[]>(() => {
+  protected readonly observed = toObservedRole;
+
+  protected readonly summary = computed<readonly IntelStatItem[]>(() => {
     const o = this.ops();
     if (!o) return [];
     const f = this.fmt;
@@ -127,7 +147,13 @@ export class GuildOperations {
     if (!o) return [];
     const names = new Set([...Object.keys(o.role_need), ...Object.keys(o.role_fill)]);
     return [...names]
-      .map((name) => ({ role: name.replace(/_/g, ' '), needed: o.role_need[name] ?? 0, filled: o.role_fill[name] ?? 0 }))
+      .map((name) => ({
+        key: name,
+        known: toObservedRole(name) !== 'unknown',
+        role: name.replace(/_/g, ' '),
+        needed: o.role_need[name] ?? 0,
+        filled: o.role_fill[name] ?? 0,
+      }))
       .filter((row) => row.needed > 0 || row.filled > 0)
       .sort((a, b) => b.needed - a.needed);
   });
