@@ -6544,20 +6544,19 @@ mod tests {
                 &db,
                 event_id,
                 first_user,
-                Some(comp_build_id),
-                Some(extra_build_id),
+                BuildChoices::legacy(Some(comp_build_id), Some(extra_build_id)),
                 true,
             )
             .await
             .expect("comp build and extra secondary should be allowed");
         service
-            .apply_participation(&db, event_id, second_user, Some(extra_build_id), None, true)
+            .apply_participation(&db, event_id, second_user, BuildChoices::legacy(Some(extra_build_id), None), true)
             .await
             .expect("one extra primary slot should be allowed beyond comp capacity");
 
         assert!(matches!(
             service
-                .apply_participation(&db, event_id, third_user, Some(extra_build_id), None, true)
+                .apply_participation(&db, event_id, third_user, BuildChoices::legacy(Some(extra_build_id), None), true)
                 .await,
             Err(AppError::Validation(message)) if message.contains("already full")
         ));
