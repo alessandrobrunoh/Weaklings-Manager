@@ -54,6 +54,72 @@ export function estimateBuffDelta(
   );
 }
 
+/** Rounds to the nearest integer, halves to even, like `rust_decimal`'s `round_dp`. */
+function roundHalfEven(value: number): number {
+  const floor = Math.floor(value);
+  const fraction = value - floor;
+  if (Math.abs(fraction - 0.5) < 1e-9) {
+    return floor % 2 === 0 ? floor : floor + 1;
+  }
+  return Math.round(value);
+}
+
+/**
+ * The payout split, as the backend computes it (`participant_shares`): participants in user id
+ * order, each share `net × weight / total` rounded to cents (halves to even) and capped at what
+ * is left, and the last participant takes the remainder, so the shares always add up to the net
+ * exactly. Works in whole cents to avoid float drift.
+ */
+export function participantShares(
+  net: number,
+  weights: readonly { readonly user_id: number; readonly weight: number }[],
+): Map<number, number> {
+  const shares = new Map<number, number>();
+  const ordered = [...weights].sort((a, b) => a.user_id - b.user_id);
+  const total = ordered.reduce((sum, row) => sum + row.weight, 0);
+  const netCents = Math.max(0, Math.round(net * 100));
+  if (ordered.length === 0) return shares;
+  if (total <= 0) {
+    for (const row of ordered) shares.set(row.user_id, 0);
+    return shares;
+  }
+  let allocated = 0;
+  ordered.forEach((row, index) => {
+    const left = Math.max(0, netCents - allocated);
+    const cents =
+      index === ordered.length - 1 ? left : Math.min(roundHalfEven((netCents * row.weight) / total), left);
+    allocated += cents;
+    shares.set(row.user_id, cents / 100);
+  });
+  return shares;
+}
+
+/** One participant's share with buffs and what it would be with no buffs on anyone. */
+export interface BuffedShare {
+  readonly share: number;
+  readonly baseShare: number;
+}
+
+/**
+ * Shares of `net` with the effective (buffed) weights and with the base weights, both rounded
+ * like the payout. The difference is the buff effect; it adds up to zero across the split.
+ */
+export function buffedShares(
+  net: number,
+  rows: readonly { readonly user_id: number; readonly weight: number; readonly effectiveWeight: number }[],
+): Map<number, BuffedShare> {
+  const buffed = participantShares(
+    net,
+    rows.map((row) => ({ user_id: row.user_id, weight: row.effectiveWeight })),
+  );
+  const base = participantShares(net, rows);
+  const out = new Map<number, BuffedShare>();
+  for (const row of rows) {
+    out.set(row.user_id, { share: buffed.get(row.user_id) ?? 0, baseShare: base.get(row.user_id) ?? 0 });
+  }
+  return out;
+}
+
 /** Silver moved by buffs: the sum of the positive deltas (equal to what the others give up). */
 export function redistributedTotal(deltas: readonly (number | null)[]): number {
   return deltas.reduce<number>((sum, delta) => (delta !== null && delta > 0 ? sum + delta : sum), 0);

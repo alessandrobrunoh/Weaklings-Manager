@@ -52,6 +52,8 @@ interface RenderOptions {
   loadError?: Error;
   /** Rows returned by `GET api/bank/transactions`. */
   transactions?: unknown[];
+  /** Permission check; every permission is granted by default. */
+  hasPermission?: (permission: string) => boolean;
 }
 
 async function render(
@@ -111,7 +113,7 @@ async function render(
         provide: AuthService,
         useValue: {
           profile,
-          hasPermission: () => true,
+          hasPermission: options.hasPermission ?? (() => true),
         },
       },
       {
@@ -286,8 +288,20 @@ type EditApi = {
   editParticipants: () => Array<{ user_id: number; weight: number }>;
 };
 
-function editSelects(fixture: ComponentFixture<SplitDetailPage>): HTMLSelectElement[] {
-  return Array.from(fixture.nativeElement.querySelectorAll('select')) as HTMLSelectElement[];
+/** The island and tab pickers (`app-select`): the value they hold and the label they show. */
+function editSelects(
+  fixture: ComponentFixture<SplitDetailPage>,
+): Array<{ value: string; label: string } | undefined> {
+  const root = fixture.nativeElement as HTMLElement;
+  expect(root.querySelector('select')).toBeNull();
+  return ['#sd-edit-island', '#sd-edit-tab'].map((id) => {
+    const field = root.querySelector(id);
+    if (!field) return undefined;
+    return {
+      value: (field.querySelector('input.app-select__ghost') as HTMLInputElement | null)?.value ?? '',
+      label: field.querySelector('.app-select__value')?.textContent?.trim() ?? '',
+    };
+  });
 }
 
 describe('SplitDetailPage edit form', () => {
@@ -301,7 +315,9 @@ describe('SplitDetailPage edit form', () => {
 
       const [islandSelect, tabSelect] = editSelects(fixture);
       expect(islandSelect?.value).toBe('1');
+      expect(islandSelect?.label).toContain('HQ');
       expect(tabSelect?.value).toBe('2');
+      expect(tabSelect?.label).toBe('Loot');
       const weightInput = fixture.nativeElement.querySelector(
         'input[data-participant-weight]',
       ) as HTMLInputElement | null;
@@ -324,7 +340,9 @@ describe('SplitDetailPage edit form', () => {
 
       const [islandSelect, tabSelect] = editSelects(fixture);
       expect(islandSelect?.value).toBe('1');
+      expect(islandSelect?.label).toContain('HQ');
       expect(tabSelect?.value).toBe('2');
+      expect(tabSelect?.label).toBe('Loot');
       fixture.destroy();
     });
 
@@ -557,6 +575,40 @@ describe('SplitDetailPage money flow and participants', () => {
     fixture.destroy();
   });
 
+  it('splits an open split exactly like the payout when the API leaves the amounts out', async () => {
+    const people = [12, 13, 14, 15, 16].map((user_id) => ({
+      user_id,
+      username: `member${user_id}`,
+      weight: '100',
+      effective_weight: user_id === 12 ? '101' : '100',
+      share_amount: null,
+      buffs: user_id === 12 ? [{ name: "Caller's Cut", percent: '1', source: 'rule' }] : [],
+    }));
+    const fixture = await render('guild', {
+      ...pendingSplit,
+      estimated_market_value: 1_000_000,
+      fee: 0,
+      market_tax: 0,
+      bags_value: 0,
+      bags: [],
+      participants: people,
+    });
+    const rows = (
+      fixture.componentInstance as unknown as {
+        participantRows: () => Array<{ user_id: number; amount: number; buffDelta: number | null; poolPct: number }>;
+      }
+    ).participantRows();
+    const byUser = new Map(rows.map((row) => [row.user_id, row]));
+    // Same figures as the backend test `caller_with_one_percent_gets_a_larger_share_paid_by_the_others`.
+    expect(byUser.get(12)?.amount).toBe(201_596.81);
+    expect(byUser.get(13)?.amount).toBe(199_600.8);
+    expect(byUser.get(16)?.amount).toBe(199_600.79);
+    expect(byUser.get(12)?.buffDelta).toBe(1_596.81);
+    expect(Math.round(rows.reduce((sum, row) => sum + row.amount, 0) * 100)).toBe(100_000_000);
+    expect(byUser.get(12)?.poolPct).toBeCloseTo((101 / 501) * 100, 6);
+    fixture.destroy();
+  });
+
   it('keeps the plain table when nobody has a buff', async () => {
     const fixture = await render('guild');
     const root = fixture.nativeElement as HTMLElement;
@@ -636,6 +688,45 @@ describe('SplitDetailPage edit validation', () => {
     await (fixture.componentInstance as unknown as SubmitApi).onEditSubmit(new Event('submit'));
     await settle(fixture);
     expect(fixture.nativeElement.querySelector('#edit-split-form')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('shows the fees read-only and leaves them out of the save without splits.fees.edit', async () => {
+    const fixture = await render('guild', pendingSplit, {
+      hasPermission: (permission) => permission !== 'splits.fees.edit',
+    });
+    (fixture.componentInstance as unknown as SubmitApi).toggleMode();
+    await settle(fixture);
+    const api = TestBed.inject(ApiService);
+    const patch = vi.spyOn(api, 'patch').mockReturnValue(of(pendingSplit) as never);
+    vi.spyOn(api, 'post').mockReturnValue(of(pendingSplit) as never);
+
+    const fee = fixture.nativeElement.querySelector('#sd-edit-fee') as HTMLInputElement;
+    const tax = fixture.nativeElement.querySelector('#sd-edit-market-tax') as HTMLInputElement;
+    expect(fee.readOnly).toBe(true);
+    expect(tax.readOnly).toBe(true);
+    expect(fee.value).toBe('20');
+    expect(fee.getAttribute('aria-describedby')).toBe('sd-edit-fees-locked');
+    expect(fixture.nativeElement.querySelector('#sd-edit-fees-locked')?.textContent).toContain('guild settings');
+
+    await (fixture.componentInstance as unknown as SubmitApi).onEditSubmit(new Event('submit'));
+    await settle(fixture);
+    const body = patch.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).toBeDefined();
+    expect('fee' in body).toBe(false);
+    expect('market_tax' in body).toBe(false);
+    fixture.destroy();
+  });
+
+  it('sends the typed fees with splits.fees.edit', async () => {
+    const fixture = await openEdit();
+    const api = TestBed.inject(ApiService);
+    const patch = vi.spyOn(api, 'patch').mockReturnValue(of(pendingSplit) as never);
+    vi.spyOn(api, 'post').mockReturnValue(of(pendingSplit) as never);
+    type(fixture, '#sd-edit-fee', '12');
+    await (fixture.componentInstance as unknown as SubmitApi).onEditSubmit(new Event('submit'));
+    await settle(fixture);
+    expect(patch).toHaveBeenCalledWith('api/splits/7', expect.objectContaining({ fee: 12, market_tax: 0 }));
     fixture.destroy();
   });
 });

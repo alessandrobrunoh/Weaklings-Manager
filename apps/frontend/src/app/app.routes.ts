@@ -63,6 +63,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/splits/split-tabs').then((m) => m.SplitTabs),
       },
       {
+        path: 'splits/new',
+        canActivate: [guildOnlyGuard, permissionGuardTo('/splits', 'splits.create')],
+        loadComponent: () =>
+          import('./features/splits/split-create').then((m) => m.SplitCreatePage),
+      },
+      {
         path: 'splits/:splitId',
         loadComponent: () =>
           import('./features/splits/split-detail').then((m) => m.SplitDetailPage),
