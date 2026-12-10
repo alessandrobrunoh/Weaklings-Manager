@@ -72,6 +72,7 @@ use utoipa::OpenApi;
         backend_bank::bank_log::router::bank_log_batches,
         backend_bank::bank_log::router::bank_log_delete_batch,
         backend_splits::router::create_split,
+        backend_splits::router::preview_split,
         backend_splits::router::list_splits,
         backend_splits::router::split_kpi_summary,
         backend_splits::router::get_split,
@@ -521,6 +522,9 @@ use utoipa::OpenApi;
             backend_splits::city::SplitLocationKind,
             backend_splits::schemas::PaginatedSplitSummary,
             backend_splits::schemas::ApiResponseSplitDetail,
+            backend_splits::models::SplitPreview,
+            backend_splits::models::SplitPreviewParticipant,
+            backend_splits::schemas::ApiResponseSplitPreview,
             backend_splits::photos::SplitPhoto,
             backend_splits::photos::SplitPhotoAttachment,
             backend_splits::photos::RecordSplitPhotosRequest,
@@ -1055,6 +1059,7 @@ Current permissions:
 | `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |
 | `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |
 | `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |
+| `splits.fees.edit`       | Admin             | guild fee / market tax on `POST /splits`, `PATCH /splits/{id}`, `POST /splits/preview` |
 | `users.create`           | Admin             | `POST /users`, `GET /admin/discord/members` |
 | `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |
 | `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |

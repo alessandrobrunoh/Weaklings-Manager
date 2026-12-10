@@ -27,6 +27,16 @@ pub struct ApiResponseSplitDetail {
     pub data: crate::models::SplitDetail,
 }
 
+/// `OpenAPI` schema wrapper for `SplitPreview` response.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ApiResponseSplitPreview {
+    /// Indicates the outcome of the request, always "success".
+    #[schema(example = "success")]
+    pub status: String,
+    /// The preview payload.
+    pub data: crate::models::SplitPreview,
+}
+
 /// `OpenAPI` schema wrapper for `MatchedParticipant` list response.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ApiResponseMatchedParticipantList {

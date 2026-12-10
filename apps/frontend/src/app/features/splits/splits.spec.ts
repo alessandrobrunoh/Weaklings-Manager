@@ -9,16 +9,14 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { SplitSummary } from '../../core/models/api.models';
+import { Splits, isSplitAwaitingEvent, isSplitBatchSelectable } from './splits';
 import {
-  Splits,
   addCurrentUserToParticipants,
   evenParticipantWeight,
-  isSplitAwaitingEvent,
-  isSplitBatchSelectable,
   participantWeightsAreValid,
   redistributeWeights,
   upgradeLegacyUnitShares,
-} from './splits';
+} from './split-weights';
 import { actionablePendingSplits, canActOnSplit } from './split-access';
 
 describe('split creation participants', () => {
@@ -303,80 +301,23 @@ describe('Splits Component', () => {
     expect(text).toContain('28');
   });
 
-  it('uses the configured default fee and preserves a manually edited fee on refresh', async () => {
-    const page = fixture.componentInstance as unknown as {
-      draftFeeInput: () => string;
-      onFeeChange: (event: Event) => void;
-      refreshNow: () => Promise<void>;
-    };
-    const original = mockApiService.get.getMockImplementation()!;
-    mockApiService.get.mockImplementation((url: string) =>
-      url.includes('summary')
-        ? of({ default_split_fee: '15.00' })
-        : original(url),
-    );
-    try {
-      await page.refreshNow();
-      expect(page.draftFeeInput()).toBe('15.00');
-      page.onFeeChange({ target: { value: '20' } } as unknown as Event);
-      await page.refreshNow();
-      expect(page.draftFeeInput()).toBe('20');
-    } finally {
-      mockApiService.get.mockImplementation(original);
-    }
+  it('opens the create page from New split instead of a dialog', () => {
+    const link = fixture.nativeElement.querySelector('a[href="/splits/new"]') as HTMLAnchorElement | null;
+    expect(link?.textContent).toContain('New split');
+    expect(fixture.nativeElement.querySelector('#create-split-form')).toBeNull();
   });
 
-  it('submits the fee shown in the creation form', async () => {
-    const page = fixture.componentInstance as unknown as {
-      draftTitle: { set: (value: string) => void };
-      draftTabId: { set: (value: string) => void };
-      participants: { set: (value: Array<{ raw_name: string; user_id: number; username: string; weight: number }>) => void };
-      onFeeChange: (event: Event) => void;
-      createSplit: () => Promise<void>;
-    };
-    page.draftTitle.set('Test split');
-    page.draftTabId.set('2');
-    page.participants.set([{ raw_name: 'Galvdon', user_id: 123, username: 'Galvdon', weight: 100 }]);
-    page.onFeeChange({ target: { value: '20' } } as unknown as Event);
-    mockApiService.post.mockClear();
-
-    await page.createSplit();
-
-    expect(mockApiService.post).toHaveBeenCalledWith(
-      'api/splits',
-      expect.objectContaining({ fee: 20 }),
-    );
-  });
-
-  it('shows and associates an inline fee error when the fee is invalid', () => {
-    const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-      configurable: true,
-      value: function (this: HTMLDialogElement) { this.open = true; },
-    });
-    const page = fixture.componentInstance as unknown as {
-      openCreateDialog: () => void;
-      onFeeChange: (event: Event) => void;
-    };
-    try {
-      page.openCreateDialog();
-      page.onFeeChange({ target: { value: '101' } } as unknown as Event);
-      fixture.detectChanges();
-
-      const feeInput = fixture.nativeElement.querySelector(
-        '[aria-describedby="split-fee-error"]',
-      ) as HTMLInputElement;
-      expect(feeInput.getAttribute('aria-invalid')).toBe('true');
-      expect(fixture.nativeElement.querySelector('#split-fee-error')?.textContent).toContain(
-        'Fee must be between 0 and 100%.',
-      );
-    } finally {
-      if (showModal) {
-        Object.defineProperty(HTMLDialogElement.prototype, 'showModal', showModal);
-      } else {
-        Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-      }
-    }
+  it('uses custom controls for the filters and the batch selection', async () => {
+    await openAll();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('select')).toBeNull();
+    expect(root.querySelector('app-filter-bar app-select')).toBeTruthy();
+    expect(root.querySelector('app-checkbox #splits-select-all-pending')).toBeTruthy();
+    const rowCheck = root.querySelector('#split-select-1') as HTMLInputElement | null;
+    expect(rowCheck).toBeTruthy();
+    rowCheck!.click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('1 selected');
   });
 
   it('offers the split statuses as tabs and no longer as a column filter', async () => {
@@ -504,24 +445,6 @@ describe('Splits Component', () => {
     );
   });
 
-  it('adds, edits, and removes individual bags on the create form', () => {
-    const page = fixture.componentInstance as Splits & {
-      addBag: () => void;
-      removeBag: (key: number) => void;
-      onBagAmountChange: (key: number, event: Event) => void;
-      draftBagRows: () => Array<{ key: number; amount: number }>;
-      draftBags: () => number;
-    };
-    page.addBag();
-    page.addBag();
-    const [first, second] = page.draftBagRows();
-    page.onBagAmountChange(first.key, { target: { value: '150000' } } as unknown as Event);
-    page.onBagAmountChange(second.key, { target: { value: '80000' } } as unknown as Event);
-    expect(page.draftBags()).toBe(230000);
-    page.removeBag(first.key);
-    expect(page.draftBagRows()).toHaveLength(1);
-    expect(page.draftBags()).toBe(80000);
-  });
 });
 
 

@@ -100,6 +100,11 @@ pub enum Permission {
     /// Mark a split tab as free or occupied. Officer+.
     #[strum(serialize = "splits.tabs.manage")]
     SplitsTabsManage,
+    /// Type a guild fee or market tax on a split instead of the guild settings, when creating or
+    /// editing it. Without it the split routes ignore both values and use the guild defaults.
+    /// Admin-only.
+    #[strum(serialize = "splits.fees.edit")]
+    SplitsFeesEdit,
     /// Create a user via the admin endpoint. Admin-only today.
     #[strum(serialize = "users.create")]
     UsersCreate,

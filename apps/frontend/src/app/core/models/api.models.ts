@@ -62,6 +62,7 @@ export type PermissionKey =
   | 'splits.delete'
   | 'splits.islands.manage'
   | 'splits.tabs.manage'
+  | 'splits.fees.edit'
   | 'users.create'
   | 'users.weapons.manage'
   | 'users.weapons.certify'
@@ -634,7 +635,9 @@ export interface SplitFilters {
 export interface CreateSplitRequest {
   note?: string;
   estimated_market_value: number;
-  fee: number;
+  /** Guild fee override; ignored by the server without `splits.fees.edit`. Omit for the guild fee. */
+  fee?: number;
+  /** Market tax override; ignored by the server without `splits.fees.edit`. */
   market_tax?: number;
   repair_value: number;
   bags_value: number;
@@ -643,6 +646,30 @@ export interface CreateSplitRequest {
   /** Optional when requesting; required before the split can be completed. */
   island_tab_id?: number;
   participants: Array<{ user_id: number; weight: number }>;
+}
+
+/** One participant of `POST /api/splits/preview`: what completing the split now would credit. */
+export interface SplitPreviewParticipant {
+  user_id: number;
+  weight: number | string;
+  /** `weight × (1 + Σ split buffs)`. */
+  effective_weight: number | string;
+  /** Live split buffs (Caller's Cut for the caller of the linked event included). */
+  buffs: SplitBuffView[];
+  /** Exact share, rounded like the payout; the shares add up to `net_value`. */
+  share_amount: number | string;
+  /** Share minus the share with no buffs on anyone; null when nobody has a buff. */
+  buff_delta: number | string | null;
+}
+
+/** `POST /api/splits/preview`: the same body as `POST /api/splits`, nothing written. */
+export interface SplitPreview {
+  fee: number | string;
+  market_tax: number | string;
+  net_value: number | string;
+  /** Whether the caller may override the fees (`splits.fees.edit`). */
+  fees_editable: boolean;
+  participants: SplitPreviewParticipant[];
 }
 
 export interface UpdateSplitRequest {

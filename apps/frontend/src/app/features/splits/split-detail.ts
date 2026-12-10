@@ -52,6 +52,7 @@ import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import {
   SearchDialog,
   type SearchDialogOption,
@@ -61,7 +62,7 @@ import {
   participantWeightsAreValid,
   redistributeWeights,
   upgradeLegacyUnitShares,
-} from './splits';
+} from './split-weights';
 import { canActOnSplit } from './split-access';
 import { BuffChips } from '../../shared/components/buff-chips/buff-chips';
 import {
@@ -69,17 +70,26 @@ import {
   formatSignedAmount,
   splitBuffChips,
 } from '../../shared/components/buff-chips/buff-format';
-import { buffFactors, estimateBuffDelta, redistributedTotal, splitHasBuffs } from './split-buffs';
+import { buffedShares, buffFactors, redistributedTotal, splitHasBuffs } from './split-buffs';
 import { SplitGlyph } from './split-glyph';
 import { SplitPhotos } from './split-photos';
 import { formatAge, formatShortDate } from './split-steps';
 
 /** Editor focus requested by the list's next action (`?edit=assign-tab`, …). */
 const EDIT_FOCUS: Readonly<Record<string, string>> = {
-  'assign-tab': '#sd-edit-island',
+  'assign-tab': '#sd-edit-island button',
   'set-value': '#sd-edit-estimated',
   'add-people': '#sd-edit-note',
 };
+
+/** Statuses an officer can set on a split credit, in the picker's order. */
+const TRANSACTION_STATUSES: readonly TransactionStatus[] = [
+  'pending',
+  'requested',
+  'rejected',
+  'withdrawn',
+  'donated',
+];
 
 type DetailMode = 'view' | 'edit';
 type StatusTone = 'warning' | 'success' | 'neutral' | 'error';
@@ -253,6 +263,7 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
     PageStack,
     RouterLink,
     SearchDialog,
+    Select,
     SplitGlyph,
   ],
   host: {
@@ -526,7 +537,6 @@ export class SplitDetailPage {
     const raw = detail.participants ?? [];
     const participants = this.normalizeParticipants(raw);
     const net = this.netOf(detail);
-    const totalWeight = this.participantsTotalWeight(participants);
     const payouts = this.payoutByUser();
     // Buff factors come from the API rows, so a client-side rescale of legacy weights keeps them.
     const factors = buffFactors(raw);
@@ -535,9 +545,28 @@ export class SplitDetailPage {
       (participant) => this.toNumber(participant.weight) * (factors.get(participant.user_id) ?? 1),
     );
     const totalEffective = effective.reduce((sum, weight) => sum + weight, 0);
+    // Exact shares of an open split, rounded like the payout (remainder to the last user id), from
+    // the API's own weights so a legacy rescale cannot shift a cent.
+    const shares = buffedShares(
+      net,
+      raw.map((participant) => {
+        const weight = this.toNumber(participant.weight);
+        return {
+          user_id: participant.user_id,
+          weight,
+          effectiveWeight:
+            participant.effective_weight != null ? this.toNumber(participant.effective_weight) : weight,
+        };
+      }),
+    );
     return participants.map((participant, index) => {
       const weight = this.toNumber(participant.weight);
       const effectiveWeight = effective[index];
+      const exact = shares.get(participant.user_id) ?? { share: 0, baseShare: 0 };
+      const amount =
+        participant.share_amount !== null && participant.share_amount !== undefined
+          ? this.toNumber(participant.share_amount)
+          : exact.share;
       const serverDelta =
         participant.buff_delta !== null && participant.buff_delta !== undefined
           ? this.toNumber(participant.buff_delta)
@@ -548,14 +577,11 @@ export class SplitDetailPage {
         weight,
         effectiveWeight,
         poolPct: totalEffective > 0 ? (effectiveWeight / totalEffective) * 100 : 0,
-        amount:
-          participant.share_amount !== null && participant.share_amount !== undefined
-            ? this.toNumber(participant.share_amount)
-            : this.estimatedShare(net, effectiveWeight, totalEffective),
+        amount,
         payout: payouts.get(participant.user_id) ?? 'none',
         buffs: splitBuffChips(participant.buffs),
         buffDelta: hasBuffs
-          ? (serverDelta ?? estimateBuffDelta(net, weight, totalWeight, effectiveWeight, totalEffective))
+          ? (serverDelta ?? Math.round((amount - exact.baseShare) * 100) / 100)
           : null,
       };
     });
@@ -637,6 +663,53 @@ export class SplitDetailPage {
   protected readonly editIslandTabs = computed(() => {
     const id = Number(this.editIslandId());
     return this.islands().find((island) => island.id === id)?.tabs ?? [];
+  });
+
+  /** Typing a fee or market tax needs `splits.fees.edit`; the server ignores them otherwise. */
+  protected readonly feesEditable = computed(() => this.auth.hasPermission('splits.fees.edit'));
+
+  protected readonly editIslandOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return [
+      { value: '', label: this.t('splits.pick_island') },
+      ...this.islands().map((island) => ({ value: String(island.id), label: this.islandLabel(island) })),
+    ];
+  });
+  protected readonly editTabOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return [
+      { value: '', label: this.t('splits.pick_tab') },
+      ...this.editIslandTabs().map((tab) => ({
+        value: String(tab.id),
+        label: this.occupiedByOthers(tab) ? `${tab.name} · ${this.t('tabs.occupied')}` : tab.name,
+      })),
+    ];
+  });
+  protected readonly transactionStatusOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return TRANSACTION_STATUSES.map((status) => ({
+      value: status,
+      label: this.t(`bank.status.${status}` as TranslationKey),
+    }));
+  });
+
+  /**
+   * Shares in the editor, rounded like the payout. Each member keeps the buff factor the split
+   * reports for them (someone added in this edit has none until saved).
+   */
+  protected readonly editShares = computed(() => {
+    const factors = buffFactors(this.split()?.participants ?? []);
+    return buffedShares(
+      this.editNetPreview(),
+      this.editParticipants().map((participant) => {
+        const weight = parsePercentageInput(this.editWeightValue(participant)) ?? 0;
+        return {
+          user_id: participant.user_id,
+          weight,
+          effectiveWeight: weight * (factors.get(participant.user_id) ?? 1),
+        };
+      }),
+    );
   });
 
   /** Field errors only appear after a save attempt, then stay live while the user fixes them. */
@@ -851,31 +924,12 @@ export class SplitDetailPage {
     return computeNet(split);
   }
 
-  protected editTotalWeight(): number {
-    return this.editParticipants().reduce(
-      (sum, participant) => sum + Number(participant.weight),
-      0,
-    );
-  }
-
-  /** Real sum of participant weights, used instead of assuming they already total 100. */
-  protected participantsTotalWeight(participants: readonly SplitParticipant[]): number {
-    return participants.reduce((sum, participant) => sum + this.toNumber(participant.weight), 0);
-  }
-
   protected editWeightValue(participant: SplitParticipant): string {
     return this.editWeightInputs()[participant.user_id] ?? this.formatWeightInput(participant.weight);
   }
 
   protected toNumber(value: number | string | null | undefined): number {
     return Number(value) || 0;
-  }
-
-  protected estimatedShare(netValue: number, weight: number, totalWeight: number): number {
-    if (totalWeight <= 0 || netValue <= 0) {
-      return 0;
-    }
-    return Math.round(netValue * (weight / totalWeight) * 100) / 100;
   }
 
   protected formatAmount(value: number | string | null | undefined): string {
@@ -1043,12 +1097,15 @@ export class SplitDetailPage {
       rows.map((bag) => (bag.key === key ? { ...bag, amount } : bag)),
     );
   }
-  protected onEditIslandChange(event: Event): void {
-    this.editIslandId.set((event.target as HTMLSelectElement).value);
+  protected onEditIslandChange(value: string): void {
+    if (value === this.editIslandId()) {
+      return;
+    }
+    this.editIslandId.set(value);
     this.editTabId.set('');
   }
-  protected onEditTabChange(event: Event): void {
-    this.editTabId.set((event.target as HTMLSelectElement).value);
+  protected onEditTabChange(value: string): void {
+    this.editTabId.set(value);
     // The fee follows the new location's kind, unless it was typed in this edit or the split is
     // already paid out (its shares were computed from the stored fee).
     const island = this.islands().find((item) => item.id === Number(this.editIslandId()));
@@ -1073,7 +1130,7 @@ export class SplitDetailPage {
     if (this.mode() !== 'edit') {
       this.toggleMode();
     }
-    this.focusSoon('#sd-edit-island');
+    this.focusSoon('#sd-edit-island button');
   }
 
   /**
@@ -1357,8 +1414,6 @@ export class SplitDetailPage {
       const request: UpdateSplitRequest = {
         note: this.editNote().trim(),
         estimated_market_value: this.editEstimated(),
-        fee,
-        market_tax: marketTax,
         repair_value: this.editRepair(),
         bags_value: this.editBags(),
         bags: this.editBagRows()
@@ -1366,6 +1421,12 @@ export class SplitDetailPage {
           .filter((amount) => amount > 0),
         island_tab_id: this.editTabId() ? Number(this.editTabId()) : undefined,
       };
+      // Fees only travel with `splits.fees.edit`; otherwise the server keeps (or re-derives from
+      // the new tab) the guild value.
+      if (this.feesEditable()) {
+        request.fee = fee;
+        request.market_tax = marketTax;
+      }
       if (!this.isCompletedSplit() && this.editEventId() !== (current.event_id ?? null)) {
         request.event_id = this.editEventId();
       }
@@ -1653,8 +1714,10 @@ export class SplitDetailPage {
     const value = Number(raw);
     this.editTransactionAmount.set(raw.trim() !== '' && Number.isFinite(value) ? value : null);
   }
-  protected onEditTransactionStatus(event: Event): void {
-    this.editTransactionStatus.set((event.target as HTMLSelectElement).value as TransactionStatus);
+  protected onEditTransactionStatus(value: string): void {
+    if (TRANSACTION_STATUSES.includes(value as TransactionStatus)) {
+      this.editTransactionStatus.set(value as TransactionStatus);
+    }
   }
   protected onEditTransactionType(event: Event): void {
     this.editTransactionType.set((event.target as HTMLInputElement).value);
@@ -1691,15 +1754,6 @@ export class SplitDetailPage {
     } finally {
       this.savingTransaction.set(false);
     }
-  }
-
-  /**
-   * Options for these selects load asynchronously, so a `[value]` binding on the `<select>` is
-   * applied while the list is still empty and the browser silently resets it. Marking the matching
-   * `<option>` as selected instead keeps the current island/tab visible once the catalog arrives.
-   */
-  protected isSelectedId(selected: string, id: number | null | undefined): boolean {
-    return id != null && selected === String(id);
   }
 
   // ---------------------------------------------------------------- internals

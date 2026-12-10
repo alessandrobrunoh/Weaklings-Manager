@@ -188,6 +188,7 @@ pub mod m20261209_000003_create_split_photos;
 pub mod m20261209_000001_battle_kill_credited_killer;
 pub mod m20261209_000002_create_albion_member_stats;
 pub mod m20261210_000001_event_participation_tertiary_build;
+pub mod m20261210_000002_seed_split_fees_permission;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -372,6 +373,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261209_000001_battle_kill_credited_killer::Migration),
             Box::new(m20261209_000002_create_albion_member_stats::Migration),
             Box::new(m20261210_000001_event_participation_tertiary_build::Migration),
+            Box::new(m20261210_000002_seed_split_fees_permission::Migration),
         ]
     }
 }

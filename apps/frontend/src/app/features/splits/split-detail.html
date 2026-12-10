@@ -330,35 +330,24 @@
                 </div>
 
                 <div class="sd-fields-2">
-                  <div class="sd-field">
-                    <label class="sd-label" for="sd-edit-island">{{ t('splits.island') }}</label>
-                    <select id="sd-edit-island" class="select" (change)="onEditIslandChange($event)">
-                      <option value="" [selected]="!editIslandId()">{{ t('splits.pick_island') }}</option>
-                      @for (island of islands(); track island.id) {
-                        <option
-                          [value]="island.id"
-                          [selected]="isSelectedId(editIslandId(), island.id)"
-                        >
-                          {{ islandLabel(island) }}
-                        </option>
-                      }
-                    </select>
+                  <div id="sd-edit-island" class="sd-field">
+                    <span id="sd-edit-island-label" class="sd-label">{{ t('splits.island') }}</span>
+                    <app-select
+                      ariaLabelledBy="sd-edit-island-label"
+                      [options]="editIslandOptions()"
+                      [value]="editIslandId()"
+                      (valueChange)="onEditIslandChange($event)"
+                    />
                   </div>
-                  <div class="sd-field">
-                    <label class="sd-label" for="sd-edit-tab">{{ t('splits.tab') }}</label>
-                    <select
-                      id="sd-edit-tab"
-                      class="select"
+                  <div id="sd-edit-tab" class="sd-field">
+                    <span id="sd-edit-tab-label" class="sd-label">{{ t('splits.tab') }}</span>
+                    <app-select
+                      ariaLabelledBy="sd-edit-tab-label"
+                      [options]="editTabOptions()"
+                      [value]="editTabId()"
                       [disabled]="!editIslandId()"
-                      (change)="onEditTabChange($event)"
-                    >
-                      <option value="" [selected]="!editTabId()">{{ t('splits.pick_tab') }}</option>
-                      @for (tab of editIslandTabs(); track tab.id) {
-                        <option [value]="tab.id" [selected]="isSelectedId(editTabId(), tab.id)">
-                          {{ tab.name }}{{ occupiedByOthers(tab) ? ' · ' + t('tabs.occupied') : '' }}
-                        </option>
-                      }
-                    </select>
+                      (valueChange)="onEditTabChange($event)"
+                    />
                   </div>
                 </div>
               </section>
@@ -381,13 +370,15 @@
                   </div>
                   <div class="sd-field">
                     <label class="sd-label" for="sd-edit-fee">{{ t('splits.detail.feePercent') }}</label>
+                    <!-- Without splits.fees.edit the fee is shown, not typed: the server keeps the guild value. -->
                     <input
                       id="sd-edit-fee"
                       class="input sd-mono"
                       type="text"
                       inputmode="decimal"
+                      [readOnly]="!feesEditable()"
                       [attr.aria-invalid]="feeError() ? 'true' : null"
-                      [attr.aria-describedby]="feeError() ? 'sd-edit-fee-error' : null"
+                      [attr.aria-describedby]="feeError() ? 'sd-edit-fee-error' : feesEditable() ? null : 'sd-edit-fees-locked'"
                       [value]="editFeeInput()"
                       (input)="onEditFeeChange($event)"
                     />
@@ -405,8 +396,9 @@
                       class="input sd-mono"
                       type="text"
                       inputmode="decimal"
+                      [readOnly]="!feesEditable()"
                       [attr.aria-invalid]="marketTaxError() ? 'true' : null"
-                      [attr.aria-describedby]="marketTaxError() ? 'sd-edit-market-tax-error' : null"
+                      [attr.aria-describedby]="marketTaxError() ? 'sd-edit-market-tax-error' : feesEditable() ? null : 'sd-edit-fees-locked'"
                       [value]="editMarketTaxInput()"
                       (input)="onEditMarketTaxChange($event)"
                     />
@@ -414,6 +406,12 @@
                       <p id="sd-edit-market-tax-error" class="sd-error">{{ message }}</p>
                     }
                   </div>
+                  @if (!feesEditable()) {
+                    <p id="sd-edit-fees-locked" class="sd-muted sd-fees-locked">
+                      <app-icon name="lock" size="0.75rem" />
+                      {{ t('splits.create.feesLocked') }}
+                    </p>
+                  }
                   <div class="sd-field">
                     <label class="sd-label" for="sd-edit-repair">
                       {{ t('splits.repair_cost') }}
@@ -523,15 +521,7 @@
                       <span class="sd-roster__share">
                         {{ t('splits.share') }}:
                         <span class="sd-mono">
-                          {{
-                            formatAmount(
-                              estimatedShare(
-                                editNetPreview(),
-                                toNumber(participant.weight),
-                                editTotalWeight()
-                              )
-                            )
-                          }}
+                          {{ formatAmount(editShares().get(participant.user_id)?.share ?? 0) }}
                         </span>
                         {{ t('splits.detail.silver') }}
                       </span>
@@ -1076,19 +1066,13 @@
         }
       </div>
       <div class="sd-field">
-        <label class="sd-label" for="sd-tx-status">{{ t('common.status') }}</label>
-        <select
-          id="sd-tx-status"
-          class="select"
+        <span id="sd-tx-status-label" class="sd-label">{{ t('common.status') }}</span>
+        <app-select
+          ariaLabelledBy="sd-tx-status-label"
+          [options]="transactionStatusOptions()"
           [value]="editTransactionStatus()"
-          (change)="onEditTransactionStatus($event)"
-        >
-          <option value="pending">{{ t('bank.status.pending') }}</option>
-          <option value="requested">{{ t('bank.status.requested') }}</option>
-          <option value="rejected">{{ t('bank.status.rejected') }}</option>
-          <option value="withdrawn">{{ t('bank.status.withdrawn') }}</option>
-          <option value="donated">{{ t('bank.status.donated') }}</option>
-        </select>
+          (valueChange)="onEditTransactionStatus($event)"
+        />
       </div>
       <div class="sd-field">
         <label class="sd-label" for="sd-tx-type">{{ t('admin.transactions.fields.type') }}</label>

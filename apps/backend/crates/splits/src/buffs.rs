@@ -54,9 +54,19 @@ pub async fn live<C: ConnectionTrait>(
     split: &SplitModel,
     user_ids: &[i64],
 ) -> Result<ParticipantBuffs, AppError> {
+    live_for_event(db, split.event_id, user_ids).await
+}
+
+/// Live buffs for a split linked to `event_id` (or to no event), before the split exists: the
+/// preview of a new split uses this so it pays exactly what completing the split would.
+pub async fn live_for_event<C: ConnectionTrait>(
+    db: &C,
+    event_id: Option<i64>,
+    user_ids: &[i64],
+) -> Result<ParticipantBuffs, AppError> {
     let now: DateTime<FixedOffset> = Utc::now().into();
     let mut active = backend_buffs::service::active_buffs(db, user_ids, now).await?;
-    if let Some(event_id) = split.event_id
+    if let Some(event_id) = event_id
         && let Some(event) = backend_entities::events::event::Entity::find_by_id(event_id)
             .one(db)
             .await?
@@ -147,6 +157,47 @@ pub fn effective_weights(
         .collect()
 }
 
+/// One participant's payout with the split buffs applied, and what it would be without them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuffedShare {
+    pub user_id: i64,
+    /// `weight × (1 + Σbuffs)`.
+    pub effective_weight: Decimal,
+    /// Share of `net` by effective weight, rounded like the payout.
+    pub share: Decimal,
+    /// Share of `net` by base weight, as if nobody had a buff.
+    pub base_share: Decimal,
+}
+
+/// Shares of `net` for every participant, with and without buffs, both computed by
+/// [`crate::service::participant_shares`]: the same normalisation and rounding as the payout, so
+/// each column adds up to `net` exactly and the preview never differs from the credits by a
+/// cent. Ordered by user id.
+pub fn buffed_shares(
+    net: Decimal,
+    weights: &[(i64, Decimal)],
+    buffs: &ParticipantBuffs,
+) -> Vec<BuffedShare> {
+    let net = net.max(Decimal::ZERO);
+    let effective = effective_weights(weights, buffs);
+    let effective_by_user: HashMap<i64, Decimal> = effective.iter().copied().collect();
+    let base: HashMap<i64, Decimal> = crate::service::participant_shares(net, weights)
+        .into_iter()
+        .collect();
+    crate::service::participant_shares(net, &effective)
+        .into_iter()
+        .map(|(user_id, share)| BuffedShare {
+            user_id,
+            effective_weight: effective_by_user
+                .get(&user_id)
+                .copied()
+                .unwrap_or(Decimal::ZERO),
+            share,
+            base_share: base.get(&user_id).copied().unwrap_or(Decimal::ZERO),
+        })
+        .collect()
+}
+
 /// Display rows for one participant.
 pub fn views(buffs: &ParticipantBuffs, user_id: i64) -> Vec<SplitBuffView> {
     buffs
@@ -202,6 +253,71 @@ mod tests {
         let other = shares.iter().find(|(user, _)| *user == 2).unwrap().1;
         assert_eq!(caller.round(), Decimal::from(514_229));
         assert_eq!(other.round(), Decimal::from(499_251));
+    }
+
+    #[test]
+    fn caller_with_one_percent_gets_a_larger_share_paid_by_the_others() {
+        // Five participants at one full share each, net 1,000,000, the caller (user 1) +1%.
+        let weights: Vec<(i64, Decimal)> =
+            (1..=5).map(|user| (user, Decimal::from(100))).collect();
+        let buffs: ParticipantBuffs = HashMap::from([(1, cut(1))]);
+        let net = Decimal::from(1_000_000);
+
+        let shares = buffed_shares(net, &weights, &buffs);
+
+        let caller = shares[0];
+        assert_eq!(caller.user_id, 1);
+        assert_eq!(caller.effective_weight, Decimal::from(101));
+        // 101 / 501 of the net instead of 100 / 500: 20.16% instead of 20%.
+        assert_eq!(caller.share, "201596.81".parse::<Decimal>().unwrap());
+        assert_eq!(caller.base_share, Decimal::from(200_000));
+        for other in &shares[1..4] {
+            assert_eq!(other.effective_weight, Decimal::from(100));
+            assert_eq!(other.share, "199600.80".parse::<Decimal>().unwrap());
+        }
+        // The rounding remainder lands on the highest user id; no silver is lost or created.
+        assert_eq!(shares[4].share, "199600.79".parse::<Decimal>().unwrap());
+        let total: Decimal = shares.iter().map(|share| share.share).sum();
+        assert_eq!(total, net, "buffed shares add up to the net exactly");
+        let base_total: Decimal = shares.iter().map(|share| share.base_share).sum();
+        assert_eq!(base_total, net);
+        let delta: Decimal = shares
+            .iter()
+            .map(|share| share.share - share.base_share)
+            .sum();
+        assert_eq!(delta, Decimal::ZERO, "the buff is zero-sum: the guild pays nothing");
+    }
+
+    #[test]
+    fn buffed_shares_match_the_payout_split() {
+        // Odd net and uneven weights: the preview must equal what completing the split credits.
+        let weights = vec![
+            (3, Decimal::from(50)),
+            (1, Decimal::from(100)),
+            (2, Decimal::from(100)),
+        ];
+        let buffs: ParticipantBuffs = HashMap::from([(1, cut(1))]);
+        let net = "1000.01".parse::<Decimal>().unwrap();
+
+        let shares = buffed_shares(net, &weights, &buffs);
+        let payout = participant_shares(net, &effective_weights(&weights, &buffs));
+
+        let preview: Vec<(i64, Decimal)> = shares.iter().map(|s| (s.user_id, s.share)).collect();
+        assert_eq!(preview, payout);
+        assert!(shares.iter().all(|share| share.share >= Decimal::ZERO));
+        assert_eq!(shares.iter().map(|share| share.share).sum::<Decimal>(), net);
+        // The caller's cut of 1% moves silver from users 2 and 3 to user 1.
+        assert!(shares[0].share > shares[0].base_share);
+        assert!(shares[1].share < shares[1].base_share);
+        assert!(shares[2].share < shares[2].base_share);
+    }
+
+    #[test]
+    fn buffed_shares_without_a_positive_net_pay_nothing() {
+        let weights = vec![(1, Decimal::from(100)), (2, Decimal::from(100))];
+        let buffs: ParticipantBuffs = HashMap::from([(1, cut(1))]);
+        let shares = buffed_shares(Decimal::from(-5), &weights, &buffs);
+        assert!(shares.iter().all(|share| share.share.is_zero() && share.base_share.is_zero()));
     }
 
     #[test]

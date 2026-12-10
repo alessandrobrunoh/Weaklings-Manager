@@ -24,7 +24,7 @@ use super::models::{
     CompleteSplitsBatchRequest, CompleteSplitsBatchResult, CreateIslandRequest,
     CreateIslandTabRequest, CreateSplitRequest, MatchParticipantsRequest, MatchedParticipant,
     SetTabOccupancyRequest, SplitDetail, SplitFilters, SplitIslandView, SplitKpiSummary,
-    UpdateIslandRequest, UpdateIslandTabRequest, UpdateSplitRequest, UpsertParticipantRequest,
+    SplitPreview, UpdateIslandRequest, UpdateIslandTabRequest, UpdateSplitRequest, UpsertParticipantRequest,
 };
 use super::service::SplitService;
 
@@ -119,6 +119,7 @@ pub fn router() -> Router {
             axum::routing::put(set_tab_occupancy),
         )
         .route("/", get(list_splits).post(create_split))
+        .route("/preview", post(preview_split))
         .route(
             "/{id}",
             get(get_split).patch(update_split).delete(delete_split),
@@ -185,8 +186,9 @@ pub async fn split_kpi_summary(
         unfinished event. Linked splits stay payout-blocked until the event ends, while remaining \
         editable (via `POST/DELETE .../participants`) until an officer closes them out with one of `POST /splits/{id}/complete`, `.../not-completed`, or \
         `.../lost` — see the `splits` tag description for the full lifecycle. `net_value` is `null` \
-        until completed; the preview formula the frontend can show before that is \
-        `(estimated_market_value - repair_value + bags_value) - ((estimated_market_value - repair_value + bags_value) * fee / 100)`, with a configurable default fee of 20%.",
+        until completed; `POST /splits/preview` returns what completing it would pay. `fee` and \
+        `market_tax` are ignored unless the caller has `splits.fees.edit`: the guild settings \
+        apply instead (the fee of the tab's location, or the default fee).",
     security(("session_cookie" = [])),
     request_body(content = CreateSplitRequest, description = "Loot values plus the full participant list up front."),
     responses(
@@ -203,10 +205,49 @@ async fn create_split(
     Json(req): Json<CreateSplitRequest>,
 ) -> Result<Json<ApiResponse<SplitDetail>>, AppError> {
     user.require(&perms, Permission::SplitsCreate).await?;
+    let fees_editable = user.has_permission(&perms, Permission::SplitsFeesEdit).await;
     let split = SplitService::for_tenant(&kind.0)
-        .create_split(&db, user.user_id, req)
+        .create_split(&db, user.user_id, req.with_fee_policy(fees_editable))
         .await?;
     Ok(Json(ApiResponse::new(split)))
+}
+
+/// Preview what a split request would pay out, without creating it.
+#[utoipa::path(
+    post,
+    path = "/api/splits/preview",
+    tag = "splits",
+    summary = "Preview a loot split's net and per-participant shares, buffs included",
+    description = "Takes the same body as `POST /splits` and returns what completing that split \
+        now would credit: the fee and market tax it would store, the net value, and each \
+        participant's effective weight, live split buffs (Caller's Cut for the caller of the \
+        linked event included), share and buff effect. Shares use the payout's rounding, so they \
+        add up to the net exactly. Nothing is written. `fee` and `market_tax` are ignored unless \
+        the caller has `splits.fees.edit`; `fees_editable` says whether they were honoured. \
+        Requires `splits.create`.",
+    security(("session_cookie" = ["splits.create"])),
+    request_body(content = CreateSplitRequest, description = "The split request to preview."),
+    responses(
+        (status = 200, description = "Preview computed", body = crate::schemas::ApiResponseSplitPreview),
+        (status = 400, description = "Validation error - non-positive weight, duplicate user_id, negative amount, or fee outside 0-100", body = ProblemDetails),
+        (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks splits.create", body = ProblemDetails),
+        (status = 404, description = "Unknown tab or event", body = ProblemDetails)
+    )
+)]
+pub async fn preview_split(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Extension(kind): Extension<CurrentTenantKind>,
+    Json(req): Json<CreateSplitRequest>,
+) -> Result<Json<ApiResponse<SplitPreview>>, AppError> {
+    user.require(&perms, Permission::SplitsCreate).await?;
+    let fees_editable = user.has_permission(&perms, Permission::SplitsFeesEdit).await;
+    let preview = SplitService::for_tenant(&kind.0)
+        .preview_split(&db, &req.with_fee_policy(fees_editable), fees_editable)
+        .await?;
+    Ok(Json(ApiResponse::new(preview)))
 }
 
 /// List all splits with pagination and filtering.
@@ -298,7 +339,7 @@ async fn get_split(
     path = "/api/splits/{id}",
     tag = "splits",
     summary = "Edit a pending split's values and note (Officer/Admin only)",
-    description = "Updates note, estimated_market_value, fee, repair_value, bags_value, and optionally the roster. Pending splits stay mutable as before. Completed splits can be amended: existing bank credits are never edited; new signed split_credit rows are posted so net shares match the new roster. not_completed/lost remain immutable.",
+    description = "Updates note, estimated_market_value, fee, repair_value, bags_value, and optionally the roster. Pending splits stay mutable as before. Completed splits can be amended: existing bank credits are never edited; new signed split_credit rows are posted so net shares match the new roster. not_completed/lost remain immutable. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`.",
     security(("session_cookie" = ["splits.manage"])),
     params(("id" = i64, Path, description = "The split id")),
     request_body(content = UpdateSplitRequest, description = "Mutable split fields to update."),
@@ -321,8 +362,9 @@ pub async fn update_split(
     Json(req): Json<UpdateSplitRequest>,
 ) -> Result<Json<ApiResponse<SplitDetail>>, AppError> {
     authorize_split_lifecycle(&db, &user, &perms, id, Permission::SplitsEdit).await?;
+    let fees_editable = user.has_permission(&perms, Permission::SplitsFeesEdit).await;
     let split = split_service(&kind, &control, &tenant_id)
-        .update_split(&db, id, req)
+        .update_split(&db, id, req.with_fee_policy(fees_editable))
         .await?;
     Ok(Json(ApiResponse::new(split)))
 }
