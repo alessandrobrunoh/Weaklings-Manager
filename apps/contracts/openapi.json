@@ -3697,6 +3697,25 @@
         ],
         "type": "object"
       },
+      "ApiResponseSplitPreview": {
+        "description": "`OpenAPI` schema wrapper for `SplitPreview` response.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SplitPreview",
+            "description": "The preview payload."
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseTransactionView": {
         "description": "`OpenAPI` schema wrapper for a single `TransactionView` response (the manual create/edit\nendpoints return the transaction they just wrote).",
         "properties": {
@@ -15636,7 +15655,7 @@
             ]
           },
           "fee": {
-            "description": "The percentage retained as a split fee. Defaults to the guild's default split fee.",
+            "description": "The percentage retained as a split fee. Defaults to the guild's default split fee.\nIgnored unless the caller has `splits.fees.edit`.",
             "example": "20.00",
             "type": [
               "string",
@@ -15653,7 +15672,7 @@
             ]
           },
           "market_tax": {
-            "description": "Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.",
+            "description": "Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.\nIgnored unless the caller has `splits.fees.edit`.",
             "example": "6.00",
             "type": [
               "string",
@@ -29741,7 +29760,7 @@
         "description": "A participant's weight-based share within a split.",
         "properties": {
           "buff_delta": {
-            "description": "Share minus the share with no buffs on anyone; negative for participants funding others'\nbuffs. `None` without buffs in the split or before the net is known.",
+            "description": "Share minus the share with no buffs on anyone; negative for participants funding others'\nbuffs. On an open split it uses the net completing the split would pay. `None` without\nbuffs in the split or without a positive net.",
             "example": "14229.00",
             "type": [
               "string",
@@ -29932,6 +29951,94 @@
           "id",
           "url",
           "filename"
+        ],
+        "type": "object"
+      },
+      "SplitPreview": {
+        "description": "What a split request would pay out, computed exactly as completing the split would.",
+        "properties": {
+          "fee": {
+            "description": "Guild fee percentage the split would store.",
+            "example": "15",
+            "type": "string"
+          },
+          "fees_editable": {
+            "description": "Whether the caller may set `fee` and `market_tax` (`splits.fees.edit`). When false the\nguild settings apply and any value sent is ignored.",
+            "type": "boolean"
+          },
+          "market_tax": {
+            "description": "Market tax percentage the split would store.",
+            "example": "6",
+            "type": "string"
+          },
+          "net_value": {
+            "description": "Net value shared by the participants, never negative.",
+            "example": "1000000.00",
+            "type": "string"
+          },
+          "participants": {
+            "description": "Every participant of the request, by user id.",
+            "items": {
+              "$ref": "#/components/schemas/SplitPreviewParticipant"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fee",
+          "market_tax",
+          "net_value",
+          "fees_editable",
+          "participants"
+        ],
+        "type": "object"
+      },
+      "SplitPreviewParticipant": {
+        "description": "One participant of a split preview: what they would be paid if the split were completed now.",
+        "properties": {
+          "buff_delta": {
+            "description": "Share minus the share with no buffs on anyone; `None` when nobody in the split has a buff.",
+            "example": "2487.56",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buffs": {
+            "description": "Live split-weight buffs on this participant (Caller's Cut included for the caller of the\nlinked event).",
+            "items": {
+              "$ref": "#/components/schemas/SplitBuffView"
+            },
+            "type": "array"
+          },
+          "effective_weight": {
+            "description": "`weight × (1 + Σbuffs)`: the weight the net is divided by.",
+            "example": "101",
+            "type": "string"
+          },
+          "share_amount": {
+            "description": "The share this participant would be credited, with the same rounding as the payout: the\nshares always add up to `net_value`.",
+            "example": "502487.56",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The participating user's id.",
+            "example": 7,
+            "format": "int64",
+            "type": "integer"
+          },
+          "weight": {
+            "description": "The weight sent in the request.",
+            "example": "100",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "weight",
+          "effective_weight",
+          "buffs",
+          "share_amount"
         ],
         "type": "object"
       },
@@ -32641,7 +32748,7 @@
             ]
           },
           "fee": {
-            "description": "New fee percentage. Omit to keep the current value.",
+            "description": "New fee percentage. Omit to keep the current value. Ignored unless the caller has\n`splits.fees.edit`.",
             "example": "20.00",
             "type": [
               "string",
@@ -32658,7 +32765,7 @@
             ]
           },
           "market_tax": {
-            "description": "New market tax percentage. Omit to keep the current value.",
+            "description": "New market tax percentage. Omit to keep the current value. Ignored unless the caller has\n`splits.fees.edit`.",
             "example": "6.00",
             "type": [
               "string",
@@ -34093,7 +34200,7 @@
     }
   },
   "info": {
-    "description": "# Weaklings Gateway API\n\nBackend REST API for the Weaklings guild management app: Discord OAuth2 login, a database-backed Guild Bank ledger, loot splits, and Albion Online integrations. This description is the map — read it once before touching any endpoint below.\n\n## Base URL and routing\n\nEvery path documented here is already prefixed with `/api` (e.g. the `auth` tag's login endpoint is served at `/api/auth/discord/login`). The frontend should never need any other prefix.\n\n## Authentication: it's a cookie, not a bearer token\n\nThere is no `Authorization` header and no JWT. Login is a server-side Discord OAuth2 redirect flow:\n\n1. Send the browser to `GET /api/auth/discord/login`. It redirects to Discord, which redirects back to `GET /api/auth/discord/callback` on this server.\n2. The callback exchanges the code, resolves the user's Discord guild roles against the local `roles` table, upserts a local `users` row, and sets an **httponly** `session_user` cookie (7-day expiry) containing the serialized profile — the frontend never reads or parses this cookie directly.\n3. The server then redirects the browser to the frontend's `/dashboard`.\n4. From then on, the browser sends the cookie automatically on every same-site request. Call `GET /api/auth/me` on app load to check whether a session exists and to get the logged-in user's profile (id, username, avatar, roles). A `401` means \"not logged in\" — show the login button.\n5. `POST /api/auth/logout` revokes the session server-side and clears the cookie; `POST /api/auth/logout-all` revokes every session of the caller's account.\n\nEvery endpoint below other than the four `auth` ones requires this cookie to already be set; they are all annotated with the `session_cookie` security requirement. Because it's a cookie, `fetch()` calls from the frontend need `credentials: \"include\"` (or same-origin, if proxied).\n\n## Roles and authorization\n\nAuthorization is **permission-based**: each protected endpoint declares a fine-grained\n`Permission` (e.g. `bank.withdraw.accept`, `splits.manage`) via a `Require(...)` extractor,\nand the request is rejected with `403` if the caller's roles don't grant it.\n\nThe mapping **role → permission** lives in the `role_permissions` database table and is\nloaded into an in-memory cache at startup. To change who can do what:\n\n1. Create a gestionale role with `POST /api/admin/roles` and link it to a Discord snowflake.\n2. Grant or revoke keys on that role with `PUT /api/admin/roles/{id}/permissions` (applies immediately).\n3. `POST /api/admin/permissions/reload` still exists for out-of-band SQL edits.\n\nThe configured `super_admin_discord_id` (env) bypasses every permission check.\n\nCurrent permissions:\n\n| Permission               | Granted to        | Used by                                    |\n|--------------------------|-------------------|--------------------------------------------|\n| `bank.withdraw.accept`   | Admin, Officer    | `POST /bank/transactions/withdraw/accept`  |\n| `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |\n| `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |\n| `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |\n| `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |\n| `users.create`           | Admin             | `POST /users`, `GET /admin/discord/members` |\n| `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |\n| `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |\n| `comps.build_categories.manage` | Admin, Officer | build category CRUD endpoints |\n| `comps.comp_categories.manage` | Admin, Officer | comp category CRUD endpoints |\n| `comps.builds.manage`    | Admin, Officer    | edit/delete/archive/version any build (create/edit/delete alone: own builds only) |\n| `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |\n\nA `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't\ngrant the required permission. When a permission check refused it, the problem carries\n`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).\n\n## Bot authentication\n\nThe Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`\nfor the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member\nof the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the\nrequest runs as the superadmin `bot_system` context**, so the bot must send the actor on every\ncall a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.\n\n## Response envelope\n\nEvery successful (2xx) JSON response — except the two endpoints that stream a raw array or object directly (`openalbion` weapon stats/categories) — is wrapped JSend-style:\n\n```json\n{ \"status\": \"success\", \"data\": { /* the documented body schema */ } }\n```\n\nAlways read the payload from `.data`, not the top level.\n\n## Error format (RFC 7807)\n\nEvery non-2xx response is `application/problem+json`:\n\n```json\n{\n  \"type\": \"/errors/validation-error\",\n  \"title\": \"Validation Error\",\n  \"status\": 400,\n  \"detail\": \"human-readable explanation, safe to show the user\"\n}\n```\n\nCommon `status`/`type` pairs you'll see across this API: `400` validation-error, `401` unauthorized (no/invalid session), `403` forbidden (valid session, wrong role, or acting on someone else's resource), `404` not-found, `409` conflict (e.g. an Albion player already linked to another account), `502` upstream-service-error (a third-party API — Albion Online or OpenAlbion — failed or timed out).\n\n## The two-step Guild Bank withdrawal flow\n\nMoney owed to a member never gets marked paid in one step. `bank.TransactionStatus` moves strictly forward: `pending` (owed, untouched) -> `requested` (the member asked to withdraw it, via `POST /bank/transactions/withdraw`) -> `withdrawn` (an officer accepted and paid it, via `POST /bank/transactions/withdraw/accept`, which stamps that officer's user id onto the transaction's `from_user_id` as the recorded payer). `GET /bank/balance` reports `pending_total`/`pending_count` and `requested_total`/`requested_count` separately so the UI can distinguish \"owed\" from \"already asked for, awaiting payout\".\n\n## The loot split lifecycle\n\nA split is requested by any member together with its participants and their relative weights up front (`POST /splits` — there is no separate \"add participants later\" step required to make a split valid, though `POST /splits/{id}/participants` still exists for an officer to adjust the roster while it's pending). `splits.SplitStatus` starts at `pending` and an officer closes it out exactly once, into one of three terminal-ish states: `completed` (`POST /splits/{id}/complete` — computes `net_value = (estimated_market_value × (1 − market_tax%) − repair_value + bags_value) × (1 − fee%)` and generates one `pending` Guild Bank transaction per participant, split proportionally by weight with remainder correction so the sum is exact), `not_completed` (the split didn't happen; no transactions), or `lost` (`POST /splits/{id}/lost` — the loot itself was never recovered; no transactions). Only `pending` splits can be edited or closed; every closing action is a one-way door.\n\n## Albion Online vs. OpenAlbion — two unrelated third-party integrations\n\nDon't confuse these tags: `albion` calls Sandbox Interactive's own (unofficial, undocumented) `gameinfo` API — live player/guild data for the configured in-game guild, plus the Discord-account-to- Albion-character self-link feature. `openalbion` calls the separate, community-run OpenAlbion item database — static reference data (weapon catalog, categories, per-quality stats) used by the composition/loadout builder, with the full weapon list cached server-side for an hour. Neither requires or shares any credentials; both simply require a valid session cookie like everything else.\n",
+    "description": "# Weaklings Gateway API\n\nBackend REST API for the Weaklings guild management app: Discord OAuth2 login, a database-backed Guild Bank ledger, loot splits, and Albion Online integrations. This description is the map — read it once before touching any endpoint below.\n\n## Base URL and routing\n\nEvery path documented here is already prefixed with `/api` (e.g. the `auth` tag's login endpoint is served at `/api/auth/discord/login`). The frontend should never need any other prefix.\n\n## Authentication: it's a cookie, not a bearer token\n\nThere is no `Authorization` header and no JWT. Login is a server-side Discord OAuth2 redirect flow:\n\n1. Send the browser to `GET /api/auth/discord/login`. It redirects to Discord, which redirects back to `GET /api/auth/discord/callback` on this server.\n2. The callback exchanges the code, resolves the user's Discord guild roles against the local `roles` table, upserts a local `users` row, and sets an **httponly** `session_user` cookie (7-day expiry) containing the serialized profile — the frontend never reads or parses this cookie directly.\n3. The server then redirects the browser to the frontend's `/dashboard`.\n4. From then on, the browser sends the cookie automatically on every same-site request. Call `GET /api/auth/me` on app load to check whether a session exists and to get the logged-in user's profile (id, username, avatar, roles). A `401` means \"not logged in\" — show the login button.\n5. `POST /api/auth/logout` revokes the session server-side and clears the cookie; `POST /api/auth/logout-all` revokes every session of the caller's account.\n\nEvery endpoint below other than the four `auth` ones requires this cookie to already be set; they are all annotated with the `session_cookie` security requirement. Because it's a cookie, `fetch()` calls from the frontend need `credentials: \"include\"` (or same-origin, if proxied).\n\n## Roles and authorization\n\nAuthorization is **permission-based**: each protected endpoint declares a fine-grained\n`Permission` (e.g. `bank.withdraw.accept`, `splits.manage`) via a `Require(...)` extractor,\nand the request is rejected with `403` if the caller's roles don't grant it.\n\nThe mapping **role → permission** lives in the `role_permissions` database table and is\nloaded into an in-memory cache at startup. To change who can do what:\n\n1. Create a gestionale role with `POST /api/admin/roles` and link it to a Discord snowflake.\n2. Grant or revoke keys on that role with `PUT /api/admin/roles/{id}/permissions` (applies immediately).\n3. `POST /api/admin/permissions/reload` still exists for out-of-band SQL edits.\n\nThe configured `super_admin_discord_id` (env) bypasses every permission check.\n\nCurrent permissions:\n\n| Permission               | Granted to        | Used by                                    |\n|--------------------------|-------------------|--------------------------------------------|\n| `bank.withdraw.accept`   | Admin, Officer    | `POST /bank/transactions/withdraw/accept`  |\n| `bank.view_others`       | Admin             | `GET /bank/balance?user_id=`, `GET /bank/transactions?user_id=` |\n| `splits.manage`          | Admin, Officer    | split edit/close endpoints                 |\n| `splits.islands.manage`  | Admin             | island/tab catalog CRUD                    |\n| `splits.tabs.manage`     | Admin, Officer    | `PUT /splits/islands/{id}/tabs/{tab_id}/occupancy` |\n| `splits.fees.edit`       | Admin             | guild fee / market tax on `POST /splits`, `PATCH /splits/{id}`, `POST /splits/preview` |\n| `users.create`          | Admin             | `POST /users`, `GET /admin/discord/members` |\n| `permissions.reload`     | Admin             | `POST /admin/permissions/reload`           |\n| `roles.manage`           | Admin             | `POST/PATCH/DELETE /admin/roles`           |\n| `comps.build_categories.manage` | Admin, Officer | build category CRUD endpoints |\n| `comps.comp_categories.manage` | Admin, Officer | comp category CRUD endpoints |\n| `comps.builds.manage`    | Admin, Officer    | edit/delete/archive/version any build (create/edit/delete alone: own builds only) |\n| `comps.comps.manage`     | Admin, Officer    | edit/delete/archive/version any comp (create/edit/delete alone: own comps only) |\n\nA `403 Forbidden` (`ProblemDetails`) means the session is valid but the caller's roles don't\ngrant the required permission. When a permission check refused it, the problem carries\n`code: \"permission_denied\"` and `details: { permission, any_of }` with the missing key(s).\n\n## Bot authentication\n\nThe Discord bot authenticates with the `bot_secret` scheme (`X-Bot-Secret`) plus `X-Guild-Id`\nfor the tenant. A request that also sends `X-Discord-Id` (and `X-Discord-Role-Ids` for a member\nof the server) acts as that member, with that member's permissions. **Without `X-Discord-Id` the\nrequest runs as the superadmin `bot_system` context**, so the bot must send the actor on every\ncall a member triggered; `GET /api/me/capabilities` without it describes `bot_system`, not a user.\n\n## Response envelope\n\nEvery successful (2xx) JSON response — except the two endpoints that stream a raw array or object directly (`openalbion` weapon stats/categories) — is wrapped JSend-style:\n\n```json\n{ \"status\": \"success\", \"data\": { /* the documented body schema */ } }\n```\n\nAlways read the payload from `.data`, not the top level.\n\n## Error format (RFC 7807)\n\nEvery non-2xx response is `application/problem+json`:\n\n```json\n{\n  \"type\": \"/errors/validation-error\",\n  \"title\": \"Validation Error\",\n  \"status\": 400,\n  \"detail\": \"human-readable explanation, safe to show the user\"\n}\n```\n\nCommon `status`/`type` pairs you'll see across this API: `400` validation-error, `401` unauthorized (no/invalid session), `403` forbidden (valid session, wrong role, or acting on someone else's resource), `404` not-found, `409` conflict (e.g. an Albion player already linked to another account), `502` upstream-service-error (a third-party API — Albion Online or OpenAlbion — failed or timed out).\n\n## The two-step Guild Bank withdrawal flow\n\nMoney owed to a member never gets marked paid in one step. `bank.TransactionStatus` moves strictly forward: `pending` (owed, untouched) -> `requested` (the member asked to withdraw it, via `POST /bank/transactions/withdraw`) -> `withdrawn` (an officer accepted and paid it, via `POST /bank/transactions/withdraw/accept`, which stamps that officer's user id onto the transaction's `from_user_id` as the recorded payer). `GET /bank/balance` reports `pending_total`/`pending_count` and `requested_total`/`requested_count` separately so the UI can distinguish \"owed\" from \"already asked for, awaiting payout\".\n\n## The loot split lifecycle\n\nA split is requested by any member together with its participants and their relative weights up front (`POST /splits` — there is no separate \"add participants later\" step required to make a split valid, though `POST /splits/{id}/participants` still exists for an officer to adjust the roster while it's pending). `splits.SplitStatus` starts at `pending` and an officer closes it out exactly once, into one of three terminal-ish states: `completed` (`POST /splits/{id}/complete` — computes `net_value = (estimated_market_value × (1 − market_tax%) − repair_value + bags_value) × (1 − fee%)` and generates one `pending` Guild Bank transaction per participant, split proportionally by weight with remainder correction so the sum is exact), `not_completed` (the split didn't happen; no transactions), or `lost` (`POST /splits/{id}/lost` — the loot itself was never recovered; no transactions). Only `pending` splits can be edited or closed; every closing action is a one-way door.\n\n## Albion Online vs. OpenAlbion — two unrelated third-party integrations\n\nDon't confuse these tags: `albion` calls Sandbox Interactive's own (unofficial, undocumented) `gameinfo` API — live player/guild data for the configured in-game guild, plus the Discord-account-to- Albion-character self-link feature. `openalbion` calls the separate, community-run OpenAlbion item database — static reference data (weapon catalog, categories, per-quality stats) used by the composition/loadout builder, with the full weapon list cached server-side for an hour. Neither requires or shares any credentials; both simply require a valid session cookie like everything else.\n",
     "license": {
       "name": ""
     },
@@ -56297,7 +56404,7 @@
         ]
       },
       "post": {
-        "description": "Any authenticated member can call this — it is not officer-restricted. Unlike an older version of this API, there is no separate \"create draft then add participants\" step: `participants` is required up front (at least one entry, no duplicate `user_id`s, every `weight` must be positive) and the split is created already fully formed. It starts in `SplitStatus::Pending` for standalone loot, or `SplitStatus::AwaitingEvent` when linked to an unfinished event. Linked splits stay payout-blocked until the event ends, while remaining editable (via `POST/DELETE .../participants`) until an officer closes them out with one of `POST /splits/{id}/complete`, `.../not-completed`, or `.../lost` — see the `splits` tag description for the full lifecycle. `net_value` is `null` until completed; the preview formula the frontend can show before that is `(estimated_market_value - repair_value + bags_value) - ((estimated_market_value - repair_value + bags_value) * fee / 100)`, with a configurable default fee of 20%.",
+        "description": "Any authenticated member can call this — it is not officer-restricted. Unlike an older version of this API, there is no separate \"create draft then add participants\" step: `participants` is required up front (at least one entry, no duplicate `user_id`s, every `weight` must be positive) and the split is created already fully formed. It starts in `SplitStatus::Pending` for standalone loot, or `SplitStatus::AwaitingEvent` when linked to an unfinished event. Linked splits stay payout-blocked until the event ends, while remaining editable (via `POST/DELETE .../participants`) until an officer closes them out with one of `POST /splits/{id}/complete`, `.../not-completed`, or `.../lost` — see the `splits` tag description for the full lifecycle. `net_value` is `null` until completed; `POST /splits/preview` returns what completing it would pay. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`: the guild settings apply instead (the fee of the tab's location, or the default fee).",
         "operationId": "create_split",
         "requestBody": {
           "content": {
@@ -57088,6 +57195,86 @@
         ]
       }
     },
+    "/api/splits/preview": {
+      "post": {
+        "description": "Takes the same body as `POST /splits` and returns what completing that split now would credit: the fee and market tax it would store, the net value, and each participant's effective weight, live split buffs (Caller's Cut for the caller of the linked event included), share and buff effect. Shares use the payout's rounding, so they add up to the net exactly. Nothing is written. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`; `fees_editable` says whether they were honoured. Requires `splits.create`.",
+        "operationId": "preview_split",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSplitRequest"
+              }
+            }
+          },
+          "description": "The split request to preview.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSplitPreview"
+                }
+              }
+            },
+            "description": "Preview computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error - non-positive weight, duplicate user_id, negative amount, or fee outside 0-100"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks splits.create"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unknown tab or event"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "splits.create"
+            ]
+          }
+        ],
+        "summary": "Preview a loot split's net and per-participant shares, buffs included",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
     "/api/splits/summary": {
       "get": {
         "description": "Aggregates every split so list-page cards stay correct when the table is filtered or paginated. Open to any authenticated member.",
@@ -57236,7 +57423,7 @@
         ]
       },
       "patch": {
-        "description": "Updates note, estimated_market_value, fee, repair_value, bags_value, and optionally the roster. Pending splits stay mutable as before. Completed splits can be amended: existing bank credits are never edited; new signed split_credit rows are posted so net shares match the new roster. not_completed/lost remain immutable.",
+        "description": "Updates note, estimated_market_value, fee, repair_value, bags_value, and optionally the roster. Pending splits stay mutable as before. Completed splits can be amended: existing bank credits are never edited; new signed split_credit rows are posted so net shares match the new roster. not_completed/lost remain immutable. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`.",
         "operationId": "update_split",
         "parameters": [
           {

@@ -31,7 +31,8 @@ pub struct SplitParticipantView {
     /// Split-weight buffs on this participant (live while open, frozen once paid).
     pub buffs: Vec<crate::buffs::SplitBuffView>,
     /// Share minus the share with no buffs on anyone; negative for participants funding others'
-    /// buffs. `None` without buffs in the split or before the net is known.
+    /// buffs. On an open split it uses the net completing the split would pay. `None` without
+    /// buffs in the split or without a positive net.
     #[schema(value_type = Option<String>, example = "14229.00")]
     pub buff_delta: Option<Decimal>,
     /// The computed share amount. Populated once the split is completed.
@@ -153,6 +154,49 @@ pub struct SplitDetail {
     pub bags: Vec<Decimal>,
 }
 
+/// One participant of a split preview: what they would be paid if the split were completed now.
+#[derive(Debug, Serialize, Clone, ToSchema, PartialEq, Eq)]
+pub struct SplitPreviewParticipant {
+    /// The participating user's id.
+    #[schema(example = 7)]
+    pub user_id: i64,
+    /// The weight sent in the request.
+    #[schema(value_type = String, example = "100")]
+    pub weight: Decimal,
+    /// `weight × (1 + Σbuffs)`: the weight the net is divided by.
+    #[schema(value_type = String, example = "101")]
+    pub effective_weight: Decimal,
+    /// Live split-weight buffs on this participant (Caller's Cut included for the caller of the
+    /// linked event).
+    pub buffs: Vec<crate::buffs::SplitBuffView>,
+    /// The share this participant would be credited, with the same rounding as the payout: the
+    /// shares always add up to `net_value`.
+    #[schema(value_type = String, example = "502487.56")]
+    pub share_amount: Decimal,
+    /// Share minus the share with no buffs on anyone; `None` when nobody in the split has a buff.
+    #[schema(value_type = Option<String>, example = "2487.56")]
+    pub buff_delta: Option<Decimal>,
+}
+
+/// What a split request would pay out, computed exactly as completing the split would.
+#[derive(Debug, Serialize, Clone, ToSchema, PartialEq, Eq)]
+pub struct SplitPreview {
+    /// Guild fee percentage the split would store.
+    #[schema(value_type = String, example = "15")]
+    pub fee: Decimal,
+    /// Market tax percentage the split would store.
+    #[schema(value_type = String, example = "6")]
+    pub market_tax: Decimal,
+    /// Net value shared by the participants, never negative.
+    #[schema(value_type = String, example = "1000000.00")]
+    pub net_value: Decimal,
+    /// Whether the caller may set `fee` and `market_tax` (`splits.fees.edit`). When false the
+    /// guild settings apply and any value sent is ignored.
+    pub fees_editable: bool,
+    /// Every participant of the request, by user id.
+    pub participants: Vec<SplitPreviewParticipant>,
+}
+
 /// Request body to request a new split.
 ///
 /// Participants must be provided upfront — a split cannot be requested without knowing who
@@ -175,9 +219,11 @@ pub struct CreateSplitRequest {
     #[schema(value_type = String, example = "100.00")]
     pub estimated_market_value: Decimal,
     /// The percentage retained as a split fee. Defaults to the guild's default split fee.
+    /// Ignored unless the caller has `splits.fees.edit`.
     #[schema(value_type = Option<String>, example = "20.00")]
     pub fee: Option<Decimal>,
     /// Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.
+    /// Ignored unless the caller has `splits.fees.edit`.
     #[serde(default)]
     #[schema(value_type = Option<String>, example = "6.00")]
     pub market_tax: Option<Decimal>,
@@ -228,10 +274,12 @@ pub struct UpdateSplitRequest {
     /// New estimated market value. Omit to keep the current value.
     #[schema(value_type = Option<String>, example = "125.00")]
     pub estimated_market_value: Option<Decimal>,
-    /// New fee percentage. Omit to keep the current value.
+    /// New fee percentage. Omit to keep the current value. Ignored unless the caller has
+    /// `splits.fees.edit`.
     #[schema(value_type = Option<String>, example = "20.00")]
     pub fee: Option<Decimal>,
-    /// New market tax percentage. Omit to keep the current value.
+    /// New market tax percentage. Omit to keep the current value. Ignored unless the caller has
+    /// `splits.fees.edit`.
     #[serde(default)]
     #[schema(value_type = Option<String>, example = "6.00")]
     pub market_tax: Option<Decimal>,
@@ -267,6 +315,33 @@ pub struct UpdateSplitRequest {
     /// credits are reconciled once. Omit to leave participants unchanged.
     #[serde(default)]
     pub participants: Option<Vec<UpsertParticipantRequest>>,
+}
+
+impl CreateSplitRequest {
+    /// Drops `fee` and `market_tax` unless the caller may set them (`splits.fees.edit`), so the
+    /// guild settings apply: the fee of the tab's location (or the default fee) and the guild
+    /// market tax.
+    #[must_use]
+    pub fn with_fee_policy(mut self, fees_editable: bool) -> Self {
+        if !fees_editable {
+            self.fee = None;
+            self.market_tax = None;
+        }
+        self
+    }
+}
+
+impl UpdateSplitRequest {
+    /// Drops `fee` and `market_tax` unless the caller may set them (`splits.fees.edit`): the
+    /// split keeps its stored values, and the fee still follows a new tab on an open split.
+    #[must_use]
+    pub fn with_fee_policy(mut self, fees_editable: bool) -> Self {
+        if !fees_editable {
+            self.fee = None;
+            self.market_tax = None;
+        }
+        self
+    }
 }
 
 /// Request body to add or update a participant's weight in a pending split.

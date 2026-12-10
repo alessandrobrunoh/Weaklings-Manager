@@ -514,6 +514,7 @@ pub const MODULES: &[ModuleDef] = &[
             ("edit", Permission::SplitsEdit),
             ("delete", Permission::SplitsDelete),
             ("tabs_manage", Permission::SplitsTabsManage),
+            ("fees_edit", Permission::SplitsFeesEdit),
         ],
         nav_group: "finance",
     },

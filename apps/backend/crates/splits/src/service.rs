@@ -544,6 +544,34 @@ async fn fee_for_tab<C: ConnectionTrait>(db: &C, tab: &TabModel) -> Result<Decim
     })
 }
 
+/// The `(fee, market_tax)` a new split stores: the values sent, or the guild settings for the
+/// ones left out (a split stored in a tab pays the fee of the tab's location kind). Both are
+/// validated. The routes drop the sent values for callers without `splits.fees.edit`.
+async fn resolve_new_split_fees<C: ConnectionTrait>(
+    db: &C,
+    fee: Option<Decimal>,
+    market_tax: Option<Decimal>,
+    tab: Option<&TabModel>,
+) -> Result<(Decimal, Decimal), AppError> {
+    let (fee, market_tax) = match (fee, market_tax) {
+        (Some(fee), Some(market_tax)) => (fee, market_tax),
+        (fee, market_tax) => {
+            let (default_fee, default_tax) = guild_split_defaults(db).await?;
+            let location_fee = match tab {
+                Some(tab) if fee.is_none() => fee_for_tab(db, tab).await?,
+                _ => default_fee,
+            };
+            (
+                fee.unwrap_or(location_fee),
+                market_tax.unwrap_or(default_tax),
+            )
+        }
+    };
+    validate_fee(fee)?;
+    validate_market_tax(market_tax)?;
+    Ok((fee, market_tax))
+}
+
 /// Statuses whose loot is still waiting in its tab.
 fn open_statuses() -> [String; 2] {
     [
@@ -1292,18 +1320,28 @@ impl SplitService {
             .map(|u| (u.id, u.discord_id))
             .collect();
 
-        let total_weight: Decimal = participants.iter().map(|p| p.weight).sum();
         let net_value = split.net_value;
         let is_completed = parse_status(&split)? == SplitStatus::Completed;
         let buff_ids: Vec<i64> = participants.iter().map(|p| p.user_id).collect();
         let buffs = crate::buffs::for_split(db, &split, &buff_ids).await?;
         let base_weights: Vec<(i64, Decimal)> =
             participants.iter().map(|p| (p.user_id, p.weight)).collect();
-        let effective: std::collections::HashMap<i64, Decimal> =
-            crate::buffs::effective_weights(&base_weights, &buffs)
+        // Shares with and without buffs, rounded exactly like the payout. While the split is open
+        // the net is not stored yet, so the buff effect uses the net completing it would pay.
+        let preview_net = net_value.unwrap_or_else(|| {
+            calculate_net_value(
+                split.estimated_market_value,
+                split.market_tax,
+                split.fee,
+                split.repair_value,
+                split.bags_value,
+            )
+        });
+        let shares: std::collections::HashMap<i64, crate::buffs::BuffedShare> =
+            crate::buffs::buffed_shares(preview_net, &base_weights, &buffs)
                 .into_iter()
+                .map(|share| (share.user_id, share))
                 .collect();
-        let total_effective: Decimal = effective.values().copied().sum();
 
         // Once completed, the authoritative share is the net of every ledger row for this split
         // (original credits plus later amendment deltas). Status prefers still-open rows.
@@ -1347,26 +1385,19 @@ impl SplitService {
                 .cloned()
                 .unwrap_or_else(|| "Unknown".to_string());
             let credit = generated_credits.get(&p.user_id);
-            let effective_weight = effective.get(&p.user_id).copied().unwrap_or(p.weight);
+            let computed = shares.get(&p.user_id).copied();
+            let effective_weight = computed.map_or(p.weight, |share| share.effective_weight);
+            // Credits are authoritative once paid; a stored net without credits (legacy rows)
+            // falls back to the payout formula. Open splits leave the amount to the client.
             let share_amount = credit.map(|(amount, _)| *amount).or_else(|| {
-                net_value.map(|net| {
-                    if total_effective == Decimal::ZERO {
-                        Decimal::ZERO
-                    } else {
-                        (net * effective_weight / total_effective).round_dp(2)
-                    }
-                })
+                net_value.and_then(|_| computed.map(|share| share.share))
             });
-            // What the participant would get with the same weight and no buffs on anyone.
-            let base_share = net_value.map(|net| {
-                if total_weight == Decimal::ZERO {
-                    Decimal::ZERO
-                } else {
-                    (net * p.weight / total_weight).round_dp(2)
+            // Share minus what the participant would get with no buffs on anyone; on an open
+            // split both come from the net completing it would pay.
+            let buff_delta = match computed {
+                Some(share) if !buffs.is_empty() && preview_net > Decimal::ZERO => {
+                    Some(share_amount.unwrap_or(share.share) - share.base_share)
                 }
-            });
-            let buff_delta = match (share_amount, base_share) {
-                (Some(share), Some(base)) if !buffs.is_empty() => Some(share - base),
                 _ => None,
             };
             views.push(SplitParticipantView {
@@ -1389,6 +1420,94 @@ impl SplitService {
             summary,
             participants: views,
             bags,
+        })
+    }
+
+    /// What [`Self::create_split`] followed by [`Self::complete_split`] would pay for `req`, now:
+    /// the fee and market tax the split would store, the net, and every participant's share with
+    /// their live split buffs (Caller's Cut for the caller of the linked event included). It uses
+    /// the same fee resolution, buff resolution and share rounding as the payout, so the create
+    /// page shows exactly what will be credited. Nothing is written.
+    ///
+    /// `fees_editable` is echoed back for the client; the caller strips the request's fees first
+    /// when it is false.
+    ///
+    /// # Errors
+    ///
+    /// * Returns `AppError::Validation` for a non-positive weight, a duplicate user id, negative
+    ///   amounts, or a fee or market tax outside 0–100.
+    /// * Returns `AppError::NotFound` for an unknown tab or event.
+    pub async fn preview_split(
+        &self,
+        db: &DatabaseConnection,
+        req: &CreateSplitRequest,
+        fees_editable: bool,
+    ) -> Result<super::models::SplitPreview, AppError> {
+        validate_event_link(db, req.event_id).await?;
+        let tab = match req.island_tab_id {
+            Some(tab_id) => Some(require_island_tab(db, tab_id).await?),
+            None => None,
+        };
+        let (fee, market_tax) =
+            resolve_new_split_fees(db, req.fee, req.market_tax, tab.as_ref()).await?;
+        if req.estimated_market_value < Decimal::ZERO {
+            return Err(AppError::Validation(
+                "estimated market value must not be negative".to_string(),
+            ));
+        }
+        if req.repair_value < Decimal::ZERO {
+            return Err(AppError::Validation(
+                "repair value must not be negative".to_string(),
+            ));
+        }
+        let bags = resolve_bag_amounts(&req.bags, req.bags_value)?;
+        if req.participants.iter().any(|p| p.weight <= Decimal::ZERO) {
+            return Err(AppError::Validation("weight must be positive".to_string()));
+        }
+        let mut seen = HashSet::with_capacity(req.participants.len());
+        if !req.participants.iter().all(|p| seen.insert(p.user_id)) {
+            return Err(AppError::Validation(
+                "participants must not contain duplicate user ids".to_string(),
+            ));
+        }
+
+        let net_value = calculate_net_value(
+            req.estimated_market_value,
+            market_tax,
+            fee,
+            req.repair_value,
+            sum_bags(&bags),
+        )
+        .max(Decimal::ZERO);
+        let weights: Vec<(i64, Decimal)> = req
+            .participants
+            .iter()
+            .map(|p| (p.user_id, p.weight))
+            .collect();
+        let user_ids: Vec<i64> = weights.iter().map(|(user_id, _)| *user_id).collect();
+        let buffs = crate::buffs::live_for_event(db, req.event_id, &user_ids).await?;
+        let weight_by_user: HashMap<i64, Decimal> = weights.iter().copied().collect();
+        let participants = crate::buffs::buffed_shares(net_value, &weights, &buffs)
+            .into_iter()
+            .map(|share| super::models::SplitPreviewParticipant {
+                user_id: share.user_id,
+                weight: weight_by_user
+                    .get(&share.user_id)
+                    .copied()
+                    .unwrap_or(Decimal::ZERO),
+                effective_weight: share.effective_weight,
+                buffs: crate::buffs::views(&buffs, share.user_id),
+                share_amount: share.share,
+                buff_delta: (!buffs.is_empty() && net_value > Decimal::ZERO)
+                    .then(|| share.share - share.base_share),
+            })
+            .collect();
+        Ok(super::models::SplitPreview {
+            fee,
+            market_tax,
+            net_value,
+            fees_editable,
+            participants,
         })
     }
 
@@ -1438,23 +1557,8 @@ impl SplitService {
             Some(tab_id) => Some(require_island_tab(db, tab_id).await?),
             None => None,
         };
-        let (fee, market_tax) = match (req.fee, req.market_tax) {
-            (Some(fee), Some(market_tax)) => (fee, market_tax),
-            (fee, market_tax) => {
-                let (default_fee, default_tax) = guild_split_defaults(db).await?;
-                // A split stored in a tab pays the fee of the tab's location kind.
-                let location_fee = match &tab {
-                    Some(tab) if fee.is_none() => fee_for_tab(db, tab).await?,
-                    _ => default_fee,
-                };
-                (
-                    fee.unwrap_or(location_fee),
-                    market_tax.unwrap_or(default_tax),
-                )
-            }
-        };
-        validate_fee(fee)?;
-        validate_market_tax(market_tax)?;
+        let (fee, market_tax) =
+            resolve_new_split_fees(db, req.fee, req.market_tax, tab.as_ref()).await?;
         if req.estimated_market_value < Decimal::ZERO {
             return Err(AppError::Validation(
                 "estimated market value must not be negative".to_string(),
@@ -6145,5 +6249,177 @@ mod tests {
             .unwrap();
 
         assert!(!split_row(&db, archived).await.needs_resync);
+    }
+
+    /// Caller's Cut at +1%: the preview the create page shows, the open split's detail and the
+    /// credits written on completion all agree to the cent, and the total stays the net.
+    #[tokio::test]
+    async fn callers_cut_of_one_percent_is_paid_as_previewed() {
+        let db = seed_db().await;
+        db.execute_unprepared(
+            "UPDATE buff_definitions SET value_percent = 1 WHERE key = 'callers_cut'",
+        )
+        .await
+        .unwrap();
+        let caller = insert_user(&db, "caller", "caller@example.com").await;
+        let mut others = Vec::new();
+        for index in 0..4 {
+            others.push(
+                insert_user(
+                    &db,
+                    &format!("member{index}"),
+                    &format!("member{index}@example.com"),
+                )
+                .await,
+            );
+        }
+        let event = event_with_signup(&db, caller, "cut", "stopped", others[0]).await;
+        let tab_id = seed_tab(&db).await;
+        let roster: Vec<UpsertParticipantRequest> = std::iter::once(caller)
+            .chain(others.iter().copied())
+            .map(|user_id| UpsertParticipantRequest {
+                user_id,
+                weight: Decimal::from(100),
+            })
+            .collect();
+        let mut req = located(request("1000000.00", "0.00", "0.00", roster), tab_id);
+        req.event_id = Some(event);
+        let service = SplitService::new();
+
+        let preview = service.preview_split(&db, &req, true).await.unwrap();
+        assert_eq!(preview.net_value, Decimal::from(1_000_000));
+        let previewed: HashMap<i64, Decimal> = preview
+            .participants
+            .iter()
+            .map(|p| (p.user_id, p.share_amount))
+            .collect();
+        let caller_row = preview
+            .participants
+            .iter()
+            .find(|p| p.user_id == caller)
+            .expect("caller in preview");
+        assert_eq!(caller_row.effective_weight, Decimal::from(101));
+        assert_eq!(caller_row.buffs.len(), 1);
+        assert_eq!(caller_row.buffs[0].percent, Decimal::ONE);
+        assert_eq!(
+            caller_row.share_amount,
+            "201596.81".parse::<Decimal>().unwrap()
+        );
+        assert!(caller_row.buff_delta.expect("buff delta") > Decimal::ZERO);
+        assert_eq!(
+            previewed.values().copied().sum::<Decimal>(),
+            preview.net_value
+        );
+
+        let created = service.create_split(&db, caller, req).await.unwrap();
+        let open = service.get_split(&db, created.summary.id).await.unwrap();
+        for participant in &open.participants {
+            let expected = preview
+                .participants
+                .iter()
+                .find(|p| p.user_id == participant.user_id)
+                .expect("participant previewed");
+            assert_eq!(participant.effective_weight, expected.effective_weight);
+            assert_eq!(participant.buff_delta, expected.buff_delta);
+        }
+
+        service
+            .complete_split(&db, created.summary.id, caller)
+            .await
+            .unwrap();
+        let credits = TransactionEntity::find()
+            .filter(TransactionColumn::SplitId.eq(created.summary.id))
+            .all(&db)
+            .await
+            .unwrap();
+        assert_eq!(credits.len(), 5);
+        for credit in &credits {
+            assert_eq!(
+                Some(&credit.amount),
+                previewed.get(&credit.to_user_id),
+                "credit for user {} differs from the preview",
+                credit.to_user_id
+            );
+        }
+        let paid: Decimal = credits.iter().map(|credit| credit.amount).sum();
+        assert_eq!(paid, Decimal::from(1_000_000), "no silver lost to rounding");
+
+        let detail = service.get_split(&db, created.summary.id).await.unwrap();
+        let frozen = detail
+            .participants
+            .iter()
+            .find(|p| p.user_id == caller)
+            .expect("caller in detail");
+        assert_eq!(frozen.effective_weight, Decimal::from(101));
+        assert_eq!(frozen.share_amount, Some(caller_row.share_amount));
+        assert_eq!(frozen.buff_delta, caller_row.buff_delta);
+    }
+
+    /// Without `splits.fees.edit` the routes drop the typed fee and market tax, so the split
+    /// takes the guild settings; with it the typed values are kept.
+    #[tokio::test]
+    async fn fee_overrides_need_the_fee_permission() {
+        let db = seed_db().await;
+        let creator = insert_user(&db, "creator", "creator@example.com").await;
+        let tab_id = seed_tab(&db).await;
+        let tab = require_island_tab(&db, tab_id).await.unwrap();
+        let expected_fee = fee_for_tab(&db, &tab).await.unwrap();
+        let (_, expected_tax) = guild_split_defaults(&db).await.unwrap();
+        let mut req = located(
+            request(
+                "1000.00",
+                "0.00",
+                "0.00",
+                vec![UpsertParticipantRequest {
+                    user_id: creator,
+                    weight: Decimal::from(100),
+                }],
+            ),
+            tab_id,
+        );
+        req.fee = Some(Decimal::from(50));
+        req.market_tax = Some(Decimal::from(40));
+        let service = SplitService::new();
+
+        let denied = service
+            .preview_split(&db, &req.clone().with_fee_policy(false), false)
+            .await
+            .unwrap();
+        assert_eq!(denied.fee, expected_fee);
+        assert_eq!(denied.market_tax, expected_tax);
+        assert!(!denied.fees_editable);
+
+        let allowed = service
+            .preview_split(&db, &req.clone().with_fee_policy(true), true)
+            .await
+            .unwrap();
+        assert_eq!(allowed.fee, Decimal::from(50));
+        assert_eq!(allowed.market_tax, Decimal::from(40));
+
+        let created = service
+            .create_split(&db, creator, req.clone().with_fee_policy(false))
+            .await
+            .unwrap();
+        assert_eq!(created.summary.fee, expected_fee);
+        assert_eq!(created.summary.market_tax, expected_tax);
+
+        let update = UpdateSplitRequest {
+            estimated_market_value: None,
+            fee: Some(Decimal::from(70)),
+            market_tax: Some(Decimal::from(70)),
+            repair_value: None,
+            bags_value: None,
+            bags: None,
+            note: None,
+            event_id: None,
+            island_tab_id: None,
+            participants: None,
+        };
+        let updated = service
+            .update_split(&db, created.summary.id, update.with_fee_policy(false))
+            .await
+            .unwrap();
+        assert_eq!(updated.summary.fee, expected_fee);
+        assert_eq!(updated.summary.market_tax, expected_tax);
     }
 }
