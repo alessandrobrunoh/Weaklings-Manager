@@ -13,12 +13,11 @@ import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { buildTrendChart } from './intel-charts';
 import { IntelFormat } from './intel-format';
 import { IntelPatterns } from './intel-patterns';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
+import { IntelStats, type IntelStatItem } from './intel-stats';
 import { OutcomeChip } from './outcome-chip';
 
 type Direction = 'up' | 'down' | 'neutral';
@@ -52,35 +51,29 @@ const MIN_DECIDED_FOR_RATE = 3;
 @Component({
   selector: 'app-intel-overview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    Chart,
-    EmptyState,
-    ErrorState,
-    Icon,
-    IntelPeriod,
-    Loading,
-    OutcomeChip,
-    IntelPatterns,
-    PageStack,
-    RouterLink,
-    SummaryBand,
-  ],
+  imports: [Chart, EmptyState, ErrorState, Icon, IntelPeriod, IntelStats, Loading, OutcomeChip, IntelPatterns, RouterLink],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <app-page-stack>
-      <app-intel-period />
+    <div class="i-page">
+      <div class="i-toolbar">
+        <app-intel-period />
+        @if (periodText()) {
+          <p class="i-note i-note--small">{{ periodText() }}</p>
+        }
+      </div>
 
       @if (data(); as d) {
-        <div [attr.aria-busy]="loading()" [class.opacity-60]="loading()">
-          <p class="mb-3 text-xs" style="color: var(--color-text-secondary)">{{ periodText() }}</p>
-
+        <div class="i-page" [attr.aria-busy]="loading()" [class.i-busy]="loading()">
           @if (d.current.fights === 0) {
             <app-empty-state icon="swords" [message]="t('intel.ov.empty')" [hint]="t('intel.ov.emptyHint')" />
           } @else {
-            <app-summary-band [ariaLabel]="t('intel.ov.kpisAria')" [items]="summary()" />
+            <app-intel-stats [ariaLabel]="t('intel.ov.kpisAria')" [items]="stats()" />
 
-            <div class="mt-4 grid gap-4 lg:grid-cols-3">
-              <section class="card p-4 lg:col-span-2" aria-labelledby="intel-ov-trend">
-                <h2 class="eyebrow mb-2" id="intel-ov-trend">{{ t('intel.ov.trend') }}</h2>
+            <div class="i-grid i-grid--3">
+              <section class="i-card i-span-2" aria-labelledby="intel-ov-trend">
+                <div class="i-card__head">
+                  <h2 class="i-card__title" id="intel-ov-trend">{{ t('intel.ov.trend') }}</h2>
+                </div>
                 @if (trend(); as chart) {
                   <app-chart
                     [option]="chart.option"
@@ -93,31 +86,30 @@ const MIN_DECIDED_FOR_RATE = 3;
                 }
               </section>
 
-              <section class="card p-4" aria-labelledby="intel-ov-changes">
-                <h2 class="eyebrow" id="intel-ov-changes">{{ t('intel.ov.changes') }}</h2>
-                <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ov.changesHint') }}</p>
+              <section class="i-card" aria-labelledby="intel-ov-changes">
+                <div class="i-card__head">
+                  <div>
+                    <h2 class="i-card__title" id="intel-ov-changes">{{ t('intel.ov.changes') }}</h2>
+                    <p class="i-card__hint">{{ t('intel.ov.changesHint') }}</p>
+                  </div>
+                </div>
                 @if (d.previous === null) {
-                  <p class="mt-3 text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ov.changesNoPrevious') }}</p>
+                  <p class="i-empty">{{ t('intel.ov.changesNoPrevious') }}</p>
                 } @else if (changes().length === 0) {
-                  <p class="mt-3 text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ov.changesNone') }}</p>
+                  <p class="i-empty">{{ t('intel.ov.changesNone') }}</p>
                 } @else {
-                  <ul class="mt-3 divide-y" style="border-color: var(--color-border)">
+                  <ul class="i-rows">
                     @for (change of changes(); track change.id) {
-                      <li class="flex items-start justify-between gap-3 py-2 first:pt-0">
-                        <div class="min-w-0">
-                          <p class="text-sm font-medium">{{ change.label }}</p>
-                          <p class="mono text-xs" style="color: var(--color-text-secondary)">
-                            {{ change.from }} → {{ change.to }}
-                          </p>
+                      <li class="i-row">
+                        <div class="i-row__main">
+                          <span class="i-row__title">{{ change.label }}</span>
+                          <span class="i-row__meta">{{ change.from }} → {{ change.to }}</span>
                         </div>
-                        <p
-                          class="mono flex shrink-0 items-center gap-1 text-sm font-medium"
-                          [style.color]="toneColor(change.tone)"
-                        >
+                        <span class="i-row__value inline-flex items-center gap-1" [style.color]="toneColor(change.tone)">
                           <app-icon [name]="change.moved === 'up' ? 'chevron-up' : 'chevron-down'" size="0.875rem" />
                           <span class="sr-only">{{ change.moved === 'up' ? t('intel.ov.up') : t('intel.ov.down') }}</span>
                           {{ change.delta }}
-                        </p>
+                        </span>
                       </li>
                     }
                   </ul>
@@ -126,75 +118,77 @@ const MIN_DECIDED_FOR_RATE = 3;
             </div>
 
             <app-intel-patterns
-              class="mt-4 block"
               [cells]="d.rhythm ?? []"
               [factors]="d.win_factors ?? []"
               [sessions]="d.sessions ?? []"
               [sessionCount]="d.session_count ?? 0"
             />
 
-            <section class="card mt-4 p-4" aria-labelledby="intel-ov-recent">
-              <div class="mb-2 flex items-center justify-between gap-3">
-                <h2 class="eyebrow" id="intel-ov-recent">{{ t('intel.ov.recent') }}</h2>
-                <a class="text-xs no-underline hover:underline" style="color: var(--color-primary)" routerLink="/battles">
+            <section class="i-section" aria-labelledby="intel-ov-recent">
+              <div class="i-section__head">
+                <h2 class="i-section__title" id="intel-ov-recent">{{ t('intel.ov.recent') }}</h2>
+                <a class="i-more" routerLink="/battles">
                   {{ t('intel.ov.allFights') }}
+                  <app-icon name="arrow-right" size="1rem" />
                 </a>
               </div>
-              <div class="overflow-x-auto">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{{ t('common.date') }}</th>
-                      <th scope="col">{{ t('intel.col.opponent') }}</th>
-                      <th scope="col">{{ t('intel.col.outcome') }}</th>
-                      <th scope="col">{{ t('intel.col.comp') }}</th>
-                      <th scope="col" class="text-right">{{ t('intel.col.players') }}</th>
-                      <th scope="col" class="text-right">{{ t('intel.kd') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (fight of d.recent_fights; track fight.fight_id) {
+              <div class="i-card">
+                <div class="i-table">
+                  <table class="table">
+                    <thead>
                       <tr>
-                        <td>
-                          <a class="no-underline hover:underline" style="color: var(--color-text)" [routerLink]="['/fights', fight.fight_id]">
-                            {{ fmt.dateTime(fight.started_at) }}
-                          </a>
-                        </td>
-                        <td>{{ fight.opponent ?? t('intel.unknownOpponent') }}</td>
-                        <td><app-outcome-chip [outcome]="fight.outcome" /></td>
-                        <td>{{ fight.comp_name ?? '—' }}</td>
-                        <td class="mono text-right">{{ fmt.int(fight.our_players) }}</td>
-                        <td class="mono text-right">{{ fmt.ratio(fight.kd_ratio) }}</td>
+                        <th scope="col">{{ t('common.date') }}</th>
+                        <th scope="col">{{ t('intel.col.opponent') }}</th>
+                        <th scope="col">{{ t('intel.col.outcome') }}</th>
+                        <th scope="col">{{ t('intel.col.comp') }}</th>
+                        <th scope="col" class="i-num">{{ t('intel.col.players') }}</th>
+                        <th scope="col" class="i-num">{{ t('intel.kd') }}</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      @for (fight of d.recent_fights; track fight.fight_id) {
+                        <tr>
+                          <td class="whitespace-nowrap">
+                            <a class="i-link" [routerLink]="['/fights', fight.fight_id]">{{ fmt.dateTime(fight.started_at) }}</a>
+                          </td>
+                          <td>{{ fight.opponent ?? t('intel.unknownOpponent') }}</td>
+                          <td><app-outcome-chip [outcome]="fight.outcome" /></td>
+                          <td class="i-muted">{{ fight.comp_name ?? '—' }}</td>
+                          <td class="i-num">{{ fmt.int(fight.our_players) }}</td>
+                          <td class="i-num">{{ fmt.ratio(fight.kd_ratio) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </section>
 
-            <div class="mt-4 grid gap-4 lg:grid-cols-2">
-              <section class="card p-4" aria-labelledby="intel-ov-opponents">
-                <h2 class="eyebrow mb-2" id="intel-ov-opponents">{{ t('intel.ov.topOpponents') }}</h2>
+            <div class="i-grid i-grid--2">
+              <section class="i-card" aria-labelledby="intel-ov-opponents">
+                <div class="i-card__head">
+                  <h2 class="i-card__title" id="intel-ov-opponents">{{ t('intel.ov.topOpponents') }}</h2>
+                </div>
                 @if (d.top_opponents.length === 0) {
-                  <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ov.noOpponents') }}</p>
+                  <p class="i-empty">{{ t('intel.ov.noOpponents') }}</p>
                 } @else {
-                  <div class="overflow-x-auto">
+                  <div class="i-table">
                     <table class="table">
                       <thead>
                         <tr>
                           <th scope="col">{{ t('intel.col.opponent') }}</th>
-                          <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
-                          <th scope="col" class="text-right">{{ t('intel.col.record') }}</th>
-                          <th scope="col" class="text-right">{{ t('intel.winRate') }}</th>
+                          <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                          <th scope="col" class="i-num">{{ t('intel.col.record') }}</th>
+                          <th scope="col" class="i-num">{{ t('intel.winRate') }}</th>
                         </tr>
                       </thead>
                       <tbody>
                         @for (row of d.top_opponents; track row.opponent) {
                           <tr>
-                            <td>{{ row.opponent }}</td>
-                            <td class="mono text-right">{{ fmt.int(row.fights) }}</td>
-                            <td class="mono whitespace-nowrap text-right">{{ row.wins }} / {{ row.losses }} / {{ row.draws }}</td>
-                            <td class="mono text-right">{{ fmt.pct(row.win_rate) }}</td>
+                            <th scope="row">{{ row.opponent }}</th>
+                            <td class="i-num">{{ fmt.int(row.fights) }}</td>
+                            <td class="i-num i-muted">{{ row.wins }} / {{ row.losses }} / {{ row.draws }}</td>
+                            <td class="i-num">{{ fmt.pct(row.win_rate) }}</td>
                           </tr>
                         }
                       </tbody>
@@ -203,16 +197,21 @@ const MIN_DECIDED_FOR_RATE = 3;
                 }
               </section>
 
-              <section class="card p-4" aria-labelledby="intel-ov-coverage">
-                <h2 class="eyebrow mb-2" id="intel-ov-coverage">{{ t('intel.ov.coverage') }}</h2>
+              <section class="i-card" aria-labelledby="intel-ov-coverage">
+                <div class="i-card__head">
+                  <h2 class="i-card__title" id="intel-ov-coverage">{{ t('intel.ov.coverage') }}</h2>
+                </div>
                 @if (coverageNotes().length === 0) {
-                  <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ov.coverageOk') }}</p>
+                  <p class="i-callout i-callout--success">
+                    <app-icon name="check" size="1rem" class="mt-0.5 shrink-0 i-good" />
+                    <span>{{ t('intel.ov.coverageOk') }}</span>
+                  </p>
                 } @else {
-                  <ul class="space-y-2 text-sm" style="color: var(--color-text-secondary)">
+                  <ul class="i-rows">
                     @for (note of coverageNotes(); track note) {
-                      <li class="flex items-start gap-2">
-                        <app-icon name="info" size="0.875rem" class="mt-0.5 shrink-0" />
-                        <span>{{ note }}</span>
+                      <li class="i-row i-row--start">
+                        <app-icon name="info" size="1rem" class="shrink-0 i-faint" />
+                        <span class="i-row__meta">{{ note }}</span>
                       </li>
                     }
                   </ul>
@@ -226,7 +225,7 @@ const MIN_DECIDED_FOR_RATE = 3;
       } @else {
         <app-loading [label]="t('common.loading')" />
       }
-    </app-page-stack>
+    </div>
   `,
 })
 export class IntelOverviewPage {
@@ -270,6 +269,7 @@ export class IntelOverviewPage {
       sub?: string;
       delta?: string;
       direction: Direction;
+      moved?: 'up' | 'down' | 'flat';
     }[] = [
       {
         id: 'fights',
@@ -331,14 +331,15 @@ export class IntelOverviewPage {
     return list;
   });
 
-  /** The KPIs as one summary band; the change against the previous period rides in the hint. */
-  protected readonly summary = computed<readonly SummaryItem[]>(() =>
+  /** The KPIs as stat cards; the change against the previous period rides under the figure. */
+  protected readonly stats = computed<readonly IntelStatItem[]>(() =>
     this.kpis().map((kpi) => ({
       label: kpi.label,
       value: kpi.value,
-      hint: [kpi.sub, kpi.delta ? this.t('intel.ov.vsPrevious', { delta: kpi.delta }) : undefined]
-        .filter(Boolean)
-        .join(' · '),
+      hint: kpi.sub,
+      delta: kpi.delta ? this.t('intel.ov.vsPrevious', { delta: kpi.delta }) : undefined,
+      direction: kpi.direction,
+      moved: kpi.moved,
     })),
   );
 
@@ -430,8 +431,9 @@ export class IntelOverviewPage {
   }
 
   /**
-   * Delta chip for a KPI. `higherIsBetter` decides whether a rise reads as good news; when it
-   * is false the chip stays neutral, since more fights or bigger fights are facts, not verdicts.
+   * Delta for a KPI. `higherIsBetter` decides whether a rise reads as good news; when it is false
+   * the delta stays neutral (grey), since more fights or bigger fights are facts, not verdicts.
+   * `moved` always says which way the number went, for the arrow.
    */
   private deltaOf(
     previous: IntelTotals | null,
@@ -439,7 +441,7 @@ export class IntelOverviewPage {
     pick: (totals: IntelTotals) => number | null,
     format: (diff: number) => string,
     higherIsBetter: boolean,
-  ): { delta?: string; direction: Direction } {
+  ): { delta?: string; direction: Direction; moved?: 'up' | 'down' | 'flat' } {
     if (!previous || previous.fights === 0) {
       return { direction: 'neutral' };
     }
@@ -450,12 +452,13 @@ export class IntelOverviewPage {
     }
     const diff = b - a;
     if (Math.abs(diff) < 1e-9) {
-      return { delta: format(0), direction: 'neutral' };
+      return { delta: format(0), direction: 'neutral', moved: 'flat' };
     }
+    const moved = diff > 0 ? 'up' : 'down';
     if (!higherIsBetter) {
-      return { delta: format(diff), direction: 'neutral' };
+      return { delta: format(diff), direction: 'neutral', moved };
     }
-    return { delta: format(diff), direction: diff > 0 ? 'up' : 'down' };
+    return { delta: format(diff), direction: moved, moved };
   }
 
   private collectChanges(previous: IntelTotals, current: IntelTotals): Change[] {

@@ -29,6 +29,7 @@ const SCOUT_PAGE_LIMIT = 25;
   selector: 'app-scout-library',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DataTable, DataTableCell, StatusChip],
+  styleUrls: ['./intel-ui.css'],
   template: `
     <app-data-table
       [columns]="columns()"
@@ -49,37 +50,44 @@ const SCOUT_PAGE_LIMIT = 25;
       (pageChange)="onPageChange($event)"
     >
       <ng-template dataTableCell="opponent" let-row>
-        <span class="font-medium">{{ row.opponent_guild_name }}</span>
+        <span class="font-semibold">{{ row.opponent_guild_name }}</span>
       </ng-template>
       <ng-template dataTableCell="name" let-row>
-        <span class="text-sm" style="color: var(--color-text-secondary)">{{ row.name }}</span>
+        <span class="i-muted">{{ row.name }}</span>
       </ng-template>
       <ng-template dataTableCell="category" let-row>
         <app-status-chip [value]="row.category" />
       </ng-template>
+      <ng-template dataTableCell="players" let-row>
+        <span class="tabular-nums">{{ fmt.int(row.player_count) }}</span>
+      </ng-template>
       <ng-template dataTableCell="avg_ip" let-row>
-        <span class="mono">{{ fmt.int(row.avg_ip) }}</span>
+        <span class="tabular-nums">{{ fmt.int(row.avg_ip) }}</span>
       </ng-template>
       <ng-template dataTableCell="threat" let-row>
-        <span class="mono font-medium">{{ row.threat_score }}</span>
+        <span class="tabular-nums font-bold" [class.i-bad]="row.threat_score >= 70">{{ row.threat_score }}</span>
       </ng-template>
       <ng-template dataTableCell="battles" let-row>
-        <span class="mono">{{ row.source_battle_count }}</span>
+        <span class="tabular-nums">{{ row.source_battle_count }}</span>
       </ng-template>
       <ng-template dataTableCell="record" let-row>
         @let record = enemyRecord(row.id);
         @if (record) {
-          <span class="mono text-sm">{{ record.wins }} / {{ record.losses }}</span>
+          <span class="tabular-nums whitespace-nowrap">
+            <span class="i-good">{{ record.wins }}</span>
+            <span class="i-faint"> / </span>
+            <span class="i-bad">{{ record.losses }}</span>
+          </span>
         } @else {
-          <span class="text-sm" style="color: var(--color-text-secondary)">—</span>
+          <span class="i-faint">—</span>
         }
       </ng-template>
       <ng-template dataTableCell="saved_at" let-row>
-        <span class="text-sm" style="color: var(--color-text-secondary)">{{ fmt.date(row.saved_at) }}</span>
+        <span class="i-muted whitespace-nowrap">{{ fmt.date(row.saved_at) }}</span>
       </ng-template>
       <ng-template dataTableCell="coverage" let-row>
         @if (!row.full_weapon_coverage) {
-          <span class="chip chip--warning text-xs" [title]="t('intel.partialCoverageHint')">
+          <span class="chip chip--sm chip--warning tabular-nums" [title]="t('intel.partialCoverageHint')">
             {{ row.weapon_sample_size }}/{{ row.player_count }}
           </span>
         }

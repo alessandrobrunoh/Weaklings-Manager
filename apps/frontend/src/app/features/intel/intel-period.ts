@@ -113,34 +113,54 @@ export class IntelPeriodState {
   selector: 'app-intel-period',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Tabs],
+  styleUrls: ['./intel-ui.css'],
   styles: `
     :host {
-      display: block;
+      max-width: 100%;
+    }
+    .period {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 0.75rem 1rem;
+      min-width: 0;
+    }
+    .period__error {
+      margin: 0.5rem 0 0;
+      color: var(--color-error);
+      font-size: var(--ui-text-sm, 0.8125rem);
+      font-weight: 600;
     }
   `,
   template: `
-    <div class="flex flex-wrap items-end gap-x-4 gap-y-2" role="group" [attr.aria-label]="t('intel.period.label')">
+    <div class="period" role="group" [attr.aria-label]="t('intel.period.label')">
       <div class="min-w-0 max-w-full">
-        <app-tabs variant="segmented" [options]="options()" [active]="editingCustom() ? 'custom' : state.key()" (activeChange)="onSelect($event)" />
+        <app-tabs
+          variant="segmented"
+          [options]="options()"
+          [active]="editingCustom() ? 'custom' : state.key()"
+          [ariaLabel]="t('intel.period.label')"
+          (activeChange)="onSelect($event)"
+        />
       </div>
       @if (editingCustom()) {
-        <div class="flex flex-wrap items-end gap-2">
-          <label class="flex flex-col gap-1">
-            <span class="text-xs" style="color: var(--color-text-secondary)">{{ t('intel.period.from') }}</span>
+        <div class="i-filters">
+          <label class="i-field">
+            <span class="i-field__label">{{ t('intel.period.from') }}</span>
             <input class="input input--sm" type="date" [value]="draftFrom()" (input)="draftFrom.set(inputValue($event))" />
           </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs" style="color: var(--color-text-secondary)">{{ t('intel.period.to') }}</span>
+          <label class="i-field">
+            <span class="i-field__label">{{ t('intel.period.to') }}</span>
             <input class="input input--sm" type="date" [value]="draftTo()" (input)="draftTo.set(inputValue($event))" />
           </label>
-          <button type="button" class="btn btn--outline btn--sm" (click)="apply()">
+          <button type="button" class="btn btn--soft btn--sm" (click)="apply()">
             {{ t('intel.period.apply') }}
           </button>
         </div>
       }
     </div>
     @if (invalid()) {
-      <p class="mt-2 text-xs" role="alert" style="color: var(--color-error)">{{ t('intel.period.invalid') }}</p>
+      <p class="period__error" role="alert">{{ t('intel.period.invalid') }}</p>
     }
   `,
 })

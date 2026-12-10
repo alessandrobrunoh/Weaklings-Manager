@@ -22,8 +22,9 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { StatCard } from '../../shared/components/stat-card/stat-card';
+import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
+import { IntelStats, type IntelStatItem, dossierStats } from './intel-stats';
 
 /**
  * Dossier for one enemy player built from battle evidence.
@@ -41,21 +42,14 @@ import { StatCard } from '../../shared/components/stat-card/stat-card';
     EmptyState,
     ErrorState,
     Icon,
+    IntelStats,
     Loading,
     PageHeader,
-    PageStack,
+    RoleTag,
     RouterLink,
-    StatCard,
+    WeaponIcon,
   ],
-  styles: [`
-    :host { display: block; color: var(--color-text); }
-    :host ::ng-deep .rounded-xl, :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg, :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg, :host ::ng-deep .shadow-xl {
-      border-radius: var(--radius-cards);
-      box-shadow: none;
-    }
-  `],
+  styleUrls: ['./intel-ui.css'],
   template: `
     @if (loading()) {
       <app-loading />
@@ -65,108 +59,95 @@ import { StatCard } from '../../shared/components/stat-card/stat-card';
       <app-empty-state icon="alert" [message]="t('intel.opponents.player.notFound')" />
     } @else {
       @if (dossier(); as p) {
-        <a
-          class="mb-4 inline-flex items-center gap-1.5 text-sm no-underline text-[var(--color-text-secondary)]"
-          routerLink="/intel/opponents"
-        >
-          <app-icon name="chevron-right" size="0.9rem" class="rotate-180" />
+        <a class="i-back" routerLink="/intel/opponents">
+          <app-icon name="chevron-left" size="1rem" />
           {{ t('intel.opponents.back') }}
         </a>
 
         <app-page-header [title]="p.name" [subtitle]="subtitle(p)">
           @if (p.current_enemy_guild_id) {
-            <a class="chip chip--neutral no-underline" [routerLink]="['/intel/opponents/guilds', p.current_enemy_guild_id]">
+            <a class="btn btn--soft btn--sm" [routerLink]="['/intel/opponents/guilds', p.current_enemy_guild_id]">
+              <app-icon name="shield" size="0.875rem" />
               {{ p.current_enemy_guild_name }}
             </a>
           }
           @if (p.is_watchlisted) {
-            <span headerActions class="chip chip--warning">{{ t('intel.opponents.watchlisted') }}</span>
+            <span headerActions class="chip chip--warning">
+              <app-icon name="alert" size="0.875rem" />
+              {{ t('intel.opponents.watchlisted') }}
+            </span>
           }
         </app-page-header>
 
-        <app-page-stack>
-          <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <app-stat-card [label]="t('intel.opponents.battlesFought')" [value]="p.battles_fought" />
-            <app-stat-card
-              [label]="t('intel.opponents.ourKills')"
-              [value]="p.our_kills"
-              tone="success"
-            />
-            <app-stat-card
-              [label]="t('intel.opponents.theirKills')"
-              [value]="p.their_kills"
-              tone="danger"
-            />
-            <app-stat-card
-              [label]="t('intel.kd')"
-              [value]="kdRatio(p)"
-              [tone]="p.our_kills >= p.their_kills ? 'success' : 'danger'"
-            />
-          </div>
+        <div class="i-page">
+          <app-intel-stats [items]="stats(p)" />
 
           @if (p.notes) {
-            <section class="card p-4">
-              <h2 class="eyebrow mb-2">{{ t('intel.detail.notes') }}</h2>
-              <p class="whitespace-pre-wrap text-sm text-[var(--color-text-secondary)]">{{ p.notes }}</p>
+            <section class="i-card" aria-labelledby="intel-ep-notes">
+              <div class="i-card__head">
+                <h2 class="i-card__title" id="intel-ep-notes">{{ t('intel.detail.notes') }}</h2>
+              </div>
+              <p class="i-note whitespace-pre-wrap">{{ p.notes }}</p>
             </section>
           }
 
-          <section class="card overflow-x-auto">
-            <h2 class="eyebrow p-4 pb-0">{{ t('intel.opponents.player.battleHistory') }}</h2>
-            @if (p.battles.length === 0) {
-              <p class="p-4 text-sm text-[var(--color-text-secondary)]">
-                {{ t('intel.opponents.player.battleHistoryEmpty') }}
-              </p>
-            } @else {
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>{{ t('common.date') }}</th>
-                    <th>{{ t('common.role') }}</th>
-                    <th>{{ t('intel.opponents.weapon') }}</th>
-                    <th class="text-right">{{ t('intel.detail.itemPower') }}</th>
-                    <th class="text-right">{{ t('intel.opponents.ourKills') }}</th>
-                    <th class="text-right">{{ t('intel.opponents.theirKills') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (battle of p.battles; track battle.battle_id + battle.occurred_at) {
-                    <tr>
-                      <td>
-                        <a
-                          class="mono text-sm no-underline hover:underline"
-                          style="color: var(--color-text)"
-                          [routerLink]="['/battles', battle.battle_id]"
-                        >
-                          {{ battle.occurred_at | date: 'short' }}
-                        </a>
-                      </td>
-                      <td>
-                        @if (battle.role) {
-                          <span class="chip chip--neutral text-xs capitalize">{{ roleLabel(battle.role) }}</span>
-                        } @else {
-                          <span class="text-xs italic" style="color: var(--color-text-tertiary)">
-                            {{ t('intel.opponents.role.unobserved') }}
-                          </span>
-                        }
-                      </td>
-                      <td class="text-sm text-[var(--color-text-secondary)]">
-                        {{ prettyWeapon(battle.main_hand_item_id) }}
-                      </td>
-                      <td class="mono text-right">{{ battle.item_power | number: '1.0-0' }}</td>
-                      <td class="mono text-right" style="color: var(--color-success)">
-                        {{ battle.our_kills_on_them }}
-                      </td>
-                      <td class="mono text-right" style="color: var(--color-error)">
-                        {{ battle.their_kills_on_us }}
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
+          <section class="i-section" aria-labelledby="intel-ep-history">
+            <div class="i-section__head">
+              <h2 class="i-section__title" id="intel-ep-history">{{ t('intel.opponents.player.battleHistory') }}</h2>
+            </div>
+            <div class="i-card">
+              @if (p.battles.length === 0) {
+                <p class="i-empty">{{ t('intel.opponents.player.battleHistoryEmpty') }}</p>
+              } @else {
+                <div class="i-table">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ t('common.date') }}</th>
+                        <th scope="col">{{ t('common.role') }}</th>
+                        <th scope="col">{{ t('intel.opponents.weapon') }}</th>
+                        <th scope="col" class="i-num">{{ t('intel.detail.itemPower') }}</th>
+                        <th scope="col" class="i-num">{{ t('intel.opponents.ourKills') }}</th>
+                        <th scope="col" class="i-num">{{ t('intel.opponents.theirKills') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (battle of p.battles; track battle.battle_id + battle.occurred_at) {
+                        <tr>
+                          <td class="whitespace-nowrap">
+                            <a class="i-link" [routerLink]="['/battles', battle.battle_id]">{{ battle.occurred_at | date: 'short' }}</a>
+                          </td>
+                          <td>
+                            @if (battle.role && knownRole(battle.role)) {
+                              <app-role-tag [role]="observed(battle.role)" />
+                            } @else if (battle.role) {
+                              <span class="chip chip--sm">{{ roleLabel(battle.role) }}</span>
+                            } @else {
+                              <span class="i-faint text-xs italic">{{ t('intel.opponents.role.unobserved') }}</span>
+                            }
+                          </td>
+                          <td>
+                            @if (battle.main_hand_item_id) {
+                              <span class="i-weapon i-muted">
+                                <app-weapon-icon size="sm" [weaponKey]="battle.main_hand_item_id" [fallback]="prettyWeapon(battle.main_hand_item_id).charAt(0)" />
+                                {{ prettyWeapon(battle.main_hand_item_id) }}
+                              </span>
+                            } @else {
+                              <span class="i-faint">—</span>
+                            }
+                          </td>
+                          <td class="i-num">{{ battle.item_power | number: '1.0-0' }}</td>
+                          <td class="i-num i-good font-semibold">{{ battle.our_kills_on_them }}</td>
+                          <td class="i-num i-bad font-semibold">{{ battle.their_kills_on_us }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
           </section>
-        </app-page-stack>
+        </div>
       }
     }
   `,
@@ -206,6 +187,16 @@ export class EnemyPlayerDetailPage {
       return dossier.our_kills > 0 ? '∞' : '—';
     }
     return (dossier.our_kills / dossier.their_kills).toFixed(2);
+  }
+
+  protected stats(dossier: EnemyPlayerDossier): readonly IntelStatItem[] {
+    return dossierStats(this.t, dossier, this.kdRatio(dossier));
+  }
+
+  protected readonly observed = toObservedRole;
+
+  protected knownRole(role: string): boolean {
+    return toObservedRole(role) !== 'unknown';
   }
 
   protected roleLabel(role: string): string {

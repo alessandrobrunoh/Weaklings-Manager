@@ -7,10 +7,13 @@ import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Avatar } from '../../shared/components/avatar/avatar';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Icon } from '../../shared/components/icon/icon';
+import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { GuildOperations } from './guild-operations';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
@@ -69,25 +72,31 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
 @Component({
   selector: 'app-intel-players',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, GuildOperations, IntelPeriod, PageStack, RouterLink, Tabs],
+  imports: [Avatar, DataTable, DataTableCell, GuildOperations, Icon, IntelPeriod, RoleTag, RouterLink, Tabs, WeaponIcon],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <app-page-stack>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <app-intel-period />
-        <app-tabs
-          variant="segmented"
-          [options]="viewOptions()"
-          [active]="view()"
-          [ariaLabel]="t('intel.pl.viewAria')"
-          (activeChange)="setView($event)"
-        />
+    <div class="i-page">
+      <div class="flex flex-col gap-3">
+        <div class="i-toolbar">
+          <app-intel-period />
+          <app-tabs
+            variant="segmented"
+            [options]="viewOptions()"
+            [active]="view()"
+            [ariaLabel]="t('intel.pl.viewAria')"
+            (activeChange)="setView($event)"
+          />
+        </div>
+        <p class="i-note">
+          {{ view() === 'production' ? productionHint() : t('intel.pl.hint') }}
+        </p>
+        @if (data()?.scope === 'self') {
+          <p class="i-callout i-callout--info" role="note">
+            <app-icon name="info" size="1rem" class="mt-0.5 shrink-0" />
+            <span>{{ t('intel.pl.selfNote') }}</span>
+          </p>
+        }
       </div>
-      <p class="text-xs" style="color: var(--color-text-secondary)">
-        {{ view() === 'production' ? productionHint() : t('intel.pl.hint') }}
-      </p>
-      @if (data()?.scope === 'self') {
-        <p class="text-xs" role="note" style="color: var(--color-text-secondary)">{{ t('intel.pl.selfNote') }}</p>
-      }
 
       <app-data-table
         [columns]="columns()"
@@ -103,56 +112,60 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
         (rowClick)="open($event)"
       >
         <ng-template dataTableCell="member" let-row>
-          @if (canOpen(row)) {
-            <a
-              class="font-medium no-underline hover:underline"
-              style="color: var(--color-text)"
-              [routerLink]="['/intel/players', row.user_id]"
-              [queryParams]="period.queryParams()"
-              (click)="$event.stopPropagation()"
-            >
-              {{ row.username }}
-            </a>
-          } @else {
-            <span class="font-medium">{{ row.username }}</span>
-          }
-          @if (row.albion_name && row.albion_name !== row.username) {
-            <span class="ml-1 text-xs" style="color: var(--color-text-tertiary)">{{ row.albion_name }}</span>
-          } @else if (!row.linked) {
-            <span class="ml-1 text-xs" style="color: var(--color-text-tertiary)">{{ t('intel.notLinked') }}</span>
-          }
+          <span class="i-name">
+            <app-avatar size="sm" [userId]="row.user_id" [username]="row.username" />
+            <span class="i-name__text">
+              @if (canOpen(row)) {
+                <a
+                  class="i-link"
+                  [routerLink]="['/intel/players', row.user_id]"
+                  [queryParams]="period.queryParams()"
+                  (click)="$event.stopPropagation()"
+                >
+                  {{ row.username }}
+                </a>
+              } @else {
+                <span class="font-semibold">{{ row.username }}</span>
+              }
+              @if (row.albion_name && row.albion_name !== row.username) {
+                <span class="i-name__sub">{{ row.albion_name }}</span>
+              } @else if (!row.linked) {
+                <span class="i-name__sub">{{ t('intel.notLinked') }}</span>
+              }
+            </span>
+          </span>
         </ng-template>
         <ng-template dataTableCell="fights" let-row>
           @if (row.fights === 0) {
-            <span class="text-xs" style="color: var(--color-text-tertiary)">{{ t('intel.pl.noFights') }}</span>
+            <span class="i-faint text-xs">{{ t('intel.pl.noFights') }}</span>
           } @else {
-            <span class="mono">{{ fmt.int(row.fights) }}</span>
+            <span class="tabular-nums font-semibold">{{ fmt.int(row.fights) }}</span>
           }
         </ng-template>
         <ng-template dataTableCell="attendance" let-row>
-          <span class="mono">{{ fmt.pct(row.attendance_rate) }}</span>
+          <span class="tabular-nums font-semibold" [class.text-warning]="isLow(row.attendance_rate)">{{ fmt.pct(row.attendance_rate) }}</span>
         </ng-template>
         <ng-template dataTableCell="win_rate" let-row>
-          <span class="mono">{{ fmt.pct(row.win_rate) }}</span>
+          <span class="tabular-nums">{{ fmt.pct(row.win_rate) }}</span>
         </ng-template>
         <ng-template dataTableCell="kd" let-row>
-          <span class="mono">{{ fmt.ratio(row.kd_ratio) }}</span>
+          <span class="tabular-nums">{{ fmt.ratio(row.kd_ratio) }}</span>
         </ng-template>
         <ng-template dataTableCell="kills" let-row>
-          <span class="mono">{{ fmt.int(row.kills) }}</span>
+          <span class="tabular-nums">{{ fmt.int(row.kills) }}</span>
         </ng-template>
         <ng-template dataTableCell="deaths" let-row>
-          <span class="mono">{{ fmt.int(row.deaths) }}</span>
+          <span class="tabular-nums">{{ fmt.int(row.deaths) }}</span>
         </ng-template>
         <ng-template dataTableCell="kill_fame" let-row>
-          <span class="mono">{{ fmt.compact(row.kill_fame) }}</span>
+          <span class="tabular-nums">{{ fmt.compact(row.kill_fame) }}</span>
         </ng-template>
         <ng-template dataTableCell="build" let-row>
           @if (row.build_compliance.rate === null) {
-            <span class="text-xs" style="color: var(--color-text-tertiary)" [attr.title]="t('intel.pl.buildNone')">—</span>
+            <span class="i-faint" [attr.title]="t('intel.pl.buildNone')">—</span>
           } @else {
             <span
-              class="chip mono"
+              class="chip chip--sm tabular-nums"
               [class]="fmt.rateChip(row.build_compliance.rate)"
               [attr.title]="complianceTitle(row)"
             >
@@ -161,57 +174,75 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
           }
         </ng-template>
         <ng-template dataTableCell="survival" let-row>
-          <span class="mono">{{ fmt.pct(row.survival_rate) }}</span>
+          <span class="tabular-nums">{{ fmt.pct(row.survival_rate) }}</span>
         </ng-template>
         <ng-template dataTableCell="assists" let-row>
-          <span class="mono">{{ fmt.int(row.assists) }}</span>
+          <span class="tabular-nums">{{ fmt.int(row.assists) }}</span>
         </ng-template>
         <ng-template dataTableCell="damage" let-row>
-          <span class="mono">{{ row.damage_done > 0 ? fmt.compact(row.damage_done) : '—' }}</span>
+          <span class="tabular-nums">{{ row.damage_done > 0 ? fmt.compact(row.damage_done) : '—' }}</span>
         </ng-template>
         <ng-template dataTableCell="healing" let-row>
-          <span class="mono">{{ row.healing_done > 0 ? fmt.compact(row.healing_done) : '—' }}</span>
+          <span class="tabular-nums">{{ row.healing_done > 0 ? fmt.compact(row.healing_done) : '—' }}</span>
         </ng-template>
         <ng-template dataTableCell="ip" let-row>
-          <span class="mono">{{ fmt.int(row.avg_item_power) }}</span>
+          <span class="tabular-nums">{{ fmt.int(row.avg_item_power) }}</span>
         </ng-template>
         <ng-template dataTableCell="weapons" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ weaponsLabel(row) }}</span>
+          @if (row.weapons.length === 0) {
+            <span class="i-faint">—</span>
+          } @else {
+            <span class="i-weapons" [attr.title]="weaponsLabel(row)">
+              @for (weapon of row.weapons.slice(0, 3); track weapon.weapon) {
+                <app-weapon-icon size="sm" [weaponKey]="weapon.weapon" [fallback]="fmt.weapon(weapon.weapon).charAt(0)" />
+              }
+              <span class="sr-only">{{ weaponsLabel(row) }}</span>
+            </span>
+          }
         </ng-template>
         <ng-template dataTableCell="role" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ fmt.role(row.main_role) }}</span>
+          @if (row.main_role) {
+            <app-role-tag [role]="observed(row.main_role)" />
+          } @else {
+            <span class="i-faint">—</span>
+          }
         </ng-template>
         <ng-template dataTableCell="last_fight" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ fmt.date(row.last_fight_at) }}</span>
+          <span class="i-muted whitespace-nowrap">{{ fmt.date(row.last_fight_at) }}</span>
         </ng-template>
         <ng-template dataTableCell="pve" let-row>
-          <span class="mono">{{ lifetimeCell(row, 'pve') }}</span>
+          <span class="tabular-nums">{{ lifetimeCell(row, 'pve') }}</span>
         </ng-template>
         <ng-template dataTableCell="gathering" let-row>
-          <span class="mono">{{ lifetimeCell(row, 'gathering') }}</span>
+          <span class="tabular-nums">{{ lifetimeCell(row, 'gathering') }}</span>
         </ng-template>
         <ng-template dataTableCell="crafting" let-row>
-          <span class="mono">{{ lifetimeCell(row, 'crafting') }}</span>
+          <span class="tabular-nums">{{ lifetimeCell(row, 'crafting') }}</span>
         </ng-template>
         <ng-template dataTableCell="fishing" let-row>
-          <span class="mono">{{ lifetimeCell(row, 'fishing') }}</span>
+          <span class="tabular-nums">{{ lifetimeCell(row, 'fishing') }}</span>
         </ng-template>
         <ng-template dataTableCell="farming" let-row>
-          <span class="mono">{{ lifetimeCell(row, 'farming') }}</span>
-        </ng-template>        <ng-template dataTableCell="focus" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ focusLabel(row) }}</span>
+          <span class="tabular-nums">{{ lifetimeCell(row, 'farming') }}</span>
+        </ng-template>
+        <ng-template dataTableCell="focus" let-row>
+          <span class="i-muted">{{ focusLabel(row) }}</span>
         </ng-template>
       </app-data-table>
 
       @if ((data()?.unlinked_players?.length ?? 0) > 0) {
-        <section class="card p-4" aria-labelledby="intel-pl-unlinked">
-          <h2 class="eyebrow" id="intel-pl-unlinked">{{ t('intel.pl.unlinked') }}</h2>
-          <p class="mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.pl.unlinkedHint') }}</p>
-          <ul class="mt-3 flex flex-wrap gap-2">
+        <section class="i-card" aria-labelledby="intel-pl-unlinked">
+          <div class="i-card__head">
+            <div>
+              <h2 class="i-card__title" id="intel-pl-unlinked">{{ t('intel.pl.unlinked') }}</h2>
+              <p class="i-card__hint">{{ t('intel.pl.unlinkedHint') }}</p>
+            </div>
+          </div>
+          <ul class="i-chips">
             @for (player of data()!.unlinked_players; track player.name) {
-              <li class="chip chip--neutral">
-                {{ player.name }}
-                <span class="mono ml-1 opacity-80">{{ t('intel.pl.fightsCount', { n: player.fights }) }}</span>
+              <li class="chip">
+                <span class="text-[var(--color-text)]">{{ player.name }}</span>
+                <span class="tabular-nums">{{ t('intel.pl.fightsCount', { n: player.fights }) }}</span>
               </li>
             }
           </ul>
@@ -221,7 +252,7 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
       @if (showOperations() && data(); as d) {
         <app-guild-operations [period]="d.period" />
       }
-    </app-page-stack>
+    </div>
   `,
 })
 export class IntelPlayersPage {
@@ -239,6 +270,13 @@ export class IntelPlayersPage {
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
+
+  protected readonly observed = toObservedRole;
+
+  /** Attendance under half reads as a warning, like the design's show-up column. */
+  protected isLow(rate: number | null): boolean {
+    return rate !== null && rate < 50;
+  }
 
   protected readonly rows = computed<IntelRosterMember[]>(() =>
     [...(this.data()?.members ?? [])].sort(

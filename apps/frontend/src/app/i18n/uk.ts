@@ -2628,6 +2628,7 @@ export const uk: TranslationDict = {
   'intel.detail.roles': 'Ролі',
   'intel.detail.weapons': 'Зброя',
   'intel.detail.battles': 'Бойові джерела',
+  'intel.detail.battlesLinked': 'Пов’язано: {n}',
   'intel.detail.similar': 'Подібні склади ворога',
   'intel.detail.counters': 'Наші склади проти них',
   'intel.detail.recommended': 'Найкраща перевірена відповідь',

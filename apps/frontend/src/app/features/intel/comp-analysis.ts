@@ -11,6 +11,7 @@ import { chartChrome, roleColors } from '../../shared/components/chart/chart-the
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { OBSERVED_ROLES, RoleTag, roleLabelKey, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { buildRoleMixChart, type RoleMixRow } from './intel-charts';
 import { IntelFormat } from './intel-format';
 
@@ -39,16 +40,53 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
 @Component({
   selector: 'app-comp-analysis',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Chart, DataTable, DataTableCell, RoleTag],
+  imports: [Chart, DataTable, DataTableCell, RoleTag, WeaponIcon],
+  styleUrls: ['./intel-ui.css'],
+  host: { class: 'i-page' },
+  styles: `
+    .reference > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      list-style: none;
+      cursor: pointer;
+      border-radius: var(--radius-sm);
+    }
+    .reference > summary::-webkit-details-marker {
+      display: none;
+    }
+    .reference > summary::after {
+      content: '';
+      flex-shrink: 0;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-right: 2px solid var(--color-text-secondary);
+      border-bottom: 2px solid var(--color-text-secondary);
+      transform: rotate(45deg);
+      transition: transform 150ms ease;
+    }
+    .reference[open] > summary::after {
+      transform: rotate(-135deg);
+    }
+    .reference > summary:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 4px;
+    }
+  `,
   template: `
     @if (analysis(); as a) {
       @if (a.fights === 0) {
-        <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ca.none') }}</p>
+        <p class="i-empty">{{ t('intel.ca.none') }}</p>
       } @else {
-        <div class="grid gap-4 lg:grid-cols-2">
-          <section class="card p-4" aria-labelledby="intel-ca-size">
-            <h2 class="eyebrow" id="intel-ca-size">{{ t('intel.ca.bySize') }}</h2>
-            <p class="mb-2 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ca.bySizeHint') }}</p>
+        <div class="i-grid i-grid--2">
+          <section class="i-card" aria-labelledby="intel-ca-size">
+            <div class="i-card__head">
+              <div>
+                <h2 class="i-card__title" id="intel-ca-size">{{ t('intel.ca.bySize') }}</h2>
+                <p class="i-card__hint">{{ t('intel.ca.bySizeHint') }}</p>
+              </div>
+            </div>
             @if (sizeChart(); as chart) {
               <app-chart
                 [option]="chart.option"
@@ -60,9 +98,13 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
             }
           </section>
 
-          <section class="card p-4" aria-labelledby="intel-ca-sides">
-            <h2 class="eyebrow" id="intel-ca-sides">{{ t('intel.ca.sides') }}</h2>
-            <p class="mb-2 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ca.sidesHint') }}</p>
+          <section class="i-card" aria-labelledby="intel-ca-sides">
+            <div class="i-card__head">
+              <div>
+                <h2 class="i-card__title" id="intel-ca-sides">{{ t('intel.ca.sides') }}</h2>
+                <p class="i-card__hint">{{ t('intel.ca.sidesHint') }}</p>
+              </div>
+            </div>
             @if (sidesChart(); as chart) {
               <app-chart
                 [option]="chart.option"
@@ -74,118 +116,144 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
             }
           </section>
 
-          <section class="card p-4" aria-labelledby="intel-ca-healers">
-            <h2 class="eyebrow" id="intel-ca-healers">{{ t('intel.ca.healers') }}</h2>
-            <p class="mb-2 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ healerHint() }}</p>
-            <table class="table">
-              <thead>
-                <tr>
-                  <th scope="col">{{ t('intel.ca.healerShare') }}</th>
-                  <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
-                  <th scope="col" class="text-right">{{ t('intel.winRate') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (bucket of a.healer_share; track bucket.bucket) {
-                  <tr>
-                    <th scope="row" class="mono font-medium">{{ bucket.bucket }}%</th>
-                    <td class="mono text-right">{{ fmt.int(bucket.fights) }}</td>
-                    <td class="text-right">
-                      <span class="chip mono" [class]="fmt.rateChip(bucket.win_rate)">{{ fmt.pct(bucket.win_rate) }}</span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </section>
-
-          <section class="card p-4" aria-labelledby="intel-ca-deaths">
-            <h2 class="eyebrow" id="intel-ca-deaths">{{ t('intel.ca.roleDeaths') }}</h2>
-            <p class="mb-2 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ca.roleDeathsHint') }}</p>
-            <table class="table">
-              <thead>
-                <tr>
-                  <th scope="col">{{ t('fights.role') }}</th>
-                  <th scope="col" class="text-right">{{ t('intel.ca.appearances') }}</th>
-                  <th scope="col" class="text-right">{{ t('intel.col.deaths') }}</th>
-                  <th scope="col" class="text-right">{{ t('intel.ca.perAppearance') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of a.role_deaths; track row.role) {
-                  <tr>
-                    <th scope="row"><app-role-tag [role]="observed(row.role)" /></th>
-                    <td class="mono text-right">{{ fmt.int(row.appearances) }}</td>
-                    <td class="mono text-right">{{ fmt.int(row.deaths) }}</td>
-                    <td class="mono text-right">{{ fmt.dec(row.deaths_per_appearance, 2) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </section>
-
-          <section class="card p-4" aria-labelledby="intel-ca-our-weapons">
-            <h2 class="eyebrow" id="intel-ca-our-weapons">{{ t('intel.ca.ourWeapons') }}</h2>
-            <p class="mb-2 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ca.ourWeaponsHint') }}</p>
-            <div class="overflow-x-auto">
+          <section class="i-card" aria-labelledby="intel-ca-healers">
+            <div class="i-card__head">
+              <div>
+                <h2 class="i-card__title" id="intel-ca-healers">{{ t('intel.ca.healers') }}</h2>
+                <p class="i-card__hint">{{ healerHint() }}</p>
+              </div>
+            </div>
+            <div class="i-table">
               <table class="table">
                 <thead>
                   <tr>
-                    <th scope="col">{{ t('intel.pd.weapon') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.winRate') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.ca.deathsPer') }}</th>
+                    <th scope="col">{{ t('intel.ca.healerShare') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.winRate') }}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (weapon of a.our_weapons; track weapon.weapon) {
+                  @for (bucket of a.healer_share; track bucket.bucket) {
                     <tr>
-                      <th scope="row" class="font-medium">
-                        <span class="flex items-center gap-2">
-                          <app-role-tag [role]="observed(weapon.role)" />
-                          {{ fmt.weapon(weapon.weapon) }}
-                        </span>
-                      </th>
-                      <td class="mono text-right">{{ fmt.int(weapon.fights) }}</td>
-                      <td class="mono text-right">{{ fmt.pct(weapon.win_rate) }}</td>
-                      <td class="mono text-right">{{ fmt.dec(perAppearance(weapon), 2) }}</td>
+                      <th scope="row" class="tabular-nums">{{ bucket.bucket }}%</th>
+                      <td class="i-num">{{ fmt.int(bucket.fights) }}</td>
+                      <td class="i-num">
+                        <span class="chip chip--sm tabular-nums" [class]="fmt.rateChip(bucket.win_rate)">{{ fmt.pct(bucket.win_rate) }}</span>
+                      </td>
                     </tr>
-                  } @empty {
-                    <tr><td colspan="4" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</td></tr>
                   }
                 </tbody>
               </table>
             </div>
           </section>
 
-          <section class="card p-4" aria-labelledby="intel-ca-enemy-weapons">
-            <h2 class="eyebrow" id="intel-ca-enemy-weapons">{{ t('intel.ca.enemyWeapons') }}</h2>
-            <p class="mb-2 mt-1 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ca.enemyWeaponsHint') }}</p>
-            <div class="overflow-x-auto">
+          <section class="i-card" aria-labelledby="intel-ca-deaths">
+            <div class="i-card__head">
+              <div>
+                <h2 class="i-card__title" id="intel-ca-deaths">{{ t('intel.ca.roleDeaths') }}</h2>
+                <p class="i-card__hint">{{ t('intel.ca.roleDeathsHint') }}</p>
+              </div>
+            </div>
+            <div class="i-table">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('fights.role') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.ca.appearances') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.col.deaths') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.ca.perAppearance') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of a.role_deaths; track row.role) {
+                    <tr>
+                      <th scope="row"><app-role-tag [role]="observed(row.role)" /></th>
+                      <td class="i-num">{{ fmt.int(row.appearances) }}</td>
+                      <td class="i-num">{{ fmt.int(row.deaths) }}</td>
+                      <td class="i-num font-semibold">{{ fmt.dec(row.deaths_per_appearance, 2) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="i-card" aria-labelledby="intel-ca-our-weapons">
+            <div class="i-card__head">
+              <div>
+                <h2 class="i-card__title" id="intel-ca-our-weapons">{{ t('intel.ca.ourWeapons') }}</h2>
+                <p class="i-card__hint">{{ t('intel.ca.ourWeaponsHint') }}</p>
+              </div>
+            </div>
+            <div class="i-table">
               <table class="table">
                 <thead>
                   <tr>
                     <th scope="col">{{ t('intel.pd.weapon') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.ca.ourWinRate') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.winRate') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.ca.deathsPer') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (weapon of a.our_weapons; track weapon.weapon) {
+                    <tr>
+                      <th scope="row">
+                        <span class="i-weapon">
+                          <app-weapon-icon size="sm" [weaponKey]="weapon.weapon" [fallback]="fmt.weapon(weapon.weapon).charAt(0)" />
+                          <span class="i-name__text">
+                            {{ fmt.weapon(weapon.weapon) }}
+                            <app-role-tag class="mt-1" [role]="observed(weapon.role)" />
+                          </span>
+                        </span>
+                      </th>
+                      <td class="i-num">{{ fmt.int(weapon.fights) }}</td>
+                      <td class="i-num font-semibold">{{ fmt.pct(weapon.win_rate) }}</td>
+                      <td class="i-num">{{ fmt.dec(perAppearance(weapon), 2) }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="4" class="i-muted">{{ t('intel.pd.nothing') }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="i-card" aria-labelledby="intel-ca-enemy-weapons">
+            <div class="i-card__head">
+              <div>
+                <h2 class="i-card__title" id="intel-ca-enemy-weapons">{{ t('intel.ca.enemyWeapons') }}</h2>
+                <p class="i-card__hint">{{ t('intel.ca.enemyWeaponsHint') }}</p>
+              </div>
+            </div>
+            <div class="i-table">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('intel.pd.weapon') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.ca.ourWinRate') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (weapon of a.enemy_weapons; track weapon.weapon) {
                     <tr>
-                      <th scope="row" class="font-medium">
-                        <span class="flex items-center gap-2">
-                          <app-role-tag [role]="observed(weapon.role)" />
-                          {{ fmt.weapon(weapon.weapon) }}
+                      <th scope="row">
+                        <span class="i-weapon">
+                          <app-weapon-icon size="sm" [weaponKey]="weapon.weapon" [fallback]="fmt.weapon(weapon.weapon).charAt(0)" />
+                          <span class="i-name__text">
+                            {{ fmt.weapon(weapon.weapon) }}
+                            <app-role-tag class="mt-1" [role]="observed(weapon.role)" />
+                          </span>
                         </span>
                       </th>
-                      <td class="mono text-right">{{ fmt.int(weapon.fights) }}</td>
-                      <td class="text-right">
-                        <span class="chip mono" [class]="fmt.rateChip(weapon.win_rate)">{{ fmt.pct(weapon.win_rate) }}</span>
+                      <td class="i-num">{{ fmt.int(weapon.fights) }}</td>
+                      <td class="i-num">
+                        <span class="chip chip--sm tabular-nums" [class]="fmt.rateChip(weapon.win_rate)">{{ fmt.pct(weapon.win_rate) }}</span>
                       </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="3" style="color: var(--color-text-secondary)">{{ t('intel.pd.nothing') }}</td></tr>
+                    <tr><td colspan="3" class="i-muted">{{ t('intel.pd.nothing') }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -195,9 +263,11 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
       }
     }
 
-    <details class="card mt-4 p-4" (toggle)="onReferenceToggle($event)">
-      <summary class="cursor-pointer text-sm font-medium">{{ t('intel.ca.reference') }}</summary>
-      <p class="mb-3 mt-2 text-xs" style="color: var(--color-text-secondary)">{{ t('intel.ca.referenceHint') }}</p>
+    <details class="i-card reference" (toggle)="onReferenceToggle($event)">
+      <summary class="i-card__title">{{ t('intel.ca.reference') }}</summary>
+      <div class="mb-4">
+        <p class="i-card__hint">{{ t('intel.ca.referenceHint') }}</p>
+      </div>
       @if (referenceOpened()) {
         <app-data-table
           [columns]="referenceColumns"
@@ -211,15 +281,20 @@ export function deathsPerAppearance(weapon: IntelWeaponRecord): number | null {
           [emptyLabel]="'intel.pd.nothing'"
         >
           <ng-template dataTableCell="weapon" let-row>
-            <span class="font-medium">{{ fmt.weapon(row.weapon) }}</span>
-            <span class="mono ml-2 text-xs" style="color: var(--color-text-tertiary)">{{ row.weapon }}</span>
+            <span class="i-weapon">
+              <app-weapon-icon size="sm" [weaponKey]="row.weapon" [fallback]="fmt.weapon(row.weapon).charAt(0)" />
+              <span class="i-name__text">
+                <span class="font-semibold">{{ fmt.weapon(row.weapon) }}</span>
+                <span class="i-name__sub">{{ row.weapon }}</span>
+              </span>
+            </span>
           </ng-template>
           <ng-template dataTableCell="role" let-row>
             <app-role-tag [role]="observed(row.role)" />
           </ng-template>
           <ng-template dataTableCell="sure" let-row>
             @if (!row.sure) {
-              <span class="chip chip--warning">{{ t('intel.ca.toCheck') }}</span>
+              <span class="chip chip--sm chip--warning">{{ t('intel.ca.toCheck') }}</span>
             }
           </ng-template>
         </app-data-table>

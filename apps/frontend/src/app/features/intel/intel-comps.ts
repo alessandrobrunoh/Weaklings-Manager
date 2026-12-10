@@ -8,7 +8,7 @@ import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Icon } from '../../shared/components/icon/icon';
 import { CompAnalysis } from './comp-analysis';
 import { IntelFormat } from './intel-format';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
@@ -23,14 +23,22 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
 @Component({
   selector: 'app-intel-comps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompAnalysis, DataTable, DataTableCell, IntelPeriod, PageStack, RouterLink],
+  imports: [CompAnalysis, DataTable, DataTableCell, Icon, IntelPeriod, RouterLink],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <app-page-stack>
-      <app-intel-period />
-      <p class="text-xs" style="color: var(--color-text-secondary)">{{ t('intel.co.hint') }}</p>
-      @if (unattributedText(); as text) {
-        <p class="text-xs" role="note" style="color: var(--color-text-secondary)">{{ text }}</p>
-      }
+    <div class="i-page">
+      <div class="flex flex-col gap-3">
+        <div class="i-toolbar">
+          <app-intel-period />
+        </div>
+        <p class="i-note">{{ t('intel.co.hint') }}</p>
+        @if (unattributedText(); as text) {
+          <p class="i-callout i-callout--info" role="note">
+            <app-icon name="info" size="1rem" class="mt-0.5 shrink-0" />
+            <span>{{ text }}</span>
+          </p>
+        }
+      </div>
 
       <app-data-table
         [columns]="columns()"
@@ -46,67 +54,64 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
         (rowClick)="select($event)"
       >
         <ng-template dataTableCell="name" let-row>
-          <a
-            class="font-medium no-underline hover:underline"
-            style="color: var(--color-text)"
-            [routerLink]="['/comps', row.comp_id]"
-            (click)="$event.stopPropagation()"
-          >
+          <a class="i-link" [routerLink]="['/comps', row.comp_id]" (click)="$event.stopPropagation()">
             {{ row.name }}
           </a>
         </ng-template>
         <ng-template dataTableCell="events" let-row>
-          <span class="mono">{{ fmt.int(row.events) }}</span>
+          <span class="tabular-nums">{{ fmt.int(row.events) }}</span>
         </ng-template>
         <ng-template dataTableCell="fights" let-row>
-          <span class="mono">{{ fmt.int(row.totals.fights) }}</span>
+          <span class="tabular-nums font-semibold">{{ fmt.int(row.totals.fights) }}</span>
         </ng-template>
         <ng-template dataTableCell="record" let-row>
-          <span class="mono whitespace-nowrap">{{ row.totals.wins }} / {{ row.totals.losses }} / {{ row.totals.draws }}</span>
+          <span class="i-muted tabular-nums whitespace-nowrap">{{ row.totals.wins }} / {{ row.totals.losses }} / {{ row.totals.draws }}</span>
         </ng-template>
         <ng-template dataTableCell="win_rate" let-row>
-          <span class="mono">{{ fmt.pct(row.totals.win_rate) }}</span>
+          <span class="tabular-nums font-semibold">{{ fmt.pct(row.totals.win_rate) }}</span>
         </ng-template>
         <ng-template dataTableCell="kd" let-row>
-          <span class="mono">{{ fmt.ratio(row.totals.kd_ratio) }}</span>
+          <span class="tabular-nums">{{ fmt.ratio(row.totals.kd_ratio) }}</span>
         </ng-template>
         <ng-template dataTableCell="kill_fame" let-row>
-          <span class="mono">{{ fmt.compact(row.totals.kill_fame) }}</span>
+          <span class="tabular-nums">{{ fmt.compact(row.totals.kill_fame) }}</span>
         </ng-template>
         <ng-template dataTableCell="best" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ matchupLabel(row.best_matchup) }}</span>
+          <span class="i-muted whitespace-nowrap">{{ matchupLabel(row.best_matchup) }}</span>
         </ng-template>
         <ng-template dataTableCell="worst" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ matchupLabel(row.worst_matchup) }}</span>
+          <span class="i-muted whitespace-nowrap">{{ matchupLabel(row.worst_matchup) }}</span>
         </ng-template>
         <ng-template dataTableCell="last_used" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ fmt.date(row.last_used_at) }}</span>
+          <span class="i-muted whitespace-nowrap">{{ fmt.date(row.last_used_at) }}</span>
         </ng-template>
       </app-data-table>
 
       @if (selected(); as comp) {
-        <section class="card p-4" aria-labelledby="intel-co-matchups">
-          <h2 class="eyebrow" id="intel-co-matchups">{{ t('intel.co.matchups') }}: {{ comp.name }}</h2>
+        <section class="i-card" aria-labelledby="intel-co-matchups">
+          <div class="i-card__head">
+            <h2 class="i-card__title" id="intel-co-matchups">{{ t('intel.co.matchups') }}: {{ comp.name }}</h2>
+          </div>
           @if (comp.matchups.length === 0) {
-            <p class="mt-2 text-sm" style="color: var(--color-text-secondary)">{{ t('intel.ov.noOpponents') }}</p>
+            <p class="i-empty">{{ t('intel.ov.noOpponents') }}</p>
           } @else {
-            <div class="mt-2 overflow-x-auto">
+            <div class="i-table">
               <table class="table">
                 <thead>
                   <tr>
                     <th scope="col">{{ t('intel.col.opponent') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.fights') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.col.record') }}</th>
-                    <th scope="col" class="text-right">{{ t('intel.winRate') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.fights') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.col.record') }}</th>
+                    <th scope="col" class="i-num">{{ t('intel.winRate') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (row of comp.matchups; track row.opponent) {
                     <tr>
-                      <td>{{ row.opponent }}</td>
-                      <td class="mono text-right">{{ fmt.int(row.fights) }}</td>
-                      <td class="mono whitespace-nowrap text-right">{{ row.wins }} / {{ row.losses }} / {{ row.draws }}</td>
-                      <td class="mono text-right">{{ fmt.pct(row.win_rate) }}</td>
+                      <th scope="row">{{ row.opponent }}</th>
+                      <td class="i-num">{{ fmt.int(row.fights) }}</td>
+                      <td class="i-num i-muted">{{ row.wins }} / {{ row.losses }} / {{ row.draws }}</td>
+                      <td class="i-num font-semibold">{{ fmt.pct(row.win_rate) }}</td>
                     </tr>
                   }
                 </tbody>
@@ -119,7 +124,7 @@ import { IntelPeriod, IntelPeriodState } from './intel-period';
       @if (data(); as d) {
         <app-comp-analysis [analysis]="d.analysis" />
       }
-    </app-page-stack>
+    </div>
   `,
 })
 export class IntelCompsPage {

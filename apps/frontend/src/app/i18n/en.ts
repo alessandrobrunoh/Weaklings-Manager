@@ -2743,6 +2743,7 @@ export const en = {
   'intel.detail.roles': 'Roles',
   'intel.detail.weapons': 'Weapons',
   'intel.detail.battles': 'Source battles',
+  'intel.detail.battlesLinked': '{n} linked',
   'intel.detail.similar': 'Similar enemy comps',
   'intel.detail.counters': 'Our comps against them',
   'intel.detail.recommended': 'Best proven answer',

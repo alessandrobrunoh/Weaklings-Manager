@@ -20,7 +20,9 @@ import {
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Icon } from '../../shared/components/icon/icon';
+import { RoleTag, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 import {
   Tabs,
@@ -47,19 +49,17 @@ const PAGE_LIMIT = 25;
 @Component({
   selector: 'app-opponents',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DataTable, DataTableCell, IntelKillersPanel, MatchupMatrix, PageStack, RouterLink, ScoutLibrary, Tabs],
-  styles: [`
-    :host { display: block; color: var(--color-text); }
-    :host ::ng-deep .rounded-xl, :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg, :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg, :host ::ng-deep .shadow-xl {
-      border-radius: var(--radius-cards);
-      box-shadow: none;
-    }
-  `],
+  imports: [DatePipe, DataTable, DataTableCell, Icon, IntelKillersPanel, MatchupMatrix, RoleTag, RouterLink, ScoutLibrary, Tabs, WeaponIcon],
+  styleUrls: ['./intel-ui.css'],
   template: `
-    <app-page-stack>
-      <app-tabs [options]="tabs()" [active]="tab()" (activeChange)="onTabChange($event)" />
+    <div class="i-page">
+      <app-tabs
+        variant="segmented"
+        [options]="tabs()"
+        [active]="tab()"
+        [ariaLabel]="t('intel.hub.tab.opponents')"
+        (activeChange)="onTabChange($event)"
+      />
       @switch (tab()) {
         @case ('scouts') {
           <app-scout-library />
@@ -90,47 +90,39 @@ const PAGE_LIMIT = 25;
             (pageChange)="onGuildsPageChange($event)"
           >
             <ng-template dataTableCell="name" let-row>
-              <a
-                class="font-medium no-underline hover:underline"
-                style="color: var(--color-text)"
-                [routerLink]="['/intel/opponents/guilds', row.id]"
-                (click)="$event.stopPropagation()"
-              >
+              <a class="i-link" [routerLink]="['/intel/opponents/guilds', row.id]" (click)="$event.stopPropagation()">
                 {{ row.name }}
               </a>
             </ng-template>
             <ng-template dataTableCell="alliance" let-row>
-              <span class="text-sm" style="color: var(--color-text-secondary)">
-                {{ row.current_alliance_name ?? '—' }}
-              </span>
+              <span class="i-muted">{{ row.current_alliance_name ?? '—' }}</span>
             </ng-template>
             <ng-template dataTableCell="battles" let-row>
-              <span class="mono">{{ row.battles_fought }}</span>
+              <span class="tabular-nums font-semibold">{{ row.battles_fought }}</span>
             </ng-template>
             <ng-template dataTableCell="our_kills" let-row>
-              <span class="mono" style="color: var(--color-success)">{{ row.our_kills }}</span>
+              <span class="tabular-nums i-good">{{ row.our_kills }}</span>
             </ng-template>
             <ng-template dataTableCell="their_kills" let-row>
-              <span class="mono" style="color: var(--color-error)">{{ row.their_kills }}</span>
+              <span class="tabular-nums i-bad">{{ row.their_kills }}</span>
             </ng-template>
             <ng-template dataTableCell="last_seen_at" let-row>
-              <span class="text-sm" style="color: var(--color-text-secondary)">
-                {{ row.last_seen_at | date: 'short' }}
-              </span>
+              <span class="i-muted whitespace-nowrap">{{ row.last_seen_at | date: 'short' }}</span>
             </ng-template>
             <ng-template dataTableCell="watchlist" let-row>
               @if (row.is_watchlisted) {
-                <span class="chip chip--warning text-xs">{{ t('intel.opponents.watchlisted') }}</span>
+                <span class="chip chip--sm chip--warning">
+                  <app-icon name="alert" size="0.75rem" />
+                  {{ t('intel.opponents.watchlisted') }}
+                </span>
               }
             </ng-template>
           </app-data-table>
         }
         @case ('players') {
-          <div class="flex flex-wrap items-end gap-2">
-            <label class="flex flex-col gap-1">
-              <span class="text-xs" style="color: var(--color-text-secondary)">
-                {{ t('intel.opponents.guildFilter.searchLabel') }}
-              </span>
+          <div class="i-filters">
+            <label class="i-field">
+              <span class="i-field__label">{{ t('intel.opponents.guildFilter.searchLabel') }}</span>
               <input
                 class="input input--sm"
                 type="search"
@@ -143,18 +135,17 @@ const PAGE_LIMIT = 25;
             </label>
             <button
               type="button"
-              class="btn btn--outline btn--sm"
+              class="btn btn--soft btn--sm"
               [disabled]="guildFilterLoading()"
               (click)="searchGuildFilter()"
             >
+              <app-icon name="search" size="0.875rem" />
               {{ t('common.search') }}
             </button>
-            <label class="flex flex-col gap-1">
-              <span class="text-xs" style="color: var(--color-text-secondary)">
-                {{ t('intel.opponents.guildFilter.label') }}
-              </span>
+            <label class="i-field">
+              <span class="i-field__label">{{ t('intel.opponents.guildFilter.label') }}</span>
               <select
-                class="select"
+                class="select select--sm"
                 [value]="guildIdFilter()"
                 [disabled]="guildFilterLoading() || guildFilterFailed()"
                 (change)="onGuildFilterChange($event)"
@@ -169,32 +160,30 @@ const PAGE_LIMIT = 25;
               </select>
             </label>
             @if (guildFilterLoading()) {
-              <span role="status" class="text-sm">{{ t('common.loading') }}</span>
+              <span role="status" class="i-note pb-2">{{ t('common.loading') }}</span>
             } @else if (guildFilterFailed()) {
-              <span role="alert" class="text-sm">{{ t('common.error') }}</span>
-              <button type="button" class="btn btn--outline btn--sm" (click)="retryGuildFilterOptions()">
+              <span role="alert" class="i-note i-bad pb-2">{{ t('common.error') }}</span>
+              <button type="button" class="btn btn--soft btn--sm" (click)="retryGuildFilterOptions()">
                 {{ t('common.retry') }}
               </button>
             } @else if (guildFilterOptions().length === 0) {
-              <span class="text-sm" style="color: var(--color-text-secondary)">
-                {{ t('picker.noMatches') }}
-              </span>
+              <span class="i-note pb-2">{{ t('picker.noMatches') }}</span>
             } @else if (guildFilterTotalPages() > 1) {
               <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  class="btn btn--outline btn--sm"
+                  class="btn btn--ghost btn--sm"
                   [disabled]="guildFilterPage() <= 1"
                   (click)="changeGuildFilterPage(guildFilterPage() - 1)"
                 >
                   {{ t('common.prev') }}
                 </button>
-                <span class="text-xs" style="color: var(--color-text-secondary)">
+                <span class="i-note i-note--small tabular-nums">
                   {{ t('intel.opponents.guildFilter.page', { page: guildFilterPage(), pages: guildFilterTotalPages() }) }}
                 </span>
                 <button
                   type="button"
-                  class="btn btn--outline btn--sm"
+                  class="btn btn--ghost btn--sm"
                   [disabled]="guildFilterPage() >= guildFilterTotalPages()"
                   (click)="changeGuildFilterPage(guildFilterPage() + 1)"
                 >
@@ -223,61 +212,58 @@ const PAGE_LIMIT = 25;
             (pageChange)="onPlayersPageChange($event)"
           >
             <ng-template dataTableCell="name" let-row>
-              <a
-                class="font-medium no-underline hover:underline"
-                style="color: var(--color-text)"
-                [routerLink]="['/intel/opponents/players', row.id]"
-                (click)="$event.stopPropagation()"
-              >
+              <a class="i-link" [routerLink]="['/intel/opponents/players', row.id]" (click)="$event.stopPropagation()">
                 {{ row.name }}
               </a>
             </ng-template>
             <ng-template dataTableCell="guild" let-row>
               @if (row.current_enemy_guild_id) {
                 <a
-                  class="text-sm no-underline hover:underline"
-                  style="color: var(--color-text-secondary)"
+                  class="i-link i-link--muted"
                   [routerLink]="['/intel/opponents/guilds', row.current_enemy_guild_id]"
                   (click)="$event.stopPropagation()"
                 >
                   {{ row.current_enemy_guild_name }}
                 </a>
               } @else {
-                <span class="text-sm" style="color: var(--color-text-secondary)">—</span>
+                <span class="i-faint">—</span>
               }
             </ng-template>
             <ng-template dataTableCell="role" let-row>
-              @if (row.role) {
-                <span class="chip chip--neutral text-xs capitalize">{{ roleLabel(row.role) }}</span>
+              @if (row.role && knownRole(row.role)) {
+                <app-role-tag [role]="observed(row.role)" />
+              } @else if (row.role) {
+                <span class="chip chip--sm">{{ roleLabel(row.role) }}</span>
               } @else {
-                <span class="text-xs italic" style="color: var(--color-text-tertiary)">
-                  {{ t('intel.opponents.role.unobserved') }}
-                </span>
+                <span class="i-faint text-xs italic">{{ t('intel.opponents.role.unobserved') }}</span>
               }
             </ng-template>
             <ng-template dataTableCell="weapon" let-row>
-              <span class="text-sm" style="color: var(--color-text-secondary)">
-                {{ prettyWeapon(row.main_hand_item_id) }}
-              </span>
+              @if (row.main_hand_item_id) {
+                <span class="i-weapon i-muted">
+                  <app-weapon-icon size="sm" [weaponKey]="row.main_hand_item_id" [fallback]="prettyWeapon(row.main_hand_item_id).charAt(0)" />
+                  {{ prettyWeapon(row.main_hand_item_id) }}
+                </span>
+              } @else {
+                <span class="i-faint">—</span>
+              }
             </ng-template>
             <ng-template dataTableCell="battles" let-row>
-              <span class="mono">{{ row.battles_fought }}</span>
+              <span class="tabular-nums font-semibold">{{ row.battles_fought }}</span>
             </ng-template>
             <ng-template dataTableCell="our_kills" let-row>
-              <span class="mono" style="color: var(--color-success)">{{ row.our_kills }}</span>
+              <span class="tabular-nums i-good">{{ row.our_kills }}</span>
             </ng-template>
             <ng-template dataTableCell="their_kills" let-row>
-              <span class="mono" style="color: var(--color-error)">{{ row.their_kills }}</span>
+              <span class="tabular-nums i-bad">{{ row.their_kills }}</span>
             </ng-template>
             <ng-template dataTableCell="last_seen_at" let-row>
-              <span class="text-sm" style="color: var(--color-text-secondary)">
-                {{ row.last_seen_at | date: 'short' }}
-              </span>
+              <span class="i-muted whitespace-nowrap">{{ row.last_seen_at | date: 'short' }}</span>
             </ng-template>
           </app-data-table>
         }
       }
-    </app-page-stack>
+    </div>
   `,
 })
 export class Opponents {
@@ -532,6 +518,13 @@ export class Opponents {
       .split('_')
       .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
       .join(' ');
+  }
+
+  protected readonly observed = toObservedRole;
+
+  /** Whether an observed enemy role is one of the build roles, shown as a role tag. */
+  protected knownRole(role: string): boolean {
+    return toObservedRole(role) !== 'unknown';
   }
 
   protected roleLabel(role: string): string {
