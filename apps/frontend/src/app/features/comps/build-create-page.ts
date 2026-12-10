@@ -22,6 +22,11 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { BUILD_ROLES, roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
 import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
+import { Select, type SelectOption } from '../../shared/components/select/select';
+import {
   albionBaseIdentifier,
   albionEquipmentIconUrl,
   isAlbionCatalogItemAvailable,
@@ -47,6 +52,7 @@ import { DEFAULT_BUILD_ITEM_TIER } from './build-loadouts';
 import { BUILD_ROLE_STYLES } from './build-role-styles';
 import { ROLE_BLURB_KEYS, ROLE_ICONS } from './build-view-model';
 import { LIST_FETCH_LIMIT } from './comps-list-model';
+import { onRadioCardKeydown, radioTabIndex } from './radio-cards';
 
 /** Weapons shown at once in the picker; searching narrows the list. */
 const WEAPON_LIMIT = 48;
@@ -110,7 +116,7 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
 @Component({
   selector: 'app-build-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, BuildItemIcon, EmptyState, ErrorState, Icon],
+  imports: [RouterLink, BuildItemIcon, EmptyState, ErrorState, Icon, SearchableSelect, Select],
   styles: [
     BUILD_ROLE_STYLES,
     `
@@ -188,25 +194,24 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
         flex-direction: column;
         gap: 0.75rem;
         padding: 1.25rem;
+        border: 0;
         border-radius: var(--radius-xl);
         background: var(--color-surface);
+        color: var(--color-text);
+        font: inherit;
+        text-align: start;
         cursor: pointer;
       }
       .bn-role:hover {
         background: var(--color-surface-2);
       }
-      .bn-role:has(input:checked) {
+      .bn-role[aria-checked='true'] {
         background: color-mix(in oklab, var(--br-role) 8%, var(--color-surface));
         box-shadow: inset 0 0 0 2px var(--br-role);
       }
-      .bn-role:has(input:focus-visible) {
+      .bn-role:focus-visible {
         outline: 2px solid var(--color-primary);
         outline-offset: 2px;
-      }
-      .bn-role input {
-        position: absolute;
-        opacity: 0;
-        pointer-events: none;
       }
       .bn-role__top {
         display: flex;
@@ -387,8 +392,8 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
     } @else {
       <form class="bn-form" novalidate (submit)="submit($event)">
         <!-- ============ 1. ROLE ============ -->
-        <fieldset class="bn-step">
-          <legend class="sr-only">{{ t('buildCreate.page.roleTitle') }}</legend>
+        <section class="bn-step" aria-labelledby="bn-role-title">
+          <h2 id="bn-role-title" class="sr-only">{{ t('buildCreate.page.roleTitle') }}</h2>
           <div class="bn-step-head" aria-hidden="true">
             <span class="bn-dot" [class.bn-dot--done]="!!role()" [class.bn-dot--current]="currentStep() === 1">
               @if (role()) {
@@ -402,10 +407,17 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
               <p class="bn-step-sub">{{ t('buildCreate.page.roleSub') }}</p>
             </div>
           </div>
-          <div class="bn-roles">
-            @for (option of roles; track option) {
-              <label class="bn-role br-tone--{{ option }}">
-                <input type="radio" name="bn-role" [value]="option" [checked]="role() === option" (change)="chooseRole(option)" />
+          <div class="bn-roles" role="radiogroup" aria-labelledby="bn-role-title">
+            @for (option of roles; track option; let first = $first) {
+              <button
+                type="button"
+                role="radio"
+                class="bn-role br-tone--{{ option }}"
+                [attr.aria-checked]="role() === option"
+                [attr.tabindex]="radioTabIndex(role() === option, !role() && first)"
+                (click)="chooseRole(option)"
+                (keydown)="onRadioKeydown($event)"
+              >
                 <span class="bn-role__top">
                   <span class="bn-role__icon"><app-icon [name]="roleIcon(option)" size="1.25rem" /></span>
                   @if (role() === option) {
@@ -414,13 +426,13 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
                 </span>
                 <span class="bn-role__name">{{ t(roleKey(option)) }}</span>
                 <span class="bn-role__blurb">{{ t(blurbKey(option)) }}</span>
-              </label>
+              </button>
             }
           </div>
           @if (errorFor('role')) {
             <p class="bn-error" role="alert">{{ t('buildCreate.page.err.role') }}</p>
           }
-        </fieldset>
+        </section>
 
         <!-- ============ 2. WEAPON ============ -->
         <section class="bn-step br-tone--{{ role() ?? 'none' }}" aria-labelledby="bn-weapon-title">
@@ -527,34 +539,33 @@ export function familiesForRole(builds: readonly BuildSummary[], role: BuildRole
                 <p class="bn-error" id="bn-name-error">{{ message(error) }}</p>
               }
             </label>
-            <label class="bn-field">
-              <span class="sr-only">{{ t('common.category') }}</span>
-              <select
-                class="select"
-                required
+            <div class="bn-field">
+              <app-select
+                [required]="true"
+                [ariaLabel]="t('common.category')"
+                [ariaDescribedBy]="errorFor('category') ? 'bn-category-error' : ''"
+                [placeholder]="t('comps.selectCategory')"
+                [options]="categoryOptions()"
                 [value]="categoryId()"
-                [attr.aria-invalid]="errorFor('category') ? 'true' : null"
-                [attr.aria-describedby]="errorFor('category') ? 'bn-category-error' : null"
-                (change)="categoryId.set($any($event.target).value)"
-              >
-                <option value="">{{ t('comps.selectCategory') }}</option>
-                @for (category of categories(); track category.id) {
-                  <option [value]="category.id">{{ category.name }}</option>
-                }
-              </select>
+                (valueChange)="categoryId.set($event)"
+              />
               @if (errorFor('category'); as error) {
                 <p class="bn-error" id="bn-category-error">{{ message(error) }}</p>
               }
-            </label>
-            <label class="bn-field">
-              <span class="sr-only">{{ t('buildCreate.copy.title') }}</span>
-              <select class="select" [value]="templateId()" (change)="templateId.set($any($event.target).value)">
-                <option value="">{{ t('buildCreate.copy.empty') }}</option>
-                @for (entry of templates(); track entry.id) {
-                  <option [value]="entry.id">{{ entry.name }} · v{{ entry.version }} · {{ t(roleKey(entry.role)) }}</option>
-                }
-              </select>
-            </label>
+            </div>
+            <div class="bn-field">
+              <app-searchable-select
+                [options]="templateOptions()"
+                [value]="templateId()"
+                [allowEmpty]="true"
+                [emptyLabel]="t('buildCreate.copy.empty')"
+                [ariaLabel]="t('buildCreate.copy.title')"
+                [searchPlaceholder]="t('common.search')"
+                [noMatchesLabel]="t('picker.noMatches')"
+                [emptyOptionsLabel]="t('picker.empty')"
+                (valueChange)="templateId.set($event)"
+              />
+            </div>
           </div>
           <p class="bn-note" role="status">{{ templateNote() }}</p>
         </section>
@@ -692,6 +703,21 @@ export class BuildCreatePage {
         right.version - left.version,
     );
   });
+
+  protected readonly templateOptions = computed<SearchableSelectOption[]>(() =>
+    this.templates().map((entry) => ({
+      id: String(entry.id),
+      label: `${entry.name} · v${entry.version}`,
+      hint: this.t(roleLabelKey(entry.role)),
+    })),
+  );
+
+  protected readonly categoryOptions = computed<SelectOption[]>(() =>
+    this.categories().map((category) => ({ value: String(category.id), label: category.name })),
+  );
+
+  protected readonly onRadioKeydown = onRadioCardKeydown;
+  protected readonly radioTabIndex = radioTabIndex;
 
   private readonly template = computed(
     () => this.builds().find((build) => String(build.id) === this.templateId()) ?? null,

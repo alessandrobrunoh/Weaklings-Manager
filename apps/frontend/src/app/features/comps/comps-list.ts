@@ -29,6 +29,7 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { ownershipListParams, type OwnershipScope } from '../../shared/data/ownership-scope';
 import { canChangeAuthored } from './comp-access';
@@ -89,7 +90,7 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
 @Component({
   selector: 'app-comps-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyState, ErrorState, Icon, ListArchiveDialog, ListFilterBar, Menu, WeaponIcon],
+  imports: [RouterLink, EmptyState, ErrorState, Icon, ListArchiveDialog, ListFilterBar, Menu, Select, WeaponIcon],
   styles: [
     COMP_PILL_STYLES,
     `
@@ -363,22 +364,26 @@ const SORT_LABEL_KEYS: Readonly<Record<SortOption, TranslationKey>> = {
       (showArchivedChange)="setShowArchived($event)"
       (clear)="clearFilters()"
     >
-      <label class="filter-field">
-        <span class="filter-field__label">{{ t('compsList.type.label') }}</span>
-        <select class="select select--sm" [value]="filters().type" (change)="onType($event)">
-          <option value="all">{{ t('compsList.type.all') }}</option>
-          <option value="base">{{ t('compsList.type.base') }}</option>
-          <option value="variants">{{ t('compsList.type.variants') }}</option>
-        </select>
-      </label>
-      <label class="filter-field">
-        <span class="filter-field__label">{{ t('compCards.sort.label') }}</span>
-        <select class="select select--sm" [value]="sortOption()" (change)="onSort($event)">
-          @for (option of sortOptions; track option) {
-            <option [value]="option" [selected]="option === sortOption()">{{ t(sortLabel(option)) }}</option>
-          }
-        </select>
-      </label>
+      <div class="filter-field">
+        <span class="filter-field__label" id="cl-type-label">{{ t('compsList.type.label') }}</span>
+        <app-select
+          size="sm"
+          ariaLabelledBy="cl-type-label"
+          [options]="typeOptions()"
+          [value]="filters().type"
+          (valueChange)="onType($event)"
+        />
+      </div>
+      <div class="filter-field">
+        <span class="filter-field__label" id="cl-sort-label">{{ t('compCards.sort.label') }}</span>
+        <app-select
+          size="sm"
+          ariaLabelledBy="cl-sort-label"
+          [options]="sortSelectOptions()"
+          [value]="sortOption()"
+          (valueChange)="onSort($event)"
+        />
+      </div>
     </app-list-filter-bar>
 
     <p class="sr-only" role="status" aria-live="polite">{{ resultSummary() }}</p>
@@ -570,7 +575,6 @@ export class CompsList {
   readonly variantRequested = output<CompSummary>();
 
   protected readonly skeleton = SKELETON_CARDS;
-  protected readonly sortOptions = SORT_OPTIONS;
   protected readonly roleKey = roleLabelKey;
   protected readonly roleColor = roleColorVar;
   protected readonly icon = roleIcon;
@@ -606,6 +610,20 @@ export class CompsList {
   );
 
   private readonly byId = computed(() => new Map(this.comps().map((comp) => [comp.id, comp])));
+
+  protected readonly typeOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return [
+      { value: 'all', label: this.t('compsList.type.all') },
+      { value: 'base', label: this.t('compsList.type.base') },
+      { value: 'variants', label: this.t('compsList.type.variants') },
+    ];
+  });
+
+  protected readonly sortSelectOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return SORT_OPTIONS.map((option) => ({ value: option, label: this.t(this.sortLabel(option)) }));
+  });
 
   protected readonly sortOption = computed<SortOption>(() => {
     const sort = this.sort();
@@ -685,13 +703,12 @@ export class CompsList {
     }
   }
 
-  protected onType(event: Event): void {
-    this.patchFilters({ type: (event.target as HTMLSelectElement).value as CompTypeFilter });
+  protected onType(value: string): void {
+    this.patchFilters({ type: value as CompTypeFilter });
   }
 
-  protected onSort(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as SortOption;
-    const [key, direction] = value.split('-') as [ListSort['key'], ListSort['direction']];
+  protected onSort(value: string): void {
+    const [key, direction] = (value as SortOption).split('-') as [ListSort['key'], ListSort['direction']];
     this.sort.set({ key, direction });
   }
 

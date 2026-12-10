@@ -30,6 +30,7 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { BUILD_ROLES, roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { VersionDiffList } from '../../shared/components/version-diff-list/version-diff-list';
 import { VersionSwitcher } from '../../shared/components/version-switcher/version-switcher';
 import { albionTierLabel } from '../../shared/data/albion-item-enchantment';
@@ -122,6 +123,7 @@ const MAX_NAME_LENGTH = 80;
     ErrorState,
     Icon,
     Menu,
+    Select,
     VersionDiffList,
     VersionSwitcher,
   ],
@@ -856,25 +858,28 @@ const MAX_NAME_LENGTH = 80;
                   <span id="bd-name-error" class="text-xs text-error" role="alert">{{ message }}</span>
                 }
               </label>
-              <label>
-                <span class="label">{{ t('common.category') }} <span class="text-error" aria-hidden="true">*</span></span>
-                <select class="select" required (change)="onEditCategoryChange($event)">
-                  @for (category of editCategoryOptions(); track category.id) {
-                    <option [value]="category.id" [selected]="'' + category.id === editCategoryId()">
-                      {{ category.name }}
-                    </option>
-                  }
-                </select>
-              </label>
+              <div>
+                <span class="label" id="bd-category-label">
+                  {{ t('common.category') }} <span class="text-error" aria-hidden="true">*</span>
+                </span>
+                <app-select
+                  ariaLabelledBy="bd-category-label"
+                  [required]="true"
+                  [options]="editCategorySelectOptions()"
+                  [value]="editCategoryId()"
+                  (valueChange)="editCategoryId.set($event)"
+                />
+              </div>
             </div>
-            <label>
-              <span class="label">{{ t('common.role') }}</span>
-              <select class="select" (change)="onEditRoleChange($event)">
-                @for (role of roles; track role) {
-                  <option [value]="role" [selected]="role === editRole()">{{ t(roleKey(role)) }}</option>
-                }
-              </select>
-            </label>
+            <div>
+              <span class="label" id="bd-role-label">{{ t('common.role') }}</span>
+              <app-select
+                ariaLabelledBy="bd-role-label"
+                [options]="roleSelectOptions()"
+                [value]="editRole()"
+                (valueChange)="editRole.set($event)"
+              />
+            </div>
             <label>
               <span class="label">{{ t('common.description') }}</span>
               <textarea class="textarea" rows="4" [value]="editDescription()" (input)="onEditDescriptionChange($event)"></textarea>
@@ -893,16 +898,15 @@ const MAX_NAME_LENGTH = 80;
       @if (comparing()) {
         <app-dialog [title]="t('comps.compare')" size="lg" (closed)="closeCompare()">
           <div class="grid gap-4">
-            <label>
-              <span class="label">{{ t('comps.compareWith') }}</span>
-              <select class="select" (change)="onCompareTargetChange($event)">
-                @for (entry of current.versions ?? []; track entry.id) {
-                  @if (entry.id !== current.id) {
-                    <option [value]="entry.id" [selected]="compareWithId() === '' + entry.id">v{{ entry.version }}</option>
-                  }
-                }
-              </select>
-            </label>
+            <div>
+              <span class="label" id="bd-compare-label">{{ t('comps.compareWith') }}</span>
+              <app-select
+                ariaLabelledBy="bd-compare-label"
+                [options]="compareOptions()"
+                [value]="compareWithId()"
+                (valueChange)="onCompareTargetChange($event)"
+              />
+            </div>
 
             @if (comparison(); as pair) {
               <p class="text-sm bd-muted">
@@ -1000,7 +1004,7 @@ export class CompBuildDetailPage {
     return current !== null && buildNeedsWeapon(current.role) && !current.weapon_key;
   });
   protected readonly buildCategories = signal<BuildCategoryView[]>([]);
-  // Preserve the selected category in the native select even if the category list is incomplete.
+  // Keep the current category on offer even if the category list is incomplete.
   protected readonly editCategoryOptions = computed(() => {
     const current = this.build();
     const categories = this.buildCategories();
@@ -1014,6 +1018,23 @@ export class CompBuildDetailPage {
       },
       ...categories,
     ];
+  });
+
+  protected readonly editCategorySelectOptions = computed<SelectOption[]>(() =>
+    this.editCategoryOptions().map((category) => ({ value: String(category.id), label: category.name })),
+  );
+
+  protected readonly roleSelectOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return this.roles.map((role) => ({ value: role, label: this.t(this.roleKey(role)) }));
+  });
+
+  /** The other versions of this build, for the compare dialog. */
+  protected readonly compareOptions = computed<SelectOption[]>(() => {
+    const current = this.build();
+    return (current?.versions ?? [])
+      .filter((entry) => entry.id !== current?.id)
+      .map((entry) => ({ value: String(entry.id), label: `v${entry.version}` }));
   });
 
   protected readonly editMetaOpen = signal(false);
@@ -1407,13 +1428,6 @@ export class CompBuildDetailPage {
     this.editDescription.set((event.target as HTMLTextAreaElement).value);
   }
 
-  protected onEditCategoryChange(event: Event): void {
-    this.editCategoryId.set((event.target as HTMLSelectElement).value);
-  }
-
-  protected onEditRoleChange(event: Event): void {
-    this.editRole.set((event.target as HTMLSelectElement).value);
-  }
 
   /** The name rules, as translated messages: required, not too long, not already taken. */
   private validateName(name: string, current: BuildDetail): string | null {
@@ -1601,8 +1615,7 @@ export class CompBuildDetailPage {
     this.comparePerformance.set(null);
   }
 
-  protected onCompareTargetChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onCompareTargetChange(value: string): void {
     this.compareWithId.set(value);
     void this.loadComparison(Number(value));
   }

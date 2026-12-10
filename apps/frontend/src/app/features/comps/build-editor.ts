@@ -33,6 +33,7 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import {
   abilityKeyForItem,
   abilitySlotsFor,
@@ -131,7 +132,7 @@ interface Target {
 @Component({
   selector: 'app-build-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, BuildItemIcon, Dialog, EmptyState, ErrorState, Icon, Menu],
+  imports: [RouterLink, BuildItemIcon, Dialog, EmptyState, ErrorState, Icon, Menu, Select],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -773,14 +774,16 @@ interface Target {
               </div>
 
               @if (qualityEditable()) {
-                <label class="be-group">
-                  <span class="be-group-label">{{ t('buildEditor.quality') }}</span>
-                  <select class="select select--sm" [value]="'' + pendingQuality()" (change)="setQuality($any($event.target).value)">
-                    @for (quality of qualities; track quality.id) {
-                      <option [value]="quality.id">{{ t(qualityKey(quality.id)) }}</option>
-                    }
-                  </select>
-                </label>
+                <div class="be-group">
+                  <span class="be-group-label" id="be-quality-label">{{ t('buildEditor.quality') }}</span>
+                  <app-select
+                    size="sm"
+                    ariaLabelledBy="be-quality-label"
+                    [options]="qualityOptions()"
+                    [value]="'' + pendingQuality()"
+                    (valueChange)="setQuality($event)"
+                  />
+                </div>
               }
 
               <label class="input-icon">
@@ -903,6 +906,13 @@ export class BuildEditorPage {
   protected readonly enchantments = ALBION_ITEM_ENCHANTMENTS;
   protected readonly qualities = ALBION_ITEM_QUALITIES;
   protected readonly qualityKey = (id: number) => `loadout.quality.${id}` as TranslationKey;
+  protected readonly qualityOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return this.qualities.map((quality) => ({
+      value: String(quality.id),
+      label: this.t(this.qualityKey(quality.id)),
+    }));
+  });
 
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);

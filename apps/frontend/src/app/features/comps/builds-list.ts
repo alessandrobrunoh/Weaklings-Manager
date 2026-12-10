@@ -27,12 +27,14 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import { BUILD_ROLES, roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { ownershipListParams, type OwnershipScope } from '../../shared/data/ownership-scope';
 import { BuildItemIcon } from './build-item-icon';
 import { SLOT_LABEL_KEYS } from './build-loadouts';
@@ -72,7 +74,18 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
 @Component({
   selector: 'app-builds-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, BuildItemIcon, EmptyState, ErrorState, Icon, ListArchiveDialog, Menu, OwnershipScopeToggle],
+  imports: [
+    RouterLink,
+    BuildItemIcon,
+    Checkbox,
+    EmptyState,
+    ErrorState,
+    Icon,
+    ListArchiveDialog,
+    Menu,
+    OwnershipScopeToggle,
+    Select,
+  ],
   styles: [
     BUILD_ROLE_STYLES,
     `
@@ -147,8 +160,9 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         color: var(--color-text-secondary);
         font-size: 0.875rem;
       }
-      .bl-refine select {
-        max-width: 14rem;
+      .bl-category {
+        width: 14rem;
+        max-width: 100%;
       }
       .bl-check {
         display: inline-flex;
@@ -361,14 +375,15 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
         }
       </div>
 
+      <!-- The label names the switch and forwards clicks on its text to it. -->
       <label class="bl-switch">
-        <input
+        <button
+          type="button"
           class="switch"
-          type="checkbox"
           role="switch"
-          [checked]="onlyMine()"
-          (change)="onlyMine.set($any($event.target).checked)"
-        />
+          [attr.aria-checked]="onlyMine()"
+          (click)="onlyMine.set(!onlyMine())"
+        ></button>
         {{ t('buildsList.onlyMine') }}
       </label>
     </div>
@@ -376,21 +391,23 @@ type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
     <div class="bl-refine">
       <app-ownership-scope-toggle [scope]="scope()" (scopeChange)="setScope($event)" />
       @if (categories().length > 0) {
-        <label class="bl-check">
-          <span class="sr-only">{{ t('common.category') }}</span>
-          <select class="select select--sm" [value]="categoryId() ?? ''" (change)="onCategory($event)">
-            <option value="">{{ t('comps.allCategories') }}</option>
-            @for (category of categories(); track category.id) {
-              <option [value]="category.id">{{ category.name }}</option>
-            }
-          </select>
-        </label>
+        <app-select
+          class="bl-category"
+          size="sm"
+          [ariaLabel]="t('common.category')"
+          [options]="categoryOptions()"
+          [value]="categoryId() === null ? '' : '' + categoryId()"
+          (valueChange)="onCategory($event)"
+        />
       }
       @if (canArchiveAny()) {
-        <label class="bl-check">
-          <input type="checkbox" [checked]="showArchived()" (change)="setShowArchived($any($event.target).checked)" />
-          {{ t('comps.showArchived') }}
-        </label>
+        <app-checkbox
+          class="bl-check"
+          inputId="bl-show-archived"
+          [label]="t('comps.showArchived')"
+          [checked]="showArchived()"
+          (checkedChange)="setShowArchived($event)"
+        />
       }
     </div>
 
@@ -583,6 +600,14 @@ export class BuildsList {
     () => this.auth.hasPermission('comps.builds.delete') || this.auth.hasPermission('comps.builds.manage'),
   );
 
+  protected readonly categoryOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return [
+      { value: '', label: this.t('comps.allCategories') },
+      ...this.categories().map((category) => ({ value: String(category.id), label: category.name })),
+    ];
+  });
+
   /** Role chips: the roles present in the loaded builds, front line first. */
   protected readonly roleOptions = computed<BuildRole[]>(() => {
     const present = new Set(this.builds().map((build) => build.role));
@@ -647,8 +672,7 @@ export class BuildsList {
     }
   }
 
-  protected onCategory(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onCategory(value: string): void {
     this.categoryId.set(value ? Number(value) : null);
   }
 

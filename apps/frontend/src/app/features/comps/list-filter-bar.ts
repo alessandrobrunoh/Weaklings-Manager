@@ -1,12 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import type { BuildRole } from '../../core/models/api.models';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import { BUILD_ROLES, roleLabelKey } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import type { OwnershipScope } from '../../shared/data/ownership-scope';
+
+let nextBarId = 0;
 
 /** A category the bar can filter by. */
 export interface FilterCategory {
@@ -29,14 +33,14 @@ export interface FilterCategory {
  *   [showRole]="true"
  *   (queryChange)="query.set($event)"
  * >
- *   <label class="filter-field">...an extra facet...</label>
+ *   <div class="filter-field">...an extra facet (an app-select)...</div>
  * </app-list-filter-bar>
  * ```
  */
 @Component({
   selector: 'app-list-filter-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FilterBar, OwnershipScopeToggle],
+  imports: [Checkbox, FilterBar, OwnershipScopeToggle, Select],
   styles: `
     :host {
       display: block;
@@ -54,39 +58,40 @@ export interface FilterCategory {
       <app-ownership-scope-toggle filterPrimary [scope]="scope()" (scopeChange)="scopeChange.emit($event)" />
 
       @if (showRole()) {
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('common.role') }}</span>
-          <select class="select select--sm" [value]="role() ?? ''" (change)="onRole($event)">
-            <option value="">{{ t('compsList.filters.allRoles') }}</option>
-            @for (option of roles; track option) {
-              <option [value]="option">{{ t(roleKey(option)) }}</option>
-            }
-          </select>
-        </label>
+        <div class="filter-field">
+          <span class="filter-field__label" [id]="ids.role">{{ t('common.role') }}</span>
+          <app-select
+            size="sm"
+            [options]="roleOptions()"
+            [value]="role() ?? ''"
+            [ariaLabelledBy]="ids.role"
+            (valueChange)="onRole($event)"
+          />
+        </div>
       }
       @if (showCategory()) {
-        <label class="filter-field">
-          <span class="filter-field__label">{{ t('common.category') }}</span>
-          <select class="select select--sm" [value]="categoryId() ?? ''" (change)="onCategory($event)">
-            <option value="">{{ t('comps.allCategories') }}</option>
-            @for (category of categories(); track category.id) {
-              <option [value]="category.id">{{ category.name }}</option>
-            }
-          </select>
-        </label>
+        <div class="filter-field">
+          <span class="filter-field__label" [id]="ids.category">{{ t('common.category') }}</span>
+          <app-select
+            size="sm"
+            [options]="categoryOptions()"
+            [value]="categoryId() === null ? '' : '' + categoryId()"
+            [ariaLabelledBy]="ids.category"
+            (valueChange)="onCategory($event)"
+          />
+        </div>
       }
 
       <ng-content />
 
       @if (canShowArchived()) {
-        <label class="filter-check">
-          <input
-            type="checkbox"
-            [checked]="showArchived()"
-            (change)="showArchivedChange.emit($any($event.target).checked)"
-          />
-          {{ t('comps.showArchived') }}
-        </label>
+        <app-checkbox
+          class="filter-check"
+          [inputId]="ids.archived"
+          [label]="t('comps.showArchived')"
+          [checked]="showArchived()"
+          (checkedChange)="showArchivedChange.emit($event)"
+        />
       }
     </app-filter-bar>
   `,
@@ -120,19 +125,36 @@ export class ListFilterBar {
   /** The officer asked to drop every filter. */
   readonly clear = output<void>();
 
-  protected readonly roles = BUILD_ROLES;
-  protected readonly roleKey = roleLabelKey;
+  /** Ids for the facet labels, unique per bar instance. */
+  protected readonly ids = (() => {
+    const n = ++nextBarId;
+    return { role: `lfb-${n}-role`, category: `lfb-${n}-category`, archived: `lfb-${n}-archived` };
+  })();
+
+  protected readonly roleOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return [
+      { value: '', label: this.t('compsList.filters.allRoles') },
+      ...BUILD_ROLES.map((role) => ({ value: role, label: this.t(roleLabelKey(role)) })),
+    ];
+  });
+
+  protected readonly categoryOptions = computed<SelectOption[]>(() => {
+    this.translate.dict();
+    return [
+      { value: '', label: this.t('comps.allCategories') },
+      ...this.categories().map((category) => ({ value: String(category.id), label: category.name })),
+    ];
+  });
 
   protected readonly t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
-  protected onRole(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onRole(value: string): void {
     this.roleChange.emit(value ? (value as BuildRole) : null);
   }
 
-  protected onCategory(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onCategory(value: string): void {
     this.categoryIdChange.emit(value ? Number(value) : null);
   }
 }
