@@ -6118,6 +6118,78 @@
         ],
         "type": "object"
       },
+      "ApiResponse_IntelFights": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/fights`.",
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IntelKillboard": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/killboard`.",
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IntelMass": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/mass`.",
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IntelRivals": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/intel/rivals`.",
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_IntelKillers": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -49131,6 +49203,180 @@
         ]
       }
     },
+    "/api/intel/fights": {
+      "get": {
+        "description": "Every fight of the period, newest first (capped at 500, `total` counts all), each with its row figures plus first blood (side of the first stored kill), healers and tanks we lost, enemy healers we killed, distinct enemy guilds and duration. Also the win factors (turnout and item power gap in wins versus defeats) and the kills of every fight pooled by minute since its start. Estimated silver lost needs `intel.report.view`.",
+        "operationId": "fights",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelFights"
+                }
+              }
+            },
+            "description": "Fights computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Our fights for a period, analysed",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/intel/killboard": {
+      "get": {
+        "description": "The stored kills of the period's fights from our side: totals, per day and per UTC hour, our top killers (credited), last hits and deaths per player, the weapons we kill with and die holding, item power gaps, victim roles, enemy healers killed, the items we lose most and the richest kills and costliest deaths. Enemy player names in the last two lists are null without `intel.opponents.view`.",
+        "operationId": "killboard",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelKillboard"
+                }
+              }
+            },
+            "description": "Killboard computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Our kills and deaths",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
     "/api/intel/killers": {
       "get": {
         "description": "Both directions of the kill ledger over the period's fights: the credited killers (top damage dealer of the killing side, else the last hit), their weapons, and the guilds involved. Allies count as us. Read from the stored kills of each battle.",
@@ -49300,6 +49546,93 @@
           }
         ],
         "summary": "Member leaderboards",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/intel/mass": {
+      "get": {
+        "description": "Fights per weekday and UTC hour, sessions (fights less than 40 minutes apart) with length and distinct members, turnout per fight, and per member: fights, sessions attended, win rate, first and last fight, fights per hour and weekday. With `intel.report.view` (`scope` `all`) also the pairs of members sharing the most fights and the active members who never fought; otherwise (`scope` `self`) the member list holds only the caller.",
+        "operationId": "mass",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelMass"
+                }
+              }
+            },
+            "description": "Mass computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "When, how much and who masses",
         "tags": [
           "intel"
         ]
@@ -49732,6 +50065,93 @@
           }
         ],
         "summary": "Recompute the guild report",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/intel/rivals": {
+      "get": {
+        "description": "Per enemy guild met in the period's fights: fights met and as main opponent, our record, kills each way and the fame involved, their average players and item power, last meeting. The same per enemy alliance, and fights per week against the five most met guilds.",
+        "operationId": "rivals",
+        "parameters": [
+          {
+            "description": "`7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.",
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window start, RFC 3339.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Custom window end, RFC 3339. Defaults to now.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IntelRivals"
+                }
+              }
+            },
+            "description": "Rivals computed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid period"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks intel.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "intel.view"
+            ]
+          }
+        ],
+        "summary": "Our record against every rival",
         "tags": [
           "intel"
         ]

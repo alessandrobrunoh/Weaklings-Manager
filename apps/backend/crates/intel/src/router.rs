@@ -12,6 +12,10 @@ use axum::{
 use chrono::{DateTime, Utc};
 
 use crate::alliance::IntelAlliance;
+use crate::analytics::insights::{
+    IntelFights, IntelKillboard, IntelMass, IntelRivals, build_fights, build_killboard,
+    build_mass, build_rivals,
+};
 use crate::analytics::{
     IntelComps, IntelOverview, IntelPlayer, IntelRoster, PeriodParams, Window, build_alliance,
     build_comps, build_killers, build_overview, build_player, build_roster,
@@ -142,6 +146,10 @@ pub fn router() -> Router {
         .route("/alliance", get(alliance))
         .route("/roster", get(roster))
         .route("/roster/{user_id}", get(roster_member))
+        .route("/fights", get(fights))
+        .route("/mass", get(mass))
+        .route("/rivals", get(rivals))
+        .route("/killboard", get(killboard))
 }
 
 /// Builds the friendly-guild classifier from configuration.
@@ -1042,4 +1050,160 @@ pub async fn roster_member(
         .await?
         .ok_or_else(|| AppError::NotFound(format!("no user with id {user_id}")))?;
     Ok(Json(ApiResponse::new(player)))
+}
+
+/// Every fight of a period, analysed.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.view`, or `400` for an unknown period.
+#[utoipa::path(
+    get,
+    path = "/api/intel/fights",
+    tag = "intel",
+    summary = "Our fights for a period, analysed",
+    description = "Every fight of the period, newest first (capped at 500, `total` counts all), \
+        each with its row figures plus first blood (side of the first stored kill), healers and \
+        tanks we lost, enemy healers we killed, distinct enemy guilds and duration. Also the \
+        win factors (turnout and item power gap in wins versus defeats) and the kills of every \
+        fight pooled by minute since its start. Estimated silver lost needs \
+        `intel.report.view`.",
+    security(("session_cookie" = ["intel.view"])),
+    params(PeriodParams),
+    responses(
+        (status = 200, description = "Fights computed", body = ApiResponse<IntelFights>),
+        (status = 400, description = "Invalid period", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+    )
+)]
+pub async fn fights(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Query(params): Query<PeriodParams>,
+) -> Result<Json<ApiResponse<IntelFights>>, AppError> {
+    user.require(&perms, Permission::IntelView).await?;
+    let financials = user
+        .has_permission(&perms, Permission::IntelReportView)
+        .await;
+    let window = Window::resolve(&params)?;
+    Ok(Json(ApiResponse::new(
+        build_fights(&db, &window, financials).await?,
+    )))
+}
+
+/// When, how much and who masses over a period.
+///
+/// A caller holding only `intel.view` gets only their own member row and no pairs or absent
+/// list; `intel.report.view` unlocks everyone.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.view`, or `400` for an unknown period.
+#[utoipa::path(
+    get,
+    path = "/api/intel/mass",
+    tag = "intel",
+    summary = "When, how much and who masses",
+    description = "Fights per weekday and UTC hour, sessions (fights less than 40 minutes \
+        apart) with length and distinct members, turnout per fight, and per member: fights, \
+        sessions attended, win rate, first and last fight, fights per hour and weekday. With \
+        `intel.report.view` (`scope` `all`) also the pairs of members sharing the most fights \
+        and the active members who never fought; otherwise (`scope` `self`) the member list \
+        holds only the caller.",
+    security(("session_cookie" = ["intel.view"])),
+    params(PeriodParams),
+    responses(
+        (status = 200, description = "Mass computed", body = ApiResponse<IntelMass>),
+        (status = 400, description = "Invalid period", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+    )
+)]
+pub async fn mass(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Query(params): Query<PeriodParams>,
+) -> Result<Json<ApiResponse<IntelMass>>, AppError> {
+    user.require(&perms, Permission::IntelView).await?;
+    let sees_everyone = user
+        .has_permission(&perms, Permission::IntelReportView)
+        .await;
+    let window = Window::resolve(&params)?;
+    let only_user = (!sees_everyone).then_some(user.user_id);
+    Ok(Json(ApiResponse::new(
+        build_mass(&db, &window, only_user).await?,
+    )))
+}
+
+/// Our record against every enemy guild and alliance met over a period.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.view`, or `400` for an unknown period.
+#[utoipa::path(
+    get,
+    path = "/api/intel/rivals",
+    tag = "intel",
+    summary = "Our record against every rival",
+    description = "Per enemy guild met in the period's fights: fights met and as main opponent, \
+        our record, kills each way and the fame involved, their average players and item power, \
+        last meeting. The same per enemy alliance, and fights per week against the five most \
+        met guilds.",
+    security(("session_cookie" = ["intel.view"])),
+    params(PeriodParams),
+    responses(
+        (status = 200, description = "Rivals computed", body = ApiResponse<IntelRivals>),
+        (status = 400, description = "Invalid period", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+    )
+)]
+pub async fn rivals(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Query(params): Query<PeriodParams>,
+) -> Result<Json<ApiResponse<IntelRivals>>, AppError> {
+    user.require(&perms, Permission::IntelView).await?;
+    let window = Window::resolve(&params)?;
+    Ok(Json(ApiResponse::new(build_rivals(&db, &window).await?)))
+}
+
+/// Our kills and deaths over a period.
+///
+/// # Errors
+///
+/// Returns `403 Forbidden` without `intel.view`, or `400` for an unknown period.
+#[utoipa::path(
+    get,
+    path = "/api/intel/killboard",
+    tag = "intel",
+    summary = "Our kills and deaths",
+    description = "The stored kills of the period's fights from our side: totals, per day and \
+        per UTC hour, our top killers (credited), last hits and deaths per player, the weapons \
+        we kill with and die holding, item power gaps, victim roles, enemy healers killed, the \
+        items we lose most and the richest kills and costliest deaths. Enemy player names in \
+        the last two lists are null without `intel.opponents.view`.",
+    security(("session_cookie" = ["intel.view"])),
+    params(PeriodParams),
+    responses(
+        (status = 200, description = "Killboard computed", body = ApiResponse<IntelKillboard>),
+        (status = 400, description = "Invalid period", body = ProblemDetails),
+        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+    )
+)]
+pub async fn killboard(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Query(params): Query<PeriodParams>,
+) -> Result<Json<ApiResponse<IntelKillboard>>, AppError> {
+    user.require(&perms, Permission::IntelView).await?;
+    let show_enemy_names = user
+        .has_permission(&perms, Permission::IntelOpponentsView)
+        .await;
+    let window = Window::resolve(&params)?;
+    Ok(Json(ApiResponse::new(
+        build_killboard(&db, &window, show_enemy_names).await?,
+    )))
 }

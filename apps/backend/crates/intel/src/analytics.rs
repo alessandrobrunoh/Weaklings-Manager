@@ -55,6 +55,10 @@ use backend_entities::events::{event, event_participation, fight, fight_battle};
 use backend_entities::fight_analytics::fight_stat;
 use backend_entities::users as user;
 
+pub mod insights;
+
+use insights::Teammate;
+
 /// Period used when the caller names none.
 const DEFAULT_PERIOD: &str = "30d";
 /// Window length, in days, for a custom range that omits `from`.
@@ -631,6 +635,11 @@ pub struct IntelPlayer {
     pub guild_lifetime: Option<LifetimeMedians>,
     /// Who killed the member in the fights they attended, and with what.
     pub deaths: MemberDeaths,
+    /// Members who fought beside this one most often, and our record together.
+    pub teammates: Vec<Teammate>,
+    /// Whom the member killed (credited kills), grouped by victim; `weapon` is always `None`
+    /// and `weapons` are the member's killing weapons.
+    pub victims: MemberDeaths,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2030,6 +2039,11 @@ pub async fn build_player(
         identity.resolve(id, name) == Some(user_id)
     })
     .await?;
+    let victims = insights::load_victims(db, &attended_battles, |id, name| {
+        identity.resolve(id, name) == Some(user_id)
+    })
+    .await?;
+    let teammates = insights::teammates(user_id, &appearances, &facts_by_id, &people);
 
     let attended_facts: Vec<FightFact> = attended.iter().map(|(fact, _)| (*fact).clone()).collect();
     let tallies = weekly_tallies(&attended_facts);
@@ -2152,6 +2166,8 @@ pub async fn build_player(
         comps,
         guild_lifetime: member_life::medians(people.lifetimes.values()),
         deaths: member_life::summarize_deaths(&deaths),
+        teammates,
+        victims,
     }))
 }
 
