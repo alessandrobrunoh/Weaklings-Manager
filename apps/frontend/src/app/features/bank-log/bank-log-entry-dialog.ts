@@ -287,6 +287,19 @@ const WINDOW_DAYS = [1, 7, 30] as const;
     .entry__pick {
       width: 2.25rem;
     }
+    /* The candidate title is already in its own column: keep it as the accessible name only. */
+    :host ::ng-deep .entry__pick-box label {
+      min-height: 0;
+      padding-block: 0;
+    }
+    :host ::ng-deep .entry__pick-box label > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .entry__nowrap {
       white-space: nowrap;
     }
@@ -601,14 +614,15 @@ const WINDOW_DAYS = [1, 7, 30] as const;
                                 (click)="toggle(candidate)"
                               >
                                 <td class="entry__pick">
-                                  <input
-                                    type="checkbox"
-                                    class="checkbox"
+                                  <!-- The row toggles on click too, so the checkbox keeps its clicks to itself. -->
+                                  <app-checkbox
+                                    class="entry__pick-box"
+                                    [inputId]="'entry-pick-' + $index"
+                                    [label]="candidateTitle(candidate)"
                                     [checked]="isSelected(candidate)"
                                     [disabled]="candidate.linked || saving()"
-                                    [attr.aria-label]="candidateTitle(candidate)"
                                     (click)="$event.stopPropagation()"
-                                    (change)="toggle(candidate)"
+                                    (checkedChange)="toggle(candidate)"
                                   />
                                 </td>
                                 <td><app-bank-log-score [score]="candidate.score" [compact]="true" /></td>

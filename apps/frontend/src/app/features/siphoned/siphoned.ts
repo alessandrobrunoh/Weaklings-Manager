@@ -26,6 +26,7 @@ import {
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { DateTimeInput } from '../../shared/components/datetime-input/datetime-input';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import type { MenuItem } from '../../shared/components/menu/menu';
@@ -93,6 +94,7 @@ const STATS_FETCH_LIMIT = 1000;
     PageStack,
     StatusChip,
     SummaryBand,
+    DateTimeInput,
     Tabs,
   ],
   styles: `
@@ -383,16 +385,14 @@ const STATS_FETCH_LIMIT = 1000;
       <app-dialog [title]="entryDialogTitle()" (closed)="closeEntryForm()">
         <form id="siphoned-entry-form" class="grid gap-3" (submit)="onEntrySubmit($event)">
           <p class="hint">{{ t('validation.requiredLegend') }}</p>
-          <label>
-            <span class="label">{{ t('common.date') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
-            <input
-              class="input"
-              name="occurred_at"
-              type="datetime-local"
-              step="1"
-              required
-              [value]="entryDraft().occurred_at"
-              (input)="updateEntryDraft('occurred_at', $event)"
+          <div>
+            <span id="siphoned-entry-date-label" class="label">{{ t('common.date') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
+            <app-datetime-input
+              inputId="siphoned-entry-date"
+              ariaLabelledBy="siphoned-entry-date-label"
+              [required]="true"
+              [value]="entryDraft().occurred_at.slice(0, 16)"
+              (valueChange)="onEntryDateChange($event)"
             />
           </label>
           <label>
@@ -406,7 +406,7 @@ const STATS_FETCH_LIMIT = 1000;
               (input)="updateEntryDraft('player_name', $event)"
               placeholder="Galvdon"
             />
-          </label>
+          </div>
           <label>
             <span class="label">{{ t('siphoned.reason') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
             <input
@@ -880,6 +880,16 @@ export class Siphoned {
       amount: String(entry.amount),
     });
     this.showEntryForm.set(true);
+  }
+
+  /**
+   * The picker works in minutes; an edited entry keeps its imported seconds until the user
+   * moves it to another minute.
+   */
+  protected onEntryDateChange(value: string): void {
+    this.entryDraft.update((draft) =>
+      value === draft.occurred_at.slice(0, 16) ? draft : { ...draft, occurred_at: value },
+    );
   }
 
   protected resetEntryDraft(): void {

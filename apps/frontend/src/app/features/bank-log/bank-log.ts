@@ -24,6 +24,7 @@ import {
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
@@ -32,6 +33,7 @@ import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 import { ECONOMY_PAGE_STYLES } from '../admin/economy-page.styles';
@@ -131,6 +133,7 @@ function emptyPageChange(): DataTablePageChange {
     Icon,
     Loading,
     Menu,
+    DateInput,
     PageHeader,
     PageStack,
     RouterLink,
@@ -140,6 +143,7 @@ function emptyPageChange(): DataTablePageChange {
     BankLogFillDialog,
   ],
   styles: [ECONOMY_PAGE_STYLES, `
+    Select,
     :host {
       display: block;
       min-width: 0;
@@ -151,6 +155,18 @@ function emptyPageChange(): DataTablePageChange {
     }
     .bank-log__nowrap {
       white-space: nowrap;
+    /* Toolbar fields hold custom controls: fill the field and keep room for the leading icon. */
+    .eco-field > app-select,
+    .eco-field > app-date-input {
+      inline-size: 100%;
+    }
+    .eco-field__icon {
+      z-index: 1;
+    }
+    :host ::ng-deep .eco-field__icon + app-select .app-select__trigger {
+      padding-inline-start: 2.375rem;
+      font-weight: 600;
+    }
     }
     .bank-log__strong {
       font-weight: 600;
@@ -387,44 +403,52 @@ function emptyPageChange(): DataTablePageChange {
                 (input)="onSearchInput($event)"
               />
             </label>
-            <label class="eco-field">
-              <span class="sr-only">{{ t('common.status') }}</span>
+            <div class="eco-field">
               <app-icon class="eco-field__icon" name="link" size="1rem" />
-              <select class="select" name="status" (change)="onStatusFilter($event)">
-                <option value="" [selected]="!statusFilter()">{{ t('bankLog.filters.allStatuses') }}</option>
-                @for (status of statuses; track status) {
-                  <option [value]="status" [selected]="statusFilter() === status">{{ statusLabel(status) }}</option>
-                }
-              </select>
-            </label>
-            <label class="eco-field">
-              <span class="sr-only">{{ t('common.category') }}</span>
+              <app-select
+                [options]="statusOptions()"
+                [value]="statusFilter()"
+                [ariaLabel]="t('common.status')"
+                (valueChange)="onStatusFilter($event)"
+              />
+            </div>
+            <div class="eco-field">
               <app-icon class="eco-field__icon" name="filter" size="1rem" />
-              <select class="select" name="category" (change)="onCategoryFilter($event)">
-                <option value="" [selected]="!categoryFilter()">{{ t('bankLog.filters.allCategories') }}</option>
-                @for (category of categories; track category) {
-                  <option [value]="category" [selected]="categoryFilter() === category">{{ categoryLabel(category) }}</option>
-                }
-              </select>
-            </label>
-            <label class="eco-field">
-              <span class="sr-only">{{ t('bankLog.period.title') }}</span>
+              <app-select
+                [options]="categoryOptions()"
+                [value]="categoryFilter()"
+                [ariaLabel]="t('common.category')"
+                (valueChange)="onCategoryFilter($event)"
+              />
+            </div>
+            <div class="eco-field">
               <app-icon class="eco-field__icon" name="calendar" size="1rem" />
-              <select class="select" name="period" (change)="onPeriodSelect($event)">
-                @for (option of periodOptions(); track option.id) {
-                  <option [value]="option.id" [selected]="period() === option.id">{{ option.label }}</option>
-                }
-              </select>
-            </label>
+              <app-select
+                [options]="periodOptions()"
+                [value]="period()"
+                [ariaLabel]="t('bankLog.period.title')"
+                (valueChange)="onPeriodSelect($event)"
+              />
+            </div>
             @if (period() === 'custom') {
-              <label class="eco-field eco-field--date">
-                <span class="sr-only">{{ t('bankLog.period.from') }}</span>
-                <input class="input" name="from" type="date" [value]="fromDate()" [max]="toDate() || null" (change)="onFromChange($event)" />
-              </label>
-              <label class="eco-field eco-field--date">
-                <span class="sr-only">{{ t('bankLog.period.to') }}</span>
-                <input class="input" name="to" type="date" [value]="toDate()" [min]="fromDate() || null" (change)="onToChange($event)" />
-              </label>
+              <div class="eco-field eco-field--date">
+                <app-date-input
+                  inputId="bank-log-period-from"
+                  [ariaLabel]="t('bankLog.period.from')"
+                  [value]="fromDate()"
+                  [max]="toDate()"
+                  (valueChange)="onFromChange($event)"
+                />
+              </div>
+              <div class="eco-field eco-field--date">
+                <app-date-input
+                  inputId="bank-log-period-to"
+                  [ariaLabel]="t('bankLog.period.to')"
+                  [value]="toDate()"
+                  [min]="fromDate()"
+                  (valueChange)="onToChange($event)"
+                />
+              </div>
             }
           </div>
 
@@ -668,16 +692,22 @@ export class BankLog {
   protected readonly fromDate = signal('');
   protected readonly toDate = signal('');
   protected readonly period = signal<PeriodId>('28');
-  protected readonly periodOptions = computed(() =>
-    PERIOD_OPTIONS.map((option) => ({ id: option.id, label: this.t(option.labelKey) })),
+  protected readonly periodOptions = computed<SelectOption[]>(() =>
+    PERIOD_OPTIONS.map((option) => ({ value: option.id, label: this.t(option.labelKey) })),
   );
 
   /** Table filters, sent to the API with the period. */
   protected readonly search = signal('');
   protected readonly statusFilter = signal<BankLogStatus | ''>('');
+  protected readonly statusOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('bankLog.filters.allStatuses') },
+    ...BANK_LOG_STATUSES.map((status) => ({ value: status, label: this.statusLabel(status) })),
+  ]);
+  protected readonly categoryOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('bankLog.filters.allCategories') },
+    ...BANK_LOG_CATEGORIES.map((category) => ({ value: category, label: this.categoryLabel(category) })),
+  ]);
   protected readonly categoryFilter = signal<BankLogCategory | ''>('');
-  protected readonly statuses = BANK_LOG_STATUSES;
-  protected readonly categories = BANK_LOG_CATEGORIES;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly entries = signal<BankLogEntry[]>([]);
@@ -887,15 +917,21 @@ export class BankLog {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  protected onStatusFilter(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as BankLogStatus | '';
-    this.statusFilter.set(BANK_LOG_STATUSES.includes(value as BankLogStatus) ? value : '');
+  protected onStatusFilter(value: string): void {
+    const status = BANK_LOG_STATUSES.find((candidate) => candidate === value) ?? '';
+    if (status === this.statusFilter()) {
+      return;
+    }
+    this.statusFilter.set(status);
     this.onFilterChange();
   }
 
-  protected onCategoryFilter(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as BankLogCategory | '';
-    this.categoryFilter.set(BANK_LOG_CATEGORIES.includes(value as BankLogCategory) ? value : '');
+  protected onCategoryFilter(value: string): void {
+    const category = BANK_LOG_CATEGORIES.find((candidate) => candidate === value) ?? '';
+    if (category === this.categoryFilter()) {
+      return;
+    }
+    this.categoryFilter.set(category);
     this.onFilterChange();
   }
 
@@ -906,9 +942,9 @@ export class BankLog {
     void this.loadEntries();
   }
 
-  protected onPeriodSelect(event: Event): void {
-    const id = (event.target as HTMLSelectElement).value as PeriodId;
-    if (!PERIOD_OPTIONS.some((option) => option.id === id)) {
+  protected onPeriodSelect(value: string): void {
+    const id = PERIOD_OPTIONS.find((option) => option.id === value)?.id;
+    if (!id || id === this.period()) {
       return;
     }
     this.period.set(id);
@@ -935,13 +971,19 @@ export class BankLog {
     await this.reloadAll();
   }
 
-  protected onFromChange(event: Event): void {
-    this.fromDate.set((event.target as HTMLInputElement).value);
+  protected onFromChange(value: string): void {
+    if (value === this.fromDate()) {
+      return;
+    }
+    this.fromDate.set(value);
     this.onPeriodChange();
   }
 
-  protected onToChange(event: Event): void {
-    this.toDate.set((event.target as HTMLInputElement).value);
+  protected onToChange(value: string): void {
+    if (value === this.toDate()) {
+      return;
+    }
+    this.toDate.set(value);
     this.onPeriodChange();
   }
 
