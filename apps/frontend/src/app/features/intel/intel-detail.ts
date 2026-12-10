@@ -139,22 +139,25 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
               <span class="chip">{{ t('intel.detail.archived') }}</span>
             }
           </span>
-          @if (canManage()) {
-            @if (editing()) {
-              <button type="button" class="btn btn--ghost" [disabled]="saving()" (click)="cancelEdit()">
-                {{ t('common.cancel') }}
-              </button>
-              <button type="button" class="btn btn--primary" [disabled]="saving()" (click)="saveEdit()">
-                <app-icon name="check" size="1rem" />
-                {{ t('common.save') }}
-              </button>
-            } @else {
-              <button type="button" class="btn btn--soft" (click)="startEdit()">
-                <app-icon name="edit" size="1rem" />
-                {{ t('common.edit') }}
-              </button>
+          <!-- The header does not project nested control-flow blocks, so they sit in one projected container. -->
+          <ng-container ngProjectAs="[pageActions]">
+            @if (canManage()) {
+              @if (editing()) {
+                <button type="button" class="btn btn--ghost" [disabled]="saving()" (click)="cancelEdit()">
+                  {{ t('common.cancel') }}
+                </button>
+                <button type="button" class="btn btn--primary" [disabled]="saving()" (click)="saveEdit()">
+                  <app-icon name="check" size="1rem" />
+                  {{ t('common.save') }}
+                </button>
+              } @else {
+                <button type="button" class="btn btn--soft" (click)="startEdit()">
+                  <app-icon name="edit" size="1rem" />
+                  {{ t('common.edit') }}
+                </button>
+              }
             }
-          }
+          </ng-container>
         </app-page-header>
 
         <div class="i-page">

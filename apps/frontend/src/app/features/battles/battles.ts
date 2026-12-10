@@ -206,6 +206,8 @@ function isOutcome(value: string): value is BattleOutcomeType {
   template: `
     <app-page-header [title]="t('battles.title')" [subtitle]="t('battles.subtitle')">
       @if (canRefresh()) {
+        <!-- One projected root: the header only picks up a control-flow block with a single node. -->
+        <ng-container ngProjectAs="[pageActions]">
         <button
           type="button"
           class="btn btn--soft btn--sm"
@@ -231,6 +233,7 @@ function isOutcome(value: string): value is BattleOutcomeType {
             {{ t('battles.sync.force') }}
           </button>
         }
+        </ng-container>
       } @else {
         <button type="button" class="btn btn--soft btn--sm" [disabled]="loading()" (click)="refreshNow()">
           <app-icon name="refresh" size="0.875rem" />
