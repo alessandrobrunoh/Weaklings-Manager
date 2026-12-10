@@ -37,6 +37,9 @@ import { DataTableCell } from '../../shared/components/data-table/data-table-cel
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { albionBattlesUrl, formatConfidence } from '../battles/battle-metrics';
+import { CombatBackLink } from '../battles/combat-ui/combat-back-link';
+import { CombatPanel } from '../battles/combat-ui/combat-panel';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { EntityHeader, type EntityMenuItem } from '../../shared/components/entity-header/entity-header';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
@@ -124,6 +127,8 @@ type PendingFightMutation =
   imports: [
     Avatar,
     Chart,
+    CombatBackLink,
+    CombatPanel,
     DataTable,
     DataTableCell,
     Dialog,
@@ -133,6 +138,7 @@ type PendingFightMutation =
     FightMomentum,
     FightSides,
     FilterBar,
+    Icon,
     Loading,
     Menu,
     PageStack,
@@ -151,7 +157,7 @@ type PendingFightMutation =
         [message]="t('ui.errorState.notFound')"
         [hint]="t('ui.errorState.notFoundHint')"
       >
-        <a class="btn btn--outline btn--sm" routerLink="/battles">{{ t('nav.battles') }}</a>
+        <a class="btn btn--soft btn--sm" routerLink="/battles">{{ t('nav.battles') }}</a>
       </app-error-state>
     } @else if (loadFailed() || !fight()) {
       <app-error-state
@@ -160,9 +166,7 @@ type PendingFightMutation =
         (retry)="load()"
       />
     } @else if (fight(); as detail) {
-      <a class="btn btn--ghost btn--sm mb-3 inline-flex items-center gap-1.5 no-underline" routerLink="/battles">
-        ← {{ t('nav.battles') }}
-      </a>
+      <app-combat-back-link link="/battles" [label]="t('nav.battles')" />
 
       <app-entity-header
         [title]="t('fights.title', { id: detail.id })"
@@ -203,10 +207,16 @@ type PendingFightMutation =
 
       <app-page-stack>
         @if (mutationError(); as error) {
-          <p class="fight-feedback fight-feedback--error" role="alert">{{ error }}</p>
+          <p class="fight-feedback fight-feedback--error" role="alert">
+            <app-icon name="alert" size="1rem" />
+            <span>{{ error }}</span>
+          </p>
         }
         @if (mutationSuccess(); as message) {
-          <p class="fight-feedback fight-feedback--success" role="status">{{ message }}</p>
+          <p class="fight-feedback fight-feedback--success" role="status">
+            <app-icon name="check" size="1rem" />
+            <span>{{ message }}</span>
+          </p>
         }
 
         <app-tabs
@@ -225,8 +235,7 @@ type PendingFightMutation =
               <app-fight-sides [sides]="detail.sides ?? []" />
             }
 
-            <section class="card p-4" aria-labelledby="fight-honors">
-              <h2 id="fight-honors" class="section-title">{{ t('fights.combatHonors') }}</h2>
+            <app-combat-panel headingId="fight-honors" [heading]="t('fights.combatHonors')">
               <div class="table-scroll">
                 <table class="table">
                   <thead>
@@ -254,11 +263,10 @@ type PendingFightMutation =
                   </tbody>
                 </table>
               </div>
-            </section>
+            </app-combat-panel>
 
             <div class="fight-charts">
-              <section class="card p-4">
-                <h2 class="section-title">{{ t('fights.killFameDistribution') }}</h2>
+              <app-combat-panel [heading]="t('fights.killFameDistribution')">
                 <app-chart
                   [option]="fameDistributionOption()"
                   height="15rem"
@@ -266,10 +274,9 @@ type PendingFightMutation =
                   [tableHead]="fameDistributionTableHead()"
                   [tableRows]="fameDistributionTableRows()"
                 />
-              </section>
+              </app-combat-panel>
 
-              <section class="card p-4">
-                <h2 class="section-title">{{ t('battles.top_guilds_kd') }}</h2>
+              <app-combat-panel [heading]="t('battles.top_guilds_kd')">
                 <app-chart
                   [option]="topGuildsKdOption()"
                   height="15rem"
@@ -277,10 +284,9 @@ type PendingFightMutation =
                   [tableHead]="topGuildsKdTableHead()"
                   [tableRows]="topGuildsKdTableRows()"
                 />
-              </section>
+              </app-combat-panel>
 
-              <section class="card p-4">
-                <h2 class="section-title">{{ t('fights.segmentActivity') }}</h2>
+              <app-combat-panel [heading]="t('fights.segmentActivity')">
                 @if ((detail.segments?.length ?? 0) > 0) {
                   <app-chart
                     [option]="segmentsIntensityOption()"
@@ -292,15 +298,14 @@ type PendingFightMutation =
                 } @else {
                   <p class="hint py-8 text-center">{{ t('fights.segmentChartEmpty') }}</p>
                 }
-              </section>
+              </app-combat-panel>
             </div>
           </div>
         }
 
         <!-- ================= GUILDS & ALLIANCES ================= -->
         @if (tab() === 'guilds') {
-          <section class="card p-4 space-y-3" aria-labelledby="fight-alliances">
-            <h2 id="fight-alliances" class="section-title">{{ t('fights.alliances') }}</h2>
+          <app-combat-panel headingId="fight-alliances" [heading]="t('fights.alliances')">
             <div class="table-scroll">
               <table class="table">
                 <thead>
@@ -325,10 +330,10 @@ type PendingFightMutation =
                 </tbody>
               </table>
             </div>
-          </section>
+          </app-combat-panel>
 
-          <section class="card p-4 space-y-3" aria-labelledby="fight-guilds">
-            <div>
+          <section class="fight-section" aria-labelledby="fight-guilds">
+            <div class="fight-section__head">
               <h2 id="fight-guilds" class="section-title">{{ t('fights.participatingGuilds') }}</h2>
               <p class="hint">{{ t('fights.guildsSubtitle') }}</p>
             </div>
@@ -355,7 +360,7 @@ type PendingFightMutation =
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold">{{ row.name }}</span>
                   @if (row.alliance_name) {
-                    <span class="chip chip--neutral font-mono">[{{ row.alliance_name }}]</span>
+                    <span class="chip chip--sm chip--muted font-mono">[{{ row.alliance_name }}]</span>
                   }
                   @if (row.isOurGuild) {
                     <app-status-chip value="ours" [label]="t('fights.ourGuild')" [toneOverride]="'success'" />
@@ -380,7 +385,7 @@ type PendingFightMutation =
 
         <!-- ================= PLAYERS ================= -->
         @if (tab() === 'players') {
-          <section class="card p-4 space-y-3" aria-labelledby="fight-players">
+          <section class="fight-section" aria-labelledby="fight-players">
             <h2 id="fight-players" class="section-title">{{ t('battles.players') }}</h2>
 
             <app-filter-bar
@@ -412,9 +417,9 @@ type PendingFightMutation =
             >
               <ng-template dataTableCell="name" let-row>
                 <button type="button" class="fight-row-button" (click)="inspectedPlayer.set(row)">
-                  <app-avatar [username]="row.name" size="xs" />
+                  <app-avatar [username]="row.name" size="sm" />
                   <span class="min-w-0">
-                    <span class="block truncate text-xs font-semibold">{{ row.name }}</span>
+                    <span class="block truncate font-semibold">{{ row.name }}</span>
                     <span class="block truncate hint">
                       {{ row.guild_name }}@if (row.alliance_name) { [{{ row.alliance_name }}] }
                     </span>
@@ -456,24 +461,22 @@ type PendingFightMutation =
         <!-- ================= ROSTER ================= -->
         @if (tab() === 'roster') {
           @if (detail.participant_coverage) {
-            <section class="card p-4 space-y-3" aria-labelledby="fight-planning">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 id="fight-planning" class="section-title">{{ t('fights.planningEvidence') }}</h2>
-                  <p class="hint">{{ t('fights.planningEvidenceHint') }}</p>
-                </div>
-                @if (detail.planned_comp; as comp) {
-                  <span class="chip chip--neutral">
-                    {{ t('events.detail.comp') }}: {{ comp.name || ('#' + comp.id) }}
-                  </span>
-                }
-              </div>
+            <app-combat-panel
+              headingId="fight-planning"
+              [heading]="t('fights.planningEvidence')"
+              [hint]="t('fights.planningEvidenceHint')"
+            >
+              @if (detail.planned_comp; as comp) {
+                <span panelActions class="chip">
+                  {{ t('events.detail.comp') }}: {{ comp.name || ('#' + comp.id) }}
+                </span>
+              }
               <app-summary-band [ariaLabel]="t('fights.planningEvidence')" [items]="coverageItems()" />
-            </section>
+            </app-combat-panel>
           }
 
           @if (detail.planned_participants?.length) {
-            <section class="card p-4 space-y-3" aria-labelledby="fight-planned">
+            <section class="fight-section" aria-labelledby="fight-planned">
               <h2 id="fight-planned" class="section-title">{{ t('fights.plannedParticipants') }}</h2>
               <app-data-table
                 [columns]="plannedColumns"
@@ -505,7 +508,7 @@ type PendingFightMutation =
           }
 
           @if (detail.observed_friendly_players?.length) {
-            <section class="card p-4 space-y-3" aria-labelledby="fight-observed">
+            <section class="fight-section" aria-labelledby="fight-observed">
               <h2 id="fight-observed" class="section-title">{{ t('fights.observedAllies') }}</h2>
               <app-data-table
                 [columns]="observedColumns"
@@ -531,8 +534,8 @@ type PendingFightMutation =
 
         <!-- ================= SEGMENTS ================= -->
         @if (tab() === 'segments') {
-          <section class="card p-4 space-y-3" aria-labelledby="fight-segments">
-            <div>
+          <section class="fight-section" aria-labelledby="fight-segments">
+            <div class="fight-section__head">
               <h2 id="fight-segments" class="section-title">{{ t('fights.albionSegments') }}</h2>
               <p class="hint">{{ t('fights.albionSegmentsHint') }}</p>
             </div>
@@ -750,31 +753,31 @@ type PendingFightMutation =
           size="sm"
           (closed)="inspectedPlayer.set(null)"
         >
-          <dl class="grid grid-cols-2 gap-2">
-            <div class="surface p-2.5 rounded-lg">
-              <dt class="hint">{{ t('battles.kills') }} / {{ t('battles.deaths') }}</dt>
-              <dd class="num font-semibold">{{ p.kills }} / {{ p.deaths }}</dd>
+          <dl class="fight-player-stats">
+            <div class="fight-player-stat">
+              <dt>{{ t('battles.kills') }} / {{ t('battles.deaths') }}</dt>
+              <dd>{{ p.kills }} / {{ p.deaths }}</dd>
             </div>
-            <div class="surface p-2.5 rounded-lg">
-              <dt class="hint">{{ t('fights.kdRatio') }}</dt>
-              <dd class="num font-semibold">{{ formatDecimal(p.kdRatio) }}</dd>
+            <div class="fight-player-stat">
+              <dt>{{ t('fights.kdRatio') }}</dt>
+              <dd>{{ formatDecimal(p.kdRatio) }}</dd>
             </div>
-            <div class="surface p-2.5 rounded-lg">
-              <dt class="hint">{{ t('battles.kill_fame') }}</dt>
-              <dd class="num font-semibold">{{ formatCompact(p.kill_fame) }}</dd>
+            <div class="fight-player-stat">
+              <dt>{{ t('battles.kill_fame') }}</dt>
+              <dd>{{ formatCompact(p.kill_fame) }}</dd>
             </div>
-            <div class="surface p-2.5 rounded-lg">
-              <dt class="hint">{{ t('battles.item_power') }}</dt>
-              <dd class="num font-semibold">{{ formatDecimal(p.item_power) }}</dd>
+            <div class="fight-player-stat">
+              <dt>{{ t('battles.item_power') }}</dt>
+              <dd>{{ formatDecimal(p.item_power) }}</dd>
             </div>
-            <div class="surface p-2.5 rounded-lg col-span-2">
-              <dt class="hint">{{ t('battles.estimated_value') }}</dt>
-              <dd class="num font-semibold">{{ formatCompact(p.estimatedLoss) }}</dd>
+            <div class="fight-player-stat fight-player-stat--wide">
+              <dt>{{ t('battles.estimated_value') }}</dt>
+              <dd>{{ formatCompact(p.estimatedLoss) }}</dd>
             </div>
           </dl>
 
           <div dialogFooter>
-            <button type="button" class="btn btn--outline btn--sm" (click)="inspectedPlayer.set(null)">
+            <button type="button" class="btn btn--ghost btn--sm" (click)="inspectedPlayer.set(null)">
               {{ t('common.close') }}
             </button>
           </div>
@@ -794,24 +797,76 @@ type PendingFightMutation =
       }
       .fight-charts {
         display: grid;
-        gap: var(--page-gap);
+        gap: 1rem;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
       }
+      /* A titled block on the page background (tables, like Officer · Members). */
+      .fight-section {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
+      }
+      .fight-section__head {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      /* Inline banner (Kit · Feedback): tinted surface, matching hairline, icon in the tone. */
       .fight-feedback {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0.875rem 1.25rem;
         border: 1px solid var(--color-border);
-        border-radius: var(--radius-smallcards);
+        border-radius: var(--radius-cards);
+        color: var(--color-text);
         font-size: var(--ui-text-sm);
-        padding: 0.5rem 0.75rem;
+        font-weight: 600;
       }
       .fight-feedback--error {
-        background: var(--color-error-container);
-        border-color: var(--color-error);
+        border-color: color-mix(in oklab, var(--color-error) 40%, transparent);
+        background: color-mix(in oklab, var(--color-error) 10%, var(--color-surface));
+      }
+      .fight-feedback--error app-icon {
         color: var(--color-error);
       }
       .fight-feedback--success {
-        background: var(--color-success-container);
-        border-color: var(--color-success);
+        border-color: color-mix(in oklab, var(--color-success) 40%, transparent);
+        background: color-mix(in oklab, var(--color-success) 10%, var(--color-surface));
+      }
+      .fight-feedback--success app-icon {
         color: var(--color-success);
+      }
+      .fight-player-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+      }
+      .fight-player-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 0.875rem 1rem;
+        border-radius: var(--radius-cards);
+        background: var(--color-surface-2);
+      }
+      .fight-player-stat--wide {
+        grid-column: 1 / -1;
+      }
+      .fight-player-stat dt {
+        color: var(--color-text-secondary);
+        font-size: var(--ui-text-sm);
+        font-weight: 600;
+      }
+      .fight-player-stat dd {
+        margin: 0;
+        color: var(--color-text-heading, var(--color-text));
+        font-size: var(--ui-text-xl);
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
       }
       .fight-row-button {
         display: flex;

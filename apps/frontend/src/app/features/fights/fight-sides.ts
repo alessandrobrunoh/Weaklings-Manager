@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import type { FightSideView } from '../../core/models/api.models';
 import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
+import { CombatPanel } from '../battles/combat-ui/combat-panel';
 import { Chart, type ChartTableRow } from '../../shared/components/chart/chart';
 import { chartChrome, roleColors } from '../../shared/components/chart/chart-theme';
 import { roleLabelKey } from '../../shared/components/role-tag/role-tag';
@@ -25,10 +26,16 @@ import {
 @Component({
   selector: 'app-fight-sides',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Chart],
+  imports: [Chart, CombatPanel],
   styles: `
     :host {
       display: block;
+    }
+    .sides-subtitle {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+      font-weight: 700;
     }
     .side-name {
       display: block;
@@ -43,12 +50,11 @@ import {
     }
   `,
   template: `
-    <section class="card p-4 space-y-4" aria-labelledby="fight-sides-title">
-      <div>
-        <h2 id="fight-sides-title" class="section-title">{{ t('fights.sides.title') }}</h2>
-        <p class="hint">{{ t('fights.sides.hint') }}</p>
-      </div>
-
+    <app-combat-panel
+      headingId="fight-sides-title"
+      [heading]="t('fights.sides.title')"
+      [hint]="t('fights.sides.hint')"
+    >
       <div class="table-scroll">
         <table class="table">
           <thead>
@@ -80,8 +86,8 @@ import {
       </div>
 
       @if (hasRoles()) {
-        <div>
-          <h3 class="section-title section-title--sm mb-2">{{ t('fights.sides.compTitle') }}</h3>
+        <div class="flex flex-col gap-3">
+          <h3 class="sides-subtitle">{{ t('fights.sides.compTitle') }}</h3>
           <app-chart
             [option]="option()"
             [height]="chartHeight()"
@@ -91,7 +97,7 @@ import {
           />
         </div>
       }
-    </section>
+    </app-combat-panel>
   `,
 })
 export class FightSides {

@@ -26,6 +26,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Avatar } from '../../shared/components/avatar/avatar';
 import {
   DataTable,
   type DataTableColumn,
@@ -86,6 +87,7 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
   selector: 'app-warns',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Avatar,
     DatePipe,
     DataTable,
     DataTableCell,
@@ -105,6 +107,62 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
     .warns-page {
       min-width: 0;
     }
+    /* Member cell like Officer · Members: avatar, then the name in 16/600. */
+    .warns-member {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-width: 0;
+      color: var(--color-text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .warns-member:hover .warns-member__name {
+      text-decoration: underline;
+    }
+    .warns-member:focus-visible {
+      outline: var(--focus-ring);
+      outline-offset: var(--focus-ring-offset);
+      border-radius: var(--radius-md);
+    }
+    .warns-member__name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .warns-reason {
+      display: block;
+      margin-bottom: 0.25rem;
+    }
+    .warns-muted {
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+    }
+    .warns-count {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      color: var(--color-warning);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Inline info banner (Kit · Feedback). */
+    .warns-banner {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0.875rem 1.25rem;
+      border: 1px solid color-mix(in oklab, var(--color-info) 35%, transparent);
+      border-radius: var(--radius-cards);
+      background: color-mix(in oklab, var(--color-info) 10%, var(--color-surface));
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+    }
+    .warns-banner app-icon {
+      flex: none;
+      color: var(--color-info);
+    }
   `,
   template: `
     <app-page-header
@@ -121,6 +179,7 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
       }
       <app-tabs
         pageTabs
+        variant="segmented"
         [ariaLabel]="t('warns.title')"
         [options]="tabOptions()"
         [active]="tab()"
@@ -130,7 +189,10 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
 
     <app-page-stack class="warns-page">
       @if (!canIssue()) {
-        <p class="hint" role="status">{{ t('warns.missingManagePermission') }}</p>
+        <p class="warns-banner" role="status">
+          <app-icon name="lock" size="1rem" />
+          <span>{{ t('warns.missingManagePermission') }}</span>
+        </p>
       }
 
       @if (loaded() && !loadFailed()) {
@@ -156,15 +218,13 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
             [active]="statusFilter()"
             (activeChange)="onStatusFilter($event)"
           />
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('warns.severity') }}</span>
-            <select class="select select--sm" [value]="severityFilter()" (change)="onSeverityFilter($event)">
-              <option value="">{{ t('warns.allSeverities') }}</option>
-              <option value="note">{{ t('warns.severity.note') }}</option>
-              <option value="warn">{{ t('warns.severity.warn') }}</option>
-              <option value="strike">{{ t('warns.severity.strike') }}</option>
-            </select>
-          </label>
+          <app-tabs
+            variant="segmented"
+            [ariaLabel]="t('warns.severity')"
+            [options]="severityOptions()"
+            [active]="severityFilter() || 'all'"
+            (activeChange)="onSeverityFilter($event)"
+          />
         </app-filter-bar>
 
         <app-data-table
@@ -186,17 +246,25 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
           [emptyLabel]="hasFilters() ? 'warns.emptyNoMatch' : 'warns.empty'"
         >
           <ng-template dataTableCell="user" let-row>
-            <a class="font-medium text-[var(--color-text)] hover:underline" [routerLink]="['/users', row.user_id]">{{ displayName(row.user_id, row.username) }}</a>
+            <a class="warns-member" [routerLink]="['/users', row.user_id]">
+              <app-avatar [username]="displayName(row.user_id, row.username)" [userId]="row.user_id" size="sm" />
+              <span class="warns-member__name">{{ displayName(row.user_id, row.username) }}</span>
+            </a>
           </ng-template>
           <ng-template dataTableCell="reason" let-row>
-            <span class="block">{{ row.reason }}</span>
-            <span class="hint">{{ severityLabel(row.severity) }}</span>
+            <span class="warns-reason">{{ row.reason }}</span>
+            <span class="chip chip--sm" [class.chip--warning]="row.severity === 'warn'" [class.chip--error]="row.severity === 'strike'">
+              @if (row.severity !== 'note') {
+                <app-icon name="alert" size="0.75rem" />
+              }
+              {{ severityLabel(row.severity) }}
+            </span>
           </ng-template>
           <ng-template dataTableCell="issued_by" let-row>
-            {{ displayName(row.issued_by_user_id, row.issued_by_username) }}
+            <span class="warns-muted">{{ displayName(row.issued_by_user_id, row.issued_by_username) }}</span>
           </ng-template>
           <ng-template dataTableCell="created_at" let-row>
-            <span class="text-[var(--color-text-secondary)]">{{ row.created_at | date: 'short' }}</span>
+            <span class="warns-muted">{{ row.created_at | date: 'short' }}</span>
           </ng-template>
           <ng-template dataTableCell="status" let-row>
             @if (row.revoked_at) {
@@ -238,10 +306,19 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
           [emptyLabel]="'warns.escalations.empty'"
         >
           <ng-template dataTableCell="user" let-row>
-            <a class="font-medium text-[var(--color-text)] hover:underline" [routerLink]="['/users', row.user_id]">{{ displayName(row.user_id, row.username) }}</a>
+            <a class="warns-member" [routerLink]="['/users', row.user_id]">
+              <app-avatar [username]="displayName(row.user_id, row.username)" [userId]="row.user_id" size="sm" />
+              <span class="warns-member__name">{{ displayName(row.user_id, row.username) }}</span>
+            </a>
           </ng-template>
           <ng-template dataTableCell="opened_at" let-row>
-            <span class="text-[var(--color-text-secondary)]">{{ row.opened_at | date: 'short' }}</span>
+            <span class="warns-muted">{{ row.opened_at | date: 'short' }}</span>
+          </ng-template>
+          <ng-template dataTableCell="warn_count_at_time" let-row>
+            <span class="warns-count">
+              <app-icon name="alert" size="0.875rem" />
+              {{ row.warn_count_at_time }}
+            </span>
           </ng-template>
           <ng-template dataTableCell="status" let-row>
             @if (row.acknowledged_at) {
@@ -339,7 +416,7 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
           </label>
         </form>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="closeIssueForm()">
+          <button type="button" class="btn btn--ghost"(click)="closeIssueForm()">
             {{ t('common.cancel') }}
           </button>
           <button type="submit" class="btn btn--primary" form="warn-issue-form" [disabled]="saving()">
@@ -357,7 +434,7 @@ function toStatusFilter(value: string | null): WarnStatusFilter {
           <p>{{ t('warns.confirmRevoke') }}</p>
         }
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="revokeId.set(null)">
+          <button type="button" class="btn btn--ghost"(click)="revokeId.set(null)">
             {{ t('common.cancel') }}
           </button>
           <button type="button" class="btn btn--danger" (click)="revoke()">
@@ -442,6 +519,12 @@ export class Warns {
     { id: 'all', label: this.t('common.all') },
     { id: 'active', label: this.t('warns.active') },
     { id: 'revoked', label: this.t('warns.revoked') },
+  ]);
+  protected readonly severityOptions = computed<TabOption[]>(() => [
+    { id: 'all', label: this.t('warns.allSeverities') },
+    { id: 'note', label: this.t('warns.severity.note') },
+    { id: 'warn', label: this.t('warns.severity.warn') },
+    { id: 'strike', label: this.t('warns.severity.strike') },
   ]);
   protected readonly headerMenu = computed<MenuItem[]>(() => [
     { id: 'refresh', label: this.t('common.refreshNow'), disabled: this.loading() },
@@ -624,9 +707,8 @@ export class Warns {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  protected onSeverityFilter(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.navigateQuery({ severity: value || null, page: 1 });
+  protected onSeverityFilter(id: string): void {
+    this.navigateQuery({ severity: isWarnSeverity(id) ? id : null, page: 1 });
   }
 
   protected onStatusFilter(id: string): void {

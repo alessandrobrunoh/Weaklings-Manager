@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 
 import type { FightKillParticipant, FightKillView } from '../../core/models/api.models';
 import { TranslateService } from '../../core/services/translate.service';
+import { CombatPanel } from '../battles/combat-ui/combat-panel';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
@@ -21,7 +22,7 @@ import { type KillFeedFilter, filterKillFeed, killersOfUs } from './fight-combat
 @Component({
   selector: 'app-fight-kills',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, EmptyState, RoleTag, Tabs, WeaponIcon],
+  imports: [CombatPanel, DataTable, DataTableCell, EmptyState, RoleTag, Tabs, WeaponIcon],
   styles: `
     :host {
       display: grid;
@@ -52,13 +53,32 @@ import { type KillFeedFilter, filterKillFeed, killersOfUs } from './fight-combat
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .kill-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      min-width: 0;
+    }
+    .kill-feed__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem 1rem;
+    }
+    .kill-feed__titles {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-width: 0;
+    }
   `,
   template: `
-    <section class="card p-4 space-y-3" aria-labelledby="fight-killers-title">
-      <div>
-        <h2 id="fight-killers-title" class="section-title">{{ t('fights.killers.title') }}</h2>
-        <p class="hint">{{ t('fights.killers.hint') }}</p>
-      </div>
+    <app-combat-panel
+      headingId="fight-killers-title"
+      [heading]="t('fights.killers.title')"
+      [hint]="t('fights.killers.hint')"
+    >
       @if (killers().length > 0) {
         <div class="table-scroll">
           <table class="table">
@@ -98,11 +118,11 @@ import { type KillFeedFilter, filterKillFeed, killersOfUs } from './fight-combat
       } @else {
         <app-empty-state compact [message]="t('fights.killers.empty')" />
       }
-    </section>
+    </app-combat-panel>
 
-    <section class="card p-4 space-y-3" aria-labelledby="fight-feed-title">
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div>
+    <section class="kill-feed" aria-labelledby="fight-feed-title">
+      <div class="kill-feed__head">
+        <div class="kill-feed__titles">
           <h2 id="fight-feed-title" class="section-title">{{ t('battles.kill_feed') }}</h2>
           <p class="hint">{{ t('fights.feed.hint') }}</p>
         </div>

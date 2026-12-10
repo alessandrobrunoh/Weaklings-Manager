@@ -37,11 +37,19 @@ type ViewFilter = 'active' | 'archived';
   imports: [PageHeader, PageStack, FilterBar, Tabs, DataTable, DataTableCell, Dialog, Icon, StatusChip],
   styles: [`
     :host { display: block; color: var(--color-text); }
-    :host ::ng-deep .rounded-xl, :host ::ng-deep .rounded-2xl,
-    :host ::ng-deep .rounded-lg, :host ::ng-deep .rounded-md,
-    :host ::ng-deep .shadow-lg, :host ::ng-deep .shadow-xl {
-      border-radius: var(--radius-cards);
-      box-shadow: none;
+    .tests-name { display: block; font-weight: 600; }
+    .tests-muted { color: var(--color-text-secondary); font-size: var(--ui-text-sm); white-space: nowrap; }
+    .tests-version {
+      display: inline-flex;
+      align-items: center;
+      min-height: 1.375rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: var(--radius-md);
+      background: var(--color-surface-2);
+      color: var(--color-text-secondary);
+      font-family: var(--font-mono);
+      font-size: var(--ui-text-xs);
+      font-weight: 700;
     }
   `],
   template: `
@@ -86,30 +94,31 @@ type ViewFilter = 'active' | 'archived';
         (retry)="load()"
       >
         <ng-template dataTableCell="name" let-row>
-          <span class="font-medium">{{ row.name }}</span>
+          <span class="tests-name">{{ row.name }}</span>
         </ng-template>
 
         <ng-template dataTableCell="status" let-row>
           <app-status-chip
             [value]="row.archived_at ? 'archived' : 'active'"
             [label]="row.archived_at ? t('tests.archived') : t('tests.statusActive')"
+            [toneOverride]="row.archived_at ? 'neutral' : 'success'"
           />
         </ng-template>
 
         <ng-template dataTableCell="version" let-row>
-          <span class="num text-sm">v{{ row.version }}</span>
+          <span class="tests-version">v{{ row.version }}</span>
         </ng-template>
 
         <ng-template dataTableCell="run_count" let-row>
-          <span class="num text-sm">{{ row.run_count }}</span>
+          <span class="num font-semibold">{{ row.run_count }}</span>
         </ng-template>
 
         <ng-template dataTableCell="created_by_username" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ row.created_by_username }}</span>
+          <span class="tests-muted">{{ row.created_by_username }}</span>
         </ng-template>
 
         <ng-template dataTableCell="updated_at" let-row>
-          <span class="text-sm" style="color: var(--color-text-secondary)">{{ formatDate(row.updated_at) }}</span>
+          <span class="tests-muted">{{ formatDate(row.updated_at) }}</span>
         </ng-template>
 
         <ng-template dataTableCell="actions" let-row>

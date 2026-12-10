@@ -100,6 +100,62 @@ const STATS_FETCH_LIMIT = 1000;
       display: block;
       color: var(--color-text);
     }
+    .sp-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+    }
+    .sp-meta .hint {
+      flex: 1 1 18rem;
+      min-width: 0;
+    }
+    .sp-updated {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-height: 1.75rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: var(--radius-pills);
+      background: var(--color-surface);
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    /* Inline info banner (Kit · Feedback). */
+    .sp-banner {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0.875rem 1.25rem;
+      border: 1px solid color-mix(in oklab, var(--color-info) 35%, transparent);
+      border-radius: var(--radius-cards);
+      background: color-mix(in oklab, var(--color-info) 10%, var(--color-surface));
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+    }
+    .sp-banner app-icon {
+      flex: none;
+      color: var(--color-info);
+    }
+    .sp-total {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin: 1rem 0;
+      padding: 1.125rem 1.25rem;
+      border-radius: var(--radius-cards);
+      background: var(--color-surface-2);
+    }
+    .sp-total__value {
+      font-size: var(--ui-text-stat, 1.75rem);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
   `,
   template: `
     <app-page-header
@@ -111,7 +167,7 @@ const STATS_FETCH_LIMIT = 1000;
     >
       @if (canIngest()) {
         <ng-container ngProjectAs="[pageActions]">
-          <button type="button" class="btn btn--outline btn--sm" (click)="openEntryForm()">
+          <button type="button" class="btn btn--soft btn--sm" (click)="openEntryForm()">
             <app-icon name="plus" size="0.875rem" />
             {{ t('siphoned.addEntry') }}
           </button>
@@ -131,14 +187,20 @@ const STATS_FETCH_LIMIT = 1000;
 
     <app-page-stack>
       @if (!canIngest()) {
-        <p class="hint" role="status">{{ t('siphoned.missingManagePermission') }}</p>
+        <p class="sp-banner" role="status">
+          <app-icon name="lock" size="1rem" />
+          <span>{{ t('siphoned.missingManagePermission') }}</span>
+        </p>
       }
 
       <app-summary-band [ariaLabel]="t('siphoned.summary')" [items]="summaryItems()" />
 
-      <div class="grid gap-1">
+      <div class="sp-meta">
         <p class="hint">{{ t('siphoned.hint') }}</p>
-        <p class="hint">{{ t('siphoned.lastUpdated') }}: {{ lastUpdatedLabel() }}</p>
+        <span class="sp-updated">
+          <app-icon name="refresh" size="0.75rem" />
+          {{ t('siphoned.lastUpdated') }}: {{ lastUpdatedLabel() }}
+        </span>
       </div>
 
       @if (tab() === 'balances') {
@@ -195,7 +257,7 @@ const STATS_FETCH_LIMIT = 1000;
           </ng-template>
           <ng-template dataTableCell="actions" let-row>
             @if (toNumber(row.net) < 0 && canSettle()) {
-              <button type="button" class="btn btn--outline btn--sm" (click)="openDebtSettlement(row)">
+              <button type="button" class="btn btn--soft btn--sm" (click)="openDebtSettlement(row)">
                 <app-icon name="bank" size="0.75rem" />
                 {{ t('siphoned.settle.button') }}
               </button>
@@ -235,18 +297,21 @@ const STATS_FETCH_LIMIT = 1000;
             {{ formatDate(row.occurred_at) }}
           </ng-template>
           <ng-template dataTableCell="reason" let-row>
-            <span class="chip chip--neutral">{{ row.reason }}</span>
+            <span class="chip chip--sm chip--neutral">{{ row.reason }}</span>
           </ng-template>
           <ng-template dataTableCell="amount" let-row>
-            <span class="num">{{ formatAmount(row.amount) }}</span>
+            <span class="num font-semibold" [class.text-success]="toNumber(row.amount) > 0" [class.text-error]="toNumber(row.amount) < 0">
+              {{ toNumber(row.amount) > 0 ? '+' : '' }}{{ formatAmount(row.amount) }}
+            </span>
           </ng-template>
           <ng-template dataTableCell="actions" let-row>
             @if (canIngest()) {
               <div class="flex justify-end gap-2">
-                <button type="button" class="btn btn--ghost" (click)="editEntry(row)">
+                <button type="button" class="btn btn--ghost btn--sm" (click)="editEntry(row)">
+                  <app-icon name="edit" size="0.75rem" />
                   {{ t('common.edit') }}
                 </button>
-                <button type="button" class="btn btn--danger" (click)="askDeleteEntry(row.id)">
+                <button type="button" class="btn btn--danger btn--sm" (click)="askDeleteEntry(row.id)">
                   {{ t('common.delete') }}
                 </button>
               </div>
@@ -271,7 +336,7 @@ const STATS_FETCH_LIMIT = 1000;
           </ng-template>
           <ng-template dataTableCell="actions" let-row>
             @if (canIngest()) {
-              <button type="button" class="btn btn--danger" (click)="askDeleteBatch(row.batch_id)">
+              <button type="button" class="btn btn--danger btn--sm" (click)="askDeleteBatch(row.batch_id)">
                 {{ t('common.delete') }}
               </button>
             }
@@ -409,7 +474,9 @@ const STATS_FETCH_LIMIT = 1000;
           {{ t('siphoned.settle.debt', { player: quote.player_name, amount: formatAmount(quote.debt) }) }}
           {{ t('siphoned.settle.price', { price: formatAmount(quote.unit_price) }) }}
         </p>
-        <p class="num text-lg font-bold">{{ t('siphoned.settle.total', { amount: formatAmount(quote.total) }) }}</p>
+        <p class="sp-total">
+          <span class="sp-total__value">{{ t('siphoned.settle.total', { amount: formatAmount(quote.total) }) }}</span>
+        </p>
         <p>{{ t('siphoned.settle.effect', { player: quote.player_name }) }}</p>
         <p class="hint">{{ t('siphoned.settle.expires', { time: quote.expiresAt }) }}</p>
         <div dialogFooter>
