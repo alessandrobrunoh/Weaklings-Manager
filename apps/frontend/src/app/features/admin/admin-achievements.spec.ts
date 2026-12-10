@@ -161,11 +161,26 @@ describe('AdminAchievements', () => {
     const root = await render();
     expect(root.textContent).not.toContain('New achievement');
     expect(root.textContent).not.toContain('Evaluate now');
-    expect(root.textContent).toContain('Grant an achievement');
+    expect(root.textContent).toContain('Grant manually');
   });
 
-  it('offers only manual, non-title definitions in the grant panel and refuses a self-grant', async () => {
-    await render();
+  it('shows each definition as a card with its type and how many members hold it', async () => {
+    const root = await render();
+    const cards = root.querySelectorAll('.act-tile');
+    expect(cards).toHaveLength(3);
+    const manual = Array.from(cards).find((card) => card.textContent?.includes('Castle Taker')) as HTMLElement;
+    expect(manual.textContent).toContain('Manual');
+    // formatRarity drops decimals at 10% and above.
+    expect(manual.textContent).toContain('13% have it (3)');
+    expect(manual.textContent).toContain('+100 XP');
+  });
+
+  it('offers only manual, non-title definitions in the grant dialog and refuses a self-grant', async () => {
+    const root = await render();
+    (Array.from(root.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Grant manually'),
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
     const page = fixture.componentInstance as unknown as {
       grantOptions(): { id: string }[];
       grantUserId: { set(value: string): void };
@@ -178,9 +193,7 @@ describe('AdminAchievements', () => {
     page.grantDefinitionId.set('2');
     page.grantReason.set('Took the castle');
     fixture.detectChanges();
-    const form = (fixture.nativeElement as HTMLElement).querySelector(
-      'form[aria-labelledby="achv-grant-heading"]',
-    ) as HTMLFormElement;
+    const form = document.querySelector('#achv-grant-form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     fixture.detectChanges();
     expect(post).not.toHaveBeenCalled();

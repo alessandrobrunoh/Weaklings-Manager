@@ -17,6 +17,7 @@ import { SummaryBand } from '../../shared/components/summary-band/summary-band';
 import type { TabOption } from '../../shared/components/tabs/tabs';
 import { Tabs } from '../../shared/components/tabs/tabs';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import type { ForecastActivityView } from './progression-admin.models';
 import {
   buildForecast,
@@ -53,6 +54,7 @@ const STATUS_TONES: Record<RankForecastStatus, 'success' | 'warning' | 'error'> 
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     COMPACT_FEATURE_STYLES,
+    ADMIN_ACTIVITY_STYLES,
     `
       .forecast-note {
         display: flex;
@@ -80,8 +82,7 @@ const STATUS_TONES: Record<RankForecastStatus, 'success' | 'warning' | 'error'> 
         justify-content: space-between;
         gap: 0.75rem;
         padding: 0.75rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-inputs);
+        border-radius: var(--radius-lg);
         background: var(--color-surface-2);
         font-size: var(--ui-text-sm);
       }
@@ -89,13 +90,13 @@ const STATUS_TONES: Record<RankForecastStatus, 'success' | 'warning' | 'error'> 
   ],
   imports: [EmptyState, ErrorState, Icon, Loading, Select, StatusChip, SummaryBand, Tabs],
   template: `
-    <section class="card p-5" aria-labelledby="progression-forecast-title">
-      <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <section class="act-panel" aria-labelledby="progression-forecast-title">
+      <div class="act-panel__head">
         <div>
-          <h3 id="progression-forecast-title" class="section-title section-title--sm">
+          <h2 id="progression-forecast-title" class="act-panel__title">
             {{ t('admin.progression.forecastTitle') }}
-          </h3>
-          <p class="hint">{{ t('admin.progression.forecastHint') }}</p>
+          </h2>
+          <p class="act-panel__hint">{{ t('admin.progression.forecastHint') }}</p>
         </div>
         <div class="flex flex-wrap items-end gap-3">
           <div class="grid gap-1.5">
@@ -121,6 +122,7 @@ const STATUS_TONES: Record<RankForecastStatus, 'success' | 'warning' | 'error'> 
         </div>
       </div>
 
+      <div class="act-panel__body">
       @if (loading()) {
         <app-loading variant="summary" />
       } @else if (noSeason()) {
@@ -200,7 +202,7 @@ const STATUS_TONES: Record<RankForecastStatus, 'success' | 'warning' | 'error'> 
                   current: curve().base,
                 }) }}
               </p>
-              <button type="button" class="btn btn--outline btn--sm"
+              <button type="button" class="btn btn--soft btn--sm"
                 [disabled]="result.suggestedBase === curve().base"
                 (click)="applyBase.emit(result.suggestedBase)">
                 {{ t('admin.progression.forecastApply') }}
@@ -213,6 +215,7 @@ const STATUS_TONES: Record<RankForecastStatus, 'success' | 'warning' | 'error'> 
           <p class="hint">{{ t('admin.progression.forecastCooldownHint') }}</p>
         </div>
       }
+      </div>
     </section>
   `,
 })

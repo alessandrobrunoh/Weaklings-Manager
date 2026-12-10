@@ -113,6 +113,50 @@ export function categoriesOf(definitions: readonly AchievementDefinition[]): str
   );
 }
 
+/** Colour family of a catalog card's badge. Decorative only: the name and tags carry the meaning. */
+export type AchievementTone = 'warning' | 'error' | 'info' | 'success' | 'special';
+
+const TONE_BY_ICON: Readonly<Record<string, AchievementTone>> = {
+  trophy: 'warning',
+  crown: 'warning',
+  medal: 'warning',
+  badge: 'warning',
+  star: 'warning',
+  gem: 'warning',
+  diamond: 'warning',
+  swords: 'error',
+  sword: 'error',
+  target: 'error',
+  flame: 'error',
+  droplet: 'error',
+  mountain: 'error',
+  calendar: 'info',
+  'calendar-check': 'info',
+  'calendar-plus': 'info',
+  hourglass: 'info',
+  shield: 'info',
+  castle: 'info',
+  landmark: 'info',
+  flag: 'info',
+  map: 'info',
+  compass: 'info',
+  'message-circle': 'info',
+  video: 'info',
+  coins: 'success',
+  scale: 'success',
+  heart: 'special',
+  users: 'special',
+};
+
+/**
+ * Badge tone from the catalog icon name; manual achievements without a known icon read as
+ * "special" (violet), automatic ones as "warning" (gold).
+ */
+export function achievementTone(def: Pick<AchievementDefinition, 'icon' | 'kind'>): AchievementTone {
+  const key = def.icon?.trim().toLowerCase() ?? '';
+  return TONE_BY_ICON[key] ?? (def.kind === 'manual' ? 'special' : 'warning');
+}
+
 /** Form state of the definition editor. Numbers stay strings until they are validated. */
 export interface DefinitionDraft {
   readonly key: string;

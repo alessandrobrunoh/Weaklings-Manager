@@ -24,6 +24,7 @@ import { Loading } from '../../shared/components/loading/loading';
 import type { MenuItem } from '../../shared/components/menu/menu';
 import { Menu } from '../../shared/components/menu/menu';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import type { PassDeliveryQueueItem, PassDeliveryRecord } from './progression-admin.models';
 
 const KIND_LABELS: Record<string, TranslationKey> = {
@@ -43,25 +44,26 @@ const queueKey = (row: PassDeliveryQueueItem): string => `${row.reward_id}:${row
 @Component({
   selector: 'app-admin-progression-deliveries',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
+  styles: [COMPACT_FEATURE_STYLES, ADMIN_ACTIVITY_STYLES],
   imports: [DataTable, DataTableCell, Dialog, ErrorState, Loading, Menu],
   template: `
-    <section class="card p-5" aria-labelledby="progression-deliveries-title">
-      <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+    <section class="act-panel" aria-labelledby="progression-deliveries-title">
+      <div class="act-panel__head">
         <div>
-          <h3 id="progression-deliveries-title" class="section-title section-title--sm">
+          <h2 id="progression-deliveries-title" class="act-panel__title">
             {{ t('admin.progression.deliveriesTitle') }}
             @if (!loading() && !loadFailed()) {
-              <span class="chip chip--neutral num">{{ queue().length }}</span>
+              <span class="act-tag act-tone-neutral num">{{ queue().length }}</span>
             }
-          </h3>
-          <p class="hint">{{ t('admin.progression.deliveriesHint') }}</p>
+          </h2>
+          <p class="act-panel__hint">{{ t('admin.progression.deliveriesHint') }}</p>
         </div>
-        <button type="button" class="btn btn--outline btn--sm" [disabled]="loading()" (click)="load()">
+        <button type="button" class="btn btn--ghost btn--sm" [disabled]="loading()" (click)="load()">
           {{ t('common.refresh') }}
         </button>
       </div>
 
+      <div class="act-panel__body">
       @if (loading()) {
         <app-loading variant="table" />
       } @else if (loadFailed()) {
@@ -95,7 +97,7 @@ const queueKey = (row: PassDeliveryQueueItem): string => `${row.reward_id}:${row
           </ng-template>
           <ng-template dataTableCell="actions" let-row>
             <div class="flex items-center justify-end gap-1">
-              <button type="button" class="btn btn--outline btn--sm"
+              <button type="button" class="btn btn--soft btn--sm"
                 [disabled]="busy().has(key(row))"
                 [attr.aria-label]="t('admin.progression.deliveriesMarkNamed', { name: row.title, member: row.username })"
                 (click)="record(row, 'delivered')">
@@ -110,6 +112,7 @@ const queueKey = (row: PassDeliveryQueueItem): string => `${row.reward_id}:${row
           </ng-template>
         </app-data-table>
       }
+      </div>
     </section>
 
     @if (skipping(); as row) {

@@ -150,13 +150,22 @@ describe('AdminBuffs', () => {
     TestBed.resetTestingModule();
   });
 
-  it('lists active assignments; an officer sees no catalog tab', async () => {
+  it('lists active assignments; an officer sees no catalog section', async () => {
     const root = await setup(['buffs.assign']);
     expect(api.get).toHaveBeenCalledWith('api/progression/buffs/definitions', { include_archived: true });
     expect(api.get).toHaveBeenCalledWith('api/progression/buffs/assignments', { active_only: true, user_id: undefined });
+    expect(root.querySelector('h2')?.textContent).toContain('admin.buffs.activeNow');
     expect(root.textContent).toContain('Alice');
     expect(root.textContent).toContain('Carried bags');
     expect(root.textContent).not.toContain('admin.buffs.tab.definitions');
+    // The first test pays the TestBed compile; give it room on a busy machine.
+  }, 20_000);
+
+  it('shows the effect as a multiplier tag, green for a buff', async () => {
+    const root = await setup(['buffs.assign']);
+    const tag = root.querySelector('.act-tag') as HTMLElement;
+    expect(tag.textContent?.trim()).toBe('admin.buffs.effect.split_weight ×1.05');
+    expect(tag.classList).toContain('act-tone-success');
   });
 
   it('assigns an officer-assignable buff within the limit, never a system one', async () => {
@@ -218,10 +227,10 @@ describe('AdminBuffs', () => {
 
   it('lets buffs.manage create a debuff in the catalog', async () => {
     const root = await setup(['buffs.manage']);
-    expect(root.textContent).toContain('admin.buffs.tab.definitions');
-    (root.querySelectorAll('[role="tab"]')[1] as HTMLButtonElement).click();
-    await settle();
+    // The catalog is a second section below the assignments, not a tab.
+    expect(root.querySelector('#buffs-catalog-title')?.textContent).toContain('admin.buffs.tab.definitions');
     expect(root.textContent).toContain("Caller's Cut");
+    expect(root.textContent).toContain('admin.buffs.days');
 
     button(root, 'admin.buffs.definitions.create').click();
     await settle();

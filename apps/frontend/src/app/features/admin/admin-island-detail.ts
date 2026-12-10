@@ -25,7 +25,9 @@ import { EntityHeader, type EntityMenuItem } from '../../shared/components/entit
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Icon } from '../../shared/components/icon/icon';
+import { AdminActivityIcon } from './admin-activity-icon';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 
 const NO_MENU_ITEMS: readonly MenuItem[] = [];
@@ -40,22 +42,24 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
 @Component({
   selector: 'app-admin-island-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COMPACT_FEATURE_STYLES],
+  styles: [COMPACT_FEATURE_STYLES, ADMIN_ACTIVITY_STYLES],
   imports: [
+    AdminActivityIcon,
     DataTable,
     DataTableCell,
     Dialog,
     EntityHeader,
     ErrorState,
+    Icon,
     Loading,
     Menu,
-    PageStack,
     RouterLink,
     SummaryBand,
   ],
   template: `
-    <a routerLink="/admin/islands" class="btn btn--ghost btn--sm mb-3 inline-flex">
-      ← {{ t('admin.islands.detail.back') }}
+    <a routerLink="/admin/islands" class="btn btn--ghost btn--sm mb-3 inline-flex items-center gap-1">
+      <app-icon name="chevron-left" size="1rem" />
+      {{ t('admin.islands.detail.back') }}
     </a>
 
     @if (loading()) {
@@ -77,18 +81,25 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
           <app-summary-band entitySummary [ariaLabel]="t('admin.islands.detail.title')" [items]="summaryItems()" />
         </app-entity-header>
 
-        <app-page-stack>
+        <div class="act-stack">
           @if (!canMutateCatalog()) {
             <p class="hint">{{ t('admin.islands.readonlyHint') }}</p>
           }
 
           <!-- What the island is: name and city, editable by guild tenants -->
           @if (canMutateCatalog()) {
-            <section class="card p-4" aria-labelledby="island-details-title">
-              <h2 id="island-details-title" class="section-title">
-                {{ t('admin.islands.detail.overview') }}
-              </h2>
-              <form class="mt-3 grid gap-4" (submit)="onSaveIsland($event)">
+            <section class="act-panel" aria-labelledby="island-details-title">
+              <div class="act-panel__head">
+                <div class="flex items-center gap-3">
+                  <span [class]="editKind() === 'hideout' ? 'act-badge act-badge--square act-tone-special' : 'act-badge act-badge--square act-tone-info'">
+                    <app-admin-activity-icon [name]="editKind() === 'hideout' ? 'castle' : 'building'" size="1.25rem" />
+                  </span>
+                  <h2 id="island-details-title" class="act-panel__title">
+                    {{ t('admin.islands.detail.overview') }}
+                  </h2>
+                </div>
+              </div>
+              <form class="act-panel__body grid gap-4" (submit)="onSaveIsland($event)">
                 <p class="hint">{{ t('validation.requiredLegend') }}</p>
                 <div class="grid gap-4 sm:grid-cols-2">
                   <label class="block">
@@ -151,23 +162,25 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
           }
 
           <!-- What is on the island: its chest tabs -->
-          <section class="card p-4" aria-labelledby="island-tabs-title">
-            <header class="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <section class="act-panel" aria-labelledby="island-tabs-title">
+            <header class="act-panel__head">
               <div>
-                <h2 id="island-tabs-title" class="section-title">
+                <h2 id="island-tabs-title" class="act-panel__title">
                   {{ t(canMutateCatalog() ? 'admin.islands.detail.tabsTitle' : 'admin.islands.detail.tabsTitleReadonly') }} ({{ sortedTabs().length }})
                 </h2>
-                <p class="hint">
+                <p class="act-panel__hint">
                   {{ t(canMutateCatalog() ? 'admin.islands.detail.tabsHint' : 'admin.islands.detail.tabsHintReadonly') }}
                 </p>
               </div>
               @if (canMutateCatalog()) {
-                <button type="button" class="btn btn--outline btn--sm" (click)="openAddTab()">
+                <button type="button" class="btn btn--soft btn--sm" (click)="openAddTab()">
+                  <app-icon name="plus" size="1rem" />
                   {{ t('admin.islands.addTab') }}
                 </button>
               }
             </header>
 
+            <div class="act-panel__body">
             <app-data-table
               [columns]="tabColumns()"
               [rows]="sortedTabs()"
@@ -185,9 +198,10 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
                   <div class="flex items-center justify-end gap-2">
                     <button
                       type="button"
-                      class="btn btn--outline btn--sm"
+                      class="btn btn--ghost btn--sm"
                       (click)="openEditTab(row)"
                     >
+                      <app-icon name="edit" size="1rem" />
                       {{ t('common.edit') }}
                     </button>
                     <app-menu
@@ -200,22 +214,27 @@ const NO_MENU_ITEMS: readonly MenuItem[] = [];
                 </ng-template>
               }
             </app-data-table>
+            </div>
           </section>
 
           <!-- Who manages it -->
-          <section class="card p-4" aria-labelledby="island-manage-title">
-            <h2 id="island-manage-title" class="section-title">
-              {{ t('admin.islands.detail.manage') }}
-            </h2>
-            <p class="mt-2 text-sm">
-              @if (canMutateCatalog()) {
-                {{ t('admin.islands.detail.manageOwn') }}
-              } @else {
-                {{ t('admin.islands.detail.manageSource', { guild: sourceGuildLabel(detail) }) }}
-              }
-            </p>
+          <section class="act-panel" aria-labelledby="island-manage-title">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="island-manage-title" class="act-panel__title">
+                  {{ t('admin.islands.detail.manage') }}
+                </h2>
+                <p class="act-panel__hint">
+                  @if (canMutateCatalog()) {
+                    {{ t('admin.islands.detail.manageOwn') }}
+                  } @else {
+                    {{ t('admin.islands.detail.manageSource', { guild: sourceGuildLabel(detail) }) }}
+                  }
+                </p>
+              </div>
+            </div>
           </section>
-        </app-page-stack>
+        </div>
       }
     }
 

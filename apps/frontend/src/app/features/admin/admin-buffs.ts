@@ -16,21 +16,22 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { BuffChips } from '../../shared/components/buff-chips/buff-chips';
-import { formatSignedPercent, toPercent, type BuffChipItem } from '../../shared/components/buff-chips/buff-format';
+import { formatSignedPercent, toPercent } from '../../shared/components/buff-chips/buff-format';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
+import { Icon } from '../../shared/components/icon/icon';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { PageStack } from '../../shared/components/page-stack/page-stack';
 import {
   SearchableSelect,
   type SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
+import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import {
   assignableDefinitions,
   assignLimits,
@@ -41,6 +42,7 @@ import {
   type DefinitionDraft,
   type DefinitionErrors,
   draftFromDefinition,
+  effectMultiplier,
   emptyDefinitionDraft,
   endOfLocalDayIso,
   filterAssignments,
@@ -50,7 +52,6 @@ import {
   valueWithinLimits,
 } from './buff-rules';
 
-type BuffsTab = 'assignments' | 'definitions';
 type ExpiryMode = 'default' | 'date' | 'permanent';
 
 /** Pause after the last keystroke before a member search hits the server. */
@@ -59,52 +60,77 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
 /**
  * Buffs and debuffs admin (`/admin/buffs`).
  *
- * Assignments: who holds which buff, filtered by status (sent to the API), member (sent to the API)
- * and definition or text (client side), with assign, edit and revoke dialogs. Officers with
- * `buffs.assign` only see officer-assignable definitions and stay inside their limit; nobody can
- * pick themselves. Catalog (`buffs.manage`): create, edit, archive and restore definitions.
+ * Two stacked sections. "Active now": who holds which buff, filtered by status (sent to the API),
+ * member (sent to the API) and definition or text (client side), with assign, edit and revoke
+ * dialogs. Officers with `buffs.assign` only see officer-assignable definitions and stay inside their
+ * limit; nobody can pick themselves. "Catalog" (`buffs.manage` only): create, edit, archive and
+ * restore definitions. Effects read as an XP-style multiplier tag ("XP ×1.25"), green for a buff and
+ * red for a debuff.
  */
 @Component({
   selector: 'app-admin-buffs',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    COMPACT_FEATURE_STYLES,
+    ADMIN_ACTIVITY_STYLES,
+    `
+      .buffs-strong {
+        color: var(--color-text);
+        font-weight: 600;
+      }
+
+      .buffs-effect {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+      }
+
+      .buffs-why {
+        display: block;
+        max-width: 22rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--color-text-secondary);
+      }
+
+      .buffs-actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.25rem;
+      }
+    `,
+  ],
   imports: [
-    BuffChips,
     Checkbox,
     DataTable,
     DataTableCell,
     Dialog,
     FilterBar,
+    Icon,
+    Menu,
     PageHeader,
-    PageStack,
     SearchableSelect,
     StatusChip,
-    Tabs,
   ],
   template: `
     <app-page-header [title]="t('admin.buffs.title')" [subtitle]="t('admin.buffs.subtitle')">
-      @if (tab() === 'assignments' && canAssign()) {
+      @if (canAssign()) {
         <button type="button" class="btn btn--primary" (click)="openAssign()">
+          <app-icon name="plus" size="1.125rem" />
           {{ t('admin.buffs.assign') }}
         </button>
       }
-      @if (tab() === 'definitions' && canManage()) {
-        <button type="button" class="btn btn--primary" (click)="openDefinition(null)">
-          {{ t('admin.buffs.definitions.create') }}
-        </button>
-      }
-      @if (tabOptions().length > 1) {
-        <app-tabs
-          pageTabs
-          [options]="tabOptions()"
-          [active]="tab()"
-          [ariaLabel]="t('admin.buffs.title')"
-          (activeChange)="tab.set($any($event))"
-        />
-      }
     </app-page-header>
 
-    <app-page-stack>
-      @if (tab() === 'assignments') {
+    <div class="act-stack">
+      <section class="act-section" aria-labelledby="buffs-active-title">
+        <h2 id="buffs-active-title" class="section-title">
+          {{ t(activeOnly() ? 'admin.buffs.activeNow' : 'admin.buffs.tab.assignments') }}
+        </h2>
+
         <app-filter-bar
           [searchLabel]="t('admin.buffs.filter.search')"
           [searchPlaceholder]="t('admin.buffs.filter.searchPlaceholder')"
@@ -163,11 +189,18 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           emptyLabel="admin.buffs.empty"
           exportFileName="buff-assignments"
         >
-          <ng-template dataTableCell="buff" let-row>
-            <app-buff-chips [buffs]="[assignmentChip(row)]" />
+          <ng-template dataTableCell="username" let-row>
+            <span class="buffs-strong">{{ row.username }}</span>
           </ng-template>
-          <ng-template dataTableCell="target" let-row>
-            {{ targetLabel(row.target) }}
+          <ng-template dataTableCell="buff" let-row>
+            <span class="buffs-effect">
+              <span
+                class="act-tag"
+                [class]="effectTone(row.value_percent)"
+                [title]="targetLabel(row.target) + ' ' + signed(row.value_percent)"
+              >{{ effectTag(row.target, row.value_percent) }}</span>
+              <span class="hint">{{ row.name }}</span>
+            </span>
           </ng-template>
           <ng-template dataTableCell="expires_at" let-row>
             @if (row.revoked_at) {
@@ -179,7 +212,12 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
             }
           </ng-template>
           <ng-template dataTableCell="reason" let-row>
-            <span class="block max-w-xs truncate" [title]="row.reason">{{ row.reason }}</span>
+            <span class="buffs-why" [title]="row.reason">{{ row.reason }}</span>
+            <span class="hint block">
+              {{ row.assigned_by
+                ? t('admin.buffs.assignedVia', { source: sourceLabel(row.source), name: row.assigned_by })
+                : sourceLabel(row.source) }}
+            </span>
             @if (row.revoke_reason) {
               <span class="hint block max-w-xs truncate" [title]="row.revoke_reason">
                 {{ t('admin.buffs.revokedBecause', { reason: row.revoke_reason }) }}
@@ -188,39 +226,53 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           </ng-template>
           <ng-template dataTableCell="actions" let-row>
             @if (canChange(row)) {
-              <span class="inline-flex gap-1">
+              <span class="buffs-actions">
                 <button
                   type="button"
-                  class="btn btn--ghost btn--sm"
+                  class="btn btn--ghost btn--icon btn--sm"
                   [attr.aria-label]="t('admin.buffs.editNamed', { name: row.name, member: row.username })"
+                  [title]="t('common.edit')"
                   (click)="openEdit(row)"
                 >
-                  {{ t('common.edit') }}
+                  <app-icon name="edit" size="1rem" />
+                  <span class="sr-only">{{ t('common.edit') }}</span>
                 </button>
                 <button
                   type="button"
-                  class="btn btn--ghost btn--sm"
+                  class="btn btn--ghost btn--icon btn--sm"
                   [attr.aria-label]="t('admin.buffs.revokeTitle', { name: row.name, member: row.username })"
+                  [title]="t('admin.buffs.revoke')"
                   (click)="openRevoke(row)"
                 >
-                  {{ t('admin.buffs.revoke') }}
+                  <app-icon name="close" size="1rem" />
+                  <span class="sr-only">{{ t('admin.buffs.revoke') }}</span>
                 </button>
               </span>
             }
           </ng-template>
         </app-data-table>
-      }
+      </section>
 
-      @if (tab() === 'definitions' && canManage()) {
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="hint">{{ t('admin.buffs.definitions.hint') }}</p>
-          <app-checkbox
-            inputId="buff-definitions-archived"
-            [label]="t('admin.buffs.definitions.showArchived')"
-            [checked]="showArchived()"
-            (checkedChange)="showArchived.set($event)"
-          />
-        </div>
+      @if (canManage()) {
+        <section class="act-section" aria-labelledby="buffs-catalog-title">
+          <div class="act-section__head">
+            <div class="grid gap-1">
+              <h2 id="buffs-catalog-title" class="section-title">{{ t('admin.buffs.tab.definitions') }}</h2>
+              <p class="hint">{{ t('admin.buffs.definitions.hint') }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <app-checkbox
+                inputId="buff-definitions-archived"
+                [label]="t('admin.buffs.definitions.showArchived')"
+                [checked]="showArchived()"
+                (checkedChange)="showArchived.set($event)"
+              />
+              <button type="button" class="btn btn--soft" (click)="openDefinition(null)">
+                <app-icon name="plus" size="1rem" />
+                {{ t('admin.buffs.definitions.create') }}
+              </button>
+            </div>
+          </div>
 
         <app-data-table
           [columns]="definitionColumns"
@@ -237,53 +289,63 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           exportFileName="buff-definitions"
         >
           <ng-template dataTableCell="name" let-row>
-            <span class="font-medium">{{ row.name }}</span>
+            <span class="buffs-strong">{{ row.name }}</span>
             @if (row.system || row.key) {
-              <span class="chip text-xs ms-1">{{ t('admin.buffs.definitions.system') }}</span>
+              <span class="chip chip--sm chip--neutral ms-2">{{ t('admin.buffs.definitions.system') }}</span>
             }
             @if (row.archived_at) {
-              <span class="chip text-xs ms-1">{{ t('admin.buffs.definitions.archived') }}</span>
+              <span class="chip chip--sm chip--muted ms-2">{{ t('admin.buffs.definitions.archived') }}</span>
             }
+            <span class="hint block">
+              {{ targetLabel(row.target) }} · {{ stackingLabel(row.stacking) }} ·
+              {{ row.officer_assignable
+                ? (row.max_percent
+                    ? t('admin.buffs.definitions.officer') + ' ' + t('admin.buffs.definitions.upTo', { value: row.max_percent })
+                    : t('admin.buffs.definitions.officer'))
+                : t('admin.buffs.definitions.adminOnly') }}
+              · {{ t('admin.buffs.definitions.activeCount', { count: row.active_count }) }}
+            </span>
             @if (row.description) {
-              <span class="hint block max-w-xs truncate" [title]="row.description">{{ row.description }}</span>
+              <span class="hint block max-w-md truncate" [title]="row.description">{{ row.description }}</span>
             }
           </ng-template>
           <ng-template dataTableCell="value" let-row>
-            <app-buff-chips [buffs]="[definitionChip(row)]" />
+            <span
+              class="act-tag"
+              [class]="effectTone(row.value_percent)"
+              [title]="targetLabel(row.target) + ' ' + signed(row.value_percent)"
+            >{{ effectTag(row.target, row.value_percent) }}</span>
           </ng-template>
-          <ng-template dataTableCell="target" let-row>{{ targetLabel(row.target) }}</ng-template>
-          <ng-template dataTableCell="stacking" let-row>{{ stackingLabel(row.stacking) }}</ng-template>
-          <ng-template dataTableCell="officer" let-row>
-            {{ row.officer_assignable ? t('admin.buffs.definitions.officer') : t('admin.buffs.definitions.adminOnly') }}
-            @if (row.officer_assignable && row.max_percent) {
-              <span class="hint block">{{ t('admin.buffs.definitions.upTo', { value: row.max_percent }) }}</span>
-            }
+          <ng-template dataTableCell="duration" let-row>
+            {{ row.default_duration_days != null
+              ? t('admin.buffs.days', { count: row.default_duration_days })
+              : t('admin.buffs.permanent') }}
           </ng-template>
           <ng-template dataTableCell="actions" let-row>
-            <span class="inline-flex gap-1">
+            <span class="buffs-actions">
               <button
                 type="button"
-                class="btn btn--ghost btn--sm"
+                class="btn btn--ghost btn--icon btn--sm"
                 [attr.aria-label]="t('admin.buffs.definitions.editNamed', { name: row.name })"
+                [title]="t('common.edit')"
                 (click)="openDefinition(row)"
               >
-                {{ t('common.edit') }}
+                <app-icon name="edit" size="1rem" />
+                <span class="sr-only">{{ t('common.edit') }}</span>
               </button>
               @if (canArchive(row)) {
-                <button
-                  type="button"
-                  class="btn btn--ghost btn--sm"
-                  [disabled]="savingDefinition()"
-                  (click)="setArchived(row, !row.archived_at)"
-                >
-                  {{ row.archived_at ? t('admin.buffs.definitions.restore') : t('admin.buffs.definitions.archive') }}
-                </button>
+                <app-menu
+                  [items]="row.archived_at ? restoreMenu() : archiveMenu()"
+                  [label]="t('admin.buffs.definitions.moreNamed', { name: row.name })"
+                  (itemSelect)="setArchived(row, $event === 'archive')"
+                />
               }
             </span>
           </ng-template>
         </app-data-table>
+        </section>
       }
-    </app-page-stack>
+    </div>
 
     <!-- Assign / edit assignment -->
     @if (assignOpen()) {
@@ -436,7 +498,7 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           </label>
         </form>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="closeAssign()">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="closeAssign()">{{ t('common.cancel') }}</button>
           <button type="submit" form="buff-assign-form" class="btn btn--primary" [disabled]="savingAssign() || selfAssign()">
             {{ editing() ? t('common.save') : t('admin.buffs.assign') }}
           </button>
@@ -470,7 +532,7 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           </label>
         </form>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="revoking.set(null)">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="revoking.set(null)">{{ t('common.cancel') }}</button>
           <button
             type="submit"
             form="buff-revoke-form"
@@ -623,7 +685,7 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           }
         </form>
         <div dialogFooter class="flex justify-end gap-2">
-          <button type="button" class="btn btn--outline" (click)="definitionOpen.set(false)">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="definitionOpen.set(false)">{{ t('common.cancel') }}</button>
           <button type="submit" form="buff-definition-form" class="btn btn--primary" [disabled]="savingDefinition()">
             {{ t('common.save') }}
           </button>
@@ -644,15 +706,6 @@ export class AdminBuffs {
   protected readonly canManage = computed(() => this.auth.hasPermission('buffs.manage'));
   protected readonly canAssign = computed(() => this.canManage() || this.auth.hasPermission('buffs.assign'));
   private readonly myUserId = computed(() => this.auth.profile()?.user_id ?? null);
-
-  protected readonly tab = signal<BuffsTab>('assignments');
-  protected readonly tabOptions = computed<TabOption[]>(() => {
-    const options: TabOption[] = [{ id: 'assignments', label: this.t('admin.buffs.tab.assignments') }];
-    if (this.canManage()) {
-      options.push({ id: 'definitions', label: this.t('admin.buffs.tab.definitions') });
-    }
-    return options;
-  });
 
   // ------------------------------------------------------------ catalog state
   protected readonly definitions = signal<BuffDefinitionView[]>([]);
@@ -743,6 +796,12 @@ export class AdminBuffs {
     this.definitionTried() ? validateDefinitionDraft(this.draft(), this.definitionIsSystem()) : {},
   );
   protected readonly hasDefinitionErrors = computed(() => Object.keys(this.definitionErrors()).length > 0);
+  protected readonly archiveMenu = computed<MenuItem[]>(() => [
+    { id: 'archive', label: this.t('admin.buffs.definitions.archive'), disabled: this.savingDefinition() },
+  ]);
+  protected readonly restoreMenu = computed<MenuItem[]>(() => [
+    { id: 'restore', label: this.t('admin.buffs.definitions.restore'), disabled: this.savingDefinition() },
+  ]);
 
   private filterSearchTimer: ReturnType<typeof setTimeout> | null = null;
   private assignSearchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -752,8 +811,20 @@ export class AdminBuffs {
 
   protected readonly assignmentColumns: DataTableColumn<BuffAssignmentView>[] = [
     { key: 'username', label: 'admin.buffs.col.member', sortable: true, accessor: (row) => row.username },
-    { key: 'buff', label: 'admin.buffs.col.buff', sortable: true, accessor: (row) => row.name, exportValue: (row) => `${row.name} ${row.value_percent}%` },
-    { key: 'target', label: 'admin.buffs.col.target', sortable: true, accessor: (row) => row.target },
+    {
+      key: 'buff',
+      label: 'admin.buffs.col.effect',
+      sortable: true,
+      accessor: (row) => row.name,
+      comparator: (a, b) => toPercent(a.value_percent) - toPercent(b.value_percent),
+      exportValue: (row) => `${row.name} (${this.targetLabel(row.target)} ${row.value_percent}%)`,
+    },
+    {
+      key: 'reason',
+      label: 'admin.buffs.col.why',
+      accessor: (row) => row.reason,
+      exportValue: (row) => [row.reason, this.sourceLabel(row.source), row.assigned_by ?? ''].filter(Boolean).join(' · '),
+    },
     {
       key: 'expires_at',
       label: 'admin.buffs.col.expires',
@@ -761,33 +832,27 @@ export class AdminBuffs {
       accessor: (row) => row.expires_at ?? '',
       comparator: (a, b) => expirySortValue(a) - expirySortValue(b),
     },
-    { key: 'source', label: 'admin.buffs.col.source', sortable: true, accessor: (row) => this.sourceLabel(row.source) },
-    { key: 'reason', label: 'admin.buffs.col.reason', accessor: (row) => row.reason },
-    { key: 'assigned_by', label: 'admin.buffs.col.assignedBy', sortable: true, accessor: (row) => row.assigned_by ?? '' },
-    { key: 'actions', label: '' },
+    { key: 'actions', label: '', align: 'right' },
   ];
 
   protected readonly definitionColumns: DataTableColumn<BuffDefinitionView>[] = [
     { key: 'name', label: 'admin.buffs.def.name', sortable: true, accessor: (row) => row.name },
     {
       key: 'value',
-      label: 'admin.buffs.col.value',
+      label: 'admin.buffs.col.effect',
       sortable: true,
       accessor: (row) => toPercent(row.value_percent),
-      exportValue: (row) => row.value_percent,
+      exportValue: (row) => `${this.targetLabel(row.target)} ${row.value_percent}%`,
     },
-    { key: 'target', label: 'admin.buffs.col.target', sortable: true, accessor: (row) => row.target },
-    { key: 'stacking', label: 'admin.buffs.def.stacking', accessor: (row) => row.stacking },
     {
       key: 'duration',
-      label: 'admin.buffs.def.duration',
-      align: 'right',
+      label: 'admin.buffs.col.length',
       sortable: true,
-      accessor: (row) => (row.default_duration_days != null ? row.default_duration_days : '—'),
+      accessor: (row) => (row.default_duration_days != null ? row.default_duration_days : ''),
+      comparator: (a, b) =>
+        (a.default_duration_days ?? Number.MAX_SAFE_INTEGER) - (b.default_duration_days ?? Number.MAX_SAFE_INTEGER),
     },
-    { key: 'officer', label: 'admin.buffs.col.whoAssigns', accessor: (row) => (row.officer_assignable ? 'officer' : 'admin') },
-    { key: 'active_count', label: 'admin.buffs.col.holders', align: 'right', sortable: true, accessor: (row) => row.active_count },
-    { key: 'actions', label: '' },
+    { key: 'actions', label: '', align: 'right' },
   ];
 
   constructor() {
@@ -830,12 +895,14 @@ export class AdminBuffs {
     return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(this.i18n.locale(), { dateStyle: 'medium' });
   }
 
-  protected assignmentChip(row: BuffAssignmentView): BuffChipItem {
-    return { id: `a${row.id}`, name: row.name, percent: toPercent(row.value_percent) };
+  /** "XP ×1.25": the short target and the multiplier the value applies. */
+  protected effectTag(target: BuffTarget, value: string | number): string {
+    return `${this.t(`admin.buffs.effect.${target}` as TranslationKey)} ${effectMultiplier(value, this.i18n.locale())}`;
   }
 
-  protected definitionChip(row: BuffDefinitionView): BuffChipItem {
-    return { id: `d${row.id}`, name: this.t(toPercent(row.value_percent) < 0 ? 'buffs.kind.debuff' : 'buffs.kind.buff'), percent: toPercent(row.value_percent) };
+  /** Green for a buff, red for a debuff; the sign of the multiplier says it too. */
+  protected effectTone(value: string | number): string {
+    return toPercent(value) < 0 ? 'act-tone-error' : 'act-tone-success';
   }
 
   protected canChange(row: BuffAssignmentView): boolean {

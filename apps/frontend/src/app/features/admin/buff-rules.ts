@@ -42,6 +42,16 @@ export function assignLimits(definition: BuffDefinitionView, canManage: boolean)
   return { sign, max: Math.min(limit, MAX_BUFF_PERCENT) };
 }
 
+/**
+ * A signed percent as the multiplier it applies: `25` reads `×1.25`, `-25` reads `×0.75`. At least
+ * two decimals so `×1.10` and `×1.05` line up; never below `×0`.
+ */
+export function effectMultiplier(value: number | string | null | undefined, locale: string): string {
+  const factor = Math.max(0, 1 + toPercent(value) / 100);
+  const body = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(factor);
+  return `×${body}`;
+}
+
 /** Whether `value` (signed percent) is inside the limits. */
 export function valueWithinLimits(value: number, limits: AssignLimits): boolean {
   if (!Number.isFinite(value) || value === 0) return false;

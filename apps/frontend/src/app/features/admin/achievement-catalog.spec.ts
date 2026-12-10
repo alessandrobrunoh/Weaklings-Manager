@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AchievementDefinition } from '../../shared/components/profile-achievements/achievement-format';
 import {
   ACHIEVEMENT_METRICS,
+  achievementTone,
   activeFilterCount,
   categoriesOf,
   draftFromDefinition,
@@ -48,6 +49,16 @@ describe('metricsForScope', () => {
     expect(seasonal).toContain('membership_days');
     expect(permanent).toContain('membership_days');
     expect(new Set([...seasonal, ...permanent]).size).toBe(ACHIEVEMENT_METRICS.length);
+  });
+});
+
+describe('achievementTone', () => {
+  it('colours by catalog icon and falls back by kind', () => {
+    expect(achievementTone({ icon: 'Crown', kind: 'auto' })).toBe('warning');
+    expect(achievementTone({ icon: 'coins', kind: 'auto' })).toBe('success');
+    expect(achievementTone({ icon: 'calendar-check', kind: 'manual' })).toBe('info');
+    expect(achievementTone({ icon: null, kind: 'manual' })).toBe('special');
+    expect(achievementTone({ icon: 'unknown', kind: 'auto' })).toBe('warning');
   });
 });
 

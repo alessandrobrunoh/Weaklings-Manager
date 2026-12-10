@@ -116,13 +116,22 @@ describe('AdminProgression required fields', () => {
       ),
     ).toBe(true);
 
+    // The header Save submits the settings form from outside it.
+    const headerSave = compiled.querySelector<HTMLButtonElement>('app-page-header button[type="submit"]');
+    expect(headerSave?.getAttribute('form')).toBe(settingsForm.id);
+
+    // The level curve draws one bar per level of the draft (max level 50) and marks rank levels.
+    expect(compiled.querySelectorAll('.curve__bar')).toHaveLength(50);
+    expect(compiled.querySelectorAll('.curve__bar--rank')).toHaveLength(5);
+
     const rankForm = forms[1] as HTMLFormElement;
     expect(rankForm.querySelectorAll('tbody tr')).toHaveLength(5);
 
-    // The season table is the last one on the page; its edit button is the last match.
-    const editButton = [...compiled.querySelectorAll('button')]
-      .filter((button) => button.textContent?.includes('common.edit'))
-      .at(-1);
+    // Seasons are rows of their own panel, above the settings form.
+    const seasonPanel = compiled.querySelector<HTMLElement>('#progression-seasons');
+    expect(seasonPanel?.textContent).toContain('Current season');
+    expect(seasonPanel?.textContent).toContain('admin.progression.live');
+    const editButton = buttonWithText(seasonPanel as HTMLElement, 'common.edit');
     expect(editButton).toBeDefined();
     editButton?.click();
     fixture.detectChanges();
