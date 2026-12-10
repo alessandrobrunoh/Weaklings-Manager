@@ -15,7 +15,7 @@
     [message]="t('splits.detail.notFound')"
     [hint]="t('splits.detail.notFoundHint')"
   >
-    <a routerLink="/splits" class="btn btn--outline btn--sm">
+    <a routerLink="/splits" class="btn btn--soft btn--sm">
       <app-icon name="chevron-left" size="0.875rem" />
       {{ t('splits.detail.back') }}
     </a>
@@ -30,67 +30,125 @@
   @if (split(); as detail) {
     <nav class="sd-back" [attr.aria-label]="t('splits.detail.back')">
       <a routerLink="/splits" class="sd-back__link">
-        <app-icon name="chevron-left" size="0.875rem" />
-        {{ t('splits.detail.back') }}
+        <app-icon name="chevron-left" size="1rem" />
+        {{ t('nav.splits') }}
       </a>
     </nav>
 
-    <app-page-header [title]="detail.note || t('splits.untitled', { id: detail.id })">
-      @if (mode() === 'view') {
-        <div headerActions class="sd-actions">
-          @switch (primaryAction()) {
-            @case ('complete') {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                [disabled]="saving()"
-                (click)="showCompleteConfirmDialog.set(true)"
-              >
-                <app-icon name="check" size="0.875rem" />
-                {{ t('splits.payout_complete') }}
-              </button>
+    <header class="sd-hero">
+      <div class="sd-hero__main">
+        <div class="sd-chips">
+          <span [class]="'sd-chip sd-chip--' + statusTone(detail.status)">
+            @if (detail.status === 'pending' || detail.status === 'awaiting_event') {
+              <app-split-glyph name="hourglass" size="0.875rem" />
+            } @else {
+              <app-icon [name]="statusIcon(detail.status)" size="0.875rem" />
             }
-            @case ('assign-tab') {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                data-sd-focus-return
-                (click)="assignTab()"
-              >
-                <app-icon name="package" size="0.875rem" />
-                {{ t('splits.assign_tab') }}
-              </button>
-            }
-            @case ('unarchive') {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                [disabled]="saving()"
-                (click)="unarchiveSplit()"
-              >
-                {{ t('splits.unarchive') }}
-              </button>
-            }
-            @case ('edit') {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                data-sd-focus-return
-                (click)="toggleMode()"
-              >
-                <app-icon name="edit" size="0.875rem" />
-                {{ t('common.edit') }}
-              </button>
-            }
+            {{ statusChipLabel(detail) }}
+          </span>
+          @if (detail.island_tab_id && detail.island_tab_name) {
+            <span
+              class="sd-chip"
+              [class.sd-chip--special]="isHideout(detail)"
+              [class.sd-chip--info]="!isHideout(detail)"
+              [attr.title]="locationLabel(detail)"
+            >
+              <app-split-glyph [name]="isHideout(detail) ? 'warehouse' : 'building'" size="0.875rem" />
+              {{ locationChipLabel(detail) }}
+            </span>
           }
+          @if (detail.archived_at) {
+            <span class="sd-chip sd-chip--neutral">
+              <app-icon name="lock" size="0.875rem" />
+              {{ t('splits.archived') }}
+            </span>
+          }
+          @if (!isAllianceTenant() && shareStatus()?.shared) {
+            <span class="sd-chip sd-chip--info">
+              <app-icon name="link" size="0.875rem" />
+              {{ t('splits.sharedWithAlliance') }}
+            </span>
+          }
+          @if (isReadOnly()) {
+            <span class="sd-chip sd-chip--neutral">
+              <app-icon name="lock" size="0.875rem" />
+              {{ detail.origin_read_only ? t('splits.readOnlyCopy') : t('splits.readOnlyAlliance') }}
+            </span>
+          }
+        </div>
+        <h1 class="sd-title">{{ detail.note || t('splits.untitled', { id: detail.id }) }}</h1>
+        <p class="sd-subtitle">
+          {{ t('splits.detail.createdLine', { name: detail.created_by_username, date: shortDate(detail.created_at) }) }}
+          @if (detail.event_title && detail.event_id) {
+            · {{ t('splits.detail.fromEvent') }}
+            <a class="sd-link" [routerLink]="['/events', detail.event_id]">{{ detail.event_title }}</a>
+          }
+          @if (detail.finalized_at) {
+            · {{ t('splits.detail.closedOn', { date: shortDate(detail.finalized_at) }) }}
+          }
+        </p>
+      </div>
+      <div class="sd-hero__net">
+        <p class="sd-hero__amount">{{ formatAmount(netValue()) }}</p>
+        <p class="sd-hero__unit">{{ t('splits.detail.silverToShare') }}</p>
+      </div>
+    </header>
+
+    <app-page-stack class="sd-page">
+      @if (mode() === 'view') {
+        <section class="sd-bar" aria-labelledby="sd-bar-h">
+          <h2 id="sd-bar-h" class="sr-only">{{ t('splits.detail.payout') }}</h2>
+          <div class="sd-bar__state">
+            @if (readiness().length > 0) {
+              <ul class="sd-steps" [attr.aria-label]="t('splits.ready.title')">
+                @for (item of readiness(); track item.key) {
+                  <li class="sd-step" [class.sd-step--done]="item.done">
+                    <span class="sd-step__dot" aria-hidden="true">
+                      @if (item.done) {
+                        <app-icon name="check" size="0.875rem" />
+                      } @else if (item.key === 'participants') {
+                        <app-split-glyph name="user-search" size="0.875rem" />
+                      } @else {
+                        <app-icon name="alert" size="0.875rem" />
+                      }
+                    </span>
+                    <span>{{ item.label }}</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="sd-payout__state">
+                <app-icon [name]="lifecycleIcon(detail)" size="1.125rem" />
+                {{ payoutLifecycleLabel(detail) }}
+              </p>
+              @if (showPayoutColumn() && payoutReady() && participantTotals().count > 0) {
+                <div class="sd-progress">
+                  <p class="sd-payout__count">
+                    {{ t('splits.detail.paidCount', { paid: participantTotals().paid, total: participantTotals().count }) }}
+                  </p>
+                  <div class="sd-progress__track" aria-hidden="true">
+                    <span [style.width.%]="(participantTotals().paid / participantTotals().count) * 100"></span>
+                  </div>
+                </div>
+              }
+            }
+            @if (nextStep(detail); as step) {
+              <p class="sd-next">
+                <app-icon name="info" size="0.875rem" />
+                <span>{{ step }}</span>
+              </p>
+            }
+          </div>
+
+          <div class="sd-actions">
           @if (canEdit() && primaryAction() !== 'edit') {
             <button
               type="button"
-              class="btn btn--outline btn--sm"
+              class="btn btn--soft"
               data-sd-focus-return
               (click)="toggleMode()"
             >
-              <app-icon name="edit" size="0.875rem" />
+              <app-icon name="edit" size="1rem" />
               {{ t('common.edit') }}
             </button>
           }
@@ -98,7 +156,7 @@
             <div #menuRoot class="sd-menu" (keydown)="onMenuKeydown($event)">
               <button
                 type="button"
-                class="btn btn--outline btn--sm btn--icon sd-menu-trigger"
+                class="btn btn--soft btn--icon sd-menu-trigger"
                 [attr.aria-label]="t('splits.detail.moreActions')"
                 aria-haspopup="true"
                 aria-controls="sd-menu-panel"
@@ -169,11 +227,55 @@
               }
             </div>
           }
-        </div>
+          @switch (primaryAction()) {
+            @case ('complete') {
+              <button
+                type="button"
+                class="btn btn--primary"
+                [disabled]="saving() || !readyToComplete()"
+                (click)="showCompleteConfirmDialog.set(true)"
+              >
+                <app-icon name="check" size="1rem" />
+                {{ t('splits.payout_complete') }}
+              </button>
+            }
+            @case ('assign-tab') {
+              <button
+                type="button"
+                class="btn btn--primary"
+                data-sd-focus-return
+                (click)="assignTab()"
+              >
+                <app-split-glyph name="map-pin" />
+                {{ t('splits.assign_tab') }}
+              </button>
+            }
+            @case ('unarchive') {
+              <button
+                type="button"
+                class="btn btn--primary"
+                [disabled]="saving()"
+                (click)="unarchiveSplit()"
+              >
+                {{ t('splits.unarchive') }}
+              </button>
+            }
+            @case ('edit') {
+              <button
+                type="button"
+                class="btn btn--primary"
+                data-sd-focus-return
+                (click)="toggleMode()"
+              >
+                <app-icon name="edit" size="1rem" />
+                {{ t('common.edit') }}
+              </button>
+            }
+          }
+          </div>
+        </section>
       }
-    </app-page-header>
 
-    <app-page-stack class="sd-page">
       @if (mode() === 'edit' && canEdit()) {
         <form id="edit-split-form" class="sd-form" novalidate (submit)="onEditSubmit($event)">
           <h2 class="sd-form__title">{{ t('splits.detail.editing') }}</h2>
@@ -207,7 +309,7 @@
                     @if (!isCompletedSplit()) {
                       <button
                         type="button"
-                        class="btn btn--outline btn--sm"
+                        class="btn btn--soft btn--sm"
                         (click)="showEventSearch.set(true)"
                       >
                         <app-icon name="link" size="0.875rem" />
@@ -335,7 +437,7 @@
                       {{ t('splits.bags_value') }}
                       <span class="sd-label__hint">{{ t('splits.detail.added') }}</span>
                     </span>
-                    <button type="button" class="btn btn--outline btn--sm" (click)="addEditBag()">
+                    <button type="button" class="btn btn--soft btn--sm" (click)="addEditBag()">
                       <app-icon name="plus" size="0.875rem" />
                       {{ t('splits.add_bag') }}
                     </button>
@@ -386,7 +488,7 @@
                   @if (editParticipants().length > 0) {
                     <button
                       type="button"
-                      class="btn btn--outline btn--sm"
+                      class="btn btn--soft btn--sm"
                       (click)="distributeEditWeightsEvenly()"
                     >
                       {{ t('splits.distribute_evenly') }}
@@ -394,7 +496,7 @@
                   }
                   <button
                     type="button"
-                    class="btn btn--outline btn--sm"
+                    class="btn btn--soft btn--sm"
                     (click)="showParticipantSearch.set(true)"
                   >
                     <app-icon name="plus" size="0.875rem" />
@@ -503,133 +605,26 @@
           </div>
         </form>
       } @else {
-        <section class="sd-card sd-card--pad" aria-labelledby="sd-overview-h">
-          <h2 id="sd-overview-h" class="sr-only">{{ t('splits.detail.overview') }}</h2>
-          <div class="sd-chips">
-            <span [class]="'sd-chip sd-chip--' + statusTone(detail.status)">
-              <app-icon [name]="statusIcon(detail.status)" size="0.8125rem" />
-              {{ statusLabel(detail.status) }}
-            </span>
-            @if (detail.archived_at) {
-              <span class="sd-chip sd-chip--neutral">
-                <app-icon name="lock" size="0.8125rem" />
-                {{ t('splits.archived') }}
-              </span>
-            }
-            @if (!isAllianceTenant() && shareStatus()?.shared) {
-              <span class="sd-chip sd-chip--info">
-                <app-icon name="link" size="0.8125rem" />
-                {{ t('splits.sharedWithAlliance') }}
-              </span>
-            }
-            @if (isReadOnly()) {
-              <span class="sd-chip sd-chip--neutral">
-                <app-icon name="lock" size="0.8125rem" />
-                {{ detail.origin_read_only ? t('splits.readOnlyCopy') : t('splits.readOnlyAlliance') }}
-              </span>
-            }
-          </div>
-
-          <dl class="sd-facts">
-            <div class="sd-fact">
-              <dt>{{ t('splits.detail.activity') }}</dt>
-              <dd>
-                @if (detail.event_title && detail.event_id) {
-                  <a class="sd-link" [routerLink]="['/events', detail.event_id]">{{ detail.event_title }}</a>
-                } @else {
-                  <span class="sd-muted">{{ t('splits.no_event') }}</span>
+        <div class="sd-layout">
+        <section class="sd-people" aria-labelledby="sd-participants-h">
+          <div class="sd-section-head">
+            <h2 id="sd-participants-h" class="sd-section-title">
+              {{ t('splits.detail.whoGetsPaid') }} · {{ participantRows().length }}
+            </h2>
+            @if (canEdit() && participantRows().length > 0) {
+              <div class="sd-quick">
+                @if (weightsUneven()) {
+                  <button type="button" class="sd-textbtn" [disabled]="saving()" (click)="splitEvenly()">
+                    {{ t('splits.distribute_evenly') }}
+                  </button>
                 }
-              </dd>
-            </div>
-            <div class="sd-fact">
-              <dt>{{ t('splits.location') }}</dt>
-              <dd>
-                @if (detail.island_tab_id) {
-                  {{ locationLabel(detail) }}
-                } @else {
-                  <span class="sd-muted">{{ t('splits.no_location') }}</span>
-                }
-              </dd>
-            </div>
-            <div class="sd-fact">
-              <dt>{{ t('splits.detail.author') }}</dt>
-              <dd>{{ detail.created_by_username }}</dd>
-            </div>
-            <div class="sd-fact">
-              <dt>{{ t('splits.created') }}</dt>
-              <dd>
-                <time [attr.datetime]="detail.created_at">{{ formatDate(detail.created_at) }}</time>
-              </dd>
-            </div>
-            @if (detail.finalized_at) {
-              <div class="sd-fact">
-                <dt>{{ t('splits.detail.closedAt') }}</dt>
-                <dd>
-                  <time [attr.datetime]="detail.finalized_at">{{ formatDate(detail.finalized_at) }}</time>
-                </dd>
+                <button type="button" class="sd-textbtn sd-textbtn--accent" (click)="quickAdd()">
+                  <app-icon name="plus" size="1rem" />
+                  {{ t('common.add') }}
+                </button>
               </div>
             }
-          </dl>
-        </section>
-
-        <div class="sd-grid">
-          <section class="sd-card" aria-labelledby="sd-money-h">
-            <header class="sd-card__head">
-              <h2 id="sd-money-h" class="sd-card__title">{{ t('splits.detail.moneyFlow') }}</h2>
-              <span class="sd-unit">{{ t('splits.detail.silver') }}</span>
-            </header>
-            <div class="sd-card__body">
-              <ng-container
-                [ngTemplateOutlet]="ledgerTpl"
-                [ngTemplateOutletContext]="{ $implicit: ledger() }"
-              />
-            </div>
-          </section>
-
-          <section class="sd-card" aria-labelledby="sd-payout-h">
-            <header class="sd-card__head">
-              <h2 id="sd-payout-h" class="sd-card__title">{{ t('splits.detail.payout') }}</h2>
-            </header>
-            <div class="sd-card__body sd-payout">
-              <p class="sd-payout__state">
-                <app-icon [name]="lifecycleIcon(detail)" size="1rem" />
-                {{ payoutLifecycleLabel(detail) }}
-              </p>
-              @if (showPayoutColumn() && payoutReady() && participantTotals().count > 0) {
-                <p class="sd-payout__count">
-                  {{ t('splits.detail.paidCount', { paid: participantTotals().paid, total: participantTotals().count }) }}
-                </p>
-                <div class="sd-bar" aria-hidden="true">
-                  <span [style.width.%]="(participantTotals().paid / participantTotals().count) * 100"></span>
-                </div>
-              }
-              @if (readiness().length > 0) {
-                <ul class="sd-ready" [attr.aria-label]="t('splits.ready.title')">
-                  @for (item of readiness(); track item.key) {
-                    <li class="sd-ready__item" [class.sd-ready__item--done]="item.done">
-                      <app-icon [name]="item.done ? 'check' : 'alert'" size="0.875rem" />
-                      <span>{{ item.label }}</span>
-                    </li>
-                  }
-                </ul>
-              }
-              @if (nextStep(detail); as step) {
-                <p class="sd-next">
-                  <app-icon name="info" size="0.875rem" />
-                  <span>{{ step }}</span>
-                </p>
-              }
-            </div>
-          </section>
-        </div>
-
-        <section class="sd-card" aria-labelledby="sd-participants-h">
-          <header class="sd-card__head">
-            <h2 id="sd-participants-h" class="sd-card__title">
-              {{ t('splits.participants') }} ({{ participantRows().length }})
-            </h2>
-            <span class="sd-unit">{{ t('splits.detail.silver') }}</span>
-          </header>
+          </div>
 
           @if (participantRows().length === 0) {
             <app-empty-state
@@ -638,7 +633,7 @@
               [hint]="t('splits.detail.rosterEmptyHint')"
             >
               @if (canEdit()) {
-                <button type="button" class="btn btn--outline btn--sm" data-sd-focus-return (click)="toggleMode()">
+                <button type="button" class="btn btn--soft btn--sm" data-sd-focus-return (click)="toggleMode()">
                   <app-icon name="plus" size="0.875rem" />
                   {{ t('splits.add_participant') }}
                 </button>
@@ -681,16 +676,6 @@
                         />
                       </button>
                     </th>
-                    <th scope="col" class="sd-th sd-th--num" [attr.aria-sort]="ariaSort('amount')">
-                      <button type="button" class="sd-sort" (click)="toggleParticipantSort('amount')">
-                        {{ t('common.amount') }}
-                        <app-icon
-                          [name]="sortIcon('amount')"
-                          size="0.75rem"
-                          [class.sd-sort__idle]="ariaSort('amount') === 'none'"
-                        />
-                      </button>
-                    </th>
                     @if (showPayoutColumn()) {
                       <th scope="col" class="sd-th">{{ t('splits.detail.col.payout') }}</th>
                     }
@@ -712,13 +697,26 @@
                     @if (hasSplitBuffs()) {
                       <th scope="col" class="sd-th sd-th--num">{{ t('splits.buffs.col.delta') }}</th>
                     }
+                    <th scope="col" class="sd-th sd-th--num" [attr.aria-sort]="ariaSort('amount')">
+                      <button type="button" class="sd-sort" (click)="toggleParticipantSort('amount')">
+                        {{ t('common.amount') }}
+                        <app-icon
+                          [name]="sortIcon('amount')"
+                          size="0.75rem"
+                          [class.sd-sort__idle]="ariaSort('amount') === 'none'"
+                        />
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (row of sortedParticipantRows(); track row.user_id) {
                     <tr>
-                      <th scope="row" class="sd-cell sd-cell--sticky sd-cell--name">{{ row.username }}</th>
-                      <td class="sd-cell sd-num sd-num--strong">{{ formatAmount(row.amount) }}</td>
+                      <th
+                        scope="row"
+                        class="sd-cell sd-cell--sticky sd-cell--name"
+                        [attr.data-initial]="initial(row.username)"
+                      >{{ row.username }}</th>
                       @if (showPayoutColumn()) {
                         <td class="sd-cell">
                           @if (payoutReady()) {
@@ -735,7 +733,9 @@
                           }
                         </td>
                       }
-                      <td class="sd-cell sd-num">{{ formatPercent(row.weight) }}</td>
+                      <td class="sd-cell sd-num sd-num--muted" [class.sd-num--partial]="row.weight < 100">
+                        {{ formatPercent(row.weight) }}
+                      </td>
                       @if (hasSplitBuffs()) {
                         <td class="sd-cell" data-sd-buffs>
                           @if (row.buffs.length > 0) {
@@ -757,13 +757,13 @@
                           {{ formatBuffDelta(row.buffDelta) }}
                         </td>
                       }
+                      <td class="sd-cell sd-num sd-num--strong">{{ formatAmount(row.amount) }}</td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
                   <tr>
                     <th scope="row" class="sd-cell sd-cell--sticky sd-cell--name">{{ t('common.total') }}</th>
-                    <td class="sd-cell sd-num sd-num--strong">{{ formatAmount(participantTotals().amount) }}</td>
                     @if (showPayoutColumn()) {
                       <td class="sd-cell">
                         @if (payoutReady()) {
@@ -782,6 +782,7 @@
                     @if (hasSplitBuffs()) {
                       <td class="sd-cell"></td>
                     }
+                    <td class="sd-cell sd-num sd-num--strong">{{ formatAmount(participantTotals().amount) }}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -789,14 +790,26 @@
           }
         </section>
 
-        <section class="sd-card" aria-labelledby="sd-photos-h">
-          <header class="sd-card__head">
-            <h2 id="sd-photos-h" class="sd-card__title">{{ t('splits.photos.title') }}</h2>
-          </header>
-          <div class="sd-card__body">
-            <app-split-photos [splitId]="detail.id" />
-          </div>
-        </section>
+        <aside class="sd-side">
+          <section class="sd-panel" aria-labelledby="sd-money-h">
+            <h2 id="sd-money-h" class="sd-panel__title">{{ t('splits.detail.howWeGotThere') }}</h2>
+            <ng-container
+              [ngTemplateOutlet]="ledgerTpl"
+              [ngTemplateOutletContext]="{ $implicit: ledger() }"
+            />
+          </section>
+
+          <section class="sd-panel" aria-labelledby="sd-photos-h">
+            <h2 id="sd-photos-h" class="sd-panel__title">
+              {{ t('splits.photos.title') }}
+              @if (photoCount() > 0) {
+                · {{ photoCount() }}
+              }
+            </h2>
+            <app-split-photos [splitId]="detail.id" (countChange)="photoCount.set($event)" />
+          </section>
+        </aside>
+        </div>
 
         @if (canViewSplitTransactions()) {
           <section class="sd-card" aria-labelledby="sd-tx-h">
@@ -827,7 +840,7 @@
                 @if (canClose()) {
                   <button
                     type="button"
-                    class="btn btn--outline btn--sm"
+                    class="btn btn--soft btn--sm"
                     (click)="showCompleteConfirmDialog.set(true)"
                   >
                     <app-icon name="check" size="0.875rem" />
@@ -876,7 +889,7 @@
                           <td class="sd-cell sd-num">
                             <button
                               type="button"
-                              class="btn btn--outline btn--sm"
+                              class="btn btn--soft btn--sm"
                               [attr.aria-label]="t('splits.detail.editTransactionFor', { name: tx.to_username })"
                               (click)="openEditTransaction(tx)"
                             >
@@ -1014,7 +1027,7 @@
         type="button"
         class="btn btn--sm"
         [class.btn--danger]="action === 'lost'"
-        [class.btn--outline]="action !== 'lost'"
+        [class.btn--soft]="action !== 'lost'"
         [disabled]="saving()"
         (click)="confirmClose()"
       >
@@ -1031,7 +1044,7 @@
       <button type="button" class="btn btn--ghost btn--sm" (click)="showArchive.set(false)">
         {{ t('common.cancel') }}
       </button>
-      <button type="button" class="btn btn--tonal btn--sm" [disabled]="saving()" (click)="confirmArchive()">
+      <button type="button" class="btn btn--danger btn--sm" [disabled]="saving()" (click)="confirmArchive()">
         {{ t('splits.archive') }}
       </button>
     </div>

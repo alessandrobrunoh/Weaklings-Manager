@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -39,6 +40,7 @@ import { Dialog } from '../../shared/components/dialog/dialog';
                   type="button"
                   class="sp-thumb"
                   [attr.aria-label]="t('splits.photos.open', { name: photo.filename })"
+                  [attr.title]="caption(photo)"
                   (click)="selected.set(i)"
                 >
                   <img
@@ -51,7 +53,7 @@ import { Dialog } from '../../shared/components/dialog/dialog';
                     [attr.height]="photo.height"
                   />
                 </button>
-                <p class="sp-caption">
+                <p class="sp-caption sr-only">
                   {{ photo.author_username ?? t('splits.photos.unknownAuthor') }} ·
                   {{ formatDate(photo.posted_at) }}
                 </p>
@@ -71,13 +73,13 @@ import { Dialog } from '../../shared/components/dialog/dialog';
           <img [src]="photo.url" [alt]="photo.filename" referrerpolicy="no-referrer" />
         </figure>
         <div dialogFooter class="sp-view__actions">
-          <button type="button" class="btn btn--outline btn--sm" [disabled]="!hasPrevious()" (click)="step(-1)">
+          <button type="button" class="btn btn--soft btn--sm" [disabled]="!hasPrevious()" (click)="step(-1)">
             {{ t('splits.photos.previous') }}
           </button>
-          <a class="btn btn--outline btn--sm" [href]="photo.url" target="_blank" rel="noopener noreferrer">
+          <a class="btn btn--soft btn--sm" [href]="photo.url" target="_blank" rel="noopener noreferrer">
             {{ t('splits.photos.openOriginal') }}
           </a>
-          <button type="button" class="btn btn--outline btn--sm" [disabled]="!hasNext()" (click)="step(1)">
+          <button type="button" class="btn btn--soft btn--sm" [disabled]="!hasNext()" (click)="step(1)">
             {{ t('splits.photos.next') }}
           </button>
         </div>
@@ -91,12 +93,12 @@ import { Dialog } from '../../shared/components/dialog/dialog';
     .sp-muted {
       margin: 0;
       color: var(--color-text-secondary);
-      font-size: 0.8125rem;
+      font-size: var(--ui-text-sm);
     }
     .sp-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+      gap: 0.5rem;
       margin: 0;
       padding: 0;
       list-style: none;
@@ -104,13 +106,16 @@ import { Dialog } from '../../shared/components/dialog/dialog';
     .sp-thumb {
       display: block;
       width: 100%;
-      aspect-ratio: 4 / 3;
+      aspect-ratio: 1;
       overflow: hidden;
       padding: 0;
-      border: 1px solid var(--color-border);
+      border: 0;
       border-radius: var(--radius-md);
-      background: var(--color-surface-muted, var(--color-surface));
+      background: var(--color-surface-2);
       cursor: zoom-in;
+    }
+    .sp-thumb:hover img {
+      opacity: 0.85;
     }
     .sp-thumb:focus-visible {
       outline: 2px solid var(--color-focus, var(--color-primary));
@@ -154,6 +159,8 @@ export class SplitPhotos {
   private readonly translate = inject(TranslateService);
 
   readonly splitId = input.required<number>();
+  /** How many photos loaded (0 while loading or on failure), for the heading the parent draws. */
+  readonly countChange = output<number>();
 
   protected readonly photos = signal<SplitPhoto[]>([]);
   protected readonly loading = signal(true);
@@ -206,10 +213,12 @@ export class SplitPhotos {
       const photos = await firstValueFrom(this.api.get<SplitPhoto[]>(`api/splits/${splitId}/photos`));
       if (splitId !== this.splitId()) return;
       this.photos.set(Array.isArray(photos) ? photos : []);
+      this.countChange.emit(this.photos().length);
     } catch {
       if (splitId !== this.splitId()) return;
       this.photos.set([]);
       this.failed.set(true);
+      this.countChange.emit(0);
     } finally {
       if (splitId === this.splitId()) this.loading.set(false);
     }

@@ -71,7 +71,16 @@ import {
   splitBuffChips,
 } from '../../shared/components/buff-chips/buff-format';
 import { buffFactors, estimateBuffDelta, redistributedTotal, splitHasBuffs } from './split-buffs';
+import { SplitGlyph } from './split-glyph';
 import { SplitPhotos } from './split-photos';
+import { formatAge, formatShortDate } from './split-steps';
+
+/** Editor focus requested by the list's next action (`?edit=assign-tab`, …). */
+const EDIT_FOCUS: Readonly<Record<string, string>> = {
+  'assign-tab': '#sd-edit-island',
+  'set-value': '#sd-edit-estimated',
+  'add-people': '#sd-edit-note',
+};
 
 type DetailMode = 'view' | 'edit';
 type StatusTone = 'warning' | 'success' | 'neutral' | 'error';
@@ -225,9 +234,11 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
 };
 
 /**
- * Split detail page: what the split is, how the money flows from loot to net, who gets what
- * and whether they were paid, plus the one next action for the current state. Officers switch
- * to edit mode while the split can still change.
+ * Split detail page: status and location chips, the title with the silver to share, a bar with
+ * the steps still missing (or the payout state) and the one next action, who gets paid (with
+ * buffs and payout state), how the money gets from loot to net, and the Discord photos. Officers
+ * switch to edit mode while the split can still change; `?edit=<next action>` (from the list)
+ * opens the editor on load.
  */
 @Component({
   selector: 'app-split-detail-page',
@@ -244,6 +255,7 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
     PageStack,
     RouterLink,
     SearchDialog,
+    SplitGlyph,
   ],
   host: {
     '(document:pointerdown)': 'onDocumentPointer($event)',
@@ -397,18 +409,33 @@ export class SplitDetailPage {
     if (detail.status !== 'pending' && detail.status !== 'awaiting_event') {
       return [];
     }
+    const people = detail.participants.length;
+    const hasTab = !!detail.island_tab_id;
+    const hasValue = this.netOf(detail) > 0;
+    const eventOver = detail.status !== 'awaiting_event';
     return [
       {
-        key: 'participants',
-        label: this.t('splits.ready.participants'),
-        done: detail.participants.length > 0,
+        key: 'tab',
+        label: this.t(hasTab ? 'splits.ready.tab' : 'splits.ready.todo.tab'),
+        done: hasTab,
       },
-      { key: 'value', label: this.t('splits.ready.value'), done: this.netOf(detail) > 0 },
-      { key: 'tab', label: this.t('splits.ready.tab'), done: !!detail.island_tab_id },
+      {
+        key: 'value',
+        label: this.t(hasValue ? 'splits.ready.value' : 'splits.ready.todo.value'),
+        done: hasValue,
+      },
       {
         key: 'event',
-        label: this.t('splits.ready.event'),
-        done: detail.status !== 'awaiting_event',
+        label: this.t(eventOver ? 'splits.ready.event' : 'splits.ready.todo.event'),
+        done: eventOver,
+      },
+      {
+        key: 'participants',
+        label:
+          people > 0
+            ? this.t('splits.ready.participants', { count: people })
+            : this.t('splits.ready.todo.participants'),
+        done: people > 0,
       },
     ];
   });
@@ -418,6 +445,18 @@ export class SplitDetailPage {
   /** Guild fees per location kind, for filling the fee when the tab changes. */
   private readonly locationFees = signal<SplitKpiSummary | null>(null);
   private feeTouched = false;
+
+  /** Photos posted in the split's Discord thread, as counted by the gallery. */
+  protected readonly photoCount = signal(0);
+  /** The `?edit=` request from the list, honoured once after the first load. */
+  private pendingEditRequest: string | null =
+    this.route.snapshot?.queryParamMap?.get('edit') ?? null;
+
+  /** True when the participants do not all have the same weight ("Split evenly" would change it). */
+  protected readonly weightsUneven = computed(() => {
+    const weights = this.participantRows().map((row) => row.weight);
+    return weights.some((weight) => weight !== weights[0]);
+  });
 
   /** Whether the overflow menu has anything to offer. */
   protected readonly hasMenu = computed(
@@ -698,6 +737,39 @@ export class SplitDetailPage {
       default:
         return 'neutral';
     }
+  }
+
+  /** `Waiting · 3 days` while the split is open, otherwise its status. */
+  protected statusChipLabel(split: SplitDetail): string {
+    const age = formatAge(split.created_at, this.translate.locale());
+    if (split.status === 'pending' && !split.archived_at) {
+      return `${this.t('splits.detail.waiting')} · ${age}`;
+    }
+    if (split.status === 'awaiting_event' && !split.archived_at) {
+      return `${this.statusLabel(split.status)} · ${age}`;
+    }
+    return this.statusLabel(split.status);
+  }
+
+  protected isHideout(split: SplitDetail): boolean {
+    return split.island_kind === 'hideout';
+  }
+
+  /** `Hideout · Loot-2`, `Lymhurst · Loot-1`: where the loot sits, in short. */
+  protected locationChipLabel(split: SplitDetail): string {
+    const place = this.isHideout(split)
+      ? this.t('splits.kind.hideout')
+      : locationPlace(this.t, { kind: split.island_kind, city: split.island_city });
+    return `${place} · ${split.island_tab_name ?? ''}`;
+  }
+
+  protected shortDate(iso: string | null | undefined): string {
+    return formatShortDate(iso, this.translate.locale());
+  }
+
+  /** First letter of a name, for the avatar drawn next to it. */
+  protected initial(name: string): string {
+    return (name.trim()[0] ?? '?').toUpperCase();
   }
 
   protected payoutPresentation(kind: PayoutKind): Presentation {
@@ -1002,6 +1074,58 @@ export class SplitDetailPage {
   protected assignTab(): void {
     if (this.mode() !== 'edit') {
       this.toggleMode();
+    }
+    this.focusSoon('#sd-edit-island');
+  }
+
+  /**
+   * "Add" above the participants: on an open split the picked user is added at once; a paid
+   * split is amended through the editor, so it opens first.
+   */
+  protected quickAdd(): void {
+    if (this.isCompletedSplit()) {
+      if (this.mode() !== 'edit') {
+        this.toggleMode();
+      }
+    } else {
+      this.hydrateEdit();
+    }
+    this.showParticipantSearch.set(true);
+  }
+
+  /**
+   * "Split evenly": gives everyone one full share. An open split saves it right away; a paid
+   * split is amended through the editor, so the editor opens with the even weights to review.
+   */
+  protected async splitEvenly(): Promise<void> {
+    const current = this.split();
+    if (!current || this.saving()) {
+      return;
+    }
+    if (this.isCompletedSplit()) {
+      if (this.mode() !== 'edit') {
+        this.toggleMode();
+      }
+      this.distributeEditWeightsEvenly();
+      return;
+    }
+    this.saving.set(true);
+    try {
+      let detail = current;
+      for (const participant of current.participants) {
+        detail = await firstValueFrom(
+          this.api.post<SplitDetail>(`api/splits/${current.id}/participants`, {
+            user_id: participant.user_id,
+            weight: evenParticipantWeight(1),
+          }),
+        );
+      }
+      this.split.set(detail);
+      this.toasts.success(this.t('splits.detail.splitEvenlyDone'));
+    } catch {
+      this.toasts.error(this.t('splits.detail.error.action'));
+    } finally {
+      this.saving.set(false);
     }
   }
   protected onEditWeightChange(userId: number, event: Event): void {
@@ -1465,6 +1589,21 @@ export class SplitDetailPage {
     }
     if (this.split() && this.canViewSplitTransactions()) {
       void this.loadTransactions(id);
+    }
+    this.applyEditRequest();
+  }
+
+  /** Opens the editor once when the list linked here with `?edit=<next action>`. */
+  private applyEditRequest(): void {
+    const request = this.pendingEditRequest;
+    this.pendingEditRequest = null;
+    if (!request || !this.split() || !this.canEdit() || this.mode() === 'edit') {
+      return;
+    }
+    this.toggleMode();
+    this.focusSoon(EDIT_FOCUS[request] ?? '#sd-edit-note');
+    if (request === 'add-people') {
+      this.showParticipantSearch.set(true);
     }
   }
 
