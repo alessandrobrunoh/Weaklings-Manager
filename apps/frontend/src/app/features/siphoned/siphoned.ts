@@ -24,7 +24,9 @@ import {
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { AlbionLogPreview } from '../../shared/components/albion-log-preview/albion-log-preview';
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
+import { DateTimeInput } from '../../shared/components/datetime-input/datetime-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
@@ -34,11 +36,11 @@ import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { albionDateToIso, isAlbionLogReady, parseAlbionLog } from '../../shared/utils/albion-log-import';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 
 type SiphonedTab = 'balances' | 'entries' | 'batches';
 type BalanceStatus = 'all' | 'debt' | 'credit';
-type SiphonedIngestRow = SiphonedIngestRequest['rows'][number];
 type EntryDraft = Record<'occurred_at' | 'player_name' | 'reason' | 'amount', string>;
 type ConfirmTarget = { kind: 'entry'; id: number } | { kind: 'batch'; id: string };
 
@@ -71,21 +73,28 @@ function emptyPageChange(): DataTablePageChange {
  */
 const STATS_FETCH_LIMIT = 1000;
 
+/** Server limits of `POST /api/siphoned/ingest` (`MAX_ROWS_PER_INGEST`, reason length). */
+const INGEST_MAX_ROWS = 1000;
+const INGEST_MAX_REASON = 64;
+
 /**
  * Siphoned Energy operations page.
  *
- * Officers can paste Albion export rows and import them as immutable batches;
+ * Officers can paste an Albion export and import it as an immutable batch;
  * every authenticated member with view permission can inspect debts and the
- * raw ledger. The parser accepts comma, semicolon, or tab-separated exports so
- * it works with copied spreadsheet data without a separate preprocessing step.
+ * raw ledger. The shared Albion log parser accepts a JSON array or rows
+ * separated by tabs, semicolons or commas, so copied game or spreadsheet data
+ * works without a separate preprocessing step.
  */
 @Component({
   selector: 'app-siphoned',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AlbionLogPreview,
     DataTable,
     DataTableCell,
     DataTableFooterCell,
+    DateTimeInput,
     Dialog,
     FilterBar,
     Icon,
@@ -346,7 +355,7 @@ const STATS_FETCH_LIMIT = 1000;
     </app-page-stack>
 
     @if (showIngestForm()) {
-      <app-dialog [title]="t('siphoned.ingest')" (closed)="showIngestForm.set(false)">
+      <app-dialog [title]="t('siphoned.ingest')" size="lg" (closed)="showIngestForm.set(false)">
         <form id="siphoned-ingest-form" class="grid gap-3" (submit)="onIngestSubmit($event)">
           <p class="hint">{{ t('validation.requiredLegend') }}</p>
           <label>
@@ -356,12 +365,16 @@ const STATS_FETCH_LIMIT = 1000;
               name="export_rows"
               rows="8"
               required
+              spellcheck="false"
               [value]="rawExport()"
               (input)="onRawExportChange($event)"
-              placeholder='"Date"&#9;"Player"&#9;"Reason"&#9;"Amount"&#10;"2026-08-10 20:37:41"&#9;"Galvdon"&#9;"Withdrawal"&#9;"-10"'
+              [attr.aria-describedby]="ingestParse().format ? 'siphoned-ingest-hint siphoned-ingest-formats siphoned-ingest-status' : 'siphoned-ingest-hint siphoned-ingest-formats'"
+              placeholder='"Date"&#9;"Player"&#9;"Reason"&#9;"Amount"&#10;"2026-08-10 20:37:41"&#9;"Galvdon"&#9;"Withdrawal"&#9;"-10"&#10;[{"Date":"2026-08-10 20:37:41","Player":"Galvdon","Reason":"Withdrawal","Amount":"-10"}]'
             ></textarea>
           </label>
-          <p class="hint">{{ t('siphoned.ingestHint') }}</p>
+          <p id="siphoned-ingest-hint" class="hint">{{ t('siphoned.ingestHint') }}</p>
+          <p id="siphoned-ingest-formats" class="hint">{{ t('logImport.formatsHint') }}</p>
+          <app-albion-log-preview [result]="ingestParse()" statusId="siphoned-ingest-status" />
         </form>
         <div dialogFooter>
           <button type="button" class="btn btn--ghost" (click)="showIngestForm.set(false)">
@@ -371,7 +384,7 @@ const STATS_FETCH_LIMIT = 1000;
             type="submit"
             class="btn btn--primary"
             form="siphoned-ingest-form"
-            [disabled]="saving()"
+            [disabled]="saving() || !ingestReady()"
           >
             {{ t('siphoned.ingest') }}
           </button>
@@ -383,18 +396,16 @@ const STATS_FETCH_LIMIT = 1000;
       <app-dialog [title]="entryDialogTitle()" (closed)="closeEntryForm()">
         <form id="siphoned-entry-form" class="grid gap-3" (submit)="onEntrySubmit($event)">
           <p class="hint">{{ t('validation.requiredLegend') }}</p>
-          <label>
-            <span class="label">{{ t('common.date') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
-            <input
-              class="input"
-              name="occurred_at"
-              type="datetime-local"
-              step="1"
-              required
-              [value]="entryDraft().occurred_at"
-              (input)="updateEntryDraft('occurred_at', $event)"
+          <div>
+            <span id="siphoned-entry-date-label" class="label">{{ t('common.date') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
+            <app-datetime-input
+              inputId="siphoned-entry-date"
+              ariaLabelledBy="siphoned-entry-date-label"
+              [required]="true"
+              [value]="entryDraft().occurred_at.slice(0, 16)"
+              (valueChange)="onEntryDateChange($event)"
             />
-          </label>
+          </div>
           <label>
             <span class="label">{{ t('common.player') }} <span class="text-[var(--color-error)]" aria-hidden="true">*</span></span>
             <input
@@ -509,6 +520,11 @@ export class Siphoned {
   protected readonly showIngestForm = signal(false);
   protected readonly showEntryForm = signal(false);
   protected readonly rawExport = signal('');
+  /** The pasted export, JSON or rows, parsed on every keystroke for the preview. */
+  protected readonly ingestParse = computed(() =>
+    parseAlbionLog(this.rawExport(), { maxRows: INGEST_MAX_ROWS, maxReasonLength: INGEST_MAX_REASON }),
+  );
+  protected readonly ingestReady = computed(() => isAlbionLogReady(this.ingestParse()));
   /** Every member's balance (up to `STATS_FETCH_LIMIT`), loaded with every tab. */
   protected readonly balances = signal<SiphonedPlayerBalance[]>([]);
   protected readonly entries = signal<SiphonedEntryView[]>([]);
@@ -866,6 +882,16 @@ export class Siphoned {
     void this.saveEntry();
   }
 
+  /**
+   * The picker works in minutes; an edited entry keeps its imported seconds until the user
+   * moves it to another minute.
+   */
+  protected onEntryDateChange(value: string): void {
+    this.entryDraft.update((draft) =>
+      value === draft.occurred_at.slice(0, 16) ? draft : { ...draft, occurred_at: value },
+    );
+  }
+
   protected updateEntryDraft(field: keyof EntryDraft, event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.entryDraft.update((draft) => ({ ...draft, [field]: value }));
@@ -1044,130 +1070,20 @@ export class Siphoned {
     return `${year}-${month}-${day}T${hour}:${minute}:${second}`;
   }
 
+  /** The ingest body from the preview; `null` (with the preview already explaining why) if not ready. */
   private buildIngestRequest(): SiphonedIngestRequest | null {
-    try {
-      const rows = this.rawExport()
-        .split(/\r?\n/)
-        .map((line, index) => this.parseExportLine(line, index + 1))
-        .filter((row): row is SiphonedIngestRow => row !== null);
-
-      if (rows.length === 0) {
-        this.toasts.error(this.t('validation.required'));
-        return null;
-      }
-
-      return { rows };
-    } catch (error) {
-      this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
+    const parsed = this.ingestParse();
+    if (!isAlbionLogReady(parsed)) {
       return null;
     }
-  }
-
-  private parseExportLine(line: string, lineNumber: number): SiphonedIngestRow | null {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      return null;
-    }
-
-    const [dateValue, playerName, reason, amountValue] = this.parseDelimitedLine(trimmed).map(
-      (field) => this.stripOuterQuotes(field.trim()),
-    );
-    if (this.isHeaderRow(dateValue, playerName, reason, amountValue)) {
-      return null;
-    }
-    if (!dateValue || !playerName || !reason || !amountValue) {
-      throw new Error(
-        `Invalid export row at line ${lineNumber}: expected Date, Player, Reason, Amount.`,
-      );
-    }
-
-    const amount = Number(amountValue.replace(/\s/g, ''));
-    if (!Number.isFinite(amount)) {
-      throw new Error(`Invalid amount at line ${lineNumber}: ${amountValue}`);
-    }
-
     return {
-      occurred_at: this.normalizeDate(dateValue, lineNumber),
-      player_name: playerName,
-      reason,
-      amount,
+      rows: parsed.rows.map((row) => ({
+        occurred_at: albionDateToIso(row.date),
+        player_name: row.player,
+        reason: row.reason,
+        amount: Number(row.amount),
+      })),
     };
-  }
-
-  private parseDelimitedLine(line: string): string[] {
-    const separator = this.detectSeparator(line);
-    const fields: string[] = [];
-    let currentField = '';
-    let isInsideQuotes = false;
-
-    for (let index = 0; index < line.length; index += 1) {
-      const character = line[index];
-      const nextCharacter = line[index + 1];
-      if (character === '"' && nextCharacter === '"' && isInsideQuotes) {
-        currentField += '"';
-        index += 1;
-        continue;
-      }
-      if (character === '"') {
-        isInsideQuotes = !isInsideQuotes;
-        currentField += character;
-        continue;
-      }
-      if (character === separator && !isInsideQuotes) {
-        fields.push(currentField);
-        currentField = '';
-        continue;
-      }
-      currentField += character;
-    }
-
-    fields.push(currentField);
-    return fields;
-  }
-
-  private detectSeparator(line: string): '\t' | ';' | ',' {
-    const counts: Record<'\t' | ';' | ',', number> = { '\t': 0, ';': 0, ',': 0 };
-    let isInsideQuotes = false;
-
-    for (let index = 0; index < line.length; index += 1) {
-      const character = line[index];
-      if (character === '"') {
-        isInsideQuotes = !isInsideQuotes;
-        continue;
-      }
-      if (!isInsideQuotes && (character === '\t' || character === ';' || character === ',')) {
-        counts[character] += 1;
-      }
-    }
-
-    if (counts['\t'] > 0) {
-      return '\t';
-    }
-    if (counts[';'] > 0) {
-      return ';';
-    }
-    return ',';
-  }
-
-  private stripOuterQuotes(value: string): string {
-    if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-      return value.slice(1, -1).replace(/""/g, '"');
-    }
-    return value;
-  }
-
-  private isHeaderRow(
-    dateValue: string | undefined,
-    playerName: string | undefined,
-    reason: string | undefined,
-    amountValue: string | undefined,
-  ): boolean {
-    return (
-      dateValue?.toLowerCase() === 'date' &&
-      playerName?.toLowerCase() === 'player' &&
-      reason?.toLowerCase() === 'reason' &&
-      amountValue?.toLowerCase() === 'amount'
-    );
   }
 
   /** Parses Albion's timezone-less timestamp as UTC so the browser locale cannot shift the hour. */

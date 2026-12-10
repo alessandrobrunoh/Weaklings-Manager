@@ -12,6 +12,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
@@ -43,7 +44,7 @@ const LINK_KIND_KEYS: Record<BankLogLinkKind, TranslationKey> = {
 @Component({
   selector: 'app-bank-log-fill-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Dialog, EmptyState, ErrorState, Icon, Loading, BankLogScore],
+  imports: [Checkbox, Dialog, EmptyState, ErrorState, Icon, Loading, BankLogScore],
   styles: `
     :host {
       display: contents;
@@ -87,6 +88,19 @@ const LINK_KIND_KEYS: Record<BankLogLinkKind, TranslationKey> = {
     }
     .fill__pick {
       width: 2.25rem;
+    }
+    /* The row's title is already in the next column: keep it as the accessible name only. */
+    :host ::ng-deep .fill__pick-box label {
+      min-height: 0;
+      padding-block: 0;
+    }
+    :host ::ng-deep .fill__pick-box label > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     .fill__score {
       width: 1%;
@@ -199,13 +213,14 @@ const LINK_KIND_KEYS: Record<BankLogLinkKind, TranslationKey> = {
                 @for (item of items(); track item.link.id) {
                   <tr [class.fill__row--off]="!isPicked(item)" (click)="toggle(item)">
                     <td class="fill__pick">
-                      <input
-                        type="checkbox"
-                        class="checkbox"
+                      <!-- The row toggles on click too, so the checkbox keeps its clicks to itself. -->
+                      <app-checkbox
+                        class="fill__pick-box"
+                        [inputId]="'fill-pick-' + $index"
+                        [label]="rowsTitle(item)"
                         [checked]="isPicked(item)"
-                        [attr.aria-label]="rowsTitle(item)"
                         (click)="$event.stopPropagation()"
-                        (change)="toggle(item)"
+                        (checkedChange)="toggle(item)"
                       />
                     </td>
                     <td class="fill__score"><app-bank-log-score [score]="item.link.score" /></td>
