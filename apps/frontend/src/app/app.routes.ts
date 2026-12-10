@@ -49,6 +49,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/bank/bank').then((m) => m.Bank),
       },
       {
+        path: 'guild-bank',
+        canActivate: [permissionGuard('bank.withdraw.accept', 'bank.view_others')],
+        loadComponent: () => import('./features/bank/guild-bank').then((m) => m.GuildBank),
+      },
+      {
         path: 'splits',
         loadComponent: () => import('./features/splits/splits').then((m) => m.Splits),
       },

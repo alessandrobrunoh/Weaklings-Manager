@@ -28,6 +28,13 @@ import { Loading } from '../../shared/components/loading/loading';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
+import { Icon } from '../../shared/components/icon/icon';
+import {
+  REGEAR_SLOT_LABEL_KEYS,
+  regearGearItems,
+  regearIsVerified,
+  regearItemIconUrl,
+} from './regear-items';
 
 /** Editing copy of a breakdown row used in the officer accept dialog. */
 interface EditableBreakdownRow extends RegearBreakdownRow {
@@ -45,27 +52,14 @@ interface HistoryEntry {
   readonly note: string | null;
 }
 
-/** Translation key for each equipment slot (the shared slot names used by regear settings). */
-const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
-  weapon: 'admin.regears.slot.weapon',
-  off_hand: 'admin.regears.slot.off_hand',
-  head: 'admin.regears.slot.head',
-  armor: 'admin.regears.slot.armor',
-  shoes: 'admin.regears.slot.shoes',
-  cape: 'admin.regears.slot.cape',
-  bag: 'admin.regears.slot.bag',
-  potion: 'admin.regears.slot.potion',
-  food: 'admin.regears.slot.food',
-  mount: 'admin.regears.slot.mount',
-};
-
 /**
  * Regear request page for one death.
  *
- * Header: the player, the event and date, the status, one primary action (Request for the member
- * who died, Accept for an officer with a pending request) and an overflow menu (Reject for an
- * officer). Below it: the key figures, the requested items as a table with unit price, line value
- * and included state, the death and battle context, and the history of the request.
+ * Header: the player, the event and date, the status and whether the death was verified on the
+ * killboard, one primary action (Request for the member who died, Pay back for an officer with a
+ * pending request) and an overflow menu (Reject for an officer). Below it: the key figures, the
+ * lost gear as large item tiles, the items as a table with unit price, line value and included
+ * state, the death and battle context, and the history of the request.
  *
  * Officers accept or reject through `app-dialog`; there is no generic edit of the death.
  */
@@ -80,6 +74,7 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
     Dialog,
     EntityHeader,
     ErrorState,
+    Icon,
     Loading,
     PageStack,
     Stat,
@@ -94,6 +89,68 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
     }
     .regear-back {
       margin-block-end: 0.75rem;
+    }
+    .regear-panel {
+      display: grid;
+      gap: 1.125rem;
+      min-width: 0;
+      padding: clamp(1.25rem, 3vw, 1.75rem);
+      border-radius: var(--radius-panels, 1.25rem);
+      background: var(--color-surface);
+    }
+    .regear-panel__title {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--color-text);
+    }
+    .regear-proof {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.375rem 0.625rem;
+      border-radius: var(--radius-sm, 0.625rem);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .regear-proof[data-tone='success'] {
+      background: color-mix(in srgb, var(--color-success) 8%, transparent);
+      color: var(--color-success);
+    }
+    .regear-proof[data-tone='warning'] {
+      background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+      color: var(--color-warning);
+    }
+    .regear-gear {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .regear-gear li {
+      display: grid;
+      justify-items: center;
+      gap: 0.375rem;
+      width: 4.5rem;
+    }
+    .regear-gear img {
+      width: 4.5rem;
+      height: 4.5rem;
+      border-radius: var(--radius-md, 0.75rem);
+      background: var(--color-surface-2);
+      object-fit: contain;
+    }
+    .regear-gear li[data-excluded='true'] img {
+      opacity: 0.4;
+    }
+    .regear-gear__slot {
+      font-size: var(--ui-text-xs);
+      font-weight: 600;
+      color: var(--color-text-secondary);
+      text-align: center;
     }
     .regear-facts {
       display: grid;
@@ -213,6 +270,10 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
         (menuSelect)="onMenu($event)"
       >
         <app-status-chip entityBadges [value]="current.status" [label]="statusLabel(current.status)" />
+        <span entityBadges class="regear-proof" [attr.data-tone]="verified() ? 'success' : 'warning'">
+          <app-icon [name]="verified() ? 'shield-check' : 'alert'" size="0.875rem" />
+          {{ verified() ? t('regears.proof.verified') : t('regears.source.selfReported') }}
+        </span>
 
         <div entityMeta>
           <span>{{ current.event_title }}</span>
@@ -225,7 +286,8 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
           </button>
         } @else if (canAdjudicatePending()) {
           <button entityPrimary type="button" class="btn btn--primary" (click)="openAcceptDialog()" [disabled]="acting()">
-            {{ t('regears.accept') }}
+            <app-icon name="check" size="1rem" />
+            {{ t('regears.payBack') }}
           </button>
         }
 
@@ -248,8 +310,22 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
       </app-entity-header>
 
       <app-page-stack>
-        <section class="card" aria-labelledby="regear-breakdown-title">
-          <h2 id="regear-breakdown-title" class="section-title">{{ t('regears.detail.breakdown') }}</h2>
+        @if (gear().length > 0) {
+          <section class="regear-panel" aria-labelledby="regear-gear-title">
+            <h2 id="regear-gear-title" class="regear-panel__title">{{ t('regears.lostItems') }}</h2>
+            <ul class="regear-gear">
+              @for (item of gear(); track item.slot) {
+                <li [attr.data-excluded]="!item.included">
+                  <img [src]="itemIconUrl(item.item_id, item.quality)" [alt]="item.item_id" width="72" height="72" loading="lazy" />
+                  <span class="regear-gear__slot">{{ slotLabel(item.slot) }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        <section class="regear-panel" aria-labelledby="regear-breakdown-title">
+          <h2 id="regear-breakdown-title" class="regear-panel__title">{{ t('regears.detail.breakdown') }}</h2>
           <app-data-table
             [columns]="breakdownColumns"
             [rows]="breakdown()"
@@ -295,8 +371,8 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
           </app-data-table>
         </section>
 
-        <section class="card" aria-labelledby="regear-context-title">
-          <h2 id="regear-context-title" class="section-title">{{ t('regears.detail.context') }}</h2>
+        <section class="regear-panel" aria-labelledby="regear-context-title">
+          <h2 id="regear-context-title" class="regear-panel__title">{{ t('regears.detail.context') }}</h2>
           <dl class="regear-facts">
             <div>
               <dt>{{ t('regears.battle') }}</dt>
@@ -317,8 +393,8 @@ const SLOT_LABEL_KEYS: Readonly<Record<RegearBuildSlot, TranslationKey>> = {
           </dl>
         </section>
 
-        <section class="card" aria-labelledby="regear-history-title">
-          <h2 id="regear-history-title" class="section-title">{{ t('regears.detail.history') }}</h2>
+        <section class="regear-panel" aria-labelledby="regear-history-title">
+          <h2 id="regear-history-title" class="regear-panel__title">{{ t('regears.detail.history') }}</h2>
           <ol class="regear-history">
             @for (entry of history(); track entry.id) {
               <li>
@@ -475,6 +551,17 @@ export class RegearDetailPage {
 
   protected readonly includedCount = computed(() => this.breakdown().filter((row) => row.included).length);
 
+  /** Equipped gear (no bag or consumables) for the large item tiles. */
+  protected readonly gear = computed<RegearBreakdownRow[]>(() => {
+    const death = this.death();
+    return death ? regearGearItems(death) : [];
+  });
+
+  protected readonly verified = computed(() => {
+    const death = this.death();
+    return death !== null && regearIsVerified(death);
+  });
+
   protected readonly acceptTotal = computed(() => this.computeEditableTotal(this.acceptRows()));
 
   /** Zero is a legitimate unit price (e.g. a worthless slot); only negatives are rejected. */
@@ -557,12 +644,12 @@ export class RegearDetailPage {
     void this.load();
   }
 
-  protected itemIconUrl(itemId: string): string {
-    return `https://render.albiononline.com/v1/item/${itemId}.png`;
+  protected itemIconUrl(itemId: string, quality = 1): string {
+    return regearItemIconUrl(itemId, quality || 1);
   }
 
   protected slotLabel(slot: RegearBuildSlot): string {
-    return this.t(SLOT_LABEL_KEYS[slot]);
+    return this.t(REGEAR_SLOT_LABEL_KEYS[slot]);
   }
 
   protected async load(): Promise<void> {

@@ -13,6 +13,7 @@ import { firstValueFrom } from 'rxjs';
 import type {
   AcceptRegearRequest,
   PaginatedData,
+  RegearBreakdownRow,
   RegearBudgetSummary,
   RegearDeathView,
   RegearStatus,
@@ -31,6 +32,8 @@ import {
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { EmptyState } from '../../shared/components/empty-state/empty-state';
+import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
@@ -41,6 +44,13 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
+import { formatSilver, relativeDay } from '../bank/money';
+import {
+  REGEAR_SLOT_LABEL_KEYS,
+  regearGearItems,
+  regearIsVerified,
+  regearItemIconUrl,
+} from './regear-items';
 
 /** Section tab inside the Regears page. Settings live on `/admin/regears`. */
 type RegearTab = 'mine' | 'queue' | 'history';
@@ -55,6 +65,12 @@ function isRegearTab(value: string): value is RegearTab {
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 250;
 
+/** Queue cards loaded at first, and added by every "Show more". */
+const QUEUE_PAGE = 20;
+
+/** Rows of "Paid back recently". */
+const RECENT_PAID = 5;
+
 /**
  * Backend exposes no guild-wide regear stats/summary endpoint (only the
  * paginated `/deaths` list and the per-user `/me/summary` budget). The summary
@@ -65,12 +81,12 @@ const SEARCH_DEBOUNCE_MS = 250;
 const STATS_FETCH_LIMIT = 1000;
 
 /**
- * Regears list: Mine / Queue / History sections of Call-To-Arms deaths.
+ * Regears: the officer queue ("Waiting for you") and the member's own deaths.
  *
- * Rows open the detail page, where the full item breakdown lives. Officers can
- * approve or reject straight from the row; approval credits the estimate, so it
- * asks for confirmation first. Guild settings are an admin page this view only
- * links to when the caller can manage them.
+ * Officers land on the queue: one card per pending request with the lost gear, whether the death
+ * was verified on the killboard, the amount, and Reject / Pay back (both confirmed). Below it,
+ * the last few paid-back regears and a link to the full history. History and "Mine" keep the
+ * searchable table. Guild settings are an admin page linked from the overflow menu.
  */
 @Component({
   selector: 'app-regears',
@@ -80,6 +96,8 @@ const STATS_FETCH_LIMIT = 1000;
     Dialog,
     DataTable,
     DataTableCell,
+    EmptyState,
+    ErrorState,
     FilterBar,
     Icon,
     Loading,
@@ -91,8 +109,219 @@ const STATS_FETCH_LIMIT = 1000;
     Tabs,
   ],
   styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
     .workbench-page > * {
       min-width: 0;
+    }
+    .rg-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-block-end: 1rem;
+    }
+    .rg-section-title {
+      margin: 0;
+      font-size: 1.375rem;
+      font-weight: 700;
+      color: var(--color-text);
+    }
+    .rg-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .rg-link:hover {
+      color: var(--color-text);
+    }
+    .rg-link:focus-visible {
+      outline: var(--focus-ring);
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+    .rg-cards {
+      display: grid;
+      gap: 1rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .rg-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1rem 1.5rem;
+      padding: 1.5rem;
+      border-radius: var(--radius-panels, 1.25rem);
+      background: var(--color-surface);
+    }
+    .rg-avatar {
+      display: inline-grid;
+      flex: none;
+      place-items: center;
+      width: 3rem;
+      height: 3rem;
+      border-radius: var(--radius-full);
+      background: var(--color-surface-2);
+      color: var(--color-text-secondary);
+      font-size: 1.1875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .rg-card__who {
+      display: grid;
+      flex: 1 1 12rem;
+      gap: 0.25rem;
+      min-width: 0;
+    }
+    @media (min-width: 80rem) {
+      .rg-card__who {
+        flex: 0 0 17.5rem;
+      }
+    }
+    .rg-card__name {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--color-text);
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+    .rg-card__name:hover {
+      text-decoration: underline;
+    }
+    .rg-card__meta {
+      font-size: var(--ui-text-sm);
+      font-weight: 500;
+      color: var(--color-text-secondary);
+      overflow-wrap: anywhere;
+    }
+    .rg-items {
+      display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .rg-items img {
+      display: block;
+      width: 3.25rem;
+      height: 3.25rem;
+      border-radius: var(--radius-sm, 0.625rem);
+      background: var(--color-surface-2);
+      object-fit: contain;
+    }
+    .rg-proof {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: var(--radius-sm, 0.625rem);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .rg-proof[data-tone='success'] {
+      background: color-mix(in srgb, var(--color-success) 8%, transparent);
+      color: var(--color-success);
+    }
+    .rg-proof[data-tone='warning'] {
+      background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+      color: var(--color-warning);
+    }
+    .rg-value {
+      display: grid;
+      gap: 0.125rem;
+      min-width: 7rem;
+      text-align: right;
+    }
+    .rg-value__amount {
+      font-size: 1.125rem;
+      font-weight: 800;
+      color: var(--color-text);
+      white-space: nowrap;
+    }
+    .rg-value__unit {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--color-text-muted);
+    }
+    .rg-card__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.625rem;
+      margin-inline-start: auto;
+    }
+    .rg-more {
+      display: flex;
+      justify-content: center;
+      margin-block-start: 1rem;
+    }
+    .rg-paid {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .rg-paid__row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding-block: 0.875rem;
+      border-bottom: 1px solid var(--color-border);
+      color: inherit;
+      text-decoration: none;
+    }
+    .rg-paid__row:hover .rg-paid__name {
+      text-decoration: underline;
+    }
+    .rg-paid__row:focus-visible {
+      outline: var(--focus-ring);
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+    .rg-paid__icon {
+      flex: none;
+      color: var(--color-success);
+    }
+    .rg-paid__name {
+      flex: 0 1 12.5rem;
+      min-width: 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--color-text);
+      overflow-wrap: anywhere;
+    }
+    .rg-paid__event {
+      flex: 1;
+      min-width: 0;
+      font-size: var(--ui-text-sm);
+      font-weight: 500;
+      color: var(--color-text-secondary);
+      overflow-wrap: anywhere;
+    }
+    .rg-paid__amount {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--color-text);
+      white-space: nowrap;
+    }
+    .rg-paid__empty {
+      margin: 0;
+      font-size: var(--ui-text-sm);
+      color: var(--color-text-secondary);
     }
     .regear-member {
       display: flex;
@@ -125,142 +354,257 @@ const STATS_FETCH_LIMIT = 1000;
       [title]="t('regears.title')"
       [subtitle]="t('regears.subtitle')"
       [menuItems]="headerMenu()"
+      [menuLabel]="t('ui.menu.moreActions')"
       (menuSelect)="onHeaderMenu($event)"
     >
       @if (canOpenNewRequest()) {
-        <a class="btn btn--primary btn--sm" routerLink="/regears/new">
+        <a
+          class="btn btn--sm"
+          [class.btn--primary]="tab() === 'mine'"
+          [class.btn--soft]="tab() !== 'mine'"
+          routerLink="/regears/new"
+        >
           <app-icon name="plus" size="0.875rem" />
           {{ t('regears.newRequest') }}
         </a>
       }
-      <app-tabs
-        pageTabs
-        [ariaLabel]="t('regears.views')"
-        [options]="tabOptions()"
-        [active]="tab()"
-        (activeChange)="switchTab($event)"
-      />
+      @if (tabOptions().length > 1) {
+        <app-tabs
+          pageTabs
+          [ariaLabel]="t('regears.views')"
+          [options]="tabOptions()"
+          [active]="tab()"
+          (activeChange)="switchTab($event)"
+        />
+      }
     </app-page-header>
 
     <app-page-stack class="workbench-page">
-      @if (loading() && deaths().length === 0) {
-        <app-loading variant="summary" [label]="t('common.loading')" />
-      } @else if (!loadFailed()) {
-        <app-summary-band [items]="summaryItems()" [ariaLabel]="t('regears.summary.label')" />
-      }
+      @if (tab() === 'queue') {
+        <section aria-labelledby="rg-waiting-title">
+          <div class="rg-section-head">
+            <h2 id="rg-waiting-title" class="rg-section-title">
+              {{ t('regears.waiting', { count: totalItems() }) }}
+            </h2>
+          </div>
 
-      <app-filter-bar
-        [searchLabel]="t('regears.searchLabel')"
-        [searchPlaceholder]="t('regears.searchPlaceholder')"
-        [query]="search()"
-        [activeCount]="activeFilterCount()"
-        (queryChange)="onSearch($event)"
-        (clear)="clearFilters()"
-      >
-        @if (statusOptions().length > 0) {
-          <app-tabs
-            filterPrimary
-            variant="segmented"
-            [ariaLabel]="t('regears.statusFilter')"
-            [options]="statusOptions()"
-            [active]="statusFilter()"
-            (activeChange)="setStatus($event)"
-          />
+          @if (loading() && deaths().length === 0) {
+            <app-loading variant="lines" [rows]="3" [label]="t('common.loading')" />
+          } @else if (loadFailed()) {
+            <app-error-state [message]="t('common.error')" [retryLabel]="t('common.retry')" (retry)="load()" />
+          } @else if (deaths().length === 0) {
+            <app-empty-state icon="shield" compact [message]="t('regears.waitingEmpty')" />
+          } @else {
+            <ul class="rg-cards">
+              @for (death of deaths(); track death.id; let first = $first) {
+                <li class="rg-card">
+                  <span class="rg-avatar" aria-hidden="true">{{ initial(death.player_name) }}</span>
+                  <div class="rg-card__who">
+                    <a
+                      class="rg-card__name"
+                      [routerLink]="['/regears', death.id]"
+                      [attr.aria-label]="t('regears.open', { name: death.player_name })"
+                    >{{ death.player_name }}</a>
+                    <span class="rg-card__meta">{{ cardMeta(death) }}</span>
+                  </div>
+                  @if (gearItems(death).length > 0) {
+                    <ul class="rg-items" [attr.aria-label]="t('regears.lostItems')">
+                      @for (item of gearItems(death); track item.slot) {
+                        <li>
+                          <img
+                            [src]="itemIcon(item)"
+                            [alt]="slotLabel(item)"
+                            [title]="slotLabel(item)"
+                            width="52"
+                            height="52"
+                            loading="lazy"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  }
+                  <span class="rg-proof" [attr.data-tone]="isVerified(death) ? 'success' : 'warning'">
+                    <app-icon [name]="isVerified(death) ? 'shield-check' : 'alert'" size="0.9375rem" />
+                    {{ isVerified(death) ? t('regears.proof.verified') : t('regears.source.selfReported') }}
+                  </span>
+                  <span class="rg-value">
+                    <span class="rg-value__amount num">{{ formatAmount(death.auto_estimate_total) }}</span>
+                    <span class="rg-value__unit">{{ t('regears.silver') }}</span>
+                  </span>
+                  <div class="rg-card__actions">
+                    <button type="button" class="btn btn--outline" [disabled]="acting()" (click)="openReject(death)">
+                      {{ t('regears.reject') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn"
+                      [class.btn--primary]="first"
+                      [class.btn--soft]="!first"
+                      [disabled]="acting()"
+                      (click)="askApprove(death)"
+                    >
+                      <app-icon name="check" size="1.125rem" />
+                      {{ t('regears.payBack') }}
+                    </button>
+                  </div>
+                </li>
+              }
+            </ul>
+            @if (totalItems() > deaths().length) {
+              <div class="rg-more">
+                <button type="button" class="btn btn--ghost btn--sm" [disabled]="loading()" (click)="showMoreQueue()">
+                  {{ t('regears.showMore', { count: totalItems() - deaths().length }) }}
+                </button>
+              </div>
+            }
+          }
+        </section>
+
+        <section aria-labelledby="rg-paid-title">
+          <div class="rg-section-head">
+            <h2 id="rg-paid-title" class="rg-section-title">{{ t('regears.paidRecently') }}</h2>
+            <button type="button" class="rg-link" (click)="switchTab('history')">
+              {{ t('regears.seeAll') }}
+              <app-icon name="arrow-right" size="1rem" />
+            </button>
+          </div>
+          @if (recentPaid().length === 0) {
+            <p class="rg-paid__empty">{{ t('regears.noneRecent') }}</p>
+          } @else {
+            <ul class="rg-paid">
+              @for (death of recentPaid(); track death.id) {
+                <li>
+                  <a class="rg-paid__row" [routerLink]="['/regears', death.id]">
+                    <app-icon class="rg-paid__icon" name="check" size="1.125rem" />
+                    <span class="rg-paid__name">{{ death.player_name }}</span>
+                    <span class="rg-paid__event">{{ death.event_title }}</span>
+                    <span class="rg-paid__amount num">{{ formatAmount(death.final_amount) }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      } @else {
+        @if (loading() && deaths().length === 0) {
+          <app-loading variant="summary" [label]="t('common.loading')" />
+        } @else if (!loadFailed()) {
+          <app-summary-band [items]="summaryItems()" [ariaLabel]="t('regears.summary.label')" />
         }
-      </app-filter-bar>
 
-      <app-data-table
-        [columns]="columns()"
-        [rows]="deaths()"
-        [loading]="loading()"
-        [error]="loadFailed()"
-        (retry)="load()"
-        [trackBy]="trackById"
-        [pageSize]="pageSize"
-        [serverMode]="true"
-        [totalItems]="totalItems()"
-        [hideSearch]="true"
-        [bordered]="true"
-        [stickyFirstColumn]="true"
-        [ariaLabel]="t('regears.tableLabel')"
-        emptyIcon="shield"
-        emptyLabel="regears.empty"
-        [rowClickable]="true"
-        (rowClick)="openDeath($event)"
-        exportFileName="regears"
-        [exportRows]="exportAll"
-        (pageChange)="onTableChange($event)"
-      >
-        <ng-template dataTableCell="player_name" let-row>
-          <div class="regear-member">
-            <a class="regear-member__name" [routerLink]="['/regears', row.id]">{{ row.player_name }}</a>
-            <span class="inline-flex flex-wrap items-center gap-1.5">
-              @if (row.primary_build_name) {
-                <span class="regear-member__build">{{ row.primary_build_name }}</span>
-              }
-              @if (row.source === 'self_reported') {
-                <span class="chip chip--neutral">{{ t('regears.source.selfReported') }}</span>
-              }
-            </span>
-          </div>
-        </ng-template>
-
-        <ng-template dataTableCell="event" let-row>
-          <span class="text-sm">{{ row.event_title }}</span>
-        </ng-template>
-
-        <ng-template dataTableCell="status" let-row>
-          <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" />
-        </ng-template>
-
-        <ng-template dataTableCell="estimate" let-row>
-          <div class="regear-value">
-            <span class="num text-sm font-semibold">{{ formatSilver(row.auto_estimate_total) }}</span>
-            @if (row.status === 'approved' && row.final_amount !== null) {
-              <span class="regear-value__paid num">
-                {{ t('regears.final') }}: {{ formatSilver(row.final_amount) }}
-              </span>
-            }
-          </div>
-        </ng-template>
-
-        <ng-template dataTableCell="killed" let-row>
-          <span class="num text-sm">{{ formatDate(row.killed_at) }}</span>
-        </ng-template>
-
-        <ng-template dataTableCell="actions" let-row>
-          <div class="regear-actions">
-            @if (canRequest(row)) {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                (click)="requestRegear(row.id, $event)"
-                [disabled]="acting()"
-              >
-                {{ t('regears.request') }}
-              </button>
-            } @else if (canAdjudicateRow(row)) {
-              <button
-                type="button"
-                class="btn btn--primary btn--sm"
-                (click)="askApprove(row)"
-                [disabled]="acting()"
-              >
-                {{ t('regears.approve') }}
-              </button>
-            }
-            <app-menu
-              [items]="rowMenu(row)"
-              [label]="t('regears.rowMenu', { name: row.player_name })"
-              (itemSelect)="onRowMenu($event, row)"
+        <app-filter-bar
+          [searchLabel]="t('regears.searchLabel')"
+          [searchPlaceholder]="t('regears.searchPlaceholder')"
+          [query]="search()"
+          [activeCount]="activeFilterCount()"
+          (queryChange)="onSearch($event)"
+          (clear)="clearFilters()"
+        >
+          @if (statusOptions().length > 0) {
+            <app-tabs
+              filterPrimary
+              variant="segmented"
+              [ariaLabel]="t('regears.statusFilter')"
+              [options]="statusOptions()"
+              [active]="statusFilter()"
+              (activeChange)="setStatus($event)"
             />
-          </div>
-        </ng-template>
-      </app-data-table>
+          }
+        </app-filter-bar>
+
+        <app-data-table
+          [columns]="columns()"
+          [rows]="deaths()"
+          [loading]="loading()"
+          [error]="loadFailed()"
+          (retry)="load()"
+          [trackBy]="trackById"
+          [pageSize]="pageSize"
+          [serverMode]="true"
+          [totalItems]="totalItems()"
+          [hideSearch]="true"
+          [stickyFirstColumn]="true"
+          [ariaLabel]="t('regears.tableLabel')"
+          emptyIcon="shield"
+          emptyLabel="regears.empty"
+          [rowClickable]="true"
+          (rowClick)="openDeath($event)"
+          exportFileName="regears"
+          [exportRows]="exportAll"
+          mobileLayout="stack"
+          (pageChange)="onTableChange($event)"
+        >
+          <ng-template dataTableCell="player_name" let-row>
+            <div class="regear-member">
+              <a class="regear-member__name" [routerLink]="['/regears', row.id]">{{ row.player_name }}</a>
+              <span class="inline-flex flex-wrap items-center gap-1.5">
+                @if (row.primary_build_name) {
+                  <span class="regear-member__build">{{ row.primary_build_name }}</span>
+                }
+                @if (row.source === 'self_reported') {
+                  <span class="chip chip--neutral">{{ t('regears.source.selfReported') }}</span>
+                }
+              </span>
+            </div>
+          </ng-template>
+
+          <ng-template dataTableCell="event" let-row>
+            <span class="text-sm">{{ row.event_title }}</span>
+          </ng-template>
+
+          <ng-template dataTableCell="status" let-row>
+            <app-status-chip [value]="row.status" [label]="statusLabel(row.status)" />
+          </ng-template>
+
+          <ng-template dataTableCell="estimate" let-row>
+            <div class="regear-value">
+              <span class="num text-sm font-semibold">{{ formatSilverLabel(row.auto_estimate_total) }}</span>
+              @if (row.status === 'approved' && row.final_amount !== null) {
+                <span class="regear-value__paid num">
+                  {{ t('regears.final') }}: {{ formatSilverLabel(row.final_amount) }}
+                </span>
+              }
+            </div>
+          </ng-template>
+
+          <ng-template dataTableCell="killed" let-row>
+            <span class="num text-sm">{{ formatDate(row.killed_at) }}</span>
+          </ng-template>
+
+          <ng-template dataTableCell="actions" let-row>
+            <div class="regear-actions">
+              @if (canRequest(row)) {
+                <button
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  (click)="requestRegear(row.id, $event)"
+                  [disabled]="acting()"
+                >
+                  {{ t('regears.request') }}
+                </button>
+              } @else if (canAdjudicateRow(row)) {
+                <button
+                  type="button"
+                  class="btn btn--soft btn--sm"
+                  (click)="askApprove(row)"
+                  [disabled]="acting()"
+                >
+                  {{ t('regears.payBack') }}
+                </button>
+              }
+              <app-menu
+                [items]="rowMenu(row)"
+                [label]="t('regears.rowMenu', { name: row.player_name })"
+                (itemSelect)="onRowMenu($event, row)"
+              />
+            </div>
+          </ng-template>
+        </app-data-table>
+      }
     </app-page-stack>
 
     @if (approveTarget(); as target) {
-      <app-dialog [title]="t('regears.approveTitle')" size="sm" (closed)="closeApprove()">
+      <app-dialog [title]="t('regears.approveTitle')" icon="check" size="sm" (closed)="closeApprove()">
         <div class="grid gap-3">
           <p class="text-sm">
             <span class="font-semibold">{{ target.player_name }}</span>
@@ -269,11 +613,11 @@ const STATS_FETCH_LIMIT = 1000;
           <p class="text-sm text-[var(--color-text-secondary)]">{{ t('regears.approveBody') }}</p>
           <p class="text-sm">
             {{ t('regears.approveTotal') }}:
-            <span class="num font-semibold">{{ formatSilver(approveTotal(target)) }}</span>
+            <span class="num font-semibold">{{ formatSilverLabel(approveTotal(target)) }}</span>
           </p>
         </div>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="closeApprove()">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="closeApprove()">{{ t('common.cancel') }}</button>
           <button
             type="button"
             class="btn btn--primary"
@@ -287,7 +631,7 @@ const STATS_FETCH_LIMIT = 1000;
     }
 
     @if (rejectTarget(); as target) {
-      <app-dialog [title]="t('regears.rejectTitle')" size="sm" (closed)="closeReject()">
+      <app-dialog [title]="t('regears.rejectTitle')" icon="alert" size="sm" (closed)="closeReject()">
         <form id="regear-reject-form" class="grid gap-3" (submit)="confirmReject($event)">
           <p class="text-sm">
             <span class="font-semibold">{{ target.player_name }}</span>
@@ -306,7 +650,7 @@ const STATS_FETCH_LIMIT = 1000;
           </label>
         </form>
         <div dialogFooter>
-          <button type="button" class="btn btn--outline" (click)="closeReject()">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn--ghost" (click)="closeReject()">{{ t('common.cancel') }}</button>
           <button
             type="submit"
             form="regear-reject-form"
@@ -337,6 +681,11 @@ export class Regears {
   protected readonly deaths = signal<RegearDeathView[]>([]);
   protected readonly totalItems = signal(0);
   protected readonly summary = signal<RegearBudgetSummary | null>(null);
+
+  /** Queue cards shown; "Show more" raises it. */
+  private readonly queueLimit = signal(QUEUE_PAGE);
+  /** Newest approved regears, for "Paid back recently" under the queue. */
+  protected readonly recentPaid = signal<RegearDeathView[]>([]);
 
   /** Officer decisions in progress (the dialogs render while these are set). */
   protected readonly approveTarget = signal<RegearDeathView | null>(null);
@@ -372,19 +721,19 @@ export class Regears {
   protected readonly activeFilterCount = computed(() => (this.statusFilter() === 'all' ? 0 : 1));
 
   protected readonly tabOptions = computed<TabOption[]>(() => {
-    const options: TabOption[] = [{ id: 'mine', label: this.t('regears.tab.mine') }];
-    if (this.canAdjudicate()) {
-      options.push(
-        { id: 'queue', label: this.t('regears.tab.queue') },
-        { id: 'history', label: this.t('regears.tab.history') },
-      );
+    if (!this.canAdjudicate()) {
+      return [{ id: 'mine', label: this.t('regears.tab.mine') }];
     }
-    return options;
+    return [
+      { id: 'queue', label: this.t('regears.tab.queue') },
+      { id: 'history', label: this.t('regears.tab.history') },
+      { id: 'mine', label: this.t('regears.tab.mine') },
+    ];
   });
 
   /**
-   * Status switch shown next to the search. The queue is always pending, so it
-   * has none. Counts come from the unpaginated stats fetch.
+   * Status switch shown next to the search. The queue has none. Counts come from the
+   * unpaginated stats fetch.
    */
   protected readonly statusOptions = computed<TabOption[]>(() => {
     const tab = this.tab();
@@ -409,13 +758,13 @@ export class Regears {
     ];
   });
 
-  /** Totals for the summary band; each section shows the figures its officers act on. */
+  /** Totals for the summary band of the Mine and History sections. */
   protected readonly summaryItems = computed<SummaryItem[]>(() => {
     const all = this.statsDeaths();
     const pending = all.filter((d) => d.status === 'pending');
     const credited: SummaryItem = {
       label: this.t('regears.stat.totalReimbursed'),
-      value: this.formatSilver(this.approvedTotal()),
+      value: this.formatSilverLabel(this.approvedTotal()),
       hint: this.t('regears.stat.approvedAmount'),
     };
 
@@ -437,25 +786,6 @@ export class Regears {
           value: pending.length,
           hint: this.t('regears.summary.awaiting'),
           tone: pending.length > 0 ? 'warning' : 'default',
-        },
-        credited,
-      ];
-    }
-
-    if (this.tab() === 'queue') {
-      return [
-        {
-          label: this.t('regears.summary.awaiting'),
-          value: pending.length,
-          hint: this.t('regears.summary.queueHint'),
-          tone: pending.length > 0 ? 'warning' : 'default',
-        },
-        {
-          label: this.t('regears.summary.pendingValue'),
-          value: this.formatSilver(
-            pending.reduce((sum, d) => sum + (Number(d.auto_estimate_total) || 0), 0),
-          ),
-          hint: this.t('regears.summary.pendingValueHint'),
         },
         credited,
       ];
@@ -483,7 +813,7 @@ export class Regears {
 
   protected readonly headerMenu = computed<MenuItem[]>(() => {
     const items: MenuItem[] = [
-      { id: 'refresh', label: this.t('common.refreshNow'), icon: 'sparkles', disabled: this.loading() },
+      { id: 'refresh', label: this.t('common.refreshNow'), icon: 'refresh', disabled: this.loading() },
     ];
     if (this.canManageSettings()) {
       items.push({ id: 'settings', label: this.t('regears.settingsLink'), icon: 'settings' });
@@ -539,7 +869,8 @@ export class Regears {
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchTimer));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const requested = params.get('tab') ?? 'mine';
+      const fallback: RegearTab = this.canAdjudicate() ? 'queue' : 'mine';
+      const requested = params.get('tab') ?? fallback;
       const tab = isRegearTab(requested) && (requested === 'mine' || this.canAdjudicate())
         ? requested
         : 'mine';
@@ -563,6 +894,8 @@ export class Regears {
     this.search.set('');
     this.statusFilter.set('all');
     this.tableSort.set(null);
+    this.queueLimit.set(QUEUE_PAGE);
+    this.deaths.set([]);
     void this.load();
   }
 
@@ -598,6 +931,11 @@ export class Regears {
     this.tablePage.set(event.page);
     this.tablePageSize.set(event.pageSize);
     this.tableSort.set(event.sort);
+    void this.load();
+  }
+
+  protected showMoreQueue(): void {
+    this.queueLimit.update((limit) => limit + QUEUE_PAGE);
     void this.load();
   }
 
@@ -735,15 +1073,45 @@ export class Regears {
     }
   }
 
-  protected formatSilver(value: number | string | null): string {
-    if (value === null || value === undefined || value === '') {
+  protected gearItems(death: RegearDeathView): RegearBreakdownRow[] {
+    return regearGearItems(death);
+  }
+
+  protected itemIcon(item: RegearBreakdownRow): string {
+    return regearItemIconUrl(item.item_id, item.quality || 1);
+  }
+
+  protected slotLabel(item: RegearBreakdownRow): string {
+    return this.t(REGEAR_SLOT_LABEL_KEYS[item.slot]);
+  }
+
+  protected isVerified(death: RegearDeathView): boolean {
+    return regearIsVerified(death);
+  }
+
+  protected initial(name: string): string {
+    return name.trim().charAt(0) || '?';
+  }
+
+  /** "Event · build · day" under the member's name on a queue card. */
+  protected cardMeta(death: RegearDeathView): string {
+    return [death.event_title, death.primary_build_name, relativeDay(death.killed_at, this.translate.locale())]
+      .filter((part): part is string => !!part)
+      .join(' · ');
+  }
+
+  /** Number only, for the queue cards (the unit sits under it). */
+  protected formatAmount(value: number | string | null): string {
+    if (value === null || value === undefined || value === '' || Number.isNaN(Number(value))) {
       return '—';
     }
-    const numeric = typeof value === 'string' ? Number(value) : value;
-    if (Number.isNaN(numeric)) {
-      return '—';
-    }
-    return `${numeric.toLocaleString(undefined, { maximumFractionDigits: 0 })} ${this.t('regears.silver')}`;
+    return formatSilver(value, this.translate.locale());
+  }
+
+  /** Number with the unit, for the table and the dialogs. */
+  protected formatSilverLabel(value: number | string | null): string {
+    const amount = this.formatAmount(value);
+    return amount === '—' ? amount : `${amount} ${this.t('regears.silver')}`;
   }
 
   protected formatDate(value: string | null): string {
@@ -751,7 +1119,7 @@ export class Regears {
       return '—';
     }
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(this.translate.locale());
   }
 
   protected statusLabel(status: RegearStatus): string {
@@ -814,11 +1182,18 @@ export class Regears {
       const page = await firstValueFrom(
         this.api.get<PaginatedData<RegearDeathView>>(
           'api/regear/deaths',
-          this.deathParams(this.tablePage(), this.tablePageSize()),
+          tab === 'queue'
+            ? this.deathParams(1, this.queueLimit())
+            : this.deathParams(this.tablePage(), this.tablePageSize()),
         ),
       );
       this.deaths.set(page.items);
       this.totalItems.set(page.total_items);
+
+      if (tab === 'queue') {
+        await this.loadRecentPaid();
+        return;
+      }
 
       if (tab === 'mine') {
         const summary = await firstValueFrom(
@@ -828,13 +1203,38 @@ export class Regears {
       }
 
       await this.loadStats(this.deathParams(1, STATS_FETCH_LIMIT));
-    } catch (error) {
+    } catch {
       this.loadFailed.set(true);
       this.toasts.error(this.t('common.error'));
       this.deaths.set([]);
       this.totalItems.set(0);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /**
+   * Newest approved regears. The list API sorts by kill time only, so a page of approved deaths is
+   * re-sorted by decision time here.
+   */
+  private async loadRecentPaid(): Promise<void> {
+    try {
+      const page = await firstValueFrom(
+        this.api.get<PaginatedData<RegearDeathView>>('api/regear/deaths', {
+          page: 1,
+          limit: 50,
+          global: true,
+          history: true,
+          status: 'approved',
+        }),
+      );
+      const items = [...(page.items ?? [])].sort((a, b) =>
+        (b.decided_at ?? b.killed_at).localeCompare(a.decided_at ?? a.killed_at),
+      );
+      this.recentPaid.set(items.slice(0, RECENT_PAID));
+    } catch {
+      // Supplementary list; the queue above already surfaced any outage.
+      this.recentPaid.set([]);
     }
   }
 
