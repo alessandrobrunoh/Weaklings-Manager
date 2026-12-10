@@ -18151,6 +18151,22 @@
               "null"
             ]
           },
+          "tertiary_build_id": {
+            "description": "The optional third build choice.",
+            "example": 9,
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tertiary_build_name": {
+            "description": "The name of the third build choice (if any).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "user_id": {
             "description": "The unique database user ID of the participant.",
             "example": 2,
@@ -25344,6 +25360,47 @@
           "locked",
           "certified"
         ],
+        "type": "object"
+      },
+      "ParticipateEventChoicesRequest": {
+        "description": "Wire body of `POST /api/events/{id}/participate`.\n\n`build_ids` is the member's builds in priority order (first, second, third); an empty list is\nthe virtual `Fill` role. Older clients send `primary_build_id` / `secondary_build_id` instead:\nthat form keeps the stored third choice unless it now repeats one of the two. The two forms\ncannot be mixed.",
+        "example": {
+          "build_ids": [
+            5,
+            7,
+            9
+          ]
+        },
+        "properties": {
+          "build_ids": {
+            "description": "Up to three distinct build ids, first choice first. Each must have a seat in the event's\ncomps or extra roster roles. `[]` signs up as `Fill`.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 3,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "primary_build_id": {
+            "description": "Legacy first choice, or `None` for `Fill`. Must be absent when `build_ids` is sent.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "secondary_build_id": {
+            "description": "Legacy second choice.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "ParticipateEventRequest": {
@@ -46289,11 +46346,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ParticipateEventRequest"
+                "$ref": "#/components/schemas/ParticipateEventChoicesRequest"
               }
             }
           },
-          "description": "Participation build choices",
+          "description": "Up to three build choices in priority order (`build_ids`), or the legacy primary/secondary pair",
           "required": true
         },
         "responses": {

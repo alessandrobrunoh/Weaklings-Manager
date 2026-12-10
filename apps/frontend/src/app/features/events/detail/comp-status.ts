@@ -81,7 +81,7 @@ export type CompAdvice =
 
 type BenchCandidate = Pick<
   EventRosterParticipant,
-  'user_id' | 'username' | 'weapons' | 'primary_build_id' | 'secondary_build_id'
+  'user_id' | 'username' | 'weapons' | 'primary_build_id' | 'secondary_build_id' | 'tertiary_build_id'
 >;
 
 function boardOrder(left: EventRosterSeat, right: EventRosterSeat): number {
@@ -91,7 +91,8 @@ function boardOrder(left: EventRosterSeat, right: EventRosterSeat): number {
 function signupPreference(member: BenchCandidate, seat: EventRosterSeat): number {
   if (member.primary_build_id === seat.build_id) return 0;
   if (member.secondary_build_id === seat.build_id) return 1;
-  return 2;
+  if (member.tertiary_build_id === seat.build_id) return 2;
+  return 3;
 }
 
 /**

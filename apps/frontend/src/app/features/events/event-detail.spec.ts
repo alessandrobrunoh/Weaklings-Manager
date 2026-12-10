@@ -718,11 +718,15 @@ interface EventDetailGuildAttributionAccess {
   onSplitSelected(option: { id: number }): Promise<void>;
   performUnlinkSplit(splitId: number): Promise<void>;
   readonly joinError: WritableSignal<string | null>;
-  readonly draftPrimaryBuildId: WritableSignal<string>;
-  readonly draftSecondaryBuildId: WritableSignal<string>;
-  readonly fillValue: string;
+  readonly draftChoices: WritableSignal<readonly number[]>;
+  readonly draftFill: WritableSignal<boolean>;
+  readonly draftPrimaryBuildId: Signal<string>;
   readonly showWeaponsHint: Signal<boolean>;
   buildBlockReason(buildId: number): string | null;
+  toggleJoinChoice(buildId: number): void;
+  toggleJoinFill(): void;
+  moveJoinChoice(move: { index: number; delta: -1 | 1 }): void;
+  removeJoinChoice(buildId: number): void;
   toggleJoinForm(): void;
   loadParticipationGuilds(): Promise<void>;
   onJoinSubmit(submit: SubmitEvent): Promise<void>;
@@ -823,10 +827,80 @@ describe('EventDetailPage guild attribution', () => {
     expect(page.participationGuildsState()).toBe('idle');
     expect(get).not.toHaveBeenCalledWith(expect.stringContaining('participation-guilds'));
 
-    page.draftPrimaryBuildId.set('7');
+    page.draftChoices.set([7]);
     await page.onJoinSubmit(submitEvent);
 
-    expect(post).toHaveBeenCalledWith('api/events/5/participate', expect.anything());
+    expect(post).toHaveBeenCalledWith('api/events/5/participate', { build_ids: [7] });
+  });
+
+  it('drafts up to three ordered choices, renumbers on removal and reorders on request', async () => {
+    const { page, post } = createPage({ tenantKind: 'guild' });
+    page.toggleJoinForm();
+
+    page.toggleJoinChoice(7);
+    page.toggleJoinChoice(3);
+    page.toggleJoinChoice(9);
+    expect(page.draftChoices()).toEqual([7, 3, 9]);
+    expect(page.draftPrimaryBuildId()).toBe('7');
+
+    page.toggleJoinChoice(4);
+    expect(page.draftChoices()).toEqual([7, 3, 9]);
+    expect(page.joinError()).toBe('events.signup.maxReached');
+
+    page.toggleJoinChoice(7);
+    expect(page.draftChoices()).toEqual([3, 9]);
+    expect(page.joinError()).toBeNull();
+
+    page.moveJoinChoice({ index: 1, delta: -1 });
+    expect(page.draftChoices()).toEqual([9, 3]);
+    page.removeJoinChoice(9);
+    expect(page.draftChoices()).toEqual([3]);
+
+    await page.onJoinSubmit(submitEvent);
+    expect(post).toHaveBeenCalledWith('api/events/5/participate', { build_ids: [3] });
+  });
+
+  it('treats Fill as exclusive and sends it as an empty choice list', async () => {
+    const { page, post } = createPage({ tenantKind: 'guild' });
+    page.toggleJoinForm();
+
+    page.toggleJoinChoice(7);
+    page.toggleJoinFill();
+    expect(page.draftFill()).toBe(true);
+    expect(page.draftChoices()).toEqual([]);
+
+    await page.onJoinSubmit(submitEvent);
+    expect(post).toHaveBeenCalledWith('api/events/5/participate', { build_ids: [] });
+
+    page.toggleJoinChoice(8);
+    expect(page.draftFill()).toBe(false);
+    expect(page.draftChoices()).toEqual([8]);
+  });
+
+  it('starts a change of sign-up from the stored three choices', () => {
+    const { page } = createPage({ tenantKind: 'guild' });
+    page.event.set({
+      id: 5,
+      participants: [
+        {
+          user_id: 7,
+          username: 'me',
+          primary_build_id: 4,
+          primary_build_name: 'Tank',
+          secondary_build_id: 6,
+          secondary_build_name: 'Healer',
+          tertiary_build_id: 2,
+          tertiary_build_name: 'Support',
+          weapons: [],
+        },
+      ],
+      battles: [],
+      splits: [],
+    } as unknown as EventDetailView);
+
+    page.toggleJoinForm();
+    expect(page.draftChoices()).toEqual([4, 6, 2]);
+    expect(page.draftFill()).toBe(false);
   });
 
   it('in an alliance tenant with zero eligible guilds, blocks signup with an actionable state', async () => {
@@ -853,7 +927,7 @@ describe('EventDetailPage guild attribution', () => {
     expect(page.requiresGuildChoice()).toBe(false);
     expect(page.guildChoiceBlocked()).toBe(false);
 
-    page.draftPrimaryBuildId.set('7');
+    page.draftChoices.set([7]);
     await page.onJoinSubmit(submitEvent);
 
     expect(post).toHaveBeenCalledWith(
@@ -877,7 +951,7 @@ describe('EventDetailPage guild attribution', () => {
     expect(page.requiresGuildChoice()).toBe(true);
     expect(page.selectedGuildTenantId()).toBe('');
 
-    page.draftPrimaryBuildId.set('7');
+    page.draftChoices.set([7]);
     await page.onJoinSubmit(submitEvent);
     expect(post).not.toHaveBeenCalled();
     expect(page.joinError()).toBe('events.detail.join_guild_required');
@@ -972,28 +1046,26 @@ describe('EventDetailPage guild attribution', () => {
       expect(page.showWeaponsHint()).toBe(false);
     });
 
-    it('refuses a blocked primary or secondary build but always accepts Fill', async () => {
+    it('refuses a blocked build in any choice but always accepts Fill', async () => {
       const { page, post } = createPage({ tenantKind: 'guild', signupOptions: signupOptions(true) });
       page.toggleJoinForm();
       await vi.waitFor(() => expect(page.buildBlockReason(8)).not.toBeNull());
 
-      page.draftPrimaryBuildId.set('8');
+      page.draftChoices.set([8]);
       await page.onJoinSubmit(submitEvent);
       expect(post).not.toHaveBeenCalled();
       expect(page.joinError()).toBe('events.detail.build_not_declared');
 
       page.joinError.set(null);
-      page.draftPrimaryBuildId.set('7');
-      page.draftSecondaryBuildId.set('9');
+      page.draftChoices.set([7, 9]);
       await page.onJoinSubmit(submitEvent);
       expect(post).not.toHaveBeenCalled();
       expect(page.joinError()).toBe('events.detail.build_locked');
 
       page.joinError.set(null);
-      page.draftPrimaryBuildId.set(page.fillValue);
-      page.draftSecondaryBuildId.set('');
+      page.toggleJoinFill();
       await page.onJoinSubmit(submitEvent);
-      expect(post).toHaveBeenCalledWith('api/events/5/participate', expect.anything());
+      expect(post).toHaveBeenCalledWith('api/events/5/participate', { build_ids: [] });
     });
 
     it('nudges a member who declared nothing towards My weapons', async () => {

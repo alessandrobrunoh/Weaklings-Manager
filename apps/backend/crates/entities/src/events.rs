@@ -418,6 +418,9 @@ pub mod event_participation {
         pub primary_build_id: Option<i64>,
         /// The optional secondary build chosen by the participant.
         pub secondary_build_id: Option<i64>,
+        /// The optional third build choice. No foreign key: an id whose build is gone reads as
+        /// no third choice.
+        pub tertiary_build_id: Option<i64>,
         /// The timestamp when the participant signed up.
         pub created_at: DateTimeWithTimeZone,
         /// The timestamp when the participation was last updated.

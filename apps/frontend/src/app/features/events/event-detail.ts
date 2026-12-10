@@ -83,6 +83,7 @@ import {
 import type { TranslationKey } from '../../i18n/en';
 import { Avatar } from '../../shared/components/avatar/avatar';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import type { DataTableColumn } from '../../shared/components/data-table/data-table';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
@@ -99,6 +100,7 @@ import {
 } from '../../shared/components/search-dialog/search-dialog';
 import { Select, type SelectOption } from '../../shared/components/select/select';
 import type { TabOption } from '../../shared/components/tabs/tabs';
+import { TimeInput } from '../../shared/components/time-input/time-input';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import { albionTierLabel } from '../../shared/data/albion-item-enchantment';
 import { EventBattlesTab } from './detail/event-battles-tab';
@@ -118,10 +120,20 @@ import { EventPartyStructure } from './detail/event-party-structure';
 import {
   EventSignup,
   type SignupBuildOption,
+  type SignupChoiceMove,
   type SignupItem,
   type SignupRoleOption,
 } from './detail/event-signup';
 import { EventSignupsTab } from './detail/event-signups-tab';
+import {
+  MAX_SIGNUP_CHOICES,
+  moveSignupChoice,
+  participantChoiceIds,
+  participantChoices,
+  removeSignupChoice,
+  toggleSignupChoice,
+  type ParticipantChoices,
+} from './detail/signup-choices';
 import {
   compareSeatsByRole,
   groupConsecutiveByRole,
@@ -156,6 +168,13 @@ import {
  * Mirrors `FILL_SIGNUP_VALUE` in the Discord bot's signup menu.
  */
 const FILL_BUILD_VALUE = 'fill';
+
+/** A member's builds for the Discord roster text: `Tank / Healer / Support`, `Fill` or `None`. */
+function discordChoices(member: ParticipantChoices): string {
+  if (member.primary_build_id === null) return member.primary_build_name || 'Fill';
+  const names = participantChoices(member).map((choice) => choice.name);
+  return names.length > 0 ? names.join(' / ') : 'None';
+}
 
 /**
  * `overview` is the viewer's own spot (sign-up flow, then what to bring), `parties` the roster
@@ -267,6 +286,7 @@ interface AddEventMemberRequest {
   imports: [
     Avatar,
     Checkbox,
+    DateInput,
     Dialog,
     EmptyState,
     EquipmentGrid,
@@ -292,6 +312,7 @@ interface AddEventMemberRequest {
     PageStack,
     SearchDialog,
     Select,
+    TimeInput,
   ],
   templateUrl: './event-detail.html',
   styleUrl: './event-detail.css',
@@ -548,35 +569,27 @@ export class EventDetailPage {
     return weapon ? albionTierLabel(weapon.openalbion_item_tier, weapon.openalbion_item_enchantment) : '';
   });
 
-  /** "None" first, then every build the viewer may pick other than the first choice. */
-  protected readonly signupSecondaryOptions = computed<SelectOption[]>(() => [
-    { value: '', label: this.t('events.detail.none') },
-    ...this.availableBuilds()
-      .filter(
-        (entry) =>
-          String(entry.build_id) !== this.draftPrimaryBuildId() &&
-          this.buildBlockReason(entry.build_id) === null,
-      )
-      .map((entry) => ({
-        value: String(entry.build_id),
-        label: `${entry.build.name} · ${this.roleLabelName(entry.build.role)}`,
-      })),
-  ]);
-
   protected readonly canSubmitSignup = computed(
     () =>
       !this.joinSubmitting() &&
       !this.guildChoiceBlocked() &&
-      (this.isFillSelected() || Number(this.draftPrimaryBuildId()) > 0),
+      (this.isFillSelected() || this.draftChoices().length > 0),
   );
 
+  /**
+   * The build ids a sign-up sends, first choice first. Once the comp's builds are loaded, a stored
+   * choice that is no longer offered (the comp changed) is left out instead of failing the save.
+   */
+  protected readonly joinBuildIds = computed<number[]>(() => {
+    if (this.draftFill()) return [];
+    const offered = this.buildIndex();
+    const choices = [...this.draftChoices()];
+    return offered.size > 0 ? choices.filter((buildId) => offered.has(buildId)) : choices;
+  });
+
+  /** Step 1 only filters the build cards: the drafted choices may span several roles. */
   protected selectSignupRole(role: string): void {
     this.signupRole.set(role);
-    const draft = this.selectedJoinBuild();
-    if (draft && draft.build.role !== role) {
-      this.draftPrimaryBuildId.set('');
-      this.draftSecondaryBuildId.set('');
-    }
     this.joinError.set(null);
   }
 
@@ -823,9 +836,7 @@ export class EventDetailPage {
       .map((member) => ({
         userId: member.user_id,
         username: member.username,
-        detail: this.t('events.page.candidateWaiting', {
-          build: member.primary_build_id === null ? this.t('events.page.fillTitle') : member.primary_build_name,
-        }),
+        detail: this.t('events.page.candidateWaiting', { build: this.choicesLine(member) }),
         fit: weaponFit(member.weapons, weaponKey),
         seat: null,
       }));
@@ -959,7 +970,6 @@ export class EventDetailPage {
   protected readonly draftCompId = signal('');
   /** Caller select value: a user id, or `RESET_CALLER` to hand it back to the creator. */
   protected readonly draftCallerId = signal('');
-  protected readonly resetCaller = RESET_CALLER;
   /** Creator first, then every signed-up member: who can be picked as the caller. */
   protected readonly callerChoices = computed(() => {
     const detail = this.event();
@@ -971,6 +981,20 @@ export class EventDetailPage {
   protected readonly callerReset = computed(() => {
     const detail = this.event();
     return detail && eventCallerId(detail) !== detail.created_by ? detail.created_by_username : null;
+  });
+  /** The caller picker's options: every candidate, then "reset to the creator" when it applies. */
+  protected readonly callerSelectOptions = computed<readonly SelectOption[]>(() => {
+    const options: SelectOption[] = this.callerChoices().map((choice) => ({
+      value: String(choice.userId),
+      label: choice.isCreator
+        ? this.t('events.caller.creator', { name: choice.username })
+        : choice.username,
+    }));
+    const creator = this.callerReset();
+    if (creator) {
+      options.push({ value: RESET_CALLER, label: this.t('events.caller.reset', { name: creator }) });
+    }
+    return options;
   });
   /** Caller's display name for the event strip. */
   protected readonly callerLabel = computed(() => {
@@ -1047,13 +1071,19 @@ export class EventDetailPage {
   protected readonly rosterRoleSaving = signal(false);
   protected readonly rosterRoleError = signal<string | null>(null);
   protected readonly draftRosterRoleBuildId = signal('');
-  protected readonly draftPrimaryBuildId = signal('');
-  protected readonly draftSecondaryBuildId = signal('');
-  /** Sentinel `<option>` value standing for the virtual, build-less Fill role. */
+  /** The member's drafted builds, first choice first (at most `MAX_SIGNUP_CHOICES`). */
+  protected readonly draftChoices = signal<readonly number[]>([]);
+  /** The member drafted the virtual, build-less Fill role; it excludes any build choice. */
+  protected readonly draftFill = signal(false);
+  protected readonly isFillSelected = this.draftFill.asReadonly();
+  /** Sentinel select value standing for the virtual, build-less Fill role. */
   protected readonly fillValue = FILL_BUILD_VALUE;
-  protected readonly isFillSelected = computed(
-    () => this.draftPrimaryBuildId() === FILL_BUILD_VALUE,
-  );
+  /** First choice as a select value: a build id, the Fill sentinel, or `''`. */
+  protected readonly draftPrimaryBuildId = computed(() => {
+    if (this.draftFill()) return FILL_BUILD_VALUE;
+    const first = this.draftChoices()[0];
+    return first === undefined ? '' : String(first);
+  });
   protected readonly selectedJoinBuild = computed<CompBuildEntry | null>(() => {
     const buildId = Number(this.draftPrimaryBuildId());
     return buildId > 0 ? (this.buildIndex().get(buildId) ?? null) : null;
@@ -1061,10 +1091,6 @@ export class EventDetailPage {
   protected readonly selectedJoinWeapon = computed<BuildItemSlot | null>(() => {
     const buildId = this.selectedJoinBuild()?.build_id;
     return buildId ? (this.buildWeaponByBuildId().get(buildId) ?? null) : null;
-  });
-  protected readonly selectedJoinSecondaryBuild = computed<CompBuildEntry | null>(() => {
-    const buildId = Number(this.draftSecondaryBuildId());
-    return buildId > 0 ? (this.buildIndex().get(buildId) ?? null) : null;
   });
 
   protected readonly canManageParticipants = computed(() => {
@@ -1330,8 +1356,7 @@ export class EventDetailPage {
       : bench.filter(
           (m) =>
             m.username.toLowerCase().includes(query) ||
-            (m.primary_build_name?.toLowerCase().includes(query) ?? false) ||
-            (m.secondary_build_name?.toLowerCase().includes(query) ?? false),
+            participantChoices(m).some((choice) => choice.name.toLowerCase().includes(query)),
         );
     return sortBenchForWeapon(matching, this.assignWeaponKey());
   });
@@ -1372,6 +1397,43 @@ export class EventDetailPage {
     );
     return this.allBuilds().filter((build) => !unavailable.has(build.id));
   });
+
+  protected readonly extraRoleBuildOptions = computed<readonly SelectOption[]>(() =>
+    this.availableExtraRoleBuilds().map((build) => ({
+      value: String(build.id),
+      label: this.extraBuildLabel(build),
+    })),
+  );
+
+  protected readonly rosterRolePartyOptions = computed<readonly SelectOption[]>(() =>
+    (this.rosterSnapshot()?.parties ?? []).map((party) => ({
+      value: String(party.id),
+      label: this.eventPartyName(party),
+    })),
+  );
+
+  /** Officer "Add member": Fill first, then every build of the comp with its role (and category). */
+  protected readonly memberPrimaryBuildOptions = computed<readonly SelectOption[]>(() => [
+    { value: FILL_BUILD_VALUE, label: this.t('events.detail.fill_option') },
+    ...this.availableBuilds().map((entry) => {
+      const label = `${entry.build.name} · ${this.roleLabelName(entry.build.role)}`;
+      return {
+        value: String(entry.build_id),
+        label: entry.build.category_name ? `${label} (${entry.build.category_name})` : label,
+      };
+    }),
+  ]);
+
+  /** "None" first, then every build other than the drafted first choice. */
+  protected readonly memberSecondaryBuildOptions = computed<readonly SelectOption[]>(() => [
+    { value: '', label: `${this.t('common.none')} (${this.t('common.optional')})` },
+    ...this.availableBuilds()
+      .filter((entry) => String(entry.build_id) !== this.draftMemberPrimaryBuildId())
+      .map((entry) => ({
+        value: String(entry.build_id),
+        label: `${entry.build.name} · ${this.roleLabelName(entry.build.role)}`,
+      })),
+  ]);
 
   protected readonly buildIndex = computed<Map<number, CompBuildEntry>>(() => {
     const map = new Map<number, CompBuildEntry>();
@@ -1751,6 +1813,15 @@ export class EventDetailPage {
   protected readonly trackParticipant = (participant: EventParticipant): unknown =>
     participant.user_id;
 
+  /** A waiting member's choices in order, `1. Tank · 2. Healer · 3. Support`, or Fill. */
+  protected choicesLine(member: ParticipantChoices): string {
+    if (member.primary_build_id === null) return this.t('events.page.fillTitle');
+    const choices = participantChoices(member);
+    return choices.length > 0
+      ? choices.map((choice) => `${choice.rank}. ${choice.name}`).join(' · ')
+      : member.primary_build_name;
+  }
+
   /** Chip describing how a waiting-list member fits the seat being filled; `null` outside assign mode. */
   protected benchFit(member: EventParticipant): FitChipView | null {
     const fit = weaponFit(member.weapons, this.assignWeaponKey());
@@ -1925,14 +1996,6 @@ export class EventDetailPage {
   protected closeRosterRoleManager(): void {
     this.rosterRoleManagerOpen.set(false);
     this.rosterRoleError.set(null);
-  }
-
-  protected onDraftRosterRoleBuildChange(event: Event): void {
-    this.draftRosterRoleBuildId.set((event.target as HTMLSelectElement).value);
-  }
-
-  protected onDraftRosterRolePartyChange(event: Event): void {
-    this.draftRosterRolePartyId.set((event.target as HTMLSelectElement).value);
   }
 
   protected async addRosterRole(event: SubmitEvent): Promise<void> {
@@ -2646,7 +2709,7 @@ export class EventDetailPage {
       if (roster.bench.length > 0) {
         md += `**BENCH / QUEUE (${roster.bench.length}):**\n`;
         roster.bench.forEach((u) => {
-          md += `• **${u.username}** (${u.primary_build_name || 'None'}${u.secondary_build_name ? ` / ${u.secondary_build_name}` : ''})\n`;
+          md += `• **${u.username}** (${discordChoices(u)})\n`;
         });
       }
 
@@ -2679,7 +2742,7 @@ export class EventDetailPage {
     if (unassigned.length > 0) {
       md += `**BENCH / QUEUE (${unassigned.length}):**\n`;
       unassigned.forEach((u) => {
-        md += `• **${u.username}** (${u.primary_build_name || 'None'}${u.secondary_build_name ? ` / ${u.secondary_build_name}` : ''})\n`;
+        md += `• **${u.username}** (${discordChoices(u)})\n`;
       });
     }
 
@@ -2761,17 +2824,11 @@ export class EventDetailPage {
     }
   }
 
-  protected onMemberPrimaryBuildChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected selectMemberPrimaryBuild(value: string): void {
     this.draftMemberPrimaryBuildId.set(value);
-    if (value === FILL_BUILD_VALUE) {
+    if (value === FILL_BUILD_VALUE || value === this.draftMemberSecondaryBuildId()) {
       this.draftMemberSecondaryBuildId.set('');
     }
-    this.memberError.set(null);
-  }
-
-  protected onMemberSecondaryBuildChange(event: Event): void {
-    this.draftMemberSecondaryBuildId.set((event.target as HTMLSelectElement).value);
     this.memberError.set(null);
   }
 
@@ -3137,18 +3194,6 @@ export class EventDetailPage {
     this.draftDescription.set((event.target as HTMLTextAreaElement).value);
   }
 
-  protected onEventDateChange(event: Event): void {
-    this.draftEventDate.set((event.target as HTMLInputElement).value);
-  }
-
-  protected onMassTimeChange(event: Event): void {
-    this.draftMassTime.set((event.target as HTMLInputElement).value);
-  }
-
-  protected onStartTimeChange(event: Event): void {
-    this.draftStartTime.set((event.target as HTMLInputElement).value);
-  }
-
   protected formatDay(iso: string): string {
     return new Date(iso).toLocaleDateString([], {
       weekday: 'short',
@@ -3302,16 +3347,8 @@ export class EventDetailPage {
       return;
     }
     const participation = this.currentParticipant();
-    this.draftPrimaryBuildId.set(
-      participation
-        ? participation.primary_build_id === null
-          ? FILL_BUILD_VALUE
-          : String(participation.primary_build_id)
-        : '',
-    );
-    this.draftSecondaryBuildId.set(
-      participation?.secondary_build_id ? String(participation.secondary_build_id) : '',
-    );
+    this.draftFill.set(participation !== null && participation.primary_build_id === null);
+    this.draftChoices.set(participation ? participantChoiceIds(participation) : []);
     this.joinError.set(null);
     this.signupRole.set(null);
     this.showJoinForm.set(true);
@@ -3427,42 +3464,37 @@ export class EventDetailPage {
     this.joinError.set(null);
   }
 
-  protected onPrimaryBuildChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.selectJoinPrimary(value);
-  }
-
-  protected selectJoinPrimary(value: string): void {
-    this.draftPrimaryBuildId.set(value);
-    if (value === FILL_BUILD_VALUE) {
-      this.draftSecondaryBuildId.set('');
-    } else {
-      const role = this.buildIndex().get(Number(value))?.build.role;
-      if (role) this.signupRole.set(role);
-      if (this.draftSecondaryBuildId() === value) this.draftSecondaryBuildId.set('');
+  /**
+   * A build card was clicked: it becomes the next choice, or, when already picked, is dropped and
+   * the later choices move up. Picking a build leaves Fill. A fourth build is refused with a hint
+   * so the order the member built never changes behind their back.
+   */
+  protected toggleJoinChoice(buildId: number): void {
+    const current = this.draftFill() ? [] : this.draftChoices();
+    if (!current.includes(buildId) && current.length >= MAX_SIGNUP_CHOICES) {
+      this.joinError.set(this.t('events.signup.maxReached', { max: MAX_SIGNUP_CHOICES }));
+      return;
     }
+    this.draftFill.set(false);
+    this.draftChoices.set(toggleSignupChoice(current, buildId));
     this.joinError.set(null);
   }
 
-  /**
-   * Build options load asynchronously, so a `[value]` binding on the `<select>` is applied while
-   * the list is still empty and the browser silently resets it. Marking the matching `<option>`
-   * selected instead keeps the current choice visible once the options arrive.
-   */
-  protected isSelectedBuild(selected: string, buildId: number): boolean {
-    return selected === String(buildId);
+  /** Fill excludes builds: picking it clears the choices, picking it again leaves it. */
+  protected toggleJoinFill(): void {
+    const fill = !this.draftFill();
+    this.draftFill.set(fill);
+    if (fill) this.draftChoices.set([]);
+    this.joinError.set(null);
   }
 
-  protected buildIdValue(buildId: number): string {
-    return String(buildId);
+  protected moveJoinChoice(move: SignupChoiceMove): void {
+    this.draftChoices.set(moveSignupChoice(this.draftChoices(), move.index, move.delta));
+    this.joinError.set(null);
   }
 
-  protected onSecondaryBuildChange(event: Event): void {
-    this.selectJoinSecondary((event.target as HTMLSelectElement).value);
-  }
-
-  protected selectJoinSecondary(value: string): void {
-    this.draftSecondaryBuildId.set(value);
+  protected removeJoinChoice(buildId: number): void {
+    this.draftChoices.set(removeSignupChoice(this.draftChoices(), buildId));
     this.joinError.set(null);
   }
 
@@ -3478,15 +3510,13 @@ export class EventDetailPage {
       return;
     }
 
-    // `null` is the virtual Fill role: the backend accepts a participation without a build.
-    if (!this.isFillSelected() && Number(this.draftPrimaryBuildId()) <= 0) {
+    // Fill is the virtual role: the backend accepts a participation without a build.
+    if (!this.isFillSelected() && this.draftChoices().length === 0) {
       this.joinError.set(this.t('events.detail.primary_required'));
       return;
     }
 
-    const blocked = [this.draftPrimaryBuildId(), this.draftSecondaryBuildId()]
-      .map(Number)
-      .filter((buildId) => buildId > 0)
+    const blocked = this.joinBuildIds()
       .map((buildId) => this.buildBlockReason(buildId))
       .find((reason) => reason !== null);
     if (blocked) {
@@ -3502,21 +3532,14 @@ export class EventDetailPage {
     const detail = this.event();
     if (!detail) return;
 
-    const isFill = this.isFillSelected();
-    const primaryBuildId = isFill ? null : Number(this.draftPrimaryBuildId());
-    if (primaryBuildId !== null && primaryBuildId <= 0) {
+    const buildIds = this.joinBuildIds();
+    if (!this.isFillSelected() && buildIds.length === 0) {
       this.joinError.set(this.t('events.detail.primary_required'));
       return;
     }
 
-    const request: ParticipateEventRequest = { primary_build_id: primaryBuildId };
-    const secondaryRaw = this.draftSecondaryBuildId();
-    if (primaryBuildId !== null && secondaryRaw) {
-      const secondaryBuildId = Number(secondaryRaw);
-      if (secondaryBuildId > 0 && secondaryBuildId !== primaryBuildId) {
-        request.secondary_build_id = secondaryBuildId;
-      }
-    }
+    // Ordered choices, first choice first; `[]` signs up as Fill.
+    const request: ParticipateEventRequest = { build_ids: buildIds };
 
     this.joinSubmitting.set(true);
     try {

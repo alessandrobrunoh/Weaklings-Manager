@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
@@ -18,15 +18,19 @@ import type {
   EventView,
   PaginatedData,
   SplitIsland,
+  SplitIslandTab,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { Select, type SelectOption } from '../../shared/components/select/select';
+import { TimeInput } from '../../shared/components/time-input/time-input';
 import {
   ownershipListParams,
   ownershipOptionLabel,
@@ -101,7 +105,7 @@ const COMP_SEARCH_THRESHOLD = 6;
 @Component({
   selector: 'app-event-create',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, OwnershipScopeToggle, PageHeader],
+  imports: [DateInput, Icon, OwnershipScopeToggle, PageHeader, RouterLink, Select, TimeInput],
   styles: `
     :host {
       display: block;
@@ -162,7 +166,7 @@ const COMP_SEARCH_THRESHOLD = 6;
       color: var(--color-text-secondary);
     }
 
-    /* Radio cards (step 1 categories, step 3 comps). The native radio stays, visually hidden. */
+    /* Radio cards (step 1 categories, step 3 comps): buttons with role="radio" in a radiogroup. */
     .ec-cards {
       display: grid;
       gap: 0.75rem;
@@ -177,10 +181,13 @@ const COMP_SEARCH_THRESHOLD = 6;
       gap: 0.5rem;
       min-inline-size: 0;
       padding: 1rem 1.125rem;
+      border: 0;
       border-radius: var(--radius-panels);
       background: var(--color-surface);
       box-shadow: inset 0 0 0 1px transparent;
       color: var(--color-text-secondary);
+      font: inherit;
+      text-align: start;
       cursor: pointer;
     }
     .ec-card:hover {
@@ -205,7 +212,7 @@ const COMP_SEARCH_THRESHOLD = 6;
     .ec-card--on .ec-card__icon {
       color: var(--color-primary);
     }
-    .ec-card:has(input:focus-visible) {
+    .ec-card:focus-visible {
       outline: 2px solid var(--color-primary);
       outline-offset: 2px;
     }
@@ -254,8 +261,7 @@ const COMP_SEARCH_THRESHOLD = 6;
     .ec-chip:hover {
       background: var(--color-surface-2, var(--color-surface-hover));
     }
-    .ec-chip:focus-visible,
-    .ec-chip:has(input:focus-visible) {
+    .ec-chip:focus-visible {
       outline: 2px solid var(--color-primary);
       outline-offset: 2px;
     }
@@ -274,19 +280,14 @@ const COMP_SEARCH_THRESHOLD = 6;
       font-weight: 600;
       color: var(--color-text-tertiary);
     }
-    .ec-chip input {
-      min-inline-size: 0;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-      color-scheme: dark light;
+    /* The date and time pickers sit in a labelled field beside the day shortcuts. */
+    .ec-picker {
+      display: grid;
+      gap: 0.25rem;
+      min-inline-size: 9.5rem;
     }
-    .ec-chip input:focus {
-      outline: none;
-    }
-    .ec-chip--on input {
-      color-scheme: light dark;
+    .ec-picker--time {
+      min-inline-size: 7.5rem;
     }
 
     .ec-row-2 {
@@ -298,21 +299,33 @@ const COMP_SEARCH_THRESHOLD = 6;
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    .ec-iconfield {
-      position: relative;
-      min-inline-size: 0;
+    .ec-label-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
     }
-    .ec-iconfield__icon {
-      position: absolute;
-      inset-inline-start: 1rem;
-      inset-block-start: 50%;
-      transform: translateY(-50%);
+    .ec-label-row app-icon {
       color: var(--color-text-secondary);
-      pointer-events: none;
     }
-    .ec-iconfield .select {
-      inline-size: 100%;
-      padding-inline-start: 2.625rem;
+    .ec-empty {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      padding: 0.75rem 1rem;
+      border-radius: var(--radius-cards);
+      background: var(--color-surface);
+      box-shadow: inset 0 0 0 1px var(--color-border);
+      font-size: 0.875rem;
+      color: var(--color-text-secondary);
+    }
+    .ec-empty app-icon {
+      flex-shrink: 0;
+      color: var(--color-warning);
+    }
+    .ec-empty__text {
+      flex: 1 1 14rem;
+      margin: 0;
     }
 
     .ec-field {
@@ -511,20 +524,8 @@ const COMP_SEARCH_THRESHOLD = 6;
       outline-offset: 1px;
     }
     .ec-role-add {
-      min-inline-size: 9rem;
+      min-inline-size: 11rem;
       max-inline-size: 100%;
-      border: 0;
-      background: transparent;
-      color: var(--color-text-secondary);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .ec-role-add:focus-visible {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 2px;
-      border-radius: var(--radius-sm);
     }
 
     .ec-summary {
@@ -675,29 +676,33 @@ const COMP_SEARCH_THRESHOLD = 6;
             {{ t('events.create.step.type') }}
           </h2>
           <div class="ec-cards" role="radiogroup" aria-labelledby="ec-step-type" aria-describedby="ec-type-hint">
-            <label class="ec-card ec-card--type" [class.ec-card--on]="draftCategory() === null">
-              <input
-                class="sr-only"
-                type="radio"
-                name="event-type"
-                [checked]="draftCategory() === null"
-                (change)="setCategory(null)"
-              />
+            <button
+              type="button"
+              role="radio"
+              class="ec-card ec-card--type"
+              [class.ec-card--on]="draftCategory() === null"
+              [attr.aria-checked]="draftCategory() === null"
+              [attr.tabindex]="draftCategory() === null ? 0 : -1"
+              (click)="setCategory(null)"
+              (keydown)="onRadioKeydown($event)"
+            >
               <app-icon class="ec-card__icon" name="sparkles" size="1.5rem" />
               <span>{{ t('events.create.typeAny') }}</span>
-            </label>
+            </button>
             @for (category of categories(); track category.id) {
-              <label class="ec-card ec-card--type" [class.ec-card--on]="draftCategory() === category.id">
-                <input
-                  class="sr-only"
-                  type="radio"
-                  name="event-type"
-                  [checked]="draftCategory() === category.id"
-                  (change)="setCategory(category.id)"
-                />
+              <button
+                type="button"
+                role="radio"
+                class="ec-card ec-card--type"
+                [class.ec-card--on]="draftCategory() === category.id"
+                [attr.aria-checked]="draftCategory() === category.id"
+                [attr.tabindex]="draftCategory() === category.id ? 0 : -1"
+                (click)="setCategory(category.id)"
+                (keydown)="onRadioKeydown($event)"
+              >
                 <app-icon class="ec-card__icon" [name]="category.icon" size="1.5rem" />
                 <span>{{ category.name }}</span>
-              </label>
+              </button>
             }
           </div>
           <p id="ec-type-hint" class="ec-hint">{{ t('events.create.typeHint') }}</p>
@@ -728,53 +733,47 @@ const COMP_SEARCH_THRESHOLD = 6;
             >
               {{ t('events.list.tomorrow') }}
             </button>
-            <label
-              class="ec-chip"
-              [class.ec-chip--on]="customDate()"
-              [class.ec-chip--invalid]="!!errorFor('date')"
-            >
-              <app-icon name="calendar" size="1rem" />
-              <span class="sr-only">{{ t('events.create.pickDate') }}</span>
-              <input
-                id="event-date"
-                type="date"
-                required
-                [attr.min]="minEventDate"
+          </div>
+          <div class="ec-chips">
+            <div class="ec-picker" (focusout)="markTouched('date')">
+              <label class="ec-chip__label ec-label-row" for="event-date">
+                <app-icon name="calendar" size="0.875rem" />
+                {{ t('events.create.pickDate') }}
+              </label>
+              <app-date-input
+                inputId="event-date"
+                [required]="true"
+                [min]="minEventDate"
                 [value]="draftEventDate()"
-                [attr.aria-invalid]="errorFor('date') ? 'true' : null"
-                [attr.aria-describedby]="describedBy('date')"
-                (input)="onDateInput($event)"
-                (blur)="markTouched('date')"
+                [invalid]="!!errorFor('date')"
+                [ariaDescribedBy]="describedBy('date') ?? ''"
+                (valueChange)="draftEventDate.set($event)"
               />
-            </label>
-            <label class="ec-chip" [class.ec-chip--invalid]="!!errorFor('mass')">
-              <span class="ec-chip__label">{{ t('events.flashMass.mass') }}</span>
-              <input
-                id="event-mass-time"
-                type="time"
-                required
-                [attr.aria-label]="t('events.create.mass')"
+            </div>
+            <div class="ec-picker ec-picker--time" (focusout)="markTouched('mass')">
+              <label class="ec-chip__label" for="event-mass-time">{{ t('events.flashMass.mass') }}</label>
+              <app-time-input
+                inputId="event-mass-time"
+                [required]="true"
+                [ariaLabel]="t('events.create.mass')"
                 [value]="draftMassTime()"
-                [attr.aria-invalid]="errorFor('mass') ? 'true' : null"
-                [attr.aria-describedby]="describedBy('mass', 'event-schedule-note')"
-                (input)="onMassInput($event)"
-                (blur)="markTouched('mass')"
+                [invalid]="!!errorFor('mass')"
+                [ariaDescribedBy]="describedBy('mass', 'event-schedule-note') ?? ''"
+                (valueChange)="draftMassTime.set($event)"
               />
-            </label>
-            <label class="ec-chip" [class.ec-chip--invalid]="!!errorFor('start')">
-              <span class="ec-chip__label">{{ t('events.flashMass.start') }}</span>
-              <input
-                id="event-start-time"
-                type="time"
-                required
-                [attr.aria-label]="t('events.create.start')"
+            </div>
+            <div class="ec-picker ec-picker--time" (focusout)="markTouched('start')">
+              <label class="ec-chip__label" for="event-start-time">{{ t('events.flashMass.start') }}</label>
+              <app-time-input
+                inputId="event-start-time"
+                [required]="true"
+                [ariaLabel]="t('events.create.start')"
                 [value]="draftStartTime()"
-                [attr.aria-invalid]="errorFor('start') ? 'true' : null"
-                [attr.aria-describedby]="describedBy('start', 'event-schedule-note')"
-                (input)="onStartInput($event)"
-                (blur)="markTouched('start')"
+                [invalid]="!!errorFor('start')"
+                [ariaDescribedBy]="describedBy('start', 'event-schedule-note') ?? ''"
+                (valueChange)="draftStartTime.set($event)"
               />
-            </label>
+            </div>
           </div>
           @for (field of scheduleFields; track field) {
             @if (errorFor(field); as message) {
@@ -791,44 +790,37 @@ const COMP_SEARCH_THRESHOLD = 6;
 
           <div class="ec-row-2">
             <div class="ec-field">
-              <label class="sr-only" for="event-island">{{ t('events.create.split') }}</label>
-              <div class="ec-iconfield">
-                <app-icon class="ec-iconfield__icon" name="package" size="1rem" />
-                <select
-                  id="event-island"
-                  class="select"
-                  [value]="draftIslandId()"
-                  [attr.aria-describedby]="describedBy('island', 'event-split-hint')"
-                  (change)="onIslandChange($event)"
-                >
-                  <option value="">{{ t('events.create.noSplit') }}</option>
-                  @for (island of islands(); track islandKey(island)) {
-                    <option [value]="islandKey(island)">{{ islandLabel(island) }}</option>
-                  }
-                </select>
-              </div>
+              <span id="event-island-label" class="ec-label ec-label-row">
+                <app-icon name="package" size="1rem" />
+                {{ t('events.create.split') }}
+              </span>
+              <app-select
+                id="event-island"
+                [options]="islandOptions()"
+                [value]="draftIslandId()"
+                [placeholder]="t('events.create.noSplit')"
+                ariaLabelledBy="event-island-label"
+                [ariaDescribedBy]="describedBy('island', 'event-split-hint') ?? ''"
+                (valueChange)="onIslandChange($event)"
+              />
             </div>
             @if (draftIslandId()) {
-              <div class="ec-field">
-                <label class="sr-only" for="event-tab">{{ t('splits.tab') }}</label>
-                <div class="ec-iconfield">
-                  <app-icon class="ec-iconfield__icon" name="hash" size="1rem" />
-                  <select
-                    id="event-tab"
-                    class="select"
-                    required
-                    [value]="draftTabId()"
-                    [attr.aria-invalid]="errorFor('tab') ? 'true' : null"
-                    [attr.aria-describedby]="describedBy('tab')"
-                    (change)="onTabChange($event)"
-                    (blur)="markTouched('tab')"
-                  >
-                    <option value="">{{ t('splits.pick_tab') }}</option>
-                    @for (tab of draftTabs(); track tab.id) {
-                      <option [value]="tab.id">{{ tab.name }}</option>
-                    }
-                  </select>
-                </div>
+              <div class="ec-field" (focusout)="markTouched('tab')">
+                <span id="event-tab-label" class="ec-label ec-label-row">
+                  <app-icon name="hash" size="1rem" />
+                  {{ t('splits.tab') }}
+                </span>
+                <app-select
+                  id="event-tab"
+                  [options]="tabOptions()"
+                  [value]="draftTabId()"
+                  [placeholder]="t('splits.pick_tab')"
+                  [required]="true"
+                  ariaLabelledBy="event-tab-label"
+                  [ariaDescribedBy]="describedBy('tab', 'event-tab-free-hint') ?? ''"
+                  (valueChange)="onTabChange($event)"
+                />
+                <p id="event-tab-free-hint" class="ec-hint">{{ t('events.create.freeTabsOnly') }}</p>
                 @if (errorFor('tab'); as message) {
                   <p [id]="errorId('tab')" class="ec-error">
                     <app-icon name="alert" size="0.875rem" />
@@ -838,6 +830,13 @@ const COMP_SEARCH_THRESHOLD = 6;
               </div>
             }
           </div>
+          @if (noFreeTabs()) {
+            <div class="ec-empty" role="status">
+              <app-icon name="package" size="1rem" />
+              <p class="ec-empty__text">{{ t('events.create.noFreeTabs') }}</p>
+              <a class="btn btn--ghost btn--sm" routerLink="/tabs">{{ t('events.create.manageTabs') }}</a>
+            </div>
+          }
           <p id="event-split-hint" class="ec-hint">{{ t('events.createSplitHint') }}</p>
         </section>
 
@@ -875,19 +874,21 @@ const COMP_SEARCH_THRESHOLD = 6;
             [attr.aria-describedby]="describedBy('comp', showCompNone() ? 'event-comp-hint' : null)"
             [attr.aria-busy]="compsLoading() ? 'true' : null"
           >
-            @for (comp of visibleComps(); track comp.id) {
-              <label class="ec-card" [class.ec-card--on]="draftCompId() === comp.id">
-                <input
-                  class="sr-only"
-                  type="radio"
-                  name="event-comp"
-                  [checked]="draftCompId() === comp.id"
-                  (change)="pickComp(comp.id)"
-                  (blur)="markTouched('comp')"
-                />
+            @for (comp of visibleComps(); track comp.id; let first = $first) {
+              <button
+                type="button"
+                role="radio"
+                class="ec-card"
+                [class.ec-card--on]="draftCompId() === comp.id"
+                [attr.aria-checked]="draftCompId() === comp.id"
+                [attr.tabindex]="draftCompId() === comp.id || (first && !compInView()) ? 0 : -1"
+                (click)="pickComp(comp.id)"
+                (keydown)="onRadioKeydown($event)"
+                (blur)="markTouched('comp')"
+              >
                 <span class="ec-card__name">{{ ownershipLabel(comp) }}</span>
                 <span class="ec-card__meta">{{ compSize(comp) }}</span>
-              </label>
+              </button>
             }
           </div>
           @if (showCompNone()) {
@@ -1017,17 +1018,16 @@ const COMP_SEARCH_THRESHOLD = 6;
                   </span>
                 }
                 @if (availableRoles().length > 0) {
-                  <select
+                  <app-select
                     id="event-role-add"
                     class="ec-role-add"
-                    [attr.aria-label]="t('events.create.addRole')"
-                    (change)="addRole($event)"
-                  >
-                    <option value="" selected>+ {{ t('events.create.addRole') }}</option>
-                    @for (role of availableRoles(); track role.id) {
-                      <option [value]="role.id">&#64;{{ role.name }}</option>
-                    }
-                  </select>
+                    size="sm"
+                    value=""
+                    [options]="roleOptions()"
+                    [placeholder]="'+ ' + t('events.create.addRole')"
+                    [ariaLabel]="t('events.create.addRole')"
+                    (valueChange)="addRole($event)"
+                  />
                 } @else if (selectedRoles().length === 0) {
                   <span class="ec-hint">{{ t('events.discordRoles.empty') }}</span>
                 }
@@ -1153,6 +1153,8 @@ export class EventCreatePage {
   protected readonly compScope = signal<OwnershipScope>('mine');
   protected readonly compQuery = signal('');
   protected readonly islands = signal<SplitIsland[]>([]);
+  /** Set once the location list answered, so "no free tab" is not shown while it loads. */
+  protected readonly islandsLoaded = signal(false);
   protected readonly discordRoles = signal<DiscordRoleView[]>([]);
   protected readonly roleError = signal<string | null>(null);
   protected readonly allianceId = signal<string | null>(null);
@@ -1232,15 +1234,41 @@ export class EventCreatePage {
     this.titleEdited() ? this.draftTitle() : this.suggestedTitle(),
   );
 
-  protected readonly customDate = computed(() => {
-    const date = this.draftEventDate();
-    return Boolean(date) && date !== this.today && date !== this.tomorrow;
-  });
+  /** Locations with at least one free tab: an event's split needs a free one. */
+  protected readonly freeIslands = computed(() =>
+    this.islands().filter((island) => freeIslandTabs(island).length > 0),
+  );
+
+  /** Locations exist but every tab is occupied: the split picker has nothing to offer. */
+  protected readonly noFreeTabs = computed(
+    () => this.islandsLoaded() && this.islands().length > 0 && this.freeIslands().length === 0,
+  );
 
   protected readonly draftIsland = computed(() =>
-    this.islands().find((island) => this.islandKey(island) === this.draftIslandId()),
+    this.freeIslands().find((island) => this.islandKey(island) === this.draftIslandId()),
   );
-  protected readonly draftTabs = computed(() => this.draftIsland()?.tabs ?? []);
+  /** Only the free tabs of the picked location, as the server reports them. */
+  protected readonly draftTabs = computed(() => {
+    const island = this.draftIsland();
+    return island ? freeIslandTabs(island) : [];
+  });
+
+  protected readonly islandOptions = computed<readonly SelectOption[]>(() => [
+    { value: '', label: this.t('events.create.noSplit') },
+    ...this.freeIslands().map((island) => ({
+      value: this.islandKey(island),
+      label: this.islandLabel(island),
+    })),
+  ]);
+
+  protected readonly tabOptions = computed<readonly SelectOption[]>(() =>
+    this.draftTabs().map((tab) => ({ value: String(tab.id), label: tab.name })),
+  );
+
+  /** False when the picked comp is filtered out, so the first visible card takes the tab stop. */
+  protected readonly compInView = computed(() =>
+    this.visibleComps().some((comp) => comp.id === this.draftCompId()),
+  );
 
   protected readonly selectedRoles = computed(() => {
     const byId = new Map(this.discordRoles().map((role) => [role.id, role]));
@@ -1253,6 +1281,10 @@ export class EventCreatePage {
     const picked = new Set(this.draftDiscordRoleIds());
     return this.discordRoles().filter((role) => !role.managed && !picked.has(role.id));
   });
+
+  protected readonly roleOptions = computed<readonly SelectOption[]>(() =>
+    this.availableRoles().map((role) => ({ value: role.id, label: `@${role.name}` })),
+  );
 
   /** Validation message per invalid field; empty when the draft can be posted. */
   protected readonly fieldErrors = computed<Partial<Record<CreateField, string>>>(() => {
@@ -1391,25 +1423,48 @@ export class EventCreatePage {
     this.markTouched('date');
   }
 
-  protected onDateInput(event: Event): void {
-    this.draftEventDate.set((event.target as HTMLInputElement).value);
-  }
-
-  protected onMassInput(event: Event): void {
-    this.draftMassTime.set((event.target as HTMLInputElement).value);
-  }
-
-  protected onStartInput(event: Event): void {
-    this.draftStartTime.set((event.target as HTMLInputElement).value);
-  }
-
-  protected onIslandChange(event: Event): void {
-    this.draftIslandId.set((event.target as HTMLSelectElement).value);
+  protected onIslandChange(islandKey: string): void {
+    this.draftIslandId.set(islandKey);
     this.draftTabId.set('');
   }
 
-  protected onTabChange(event: Event): void {
-    this.draftTabId.set((event.target as HTMLSelectElement).value);
+  protected onTabChange(tabId: string): void {
+    this.draftTabId.set(tabId);
+    this.markTouched('tab');
+  }
+
+  /**
+   * Arrow keys, Home and End move the choice through a card radio group and focus the new card,
+   * as the radio group pattern prescribes; the whole group is one Tab stop.
+   */
+  protected onRadioKeydown(event: KeyboardEvent): void {
+    const current = event.currentTarget as HTMLElement;
+    const group = current.closest('[role="radiogroup"]');
+    if (!group) return;
+    const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const index = radios.indexOf(current);
+    let next = -1;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        next = (index + 1) % radios.length;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        next = (index - 1 + radios.length) % radios.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = radios.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    radios[next]?.focus();
+    radios[next]?.click();
   }
 
   protected onPlayerCapInput(event: Event): void {
@@ -1439,18 +1494,18 @@ export class EventCreatePage {
     this.draftDescription.set((event.target as HTMLTextAreaElement).value);
   }
 
-  protected addRole(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    const id = select.value;
+  /** Adds a picked role; the picker stays on its "+ Add role" placeholder. */
+  protected addRole(id: string): void {
     if (id && !this.draftDiscordRoleIds().includes(id)) {
       this.draftDiscordRoleIds.update((ids) => [...ids, id]);
     }
-    select.value = '';
   }
 
   protected removeRole(id: string): void {
     this.draftDiscordRoleIds.update((ids) => ids.filter((roleId) => roleId !== id));
-    afterNextRender(() => document.getElementById('event-role-add')?.focus(), { injector: this.injector });
+    afterNextRender(() => focusInside(document.getElementById('event-role-add')), {
+      injector: this.injector,
+    });
   }
 
   protected markTouched(field: CreateField): void {
@@ -1480,18 +1535,21 @@ export class EventCreatePage {
     return described.length > 0 ? described.join(' ') : null;
   }
 
-  /** Focuses a field from the summary; a radio group hands focus to its checked or first radio. */
+  /**
+   * Focuses a field from the summary. A radio group hands focus to its checked or first card; a
+   * custom picker (its host carries the id) to its own control.
+   */
   protected focusField(field: CreateField): void {
     const element = document.getElementById(CREATE_FIELDS[field].id);
     if (!element) return;
     if (element.getAttribute('role') === 'radiogroup') {
       const radio =
-        element.querySelector<HTMLInputElement>('input[type="radio"]:checked') ??
-        element.querySelector<HTMLInputElement>('input');
+        element.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+        element.querySelector<HTMLElement>('[role="radio"]');
       (radio ?? element).focus();
       return;
     }
-    element.focus();
+    focusInside(element);
   }
 
   protected async onSubmit(submit: SubmitEvent): Promise<void> {
@@ -1594,6 +1652,7 @@ export class EventCreatePage {
       ]);
       this.applyComps(comps.items);
       this.islands.set(islands);
+      this.islandsLoaded.set(true);
       this.allianceId.set(alliance?.alliance_id ?? null);
       this.allianceMembershipStatus.set(alliance?.membership_status ?? null);
     } catch (error) {
@@ -1611,6 +1670,30 @@ export class EventCreatePage {
       this.roleError.set(error instanceof Error ? error.message : this.t('common.error'));
     }
   }
+}
+
+/**
+ * Tabs of a location the server reports as free: not holding loot and not reserved by another
+ * event's split. The server refuses an occupied tab anyway; the form just never offers one.
+ */
+export function freeIslandTabs(island: SplitIsland): SplitIslandTab[] {
+  return island.tabs.filter((tab) => !tab.occupied);
+}
+
+/**
+ * Focuses an element, or the first focusable control inside it when it is a component host
+ * (a custom picker carries the field id on its host, not on its button).
+ */
+function focusInside(element: HTMLElement | null): void {
+  if (!element) return;
+  if (element.tabIndex >= 0 || element.matches('button, input, textarea, a[href]')) {
+    element.focus();
+    return;
+  }
+  const inner = element.querySelector<HTMLElement>(
+    'button:not([disabled]), input:not([type="hidden"]):not([tabindex="-1"]), textarea, [tabindex="0"]',
+  );
+  (inner ?? element).focus();
 }
 
 /** Icon for a comp category, guessed from its name; categories are defined by each guild. */

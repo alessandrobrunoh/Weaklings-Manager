@@ -14,12 +14,13 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
 use super::models::{
     AddEventMemberRequest, AssignRosterSeatRequest, BattlePerformanceStats, BuildBattleStats,
-    BuildPerformanceView, CompPerformanceView, CreateEventRequest, CreateEventRosterRoleRequest,
+    BuildChoices, BuildPerformanceView, CompPerformanceView, CreateEventRequest, CreateEventRosterRoleRequest,
     EventBattleView, EventCompBuildView, EventDetailView, EventFightView, EventParticipantView,
     EventRevision, EventRosterRoleView, EventRosterSeatView, EventRosterView, EventSignupBuildView,
     EventSignupOptionsView, EventSignupPartyView, EventSplitStats, EventSummary, EventView,
     OpponentPerformanceView, ParticipantWeaponView, ParticipateEventRequest, RosterVersionRequest,
-    SignupAvailability, SwapRosterSeatsRequest, UpdateEventBattlesRequest, UpdateEventRequest,
+    SignupAvailability, SwapRosterSeatsRequest, ThirdBuildChoice, UpdateEventBattlesRequest,
+    UpdateEventRequest,
 };
 use backend_entities::events::{
     event, event_battle, event_completion_xp, event_discord_role, event_participation,
@@ -260,8 +261,8 @@ fn participant_weapon_views(rows: Option<&Vec<weapons::Model>>) -> Vec<Participa
 
 /// The pre-existing `auto_fill_roster` behaviour: first matching seat in signup order.
 ///
-/// A participant takes the first available seat for their primary build, or their secondary if no
-/// primary seat is free; a participant matching neither is left for the officer to place by hand.
+/// A participant takes the first available seat for their primary build, then their secondary, then
+/// their third choice; a participant matching none is left for the officer to place by hand.
 /// A seat whose weapon an officer locked for the participant is skipped, as if it were taken.
 /// `available` is mutated in place so a later participant cannot double-book a seat this pass just
 /// gave away.
@@ -287,6 +288,11 @@ fn greedy_placements(
             .or_else(|| {
                 available.iter().position(|seat| {
                     Some(seat.build_id) == participant.secondary_build_id && !locked_seat(seat)
+                })
+            })
+            .or_else(|| {
+                available.iter().position(|seat| {
+                    Some(seat.build_id) == participant.tertiary_build_id && !locked_seat(seat)
                 })
             });
         if let Some(index) = index {
@@ -2256,7 +2262,7 @@ impl EventService {
             db,
             participations
                 .iter()
-                .flat_map(|p| [p.primary_build_id, p.secondary_build_id])
+                .flat_map(|p| [p.primary_build_id, p.secondary_build_id, p.tertiary_build_id])
                 .flatten()
                 .chain(
                     participations
@@ -2286,6 +2292,12 @@ impl EventService {
                 .secondary_build_id
                 .map(build_name_of)
                 .transpose()?;
+            // The third choice has no foreign key: a deleted build reads as no third choice.
+            let tertiary = participation.tertiary_build_id.and_then(|id| {
+                builds_by_id
+                    .get(&id)
+                    .map(|build| (id, build.name.clone()))
+            });
             let assigned_build_id = assigned_build_by_user.get(&participation.user_id).copied();
             let assigned_build_name = resolve_assigned_build_name(
                 assigned_build_id,
@@ -2306,6 +2318,8 @@ impl EventService {
                     primary_build_name,
                     secondary_build_id: participation.secondary_build_id,
                     secondary_build_name,
+                    tertiary_build_id: tertiary.as_ref().map(|(id, _)| *id),
+                    tertiary_build_name: tertiary.map(|(_, name)| name),
                     assigned_build_id,
                     assigned_build_name,
                     // Attributed by the router, which owns the control-plane connection.
@@ -3529,6 +3543,7 @@ impl EventService {
         for p in &participations {
             needed_build_ids.extend(p.primary_build_id);
             needed_build_ids.extend(p.secondary_build_id);
+            needed_build_ids.extend(p.tertiary_build_id);
         }
         needed_build_ids.extend(assigned_build_by_user.values().copied());
         let build_names: HashMap<i64, String> = if needed_build_ids.is_empty() {
@@ -3565,6 +3580,10 @@ impl EventService {
                 None => "Fill".to_string(),
             };
             let secondary_build_name = p.secondary_build_id.map(build_name).transpose()?;
+            // The third choice has no foreign key: a deleted build reads as no third choice.
+            let tertiary = p
+                .tertiary_build_id
+                .and_then(|id| build_names.get(&id).map(|name| (id, name.clone())));
             let assigned_build_id = assigned_build_by_user.get(&p.user_id).copied();
             // Mirrors `resolve_assigned_build_name`'s short-circuit: an
             // assignment to the participant's own primary build needs no
@@ -3585,6 +3604,8 @@ impl EventService {
                 primary_build_name,
                 secondary_build_id: p.secondary_build_id,
                 secondary_build_name,
+                tertiary_build_id: tertiary.as_ref().map(|(id, _)| *id),
+                tertiary_build_name: tertiary.map(|(_, name)| name),
                 assigned_build_id,
                 assigned_build_name,
                 // Attributed by the router, which owns the control-plane connection.
@@ -4154,7 +4175,14 @@ impl EventService {
                     "island_tab_id is required when create_split is true".to_string(),
                 ));
             };
-            backend_splits::service::require_island_tab(db, island_tab_id).await?;
+            let tab = backend_splits::service::require_island_tab(db, island_tab_id).await?;
+            // Loot already sits in an occupied tab (or another event reserved it): the new
+            // event's split needs a free one. The create dialog only lists free tabs.
+            if tab.occupied {
+                return Err(AppError::Conflict(format!(
+                    "island tab {island_tab_id} is occupied; pick a free tab"
+                )));
+            }
             Some(island_tab_id)
         } else {
             None
@@ -5315,16 +5343,24 @@ impl EventService {
         user_id: i64,
         req: ParticipateEventRequest,
     ) -> Result<(EventDetailView, i64), AppError> {
+        let choices = BuildChoices::legacy(req.primary_build_id, req.secondary_build_id);
+        choices.validate()?;
+        self.participate_choices_with_roster_version(db, event_id, user_id, choices)
+            .await
+    }
+
+    /// Registers a user with up to three ordered build choices and returns the post-commit roster
+    /// revision for realtime delivery.
+    pub async fn participate_choices_with_roster_version(
+        &self,
+        db: &DatabaseConnection,
+        event_id: i64,
+        user_id: i64,
+        choices: BuildChoices,
+    ) -> Result<(EventDetailView, i64), AppError> {
         // The member is signing themselves up, so the weapon rules apply.
-        self.apply_participation(
-            db,
-            event_id,
-            user_id,
-            req.primary_build_id,
-            req.secondary_build_id,
-            true,
-        )
-        .await
+        self.apply_participation(db, event_id, user_id, choices, true)
+            .await
     }
 
     /// Adds an existing member to an event on behalf of the member making the request.
@@ -5380,15 +5416,11 @@ impl EventService {
 
         // An officer places the member, so the member's own weapon rules are not enforced; the
         // roster board shows a warning instead.
-        self.apply_participation(
-            db,
-            event_id,
-            target_user_id,
-            req.primary_build_id,
-            req.secondary_build_id,
-            false,
-        )
-        .await
+        // The officer form sends two choices; the member's own third choice is kept.
+        let choices = BuildChoices::legacy(req.primary_build_id, req.secondary_build_id);
+        choices.validate()?;
+        self.apply_participation(db, event_id, target_user_id, choices, false)
+            .await
     }
 
     /// Inserts (or updates) a single participation row after validating event,
@@ -5398,15 +5430,25 @@ impl EventService {
     /// `set_participant` so the rules never drift between the two paths. `enforce_weapons` is
     /// `true` only for self-service signup: the member's declared and locked weapons then limit
     /// which builds they may pick, while an officer can place anyone anywhere.
+    ///
+    /// The choices are ordered (first, second, third) and never repeat a build. A third choice the
+    /// request keeps (see [`ThirdBuildChoice::Keep`]) is dropped when it now repeats the first or
+    /// second choice or no longer has a seat in the event.
     async fn apply_participation(
         &self,
         db: &DatabaseConnection,
         event_id: i64,
         user_id: i64,
-        primary_build_id: Option<i64>,
-        secondary_build_id: Option<i64>,
+        choices: BuildChoices,
         enforce_weapons: bool,
     ) -> Result<(EventDetailView, i64), AppError> {
+        choices.validate()?;
+        let primary_build_id = choices.primary;
+        let secondary_build_id = choices.secondary;
+        let requested_tertiary = match choices.tertiary {
+            ThirdBuildChoice::Set(id) => id,
+            ThirdBuildChoice::Keep => None,
+        };
         // Validate event exists
         let event_model = event::Entity::find_by_id(event_id)
             .one(db)
@@ -5447,12 +5489,21 @@ impl EventService {
             }
         }
 
+        if let Some(third_id) = requested_tertiary {
+            let tertiary_exists = build::Entity::find_by_id(third_id)
+                .count(db)
+                .await
+                .map_err(AppError::Database)?
+                > 0;
+            if !tertiary_exists {
+                return Err(AppError::NotFound(format!(
+                    "Third build {third_id} not found"
+                )));
+            }
+        }
+
         if enforce_weapons {
-            let picked: Vec<i64> = [primary_build_id, secondary_build_id]
-                .into_iter()
-                .flatten()
-                .collect();
-            ensure_weapons_allow_signup(db, user_id, &picked).await?;
+            ensure_weapons_allow_signup(db, user_id, &choices.explicit_ids()).await?;
         }
 
         // Fetch current participations
@@ -5476,7 +5527,7 @@ impl EventService {
         // Flash masses have binary participation: no build choices, no comp
         // machinery. A build id on a flash signup is a client contract
         // violation, not a silent default.
-        if event_model.is_flash() && (primary_build_id.is_some() || secondary_build_id.is_some()) {
+        if event_model.is_flash() && !choices.explicit_ids().is_empty() {
             return Err(AppError::Validation(
                 "flash masses have binary participation; build choices are not accepted"
                     .to_string(),
@@ -5546,6 +5597,28 @@ impl EventService {
             }
         }
 
+        // The third choice follows the secondary's rule. A kept one is dropped quietly when it
+        // repeats a new choice or lost its seats; a requested one must be valid.
+        let has_seats = |build_id: i64| {
+            plan.as_ref()
+                .is_some_and(|plan| plan.seats_for_build(build_id) > 0)
+        };
+        let tertiary_build_id = match choices.tertiary {
+            ThirdBuildChoice::Set(Some(third_id)) => {
+                if !has_seats(third_id) {
+                    return Err(AppError::Validation(format!(
+                        "Third build {third_id} is not allowed in comp {comp_name} or its extra roster roles"
+                    )));
+                }
+                Some(third_id)
+            }
+            ThirdBuildChoice::Set(None) => None,
+            ThirdBuildChoice::Keep => existing
+                .and_then(|p| p.tertiary_build_id)
+                .filter(|id| Some(*id) != primary_build_id && Some(*id) != secondary_build_id)
+                .filter(|id| has_seats(*id)),
+        };
+
         // Persist the participation and its roster invalidation atomically. Locking the
         // event row here serializes concurrent sign-ups for the same event, so the
         // build-slot capacity re-check right below can't race with another
@@ -5596,6 +5669,7 @@ impl EventService {
             let mut active: event_participation::ActiveModel = p.clone().into();
             active.primary_build_id = Set(primary_build_id);
             active.secondary_build_id = Set(secondary_build_id);
+            active.tertiary_build_id = Set(tertiary_build_id);
             active.updated_at = Set(chrono::Utc::now().into());
             active.update(&txn).await.map_err(AppError::Database)?;
         } else {
@@ -5604,6 +5678,7 @@ impl EventService {
                 user_id: Set(user_id),
                 primary_build_id: Set(primary_build_id),
                 secondary_build_id: Set(secondary_build_id),
+                tertiary_build_id: Set(tertiary_build_id),
                 ..Default::default()
             }
             .insert(&txn)
@@ -5820,6 +5895,30 @@ async fn create_linked_split(
     .insert(db)
     .await
     .map_err(AppError::Database)?;
+    // The tab is now reserved for this event, like a split stored there by hand: it shows as
+    // occupied and is freed when its last open split closes.
+    occupy_island_tab(db, island_tab_id).await
+}
+
+/// Marks a tab occupied by a split (not by hand). No-op when it already is.
+async fn occupy_island_tab(
+    db: &impl sea_orm::ConnectionTrait,
+    island_tab_id: i64,
+) -> Result<(), AppError> {
+    use backend_entities::splits::split_island_tab;
+
+    split_island_tab::Entity::update_many()
+        .filter(split_island_tab::Column::Id.eq(island_tab_id))
+        .filter(split_island_tab::Column::Occupied.eq(false))
+        .set(split_island_tab::ActiveModel {
+            occupied: Set(true),
+            status_changed_at: Set(Some(chrono::Utc::now().into())),
+            status_changed_by: Set(None),
+            ..Default::default()
+        })
+        .exec(db)
+        .await
+        .map_err(AppError::Database)?;
     Ok(())
 }
 
@@ -10007,6 +10106,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn linked_split_reserves_its_tab_and_an_occupied_tab_is_refused() {
+        let db = seed_db().await;
+        let admin = insert_user(&db, "admin", "admin@example.com").await;
+        let cat = create_comp_category(&db, "ZvZ").await;
+        let comp_id = create_comp(&db, "Main Comp", cat, None, vec![]).await;
+        let island = backend_splits::service::SplitService::new()
+            .create_island(
+                &db,
+                backend_splits::models::CreateIslandRequest {
+                    name: "x".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
+                    tabs: vec!["Loot".to_string()],
+                },
+            )
+            .await
+            .unwrap();
+        let tab_id = island.tabs[0].id;
+        let request = |title: &str| CreateEventRequest {
+            title: title.to_string(),
+            description: None,
+            call_to_arms: false,
+            regear: false,
+            event_kind: None,
+            comp_id: Some(comp_id),
+            player_cap: None,
+            event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
+            mass_time_utc: None,
+            start_time_utc: None,
+            discord_role_ids: vec![],
+            create_split: true,
+            island_tab_id: Some(tab_id),
+            origin_guild_id: None,
+            ping_alliance: false,
+            vod_forum_post_enabled: false,
+            discord_delivery: "message".to_string(),
+        };
+
+        EventService::new()
+            .create_event(&db, admin, request("First"))
+            .await
+            .unwrap();
+        let islands = backend_splits::service::SplitService::new()
+            .list_islands(&db)
+            .await
+            .unwrap();
+        assert!(islands[0].tabs[0].occupied, "the event's split occupies its tab");
+
+        let err = EventService::new()
+            .create_event(&db, admin, request("Second"))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)), "got {err:?}");
+    }
+
+    #[tokio::test]
     async fn linked_split_uses_guild_fee_and_market_tax_defaults() {
         let db = seed_db().await;
         let admin = insert_user(&db, "admin", "admin@example.com").await;
@@ -10275,6 +10431,98 @@ mod tests {
             .unwrap();
 
         assert_eq!(success_detail.participants.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn signup_stores_up_to_three_ordered_choices() {
+        let db = seed_db().await;
+        let creator = insert_user(&db, "admin", "admin@example.com").await;
+        let player = insert_user(&db, "player1", "p1@example.com").await;
+
+        let build_cat = create_build_category(&db, "Weapons").await;
+        let b1 = create_build(&db, "Tank", build_cat).await;
+        let b2 = create_build(&db, "Healer", build_cat).await;
+        let b3 = create_build(&db, "Support", build_cat).await;
+        let b4 = create_build(&db, "Dps", build_cat).await;
+
+        let cat = create_comp_category(&db, "ZvZ").await;
+        let comp_id = create_comp(
+            &db,
+            "Comp",
+            cat,
+            None,
+            vec![(b1, 1), (b2, 1), (b3, 1), (b4, 1)],
+        )
+        .await;
+
+        let service = EventService::new();
+        let event = service
+            .create_event(
+                &db,
+                creator,
+                CreateEventRequest {
+                    title: "Choices Event".to_string(),
+                    description: None,
+                    call_to_arms: false,
+                    regear: false,
+                    event_kind: None,
+                    comp_id: Some(comp_id),
+                    player_cap: None,
+                    event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
+                    mass_time_utc: None,
+                    start_time_utc: None,
+                    discord_role_ids: vec![],
+                    create_split: false,
+                    island_tab_id: None,
+                    origin_guild_id: None,
+                    ping_alliance: false,
+                    vod_forum_post_enabled: false,
+                    discord_delivery: "message".to_string(),
+                },
+            )
+            .await
+            .unwrap();
+
+        let choices = |ids: &[i64]| BuildChoices::ordered(ids).unwrap();
+        let (detail, _) = service
+            .participate_choices_with_roster_version(&db, event.id, player, choices(&[b2, b3, b1]))
+            .await
+            .unwrap();
+        let me = &detail.participants[0];
+        assert_eq!(
+            (me.primary_build_id, me.secondary_build_id, me.tertiary_build_id),
+            (Some(b2), Some(b3), Some(b1))
+        );
+        assert_eq!(me.tertiary_build_name.as_deref(), Some("Tank"));
+
+        // More than three, or a repeated build, is refused before anything is written.
+        assert!(BuildChoices::ordered(&[b1, b2, b3, b4]).is_err());
+        assert!(BuildChoices::ordered(&[b1, b1]).is_err());
+
+        // A legacy two-field update keeps the third choice...
+        let (detail, _) = service
+            .participate_with_roster_version(&db, event.id, player, join(Some(b4), Some(b3)))
+            .await
+            .unwrap();
+        assert_eq!(detail.participants[0].tertiary_build_id, Some(b1));
+
+        // ...unless it now repeats one of the two.
+        let (detail, _) = service
+            .participate_with_roster_version(&db, event.id, player, join(Some(b1), None))
+            .await
+            .unwrap();
+        assert_eq!(detail.participants[0].tertiary_build_id, None);
+
+        // An empty list signs up as Fill and clears every choice.
+        let (detail, _) = service
+            .participate_choices_with_roster_version(&db, event.id, player, choices(&[]))
+            .await
+            .unwrap();
+        let me = &detail.participants[0];
+        assert_eq!(
+            (me.primary_build_id, me.secondary_build_id, me.tertiary_build_id),
+            (None, None, None)
+        );
     }
 
     async fn insert_covering_season(db: &DatabaseConnection) {

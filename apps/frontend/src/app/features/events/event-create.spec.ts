@@ -9,8 +9,20 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
-import { EventCreatePage, categoryIcon } from './event-create';
+import { EventCreatePage, categoryIcon, freeIslandTabs } from './event-create';
 import { dateInDays } from './event-create-schedule';
+
+/** The handlers the custom pickers call, reached directly instead of driving their popups. */
+interface CreatePageInternals {
+  draftEventDate(): string;
+  draftIslandId(): string;
+  draftTabId(): string;
+  islandOptions(): readonly { value: string; label: string }[];
+  tabOptions(): readonly { value: string; label: string }[];
+  onIslandChange(value: string): void;
+  onTabChange(value: string): void;
+  addRole(id: string): void;
+}
 
 function comp(id: number, name: string, categoryId: number, categoryName: string, size: number): CompSummary {
   return {
@@ -72,11 +84,15 @@ describe('EventCreatePage', () => {
     return fixture.nativeElement.querySelector(selector) as T;
   }
 
+  function page(): CreatePageInternals {
+    return component as unknown as CreatePageInternals;
+  }
+
   function pickComp(name: string): void {
-    const label = [...fixture.nativeElement.querySelectorAll('.ec-cards--comps label')].find((node) =>
+    const card = [...fixture.nativeElement.querySelectorAll('.ec-cards--comps [role="radio"]')].find((node) =>
       (node as HTMLElement).textContent?.includes(name),
-    ) as HTMLElement;
-    label.querySelector('input')!.click();
+    ) as HTMLButtonElement;
+    card.click();
     fixture.detectChanges();
   }
 
@@ -133,16 +149,28 @@ describe('EventCreatePage', () => {
       (node as HTMLElement).textContent?.trim(),
     );
     expect(types).toEqual(['Anything', 'Castle', 'ZvZ']);
-    expect(fixture.nativeElement.querySelectorAll('.ec-cards--comps label').length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('.ec-cards--comps [role="radio"]').length).toBe(2);
 
-    (fixture.nativeElement.querySelectorAll('.ec-card--type input')[2] as HTMLInputElement).click();
+    const zvz = fixture.nativeElement.querySelectorAll('.ec-card--type')[2] as HTMLButtonElement;
+    zvz.click();
     fixture.detectChanges();
-    const comps = [...fixture.nativeElement.querySelectorAll('.ec-cards--comps label')].map((node) =>
+    expect(zvz.getAttribute('aria-checked')).toBe('true');
+    const comps = [...fixture.nativeElement.querySelectorAll('.ec-cards--comps [role="radio"]')].map((node) =>
       (node as HTMLElement).textContent,
     );
     expect(comps.length).toBe(1);
     expect(comps[0]).toContain('Lady Kite v14');
     expect(comps[0]).toContain('40 players · 2 parties');
+  });
+
+  it('moves the type choice with the arrow keys, one tab stop per group', () => {
+    const cards = [...fixture.nativeElement.querySelectorAll('.ec-card--type')] as HTMLButtonElement[];
+    expect(cards.map((card) => card.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    cards[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(cards[1].getAttribute('aria-checked')).toBe('true');
+    expect(cards[1].getAttribute('tabindex')).toBe('0');
+    expect(cards[0].getAttribute('tabindex')).toBe('-1');
   });
 
   it('proposes the name from the picked comp until the member types one', () => {
@@ -164,8 +192,18 @@ describe('EventCreatePage', () => {
     ) as HTMLButtonElement;
     tomorrow.click();
     fixture.detectChanges();
-    expect(el<HTMLInputElement>('#event-date').value).toBe(dateInDays(1));
+    expect(page().draftEventDate()).toBe(dateInDays(1));
     expect(tomorrow.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('uses the custom date and time pickers, never native ones', () => {
+    expect(fixture.nativeElement.querySelector('app-date-input')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('app-time-input').length).toBe(2);
+    expect(
+      fixture.nativeElement.querySelector(
+        'select, input[type="radio"], input[type="checkbox"], input[type="date"], input[type="time"]',
+      ),
+    ).toBeNull();
   });
 
   it('shows a summary and inline errors when posting an incomplete draft', async () => {
@@ -183,13 +221,83 @@ describe('EventCreatePage', () => {
     fixture.destroy();
     await render();
     pickComp('Castle core');
-    const island = el<HTMLSelectElement>('#event-island');
-    island.value = '3';
-    island.dispatchEvent(new Event('change'));
+    page().onIslandChange('3');
     fixture.detectChanges();
+    expect(el('#event-tab')).not.toBeNull();
     await submit();
     expect(post).not.toHaveBeenCalled();
     expect(el('#event-error-summary').textContent).toContain('Tab');
+  });
+
+  it('offers only free tabs and hides a location whose tabs are all occupied', async () => {
+    islands = [
+      {
+        id: 3,
+        name: 'Main',
+        kind: 'city',
+        city: 'lymhurst',
+        tabs: [
+          { id: 9, name: 'Loot', sort_order: 0, occupied: true },
+          { id: 10, name: 'Spare', sort_order: 1, occupied: false },
+          { id: 11, name: 'Legacy', sort_order: 2 },
+        ],
+      } as SplitIsland,
+      {
+        id: 4,
+        name: 'Full',
+        kind: 'city',
+        city: 'bridgewatch',
+        tabs: [{ id: 12, name: 'Busy', sort_order: 0, occupied: true }],
+      } as SplitIsland,
+    ];
+    fixture.destroy();
+    await render();
+    expect(page().islandOptions().map((option) => option.value)).toEqual(['', '3']);
+    page().onIslandChange('3');
+    fixture.detectChanges();
+    expect(page().tabOptions().map((option) => option.label)).toEqual(['Spare', 'Legacy']);
+    expect(el('#event-tab-free-hint').textContent).toContain('Only free tabs');
+    expect(el('.ec-empty')).toBeNull();
+
+    pickComp('Castle core');
+    page().onTabChange('10');
+    await submit();
+    expect(post).toHaveBeenCalledWith(
+      'api/events',
+      expect.objectContaining({ create_split: true, island_tab_id: 10 }),
+    );
+  });
+
+  it('says so when every tab is occupied, with a way to manage tabs', async () => {
+    islands = [
+      {
+        id: 3,
+        name: 'Main',
+        kind: 'city',
+        city: 'lymhurst',
+        tabs: [{ id: 9, name: 'Loot', sort_order: 0, occupied: true }],
+      } as SplitIsland,
+    ];
+    fixture.destroy();
+    await render();
+    expect(page().islandOptions().map((option) => option.value)).toEqual(['']);
+    const empty = el('.ec-empty');
+    expect(empty.getAttribute('role')).toBe('status');
+    expect(empty.textContent).toContain('No free tab');
+    expect(empty.querySelector('a')?.getAttribute('href')).toBe('/tabs');
+  });
+
+  it('keeps only the tabs the server reports as free', () => {
+    const island = {
+      id: 1,
+      name: 'X',
+      tabs: [
+        { id: 1, name: 'A', sort_order: 0, occupied: true },
+        { id: 2, name: 'B', sort_order: 1, occupied: false },
+        { id: 3, name: 'C', sort_order: 2 },
+      ],
+    } as SplitIsland;
+    expect(freeIslandTabs(island).map((tab) => tab.id)).toEqual([2, 3]);
   });
 
   it('posts the event with the chosen options and opens it', async () => {
@@ -197,9 +305,8 @@ describe('EventCreatePage', () => {
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     pickComp('Lady Kite v14');
     el<HTMLButtonElement>('#event-call-to-arms').click();
-    const add = el<HTMLSelectElement>('#event-role-add');
-    add.value = 'r2';
-    add.dispatchEvent(new Event('change'));
+    expect(el('#event-role-add')).not.toBeNull();
+    page().addRole('r2');
     fixture.detectChanges();
     expect(el('.ec-roles').textContent).toContain('@Healers');
 

@@ -40,11 +40,11 @@ use super::lifecycle::{
     propagate_source_change,
 };
 use super::models::{
-    AddEventMemberRequest, AssignRosterSeatRequest, CreateEventPartyRequest, CreateEventRequest,
-    CreateEventRosterRoleRequest, DeleteEventPartyRequest, EventDetailView, EventEffectsResponse,
-    EventFilters, EventManagementAuthorityView, EventPartyChangeView, EventRevision,
-    EventRosterRoleView, EventRosterView, EventSignupOptionsView, EventSummary, EventView,
-    ParticipateEventRequest, ReorderEventPartiesRequest, RosterVersionRequest,
+    AddEventMemberRequest, AssignRosterSeatRequest, BuildChoices, CreateEventPartyRequest,
+    CreateEventRequest, CreateEventRosterRoleRequest, DeleteEventPartyRequest, EventDetailView,
+    EventEffectsResponse, EventFilters, EventManagementAuthorityView, EventPartyChangeView,
+    EventRevision, EventRosterRoleView, EventRosterView, EventSignupOptionsView, EventSummary,
+    EventView, ParticipateEventChoicesRequest, ReorderEventPartiesRequest, RosterVersionRequest,
     SetEventVoiceChannelRequest, SetParticipantRequest, SwapRosterSeatsRequest,
     UpdateEventBattlesRequest, UpdateEventPartyRequest, UpdateEventRequest,
 };
@@ -2135,10 +2135,10 @@ struct ParticipateQuery {
         ("id" = i64, Path, description = "Event ID"),
         ("guild_tenant_id" = Option<String>, Query, description = "Explicit guild attribution, required when multiple guilds are eligible")
     ),
-    request_body(content = ParticipateEventRequest, description = "Participation build choices"),
+    request_body(content = ParticipateEventChoicesRequest, description = "Up to three build choices in priority order (`build_ids`), or the legacy primary/secondary pair"),
     responses(
         (status = 200, description = "Registered successfully", body = ApiResponseEventDetail),
-        (status = 400, description = "Validation error (e.g. comp full, build already taken)", body = ProblemDetails),
+        (status = 400, description = "Validation error (e.g. comp full, build already taken, more than three or repeated builds)", body = ProblemDetails),
         (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
         (status = 404, description = "Event or build not found", body = ProblemDetails)
     )
@@ -2154,9 +2154,11 @@ async fn participate(
     link: Option<Extension<EventLink>>,
     Path(id): Path<i64>,
     Query(query): Query<ParticipateQuery>,
-    Json(req): Json<ParticipateEventRequest>,
+    Json(req): Json<ParticipateEventChoicesRequest>,
 ) -> Result<Json<ApiResponse<EventDetailView>>, AppError> {
     let service = EventService::new();
+    // A malformed choice list (too long, repeated build) fails before anything is written.
+    let choices = BuildChoices::from_request(&req)?;
     // Resolve and persist guild attribution before touching any roster so an
     // invalid or ambiguous choice cannot leave a partial signup behind. The guilds a
     // participant may be credited to are those of the server they signed up from.
@@ -2170,7 +2172,7 @@ async fn participate(
     )
     .await?;
     let (mut detail, version) = service
-        .participate_with_roster_version(&db, id, user.user_id, req)
+        .participate_choices_with_roster_version(&db, id, user.user_id, choices)
         .await?;
     attribute_detail(&control.0, &tenant.0, &mut detail).await;
     super::links::publish_roster_change(

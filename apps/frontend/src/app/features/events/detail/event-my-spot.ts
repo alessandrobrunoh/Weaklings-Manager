@@ -97,6 +97,9 @@ export interface PartyRoleTotal {
             {{ schedule() }}
           }
         </p>
+        @if (!seated() && !fill() && choicesLabel()) {
+          <p class="hero__choices">{{ t('events.signup.yourChoices') }}: {{ choicesLabel() }}</p>
+        }
         @if (countdown()) {
           <p class="hero__countdown">
             <app-event-glyph name="timer" size="1rem" />
@@ -332,6 +335,13 @@ export interface PartyRoleTotal {
       color: var(--color-text-secondary);
       font-size: 1.0625rem;
       font-weight: 500;
+    }
+    .hero__choices {
+      margin: 0;
+      color: var(--color-text);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      overflow-wrap: anywhere;
     }
     .hero__seat-mobile {
       display: none;
@@ -938,6 +948,8 @@ export class EventMySpot {
   readonly schedule = input('');
   /** "Starts in 42 min", or empty once it started. */
   readonly countdown = input('');
+  /** The member's build choices in order while they wait, e.g. "1. Tank · 2. Healer". */
+  readonly choicesLabel = input('');
   readonly bring = input<BringList | null>(null);
   /** "Party 1 · 18 / 20". */
   readonly partyLabel = input('');

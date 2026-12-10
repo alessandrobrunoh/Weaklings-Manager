@@ -1,13 +1,48 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { TranslateService } from '../../../core/services/translate.service';
 import type { TranslationKey } from '../../../i18n/en';
 import { Icon } from '../../../shared/components/icon/icon';
 import { Loading } from '../../../shared/components/loading/loading';
-import { Select, type SelectOption } from '../../../shared/components/select/select';
 import { EventGlyph, roleGlyphName } from './event-glyph';
 import { roleColorVar } from './roster-lobby';
+import { MAX_SIGNUP_CHOICES, signupChoiceRank } from './signup-choices';
+
+const RANK_SHORT_KEYS: readonly TranslationKey[] = [
+  'events.signup.rank1',
+  'events.signup.rank2',
+  'events.signup.rank3',
+];
+const RANK_LONG_KEYS: readonly TranslationKey[] = [
+  'events.lobby.firstChoice',
+  'events.lobby.secondChoice',
+  'events.lobby.thirdChoice',
+];
+
+/** A request to move the choice at `index` one rank up (`-1`) or down (`1`). */
+export interface SignupChoiceMove {
+  readonly index: number;
+  readonly delta: -1 | 1;
+}
+
+/** One row of the "Your choices" list. */
+interface SignupChoiceRow {
+  readonly buildId: number;
+  readonly name: string;
+  readonly role: string;
+  readonly roleLabel: string;
+  readonly iconUrl: string;
+}
 
 /** One role card of step 1. `open`/`total` are `null` while the roster is not loaded. */
 export interface SignupRoleOption {
@@ -37,15 +72,18 @@ export interface SignupItem {
 }
 
 /**
- * The member's sign-up flow: step 1 picks a role (with the seats still open for it), step 2 a
- * build of that role (or Fill), then the bar at the bottom confirms. Presentational: the page
- * owns the drafts, the availability rules and the request. A guild picker, when the tenant needs
- * one, is projected at the top (`[signupGuild]`).
+ * The member's sign-up flow: step 1 picks a role (with the seats still open for it), step 2 up
+ * to three builds in order of preference (or Fill), then the bar at the bottom confirms. Picked
+ * cards carry a 1st/2nd/3rd badge; clicking one again drops it and the later choices move up.
+ * The "Your choices" list reorders and removes them. The role only filters the build cards, so
+ * the choices can span roles. Presentational: the page owns the drafts, the availability rules
+ * and the request. A guild picker, when the tenant needs one, is projected at the top
+ * (`[signupGuild]`).
  */
 @Component({
   selector: 'app-event-signup',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EventGlyph, Icon, Loading, RouterLink, Select],
+  imports: [EventGlyph, Icon, Loading, RouterLink],
   template: `
     <form class="signup" (submit)="onSubmit($event)" [attr.aria-label]="t('events.page.signupLabel')">
       <ng-content select="[signupGuild]" />
@@ -102,16 +140,22 @@ export interface SignupItem {
             </div>
           </header>
 
+          <p id="signup-pick-hint" class="signup__pick-hint">
+            {{ t('events.signup.pickHint', { max: maxChoices() }) }}
+          </p>
+
           <div class="signup__builds">
             @for (build of visibleBuilds(); track build.buildId) {
+              @let rank = rankOf(build.buildId);
               <button
                 type="button"
                 class="build-card"
                 [style.--accent]="accent(build.role)"
-                [class.build-card--selected]="isSelected(build.buildId)"
-                [attr.aria-pressed]="isSelected(build.buildId)"
+                [class.build-card--selected]="rank !== null"
+                [attr.aria-pressed]="rank !== null"
+                aria-describedby="signup-pick-hint"
                 [disabled]="build.blockReason !== null"
-                (click)="buildChange.emit('' + build.buildId)"
+                (click)="buildToggle.emit(build.buildId)"
               >
                 @if (build.iconUrl) {
                   <img class="build-card__icon" [src]="build.iconUrl" alt="" width="72" height="72" loading="lazy" />
@@ -139,8 +183,11 @@ export interface SignupItem {
                     </span>
                   }
                 </span>
-                @if (isSelected(build.buildId)) {
-                  <app-event-glyph class="build-card__check" name="circle-check" size="1.5rem" />
+                @if (rank !== null) {
+                  <span class="build-card__rank">
+                    <span aria-hidden="true">{{ rankShort(rank) }}</span>
+                    <span class="sr-only">{{ rankLong(rank) }}</span>
+                  </span>
                 }
               </button>
             } @empty {
@@ -151,9 +198,9 @@ export interface SignupItem {
             <button
               type="button"
               class="fill-card"
-              [class.fill-card--selected]="selectedBuild() === fillValue()"
-              [attr.aria-pressed]="selectedBuild() === fillValue()"
-              (click)="buildChange.emit(fillValue())"
+              [class.fill-card--selected]="fill()"
+              [attr.aria-pressed]="fill()"
+              (click)="fillToggle.emit()"
             >
               <span class="fill-card__head">
                 <app-event-glyph name="shuffle" size="1.125rem" />
@@ -191,17 +238,71 @@ export interface SignupItem {
             </div>
           }
 
-          @if (secondaryOptions().length > 1 && selectedBuild() && selectedBuild() !== fillValue()) {
-            <div class="signup__secondary">
-              <span id="signup-secondary-label" class="label">{{ t('events.page.secondChoice') }}</span>
-              <app-select
-                size="sm"
-                [options]="secondaryOptions()"
-                [value]="secondary()"
-                ariaLabelledBy="signup-secondary-label"
-                (valueChange)="secondaryChange.emit($event)"
-              />
-            </div>
+          @if (!fill()) {
+            <section class="choices" aria-labelledby="signup-choices-title">
+              <header class="choices__head">
+                <h3 id="signup-choices-title" class="choices__title" tabindex="-1">
+                  {{ t('events.signup.yourChoices') }}
+                </h3>
+                <span class="choices__count" [class.choices__count--full]="choiceRows().length >= maxChoices()">
+                  {{ t('events.signup.counter', { count: choiceRows().length, max: maxChoices() }) }}
+                </span>
+              </header>
+              @if (choiceRows().length === 0) {
+                <p class="signup__empty">{{ t('events.signup.noChoices') }}</p>
+              } @else {
+                <ol class="choices__list">
+                  @for (row of choiceRows(); track row.buildId; let i = $index; let first = $first; let last = $last) {
+                    <li class="choice-row" [style.--accent]="accent(row.role)">
+                      <span class="choice-row__rank" aria-hidden="true">{{ rankShort(i + 1) }}</span>
+                      <span class="choice-row__text">
+                        <span class="choice-row__name">
+                          <span class="sr-only">{{ rankLong(i + 1) }}:</span>
+                          {{ row.name }}
+                        </span>
+                        @if (row.roleLabel) {
+                          <span class="choice-row__role">{{ row.roleLabel }}</span>
+                        }
+                      </span>
+                      <span class="choice-row__actions">
+                        <button
+                          type="button"
+                          class="btn btn--ghost btn--icon btn--sm"
+                          [id]="choiceButtonId('up', row.buildId)"
+                          [disabled]="first"
+                          [attr.aria-label]="t('events.signup.moveUp', { name: row.name })"
+                          [title]="t('events.signup.moveUp', { name: row.name })"
+                          (click)="move(i, -1, row.buildId)"
+                        >
+                          <app-icon name="chevron-up" size="0.875rem" />
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn--ghost btn--icon btn--sm"
+                          [id]="choiceButtonId('down', row.buildId)"
+                          [disabled]="last"
+                          [attr.aria-label]="t('events.signup.moveDown', { name: row.name })"
+                          [title]="t('events.signup.moveDown', { name: row.name })"
+                          (click)="move(i, 1, row.buildId)"
+                        >
+                          <app-icon name="chevron-down" size="0.875rem" />
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn--ghost btn--icon btn--sm"
+                          [id]="choiceButtonId('remove', row.buildId)"
+                          [attr.aria-label]="t('events.signup.remove', { name: row.name })"
+                          [title]="t('events.signup.remove', { name: row.name })"
+                          (click)="remove(i, row.buildId)"
+                        >
+                          <app-icon name="close" size="0.875rem" />
+                        </button>
+                      </span>
+                    </li>
+                  }
+                </ol>
+              }
+            </section>
           }
         </section>
 
@@ -210,11 +311,14 @@ export interface SignupItem {
             <img class="signup-bar__icon" [src]="summaryIcon()" alt="" width="48" height="48" />
           } @else {
             <span class="signup-bar__icon signup-bar__icon--glyph">
-              <app-event-glyph [name]="selectedBuild() === fillValue() ? 'shuffle' : 'users'" size="1.375rem" />
+              <app-event-glyph [name]="fill() ? 'shuffle' : 'users'" size="1.375rem" />
             </span>
           }
           <div class="signup-bar__text" aria-live="polite">
             <p class="signup-bar__title">{{ summary() || t('events.page.nothingPicked') }}</p>
+            @if (backupsLabel()) {
+              <p class="signup-bar__backups">{{ t('events.signup.backups', { names: backupsLabel() }) }}</p>
+            }
             <p class="signup-bar__hint">{{ t('events.page.barHint') }}</p>
             @if (error()) {
               <p class="signup-bar__error" role="alert">{{ error() }}</p>
@@ -502,10 +606,113 @@ export interface SignupItem {
       border-radius: var(--radius-md);
       object-fit: contain;
     }
-    .signup__secondary {
+    .signup__pick-hint {
+      margin: -0.375rem 0 0;
+      color: var(--color-text-secondary);
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    .build-card__rank {
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      min-width: 2.25rem;
+      height: 1.75rem;
+      padding: 0 0.5rem;
+      border: 2px solid var(--accent);
+      border-radius: var(--radius-badges);
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-size: 0.8125rem;
+      font-weight: 800;
+    }
+    .choices {
       display: grid;
-      gap: 0.375rem;
-      max-width: 24rem;
+      gap: 0.75rem;
+      padding: 1.25rem;
+      border-radius: var(--radius-cards);
+      background: var(--color-surface);
+    }
+    .choices__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+    }
+    .choices__title {
+      margin: 0;
+      color: var(--color-text);
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .choices__title:focus {
+      outline: none;
+    }
+    .choices__count {
+      color: var(--color-text-secondary);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+    .choices__count--full {
+      color: var(--color-primary);
+    }
+    .choices__list {
+      display: grid;
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .choice-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-width: 0;
+      padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+      border-radius: var(--radius-lg);
+      background: var(--color-surface-2);
+    }
+    .choice-row__rank {
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      min-width: 2.25rem;
+      height: 1.75rem;
+      padding: 0 0.5rem;
+      border-radius: var(--radius-badges);
+      border: 2px solid var(--accent);
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-size: 0.8125rem;
+      font-weight: 800;
+    }
+    .choice-row__text {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+    }
+    .choice-row__name {
+      color: var(--color-text);
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    .choice-row__role {
+      color: var(--color-text-secondary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+    }
+    .choice-row__actions {
+      display: flex;
+      flex-shrink: 0;
+      gap: 0.25rem;
+    }
+    .signup-bar__backups {
+      margin: 0.125rem 0 0;
+      color: var(--color-text);
+      font-size: 0.875rem;
+      font-weight: 600;
+      overflow-wrap: anywhere;
     }
     .signup-bar {
       position: sticky;
@@ -605,19 +812,19 @@ export interface SignupItem {
 })
 export class EventSignup {
   private readonly translate = inject(TranslateService);
+  private readonly injector = inject(Injector);
 
   readonly roles = input<readonly SignupRoleOption[]>([]);
   readonly selectedRole = input<string | null>(null);
   readonly builds = input<readonly SignupBuildOption[]>([]);
-  /** Draft primary build: a build id, the Fill value, or `''`. */
-  readonly selectedBuild = input('');
-  readonly fillValue = input.required<string>();
+  /** Drafted builds, first choice first (at most `maxChoices`). */
+  readonly choices = input<readonly number[]>([]);
+  /** The member drafted the virtual Fill role instead of builds. */
+  readonly fill = input(false);
+  readonly maxChoices = input(MAX_SIGNUP_CHOICES);
   readonly bringItems = input<readonly SignupItem[]>([]);
-  /** Tier of the selected build's weapon, e.g. "T8.2". */
+  /** Tier of the first choice's weapon, e.g. "T8.2". */
   readonly tierLabel = input('');
-  /** Second choice options; the first is "none". */
-  readonly secondaryOptions = input<readonly SelectOption[]>([]);
-  readonly secondary = input('');
   readonly loading = input(false);
   /** The viewer is already signed up and is changing their pick. */
   readonly changing = input(false);
@@ -627,8 +834,11 @@ export class EventSignup {
   readonly weaponsLimited = input(false);
 
   readonly roleChange = output<string>();
-  readonly buildChange = output<string>();
-  readonly secondaryChange = output<string>();
+  /** A build card was clicked: pick it as the next choice, or drop it when already picked. */
+  readonly buildToggle = output<number>();
+  readonly fillToggle = output<void>();
+  readonly choiceMove = output<SignupChoiceMove>();
+  readonly choiceRemove = output<number>();
   readonly submitted = output<SubmitEvent>();
   readonly cancelled = output<void>();
 
@@ -638,22 +848,95 @@ export class EventSignup {
     return role ? this.builds().filter((build) => build.role === role) : [];
   });
 
-  protected readonly selectedOption = computed(
-    () => this.builds().find((build) => this.isSelected(build.buildId)) ?? null,
-  );
-
-  protected readonly summary = computed(() => {
-    if (this.selectedBuild() === this.fillValue()) return this.t('events.page.fillTitle');
-    const build = this.selectedOption();
-    if (!build) return '';
-    const role = this.roles().find((option) => option.role === build.role)?.label;
-    return role ? `${role} · ${build.name}` : build.name;
+  /** The drafted choices in order, with the names and roles the list shows. */
+  protected readonly choiceRows = computed<readonly SignupChoiceRow[]>(() => {
+    const byId = new Map(this.builds().map((build) => [build.buildId, build]));
+    const roleLabels = new Map(this.roles().map((option) => [option.role, option.label]));
+    return this.choices().flatMap((buildId) => {
+      const build = byId.get(buildId);
+      if (!build) return [];
+      return [
+        {
+          buildId,
+          name: build.name,
+          role: build.role,
+          roleLabel: roleLabels.get(build.role) ?? '',
+          iconUrl: build.iconUrl,
+        },
+      ];
+    });
   });
 
-  protected readonly summaryIcon = computed(() => this.selectedOption()?.iconUrl ?? '');
+  protected readonly summary = computed(() => {
+    if (this.fill()) return this.t('events.page.fillTitle');
+    const first = this.choiceRows()[0];
+    if (!first) return '';
+    return first.roleLabel ? `${first.roleLabel} · ${first.name}` : first.name;
+  });
 
-  protected isSelected(buildId: number): boolean {
-    return this.selectedBuild() === String(buildId);
+  /** "Healer · Support" for the 2nd and 3rd choice; empty when there are none. */
+  protected readonly backupsLabel = computed(() =>
+    this.fill()
+      ? ''
+      : this.choiceRows()
+          .slice(1)
+          .map((row) => row.name)
+          .join(' · '),
+  );
+
+  protected readonly summaryIcon = computed(() => (this.fill() ? '' : (this.choiceRows()[0]?.iconUrl ?? '')));
+
+  /** 1-based rank of a drafted build, or `null` when it is not picked. */
+  protected rankOf(buildId: number): number | null {
+    return this.fill() ? null : signupChoiceRank(this.choices(), buildId);
+  }
+
+  /** "1st", "2nd", "3rd" for the badges. */
+  protected rankShort(rank: number): string {
+    return this.t(RANK_SHORT_KEYS[rank - 1] ?? 'events.signup.rank3');
+  }
+
+  /** "1st choice", "2nd choice", "3rd choice" for screen readers. */
+  protected rankLong(rank: number): string {
+    return this.t(RANK_LONG_KEYS[rank - 1] ?? 'events.lobby.thirdChoice');
+  }
+
+  protected choiceButtonId(action: 'up' | 'down' | 'remove', buildId: number): string {
+    return `signup-choice-${action}-${buildId}`;
+  }
+
+  /**
+   * Moves a choice one rank and keeps focus on the same button of the moved row, or on its other
+   * arrow once it reaches an end, so keyboard users can keep moving it.
+   */
+  protected move(index: number, delta: -1 | 1, buildId: number): void {
+    this.choiceMove.emit({ index, delta });
+    const same = delta === -1 ? 'up' : 'down';
+    const other = delta === -1 ? 'down' : 'up';
+    this.focusAfterRender([this.choiceButtonId(same, buildId), this.choiceButtonId(other, buildId)]);
+  }
+
+  /** Drops a choice; focus goes to the row that takes its place, else the list heading. */
+  protected remove(index: number, buildId: number): void {
+    const rows = this.choiceRows();
+    const next = rows[index + 1] ?? rows[index - 1];
+    this.choiceRemove.emit(buildId);
+    this.focusAfterRender(next ? [this.choiceButtonId('remove', next.buildId)] : ['signup-choices-title']);
+  }
+
+  private focusAfterRender(ids: readonly string[]): void {
+    afterNextRender(
+      () => {
+        for (const id of ids) {
+          const element = document.getElementById(id) as HTMLButtonElement | null;
+          if (element && !element.disabled) {
+            element.focus();
+            return;
+          }
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   protected accent(role: string): string {

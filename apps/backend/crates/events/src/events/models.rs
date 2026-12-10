@@ -387,6 +387,11 @@ pub struct EventParticipantView {
     pub secondary_build_id: Option<i64>,
     /// The name of the secondary build (if any).
     pub secondary_build_name: Option<String>,
+    /// The optional third build choice.
+    #[schema(example = 9)]
+    pub tertiary_build_id: Option<i64>,
+    /// The name of the third build choice (if any).
+    pub tertiary_build_name: Option<String>,
     /// Seat assignment build, when an officer has placed this member on the roster.
     pub assigned_build_id: Option<i64>,
     /// Display name of [`Self::assigned_build_id`].
@@ -955,6 +960,140 @@ pub struct ParticipateEventRequest {
     pub primary_build_id: Option<i64>,
     /// The optional backup/secondary build ID (must be in the active comp or extra roster roles).
     pub secondary_build_id: Option<i64>,
+}
+
+/// Most builds a member may pick when signing up: first, second and third choice.
+pub const MAX_SIGNUP_BUILD_CHOICES: usize = 3;
+
+/// Wire body of `POST /api/events/{id}/participate`.
+///
+/// `build_ids` is the member's builds in priority order (first, second, third); an empty list is
+/// the virtual `Fill` role. Older clients send `primary_build_id` / `secondary_build_id` instead:
+/// that form keeps the stored third choice unless it now repeats one of the two. The two forms
+/// cannot be mixed.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[schema(example = json!({
+    "build_ids": [5, 7, 9]
+}))]
+pub struct ParticipateEventChoicesRequest {
+    /// Legacy first choice, or `None` for `Fill`. Must be absent when `build_ids` is sent.
+    #[serde(default)]
+    pub primary_build_id: Option<i64>,
+    /// Legacy second choice.
+    #[serde(default)]
+    pub secondary_build_id: Option<i64>,
+    /// Up to three distinct build ids, first choice first. Each must have a seat in the event's
+    /// comps or extra roster roles. `[]` signs up as `Fill`.
+    #[serde(default)]
+    pub build_ids: Option<Vec<i64>>,
+}
+
+/// What a sign-up does with the stored third choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThirdBuildChoice {
+    /// Keep the stored one (a legacy two-field request), unless it repeats the first or second.
+    Keep,
+    /// Replace it; `None` clears it.
+    Set(Option<i64>),
+}
+
+/// A participant's build choices in priority order, as the service applies them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuildChoices {
+    /// First choice, or `None` for the virtual `Fill` role.
+    pub primary: Option<i64>,
+    /// Second choice.
+    pub secondary: Option<i64>,
+    /// Third choice.
+    pub tertiary: ThirdBuildChoice,
+}
+
+impl BuildChoices {
+    /// The legacy two-field form: the stored third choice is kept.
+    #[must_use]
+    pub fn legacy(primary: Option<i64>, secondary: Option<i64>) -> Self {
+        Self {
+            primary,
+            secondary,
+            tertiary: ThirdBuildChoice::Keep,
+        }
+    }
+
+    /// An ordered list of up to [`MAX_SIGNUP_BUILD_CHOICES`] distinct builds; empty means `Fill`.
+    ///
+    /// # Errors
+    ///
+    /// `Validation` when the list is longer than three or repeats a build.
+    pub fn ordered(build_ids: &[i64]) -> Result<Self, backend_core::errors::AppError> {
+        if build_ids.len() > MAX_SIGNUP_BUILD_CHOICES {
+            return Err(backend_core::errors::AppError::Validation(format!(
+                "at most {MAX_SIGNUP_BUILD_CHOICES} builds can be chosen"
+            )));
+        }
+        let choices = Self {
+            primary: build_ids.first().copied(),
+            secondary: build_ids.get(1).copied(),
+            tertiary: ThirdBuildChoice::Set(build_ids.get(2).copied()),
+        };
+        choices.validate()?;
+        Ok(choices)
+    }
+
+    /// Reads the wire body: `build_ids` when present, the legacy fields otherwise.
+    ///
+    /// # Errors
+    ///
+    /// `Validation` when both forms are sent, the list is too long, or a build repeats.
+    pub fn from_request(
+        req: &ParticipateEventChoicesRequest,
+    ) -> Result<Self, backend_core::errors::AppError> {
+        match &req.build_ids {
+            Some(build_ids) => {
+                if req.primary_build_id.is_some() || req.secondary_build_id.is_some() {
+                    return Err(backend_core::errors::AppError::Validation(
+                        "send either build_ids or primary_build_id/secondary_build_id, not both"
+                            .to_owned(),
+                    ));
+                }
+                Self::ordered(build_ids)
+            }
+            None => {
+                let choices = Self::legacy(req.primary_build_id, req.secondary_build_id);
+                choices.validate()?;
+                Ok(choices)
+            }
+        }
+    }
+
+    /// The explicitly chosen build ids, first choice first. A kept third choice is not listed.
+    #[must_use]
+    pub fn explicit_ids(&self) -> Vec<i64> {
+        let tertiary = match self.tertiary {
+            ThirdBuildChoice::Set(id) => id,
+            ThirdBuildChoice::Keep => None,
+        };
+        [self.primary, self.secondary, tertiary]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// Rejects a build chosen twice.
+    ///
+    /// # Errors
+    ///
+    /// `Validation` when two choices name the same build.
+    pub fn validate(&self) -> Result<(), backend_core::errors::AppError> {
+        let ids = self.explicit_ids();
+        let mut seen = std::collections::HashSet::new();
+        if ids.iter().all(|id| seen.insert(*id)) {
+            Ok(())
+        } else {
+            Err(backend_core::errors::AppError::Validation(
+                "each build can be chosen only once".to_owned(),
+            ))
+        }
+    }
 }
 
 /// Request body used by event creators / officers with `events.edit` to add
