@@ -5510,6 +5510,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/splits/discord-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the photos of a split forum message (bot only)
+         * @description The bot reports the image attachments of a message posted in a split's Forum post. Only Discord references are stored. A thread that is not a split post answers `split_id: null`. Requires `X-Bot-Secret`.
+         */
+        post: operations["record_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splits/discord-photos/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget the photos of a deleted Discord message (bot only)
+         * @description Called when a message in a split's Forum post is deleted. Requires `X-Bot-Secret`.
+         */
+        delete: operations["delete_message_photos"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/splits/islands": {
         parameters: {
             query?: never;
@@ -5579,6 +5619,26 @@ export interface paths {
         head?: never;
         /** Update an island tab */
         patch: operations["update_island_tab"];
+        trace?: never;
+    };
+    "/api/splits/islands/{id}/tabs/{tab_id}/occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an island tab free or occupied
+         * @description Tabs become occupied when a split is stored in them and free when their last open split closes; this overrides that by hand (e.g. the loot was sold before the payout). Requires `splits.tabs.manage` or `splits.islands.manage`.
+         */
+        put: operations["set_tab_occupancy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/splits/match-participants": {
@@ -5801,6 +5861,26 @@ export interface paths {
          * @description Only works while the split is `pending`. No request body. Idempotent in effect (removing a user who isn't a participant just leaves the roster unchanged and still returns `200`) — it does not 404 if `user_id` wasn't present. Requires the Admin or Officer role.
          */
         delete: operations["remove_split_participant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/splits/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photos posted in the split's Discord post
+         * @description Images members posted in the split's Discord Forum post, oldest first. URLs about to expire are refreshed through Discord first; when Discord cannot be reached the stored URLs are returned.
+         */
+        get: operations["list_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7475,6 +7555,19 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper for the delete result. */
+        ApiResponseDeletedSplitPhotos: {
+            /**
+             * Format: int64
+             * @description How many photos were removed.
+             */
+            data: number;
+            /**
+             * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for `DiscordUserProfile` response. */
         ApiResponseDiscordUserProfile: {
             /** @description The Discord user profile data payload. */
@@ -7997,6 +8090,16 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper for the record result. */
+        ApiResponseRecordSplitPhotosResult: {
+            /** @description What was recorded. */
+            data: components["schemas"]["RecordSplitPhotosResult"];
+            /**
+             * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for a roster-suggestions response. */
         ApiResponseRosterSuggestions: {
             /** @description The proposed assignment. */
@@ -8083,6 +8186,16 @@ export interface components {
             data: components["schemas"]["SplitKpiSummary"];
             /**
              * @description Indicates the outcome of the request, always "success".
+             * @example success
+             */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper for the gallery. */
+        ApiResponseSplitPhotoList: {
+            /** @description The photos, oldest first. */
+            data: components["schemas"]["SplitPhoto"][];
+            /**
+             * @description Always "success".
              * @example success
              */
             status: string;
@@ -9023,6 +9136,11 @@ export interface components {
                 /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
                 bank_log_seller_accounts: string;
                 /**
+                 * @description Guild fee percentage for splits whose loot sits in a tab on a city island.
+                 * @example 15.00
+                 */
+                city_split_fee: string;
+                /**
                  * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
                  *
                  *     Computed from `roles` on read; not stored on `guild_settings`.
@@ -9145,6 +9263,11 @@ export interface components {
                 discord_tickets_welcome_title: string;
                 /** @description Channel that receives transaction (bank ledger) activity. */
                 discord_transaction_spam_channel_id?: string | null;
+                /**
+                 * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
+                 * @example 10.00
+                 */
+                hideout_split_fee: string;
                 /**
                  * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
                  * @example 6.00
@@ -10022,16 +10145,17 @@ export interface components {
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
         ApiResponse_SplitIslandView: {
-            /** @description An island in the catalog, with its tabs. */
+            /** @description A loot location in the catalog (an island in a city, or a hideout), with its tabs. */
             data: {
-                /** @description Albion city that hosts the island. */
-                city: components["schemas"]["SplitIslandCity"];
+                city?: null | components["schemas"]["SplitIslandCity"];
                 /**
                  * Format: int64
                  * @description Island id.
                  * @example 1
                  */
                 id: number;
+                /** @description City island or hideout. */
+                kind: components["schemas"]["SplitLocationKind"];
                 /** @description Island name (e.g. "x"). */
                 name: string;
                 /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -10040,6 +10164,8 @@ export interface components {
                 source_guild_tenant_id?: string | null;
                 /** @description Named tabs available on this island. */
                 tabs: components["schemas"]["SplitIslandTabView"][];
+                /** @description Zone of a hideout. `None` for a city island. */
+                zone?: string | null;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10950,14 +11076,15 @@ export interface components {
          */
         ApiResponse_Vec_SplitIslandView: {
             data: {
-                /** @description Albion city that hosts the island. */
-                city: components["schemas"]["SplitIslandCity"];
+                city?: null | components["schemas"]["SplitIslandCity"];
                 /**
                  * Format: int64
                  * @description Island id.
                  * @example 1
                  */
                 id: number;
+                /** @description City island or hideout. */
+                kind: components["schemas"]["SplitLocationKind"];
                 /** @description Island name (e.g. "x"). */
                 name: string;
                 /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -10966,6 +11093,8 @@ export interface components {
                 source_guild_tenant_id?: string | null;
                 /** @description Named tabs available on this island. */
                 tabs: components["schemas"]["SplitIslandTabView"][];
+                /** @description Zone of a hideout. `None` for a city island. */
+                zone?: string | null;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -12310,7 +12439,8 @@ export interface components {
             /** @description The list of items in the build. */
             items: components["schemas"]["BuildItemView"][];
             /**
-             * @description Every version sharing this build's `(name, category)` identity, in version order —
+             * @description Every version sharing this build's `(creator, name, category, role)` identity, in version
+             *     order —
              *     including this one, so the switcher can render the whole group from one response.
              */
             versions?: components["schemas"]["BuildVersionRef"][];
@@ -12577,7 +12707,7 @@ export interface components {
             updated_at: string;
             /**
              * Format: int32
-             * @description The version of this build within its `(name, category)` group. Starts at 1.
+             * @description The version of this build within its `(creator, name, category, role)` group. Starts at 1.
              * @example 1
              */
             version: number;
@@ -12618,7 +12748,7 @@ export interface components {
             id: number;
             /**
              * Format: int32
-             * @description Version number within the `(name, category)` group. Starts at 1.
+             * @description Version number within the `(creator, name, category, role)` group. Starts at 1.
              * @example 2
              */
             version: number;
@@ -12879,7 +13009,7 @@ export interface components {
             /** @description The list of builds in the comp. */
             builds: components["schemas"]["CompBuildView"][];
             /**
-             * @description Every version sharing this comp's `(name, category)` identity, in version order —
+             * @description Every version sharing this comp's `(creator, name, category)` identity, in version order —
              *     including this one, so the switcher can render the whole group from one response.
              */
             versions?: components["schemas"]["BuildVersionRef"][];
@@ -13045,7 +13175,7 @@ export interface components {
             total_quantity: number;
             /**
              * Format: int32
-             * @description The version of this comp within its `(name, category)` group. Starts at 1.
+             * @description The version of this comp within its `(creator, name, category)` group. Starts at 1.
              * @example 1
              */
             version: number;
@@ -13529,12 +13659,16 @@ export interface components {
          *     }
          */
         CreateIslandRequest: {
-            /** @description Albion city key (`snake_case`). */
-            city: string;
-            /** @description Island name. */
+            /** @description Albion city key (`snake_case`). Required for a city island, ignored for a hideout. */
+            city?: string | null;
+            /** @description `city` (default) or `hideout`. */
+            kind?: components["schemas"]["SplitLocationKind"];
+            /** @description Island or hideout name. */
             name: string;
             /** @description At least one tab name. */
             tabs: string[];
+            /** @description Zone of a hideout. Ignored for a city island. */
+            zone?: string | null;
         };
         /** @description Request body to add a tab to an existing island. */
         CreateIslandTabRequest: {
@@ -13669,10 +13803,12 @@ export interface components {
             fee?: string | null;
             /**
              * Format: int64
-             * @description Required island tab where the loot was deposited.
+             * @description Tab where the loot was deposited. Optional when requesting; a split cannot be completed
+             *     until it has one. When set and `fee` is omitted, the fee is the guild fee of the tab's
+             *     location kind (city or hideout).
              * @example 10
              */
-            island_tab_id: number;
+            island_tab_id?: number | null;
             /**
              * @description Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.
              * @example 6.00
@@ -16360,6 +16496,11 @@ export interface components {
             /** @description Comma-separated in-game names of the shared seller accounts whose deposits are loot sales. */
             bank_log_seller_accounts: string;
             /**
+             * @description Guild fee percentage for splits whose loot sits in a tab on a city island.
+             * @example 15.00
+             */
+            city_split_fee: string;
+            /**
              * @description Discord snowflake linked to the unique gestionale `is_default` role, if any.
              *
              *     Computed from `roles` on read; not stored on `guild_settings`.
@@ -16482,6 +16623,11 @@ export interface components {
             discord_tickets_welcome_title: string;
             /** @description Channel that receives transaction (bank ledger) activity. */
             discord_transaction_spam_channel_id?: string | null;
+            /**
+             * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
+             * @example 10.00
+             */
+            hideout_split_fee: string;
             /**
              * @description Albion market tax percentage copied onto new splits; applies to the loot value only.
              * @example 6.00
@@ -19079,6 +19225,29 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description The attachments of one message posted in a split's forum post. */
+        RecordSplitPhotosRequest: {
+            /** @description The message's attachments; non-images are ignored. */
+            attachments: components["schemas"]["SplitPhotoAttachment"][];
+            /** @description Discord id of the author. */
+            author_discord_id?: string | null;
+            /** @description The message id. */
+            message_id: string;
+            /** @description When the message was posted (RFC 3339). */
+            posted_at: string;
+            /** @description The forum post (thread) the message was posted in. */
+            thread_id: string;
+        };
+        /** @description What the backend recorded for a message. */
+        RecordSplitPhotosResult: {
+            /** @description How many images are now stored for the message. */
+            recorded: number;
+            /**
+             * Format: int64
+             * @description The split whose forum post holds the thread, or `None` when the thread is not a split post.
+             */
+            split_id?: number | null;
+        };
         RecordVodForumPostRequest: {
             /** @description Discord thread snowflake created for the VOD post. */
             thread_id: string;
@@ -19982,6 +20151,16 @@ export interface components {
              */
             secondary_build_id?: number | null;
         };
+        /**
+         * @description Request body to mark a tab free or occupied.
+         * @example {
+         *       "occupied": false
+         *     }
+         */
+        SetTabOccupancyRequest: {
+            /** @description `true` marks the tab occupied, `false` frees it. */
+            occupied: boolean;
+        };
         /** @description Request to obtain an officer-approved settlement quote for one debtor. */
         SettlementQuoteRequest: {
             player_name: string;
@@ -20185,22 +20364,31 @@ export interface components {
             id: number;
             /** @description Free-text tab name (e.g. "Loot"). */
             name: string;
+            /** @description True while loot sits in the tab. */
+            occupied: boolean;
+            /** @description Open (pending or awaiting event, not archived) splits stored in this tab. */
+            open_splits: components["schemas"]["SplitTabOpenSplit"][];
             /**
              * Format: int32
              * @description Display order within the island, lower first.
              */
             sort_order: number;
+            /** @description When `occupied` last changed. */
+            status_changed_at?: string | null;
+            /** @description Who last flipped `occupied` by hand; `None` when a split changed it. */
+            status_changed_by_username?: string | null;
         };
-        /** @description An island in the catalog, with its tabs. */
+        /** @description A loot location in the catalog (an island in a city, or a hideout), with its tabs. */
         SplitIslandView: {
-            /** @description Albion city that hosts the island. */
-            city: components["schemas"]["SplitIslandCity"];
+            city?: null | components["schemas"]["SplitIslandCity"];
             /**
              * Format: int64
              * @description Island id.
              * @example 1
              */
             id: number;
+            /** @description City island or hideout. */
+            kind: components["schemas"]["SplitLocationKind"];
             /** @description Island name (e.g. "x"). */
             name: string;
             /** @description Display name of the member guild that owns this island when viewed from an alliance. */
@@ -20209,9 +20397,16 @@ export interface components {
             source_guild_tenant_id?: string | null;
             /** @description Named tabs available on this island. */
             tabs: components["schemas"]["SplitIslandTabView"][];
+            /** @description Zone of a hideout. `None` for a city island. */
+            zone?: string | null;
         };
         /** @description Guild-wide split totals for the list-page KPI cards. */
         SplitKpiSummary: {
+            /**
+             * @description Guild fee for a split stored in a city tab.
+             * @example 15.00
+             */
+            city_split_fee: string;
             /**
              * Format: int64
              * @description Splits that have been paid out.
@@ -20227,6 +20422,11 @@ export interface components {
              * @example 20.00
              */
             default_split_fee: string;
+            /**
+             * @description Guild fee for a split stored in a hideout tab.
+             * @example 10.00
+             */
+            hideout_split_fee: string;
             /**
              * Format: int64
              * @description Splits currently awaiting payout.
@@ -20248,6 +20448,12 @@ export interface components {
              */
             total_participants: number;
         };
+        /**
+         * @description Where a loot location sits: an island in a royal city, or a hideout. Picks the guild fee of
+         *     the splits stored there.
+         * @enum {string}
+         */
+        SplitLocationKind: "city" | "hideout";
         /** @description A participant's weight-based share within a split. */
         SplitParticipantView: {
             /**
@@ -20287,6 +20493,64 @@ export interface components {
              * @example 12.33
              */
             weight: string;
+        };
+        /** @description A photo of a split, for the gallery. */
+        SplitPhoto: {
+            /** @description Discord id of the member who posted it. */
+            author_discord_id?: string | null;
+            /** @description Username of the member who posted it, when their Discord account is linked. */
+            author_username?: string | null;
+            /** @description Original file name. */
+            filename: string;
+            /**
+             * Format: int32
+             * @description Pixel height.
+             */
+            height?: number | null;
+            /**
+             * Format: int64
+             * @description Photo id.
+             */
+            id: number;
+            /** @description Discord message the photo belongs to. */
+            message_id: string;
+            /** @description When it was posted (RFC 3339). */
+            posted_at: string;
+            /** @description Discord forum post (thread) of the split. */
+            thread_id: string;
+            /** @description Signed CDN URL, refreshed when it was about to expire. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixel width.
+             */
+            width?: number | null;
+        };
+        /** @description One image attachment of a Discord message, as the bot reports it. */
+        SplitPhotoAttachment: {
+            /** @description MIME type reported by Discord. */
+            content_type?: string | null;
+            /** @description Original file name. */
+            filename: string;
+            /**
+             * Format: int32
+             * @description Pixel height.
+             */
+            height?: number | null;
+            /** @description Discord attachment id. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Size in bytes.
+             */
+            size?: number | null;
+            /** @description Signed CDN URL of the attachment. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixel width.
+             */
+            width?: number | null;
         };
         /**
          * @description The lifecycle status of a loot split.
@@ -20349,13 +20613,14 @@ export interface components {
              * @example 1
              */
             id: number;
-            /** @description Albion city of the island. */
+            /** @description Albion city of the island. `None` for a hideout. */
             island_city?: string | null;
             /**
              * Format: int64
              * @description Island that owns the tab where this split's loot sits, if a location was set.
              */
             island_id?: number | null;
+            island_kind?: null | components["schemas"]["SplitLocationKind"];
             /** @description Island display name. */
             island_name?: string | null;
             /**
@@ -20398,6 +20663,23 @@ export interface components {
             status: components["schemas"]["SplitStatus"];
             /** @description Monotonic change timestamp used by incremental bot synchronization. */
             updated_at: string;
+        };
+        /** @description An open split stored in a tab, as listed on the Tabs page. */
+        SplitTabOpenSplit: {
+            /**
+             * @description Estimated market value of the loot.
+             * @example 1500000
+             */
+            estimated_market_value: string;
+            /** @description Linked event title, if any. */
+            event_title?: string | null;
+            /**
+             * Format: int64
+             * @description Split id.
+             */
+            id: number;
+            /** @description Split note, if any. */
+            note?: string | null;
         };
         /**
          * @description How several assignments of the same definition combine.
@@ -21124,6 +21406,11 @@ export interface components {
             /** @description Comma-separated seller account names; empty clears them. */
             bank_log_seller_accounts?: string | null;
             /**
+             * @description New guild fee percentage for splits stored in a city tab. Must be between 0 and 100.
+             * @example 15.00
+             */
+            city_split_fee?: string | null;
+            /**
              * @description New default split fee percentage. Must be between 0 and 100.
              * @example 20.00
              */
@@ -21238,17 +21525,25 @@ export interface components {
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_transaction_spam_channel_id?: string | null;
             /**
+             * @description New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.
+             * @example 10.00
+             */
+            hideout_split_fee?: string | null;
+            /**
              * @description New Albion market tax percentage for new splits. Must be between 0 and 100.
              * @example 6.00
              */
             market_tax_percent?: string | null;
         };
-        /** @description Request body to rename an island or move it to another city. */
+        /** @description Request body to rename a location, move it to another city, or change its kind. */
         UpdateIslandRequest: {
             /** @description New city key. Omit to keep the current value. */
             city?: string | null;
+            kind?: null | components["schemas"]["SplitLocationKind"];
             /** @description New name. Omit to keep the current value. */
             name?: string | null;
+            /** @description New hideout zone. Empty clears it. Omit to keep the current value. */
+            zone?: string | null;
         };
         /** @description Request body to rename or reorder a tab. */
         UpdateIslandTabRequest: {
@@ -21474,7 +21769,8 @@ export interface components {
             fee?: string | null;
             /**
              * Format: int64
-             * @description Move a pending split to another catalog tab. Cannot be cleared.
+             * @description Store the split in a catalog tab, or move it to another one. Cannot be cleared. When the
+             *     tab changes and `fee` is omitted, the fee follows the new tab's location kind.
              * @example 10
              */
             island_tab_id?: number | null;
@@ -36997,6 +37293,81 @@ export interface operations {
             };
         };
     };
+    record_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The message and its attachments. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSplitPhotosRequest"];
+            };
+        };
+        responses: {
+            /** @description Photos recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordSplitPhotosResult"];
+                };
+            };
+            /** @description Invalid timestamp or attachment URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_message_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord message id */
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number of photos removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeletedSplitPhotos"];
+                };
+            };
+            /** @description Missing or invalid bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_islands: {
         parameters: {
             query?: never;
@@ -37273,6 +37644,53 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateIslandTabRequest"];
+            };
+        };
+        responses: {
+            /** @description Tab updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SplitIslandView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    set_tab_occupancy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Island id */
+                id: number;
+                /** @description Tab id */
+                tab_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTabOccupancyRequest"];
             };
         };
         responses: {
@@ -37882,6 +38300,56 @@ export interface operations {
                 };
             };
             /** @description No split exists with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The split id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The split's photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSplitPhotoList"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing splits.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Split not found */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -32,6 +32,8 @@ export const split: Copy['split'] = {
     more: 'e altri {count}',
     none: 'Ancora nessun partecipante.',
     location: 'Bottino in **{island}** · scheda **{tab}** ({city})',
+    hideout: 'Hideout',
+    noTab: 'Tab da assegnare: salva il bottino in una scheda prima di completare lo split.',
     note: 'Nota: «{note}»',
   },
   buffs: {
@@ -117,6 +119,7 @@ export const split: Copy['split'] = {
     description: 'Crea uno split con l’essenziale (il resto sul sito)',
     formTitle: 'Nuovo split',
     tab: 'Isola e scheda del bottino',
+    tabHint: 'Facoltativa: serve solo per completare lo split',
     value: 'Valore di mercato',
     valueHint: 'Per esempio 48m',
     repairs: 'Riparazioni',

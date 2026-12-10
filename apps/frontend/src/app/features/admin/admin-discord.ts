@@ -52,6 +52,8 @@ interface DiscordSettingsDraft {
   discord_event_timezone: string;
   default_split_fee: string;
   market_tax_percent: string;
+  city_split_fee: string;
+  hideout_split_fee: string;
   discord_bank_log_channel_id: string;
   bank_log_seller_accounts: string;
   discord_locale: DiscordLocale;
@@ -88,6 +90,8 @@ const EMPTY_GUILD_SETTINGS_DRAFT: DiscordSettingsDraft = {
   discord_event_timezone: 'Europe/Rome',
   default_split_fee: '15',
   market_tax_percent: '6',
+  city_split_fee: '15',
+  hideout_split_fee: '15',
   discord_bank_log_channel_id: '',
   bank_log_seller_accounts: '',
   discord_locale: 'auto',
@@ -453,6 +457,43 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
                   {{ t('admin.split.marketTaxHint') }}
                 </span>
               </label>
+              <label>
+                <span class="label">{{ t('admin.split.cityFee') }}</span>
+                <div class="mt-1 flex max-w-xs items-center gap-2">
+                  <input
+                    class="input mono"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    inputmode="decimal"
+                    [value]="guildSettingsDraft().city_split_fee"
+                    [attr.aria-describedby]="'admin-split-location-fee-hint'"
+                    (input)="updateDraftField('city_split_fee', $event)"
+                  />
+                  <span class="font-mono text-xs">%</span>
+                </div>
+              </label>
+              <label>
+                <span class="label">{{ t('admin.split.hideoutFee') }}</span>
+                <div class="mt-1 flex max-w-xs items-center gap-2">
+                  <input
+                    class="input mono"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    inputmode="decimal"
+                    [value]="guildSettingsDraft().hideout_split_fee"
+                    [attr.aria-describedby]="'admin-split-location-fee-hint'"
+                    (input)="updateDraftField('hideout_split_fee', $event)"
+                  />
+                  <span class="font-mono text-xs">%</span>
+                </div>
+              </label>
+              <p id="admin-split-location-fee-hint" class="hint discord-field-wide">
+                {{ t('admin.split.locationFeeHint') }}
+              </p>
             </div>
           </section>
 
@@ -861,6 +902,8 @@ export class AdminDiscord {
       discord_locale: draft.discord_locale,
       default_split_fee: Number(draft.default_split_fee),
       market_tax_percent: Number(draft.market_tax_percent),
+      city_split_fee: Number(draft.city_split_fee),
+      hideout_split_fee: Number(draft.hideout_split_fee),
       discord_alliance_role_id: this.allianceRoleDraft(),
       ...(this.canManageAutoRole()
         ? { discord_auto_role_id: this.autoRoleDraft() }
@@ -931,6 +974,8 @@ function toDraft(settings: GuildSettingsView): DiscordSettingsDraft {
     discord_event_timezone: settings.discord_event_timezone ?? 'Europe/Rome',
     default_split_fee: String(settings.default_split_fee ?? 15),
     market_tax_percent: String(settings.market_tax_percent ?? 6),
+    city_split_fee: String(settings.city_split_fee ?? settings.default_split_fee ?? 15),
+    hideout_split_fee: String(settings.hideout_split_fee ?? settings.default_split_fee ?? 15),
     discord_bank_log_channel_id: settings.discord_bank_log_channel_id ?? '',
     bank_log_seller_accounts: settings.bank_log_seller_accounts ?? '',
     discord_locale: settings.discord_locale ?? 'auto',

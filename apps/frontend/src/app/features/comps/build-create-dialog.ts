@@ -23,6 +23,7 @@ import type {
   PaginatedData,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
@@ -70,6 +71,7 @@ import {
   stepOfField,
   validateBuildCreate,
   type BuildCreateError,
+  type BuildIdentity,
   type BuildCreateStep,
 } from './build-create-model';
 import { BUILD_ITEM_TIERS, mainSlotCapacity, weaponKeyOfItems } from './build-loadouts';
@@ -622,6 +624,7 @@ const EMPTY_SPELLS: BuildItemSpells = { active: {}, passive: {} };
 })
 export class BuildCreateDialog {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly albionCatalog = inject(AlbionCatalogService);
@@ -652,7 +655,8 @@ export class BuildCreateDialog {
   protected readonly role = signal<BuildRole>('dps');
   /** The officer picked a role themselves, so copying a build must not overwrite it. */
   private readonly roleTouched = signal(false);
-  private readonly existingNames = signal<readonly string[]>([]);
+  /** The officer's own builds: a new build only clashes with one of them (same name, category, role). */
+  private readonly ownBuilds = signal<readonly BuildIdentity[]>([]);
 
   // ---- copy from
   protected readonly search = signal('');
@@ -715,7 +719,8 @@ export class BuildCreateDialog {
         role: this.role(),
         hasWeapon: this.items().some((item) => item.slot === 'weapon'),
       },
-      this.existingNames(),
+      this.ownBuilds(),
+      this.auth.profile()?.user_id ?? null,
     );
   });
 
@@ -894,7 +899,7 @@ export class BuildCreateDialog {
     }
   }
 
-  /** Names of every existing build, so a duplicate is caught before the request. */
+  /** The officer's own builds, so a duplicate identity is caught before the request. */
   private async loadNames(): Promise<void> {
     try {
       const response = await firstValueFrom(
@@ -903,11 +908,12 @@ export class BuildCreateDialog {
           limit: LIST_FETCH_LIMIT,
           sort: 'name',
           order: 'asc',
+          ...ownershipListParams('mine'),
         }),
       );
-      this.existingNames.set(response.items.map((build) => build.name));
+      this.ownBuilds.set(response.items);
     } catch {
-      this.existingNames.set([]);
+      this.ownBuilds.set([]);
     }
   }
 

@@ -168,9 +168,9 @@ export const splitCreateForm = defineComponent({
     const repairs = rawRepairs ? parseAmount(rawRepairs) : null;
     const rawEvent = fields?.getTextInputValue(CREATE_FIELDS.event)?.trim().replace(/^#/, '') ?? '';
     const eventId = rawEvent ? Number(rawEvent) : null;
-    const tabId = Number(tab);
+    const tabId = tab ? Number(tab) : null;
     if (
-      !Number.isInteger(tabId) || tabId <= 0 ||
+      (tabId !== null && (!Number.isInteger(tabId) || tabId <= 0)) ||
       value?.kind !== 'amount' ||
       (rawRepairs && repairs?.kind !== 'amount') ||
       (eventId !== null && (!Number.isInteger(eventId) || eventId <= 0))

@@ -197,8 +197,9 @@ export async function deleteEventAnnouncement(
 /**
  * Posts the signup card (`eventCard` of the events module) inside an event thread.
  *
- * The parent announcement pings and links to the thread. Roster, join/leave, Ping and Manage
- * live only on this card so they are not duplicated in the parent channel.
+ * The parent announcement pings and links to the thread and the website. The card keeps the
+ * roster of who signed up current; organized events are signed up for on the website only (the
+ * card links there), while flash masses keep their Join/Leave and Ping buttons here.
  */
 export async function sendEventSignupMessage(
   thread: EventAnnouncementThread,
@@ -221,9 +222,12 @@ export async function sendEventSignupMessage(
   }
 }
 
-/** A message with the event's Join button: the signup card, posted before or after the migration. */
+/**
+ * The signup card: a message with the event's Join button (flash and older cards) or its Roster
+ * button (organized events, signed up for on the website).
+ */
 function isEventSignupMessage(message: Message, eventId: number): boolean {
-  return carriesSignupButton(message.components, eventId, EVENT_IDS.join(eventId));
+  return carriesSignupButton(message.components, eventId, [EVENT_IDS.join(eventId), EVENT_IDS.roster(eventId)]);
 }
 
 async function findEventSignupMessage(

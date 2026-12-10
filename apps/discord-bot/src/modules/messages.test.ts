@@ -117,7 +117,8 @@ for (const locale of LOCALES) {
     assertGolden(import.meta.url, name('card'), eventCard(posts, EVENT));
     assertGolden(import.meta.url, name('card-flash'), eventCard(posts, flash, { ping: true }));
     assertGolden(import.meta.url, name('card-final'), eventCard(posts, stopped));
-    assertGolden(import.meta.url, name('announcement'), announcement(posts, EVENT, 'https://discord.com/channels/1/2'));
+    assertGolden(import.meta.url, name('announcement'), announcement(posts, EVENT, 'https://discord.com/channels/1/2', { banner: 'event-42-0123456789.png' }));
+    assertGolden(import.meta.url, name('announcement-cta-unthreaded'), announcement(posts, { ...EVENT, call_to_arms: true, participants: EVENT.participants.slice(0, 1) }));
     assertGolden(import.meta.url, name('calendar'), calendarPages(posts, [EVENT, { ...flash, status: 'live' as const }], { 42: '800000000000000001' }));
     assertGolden(import.meta.url, name('reminder'), reminderPost(posts, EVENT, true));
     assertGolden(import.meta.url, name('mass'), massCall(posts, EVENT, '900000000000000001'));

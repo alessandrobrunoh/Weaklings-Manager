@@ -86,6 +86,17 @@ describe('groupVersions', () => {
     expect(groups).toHaveLength(2);
     expect(groups[0].latest.id).toBe(2);
   });
+
+  it('keeps the same name apart by role and by creator, as the server does', () => {
+    const groups = groupVersions([
+      build(1, { name: 'Heavy Mace', role: 'tank', created_by_id: 1 }),
+      build(2, { name: 'Heavy Mace', role: 'tank', created_by_id: 1, version: 2 }),
+      build(3, { name: 'Heavy Mace', role: 'support', created_by_id: 1 }),
+      build(4, { name: 'Heavy Mace', role: 'tank', created_by_id: 2 }),
+    ]);
+
+    expect(groups.map((group) => group.latest.id)).toEqual([2, 3, 4]);
+  });
 });
 
 describe('filters', () => {

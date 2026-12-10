@@ -255,6 +255,12 @@ pub struct GuildSettingsView {
     /// Albion market tax percentage copied onto new splits; applies to the loot value only.
     #[schema(value_type = String, example = "6.00")]
     pub market_tax_percent: rust_decimal::Decimal,
+    /// Guild fee percentage for splits whose loot sits in a tab on a city island.
+    #[schema(value_type = String, example = "15.00")]
+    pub city_split_fee: rust_decimal::Decimal,
+    /// Guild fee percentage for splits whose loot sits in a tab in a hideout.
+    #[schema(value_type = String, example = "10.00")]
+    pub hideout_split_fee: rust_decimal::Decimal,
     /// Channel where the backend reminds the staff role to import the Albion bank log.
     pub discord_bank_log_channel_id: Option<String>,
     /// Comma-separated in-game names of the shared seller accounts whose deposits are loot sales.
@@ -343,6 +349,8 @@ impl GuildSettingsView {
             discord_giveaways_role_id: model.discord_giveaways_role_id,
             default_split_fee: model.default_split_fee,
             market_tax_percent: model.market_tax_percent,
+            city_split_fee: model.city_split_fee,
+            hideout_split_fee: model.hideout_split_fee,
             discord_bank_log_channel_id: model.discord_bank_log_channel_id,
             bank_log_seller_accounts: model.bank_log_seller_accounts,
             bank_log_reminded_on: model.bank_log_reminded_on,
@@ -549,6 +557,12 @@ pub struct UpdateGuildSettingsRequest {
     /// New Albion market tax percentage for new splits. Must be between 0 and 100.
     #[schema(value_type = Option<String>, example = "6.00")]
     pub market_tax_percent: Option<rust_decimal::Decimal>,
+    /// New guild fee percentage for splits stored in a city tab. Must be between 0 and 100.
+    #[schema(value_type = Option<String>, example = "15.00")]
+    pub city_split_fee: Option<rust_decimal::Decimal>,
+    /// New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.
+    #[schema(value_type = Option<String>, example = "10.00")]
+    pub hideout_split_fee: Option<rust_decimal::Decimal>,
     /// Channel for the Albion bank log import reminder; empty clears it.
     pub discord_bank_log_channel_id: Option<String>,
     /// Comma-separated seller account names; empty clears them.

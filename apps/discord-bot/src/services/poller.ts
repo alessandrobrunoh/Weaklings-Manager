@@ -26,7 +26,6 @@ import type {
 } from "../api/types.js";
 import { EVENT_IDS, FLASH_UNDO_WINDOW_MS } from "../modules/events/index.js";
 import {
-  announcement,
   asEdit,
   calendarPages,
   eventCard,
@@ -84,6 +83,7 @@ import {
   tenantKindOf,
 } from "./event-shared.js";
 import { SplitForumAdapter } from "./split-forum.js";
+import { announcementEdit, announcementPost, serverIcon, type BannerArt } from "./event-banner.js";
 import {
   discordErrorCode,
   isUnknownDiscordChannel,
@@ -568,6 +568,26 @@ export class Poller {
       frontendUrl: config.FRONTEND_URL,
     });
     return { kit, timezone, ids: EVENT_IDS };
+  }
+
+  /**
+   * What event banners are drawn with: the server icon (the initial only when the server has
+   * none) and the tenant's brand colours (the website defaults when unset or unreadable).
+   */
+  private async bannerArt(): Promise<BannerArt> {
+    const guild = this.client.guilds?.cache?.get(this.guildId) ?? null;
+    let icon: BannerArt["icon"] = null;
+    try {
+      icon = guild && typeof guild.iconURL === "function" ? serverIcon(guild) : null;
+    } catch (error) {
+      console.warn(`[Poller] Could not resolve the server icon of guild ${this.guildId}:`, error);
+    }
+    let colors: BannerArt["colors"] = null;
+    const settings = this.settings as SettingsService & { brandColors?: () => Promise<BannerArt["colors"]> };
+    if (typeof settings.brandColors === "function") {
+      colors = await settings.brandColors().catch(() => null);
+    }
+    return { icon, colors };
   }
 
   /** Reads unified routes, with a test/rolling-deploy fallback to the old accessors. */
@@ -1340,7 +1360,7 @@ export class Poller {
             }
           }
           if (!parent) {
-            parent = await channel.send(announcement(posts, eventDetail));
+            parent = await channel.send(await announcementPost(posts, eventDetail, await this.bannerArt()));
             this.state.eventParentMessageIds[eventKey] = parent.id;
             this.save();
           }
@@ -1356,7 +1376,7 @@ export class Poller {
             // the thread is already visible under the message.
             const threadUrl = `https://discord.com/channels/${this.guildId}/${thread.id}`;
             await parent
-              .edit(asEdit(announcement(posts, eventDetail, threadUrl)))
+              .edit(await announcementEdit(parent, posts, eventDetail, await this.bannerArt(), threadUrl))
               .catch((error: unknown) =>
                 console.warn(`[Poller] Could not link the thread of event #${event.id} on its announcement:`, error),
               );
@@ -2047,7 +2067,7 @@ export class Poller {
           if (starter && !isCard) {
             announced = true;
             const threadUrl = `https://discord.com/channels/${this.guildId}/${thread.id}`;
-            await starter.edit(asEdit(announcement(posts, detail, threadUrl)));
+            await starter.edit(await announcementEdit(starter, posts, detail, await this.bannerArt(), threadUrl));
           }
           const name = isCard ? forumTitle(posts, detail) : buildEventThreadName(detail.title);
           if (thread.name !== name && typeof thread.setName === "function") {

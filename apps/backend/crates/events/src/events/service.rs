@@ -18,8 +18,8 @@ use super::models::{
     EventBattleView, EventCompBuildView, EventDetailView, EventFightView, EventParticipantView,
     EventRevision, EventRosterRoleView, EventRosterSeatView, EventRosterView, EventSignupBuildView,
     EventSignupOptionsView, EventSignupPartyView, EventSplitStats, EventSummary, EventView,
-    OpponentPerformanceView, ParticipantWeaponView, ParticipateEventRequest, RosterVersionRequest, SignupAvailability,
-    SwapRosterSeatsRequest, UpdateEventBattlesRequest, UpdateEventRequest,
+    OpponentPerformanceView, ParticipantWeaponView, ParticipateEventRequest, RosterVersionRequest,
+    SignupAvailability, SwapRosterSeatsRequest, UpdateEventBattlesRequest, UpdateEventRequest,
 };
 use backend_entities::events::{
     event, event_battle, event_completion_xp, event_discord_role, event_participation,
@@ -29,11 +29,10 @@ use backend_entities::events::{
 use super::fight_grouping::{
     FIGHT_GROUPING_VERSION, FightEvidence, FightGroupingDecision, score_fight_grouping,
 };
-use super::lifecycle::{
-    Cause, Transition, Transitioned, XpFilter, transition_in_txn,
-};
+use super::lifecycle::{Cause, Transition, Transitioned, XpFilter, transition_in_txn};
 use super::parties::{
-    EventSeatPlan, concrete_signup_count, insert_first_party, load_event_parties, unseat_missing_seats,
+    EventSeatPlan, concrete_signup_count, insert_first_party, load_event_parties,
+    unseat_missing_seats,
 };
 use backend_albion_data::albionbb::client::{AlbionBbBattleSummary, AlbionBbBattlesFilters};
 use backend_albion_data::albionbb::service::AlbionBbService;
@@ -282,7 +281,9 @@ fn greedy_placements(
         };
         let index = available
             .iter()
-            .position(|seat| Some(seat.build_id) == participant.primary_build_id && !locked_seat(seat))
+            .position(|seat| {
+                Some(seat.build_id) == participant.primary_build_id && !locked_seat(seat)
+            })
             .or_else(|| {
                 available.iter().position(|seat| {
                     Some(seat.build_id) == participant.secondary_build_id && !locked_seat(seat)
@@ -702,7 +703,10 @@ struct FriendlyTotals {
 /// the result does not depend on the order the database returns the rows in. `None` when the
 /// battle has no friendly row at all (evidence not hydrated yet).
 fn friendly_totals(rows: &[battle_guild_stat::Model]) -> Option<FriendlyTotals> {
-    let friendly = rows.iter().filter(|row| row.is_friendly).collect::<Vec<_>>();
+    let friendly = rows
+        .iter()
+        .filter(|row| row.is_friendly)
+        .collect::<Vec<_>>();
     if friendly.is_empty() {
         return None;
     }
@@ -1265,9 +1269,7 @@ impl OrphanEventScope {
         }
         self.windows
             .iter()
-            .find(|window| {
-                window.from <= started_at && window.to.is_none_or(|to| started_at <= to)
-            })
+            .find(|window| window.from <= started_at && window.to.is_none_or(|to| started_at <= to))
             .map(|window| window.event_id)
     }
 }
@@ -1383,8 +1385,7 @@ async fn auto_merge_fights(
             Set(sequence_offset + i32::try_from(index).unwrap_or(i32::MAX) + 1);
         active.update(&txn).await.map_err(AppError::Database)?;
     }
-    let ended_at: Option<DateTimeWithTimeZone> =
-        right_ended_at.map(Into::into).or(left.ended_at);
+    let ended_at: Option<DateTimeWithTimeZone> = right_ended_at.map(Into::into).or(left.ended_at);
     let mut winner: fight::ActiveModel = left.into();
     winner.grouping_method = Set("automatic".to_string());
     winner.grouping_confidence = Set(score);
@@ -3521,8 +3522,10 @@ impl EventService {
                 .map(|user| (user.id, user))
                 .collect();
 
-        let mut needed_build_ids: HashSet<i64> =
-            active_comp_builds.iter().map(|(build_id, _)| *build_id).collect();
+        let mut needed_build_ids: HashSet<i64> = active_comp_builds
+            .iter()
+            .map(|(build_id, _)| *build_id)
+            .collect();
         for p in &participations {
             needed_build_ids.extend(p.primary_build_id);
             needed_build_ids.extend(p.secondary_build_id);
@@ -7156,8 +7159,14 @@ mod tests {
         let comp_build = create_build(&db, "Hallowfall", build_category).await;
         let extra_build = create_build(&db, "Siege Bow", build_category).await;
         let comp_category = create_comp_category(&db, "extra-seat-comps").await;
-        let comp_id =
-            create_comp(&db, "extra-seat-comp", comp_category, None, vec![(comp_build, 1)]).await;
+        let comp_id = create_comp(
+            &db,
+            "extra-seat-comp",
+            comp_category,
+            None,
+            vec![(comp_build, 1)],
+        )
+        .await;
         let event_id = event::ActiveModel {
             title: Set("Extra seat event".to_string()),
             comp_id: Set(Some(comp_id)),
@@ -7195,7 +7204,10 @@ mod tests {
             .await
             .expect("a second copy of a comp build is also an extra role");
 
-        let roster = service.get_roster(&db, event_id).await.expect("roster loads");
+        let roster = service
+            .get_roster(&db, event_id)
+            .await
+            .expect("roster loads");
         let keys: Vec<&str> = roster.seats.iter().map(|seat| seat.key.as_str()).collect();
         assert_eq!(
             keys,
@@ -7223,7 +7235,10 @@ mod tests {
             )
             .await
             .expect("members can sign up for the extra role");
-        let roster = service.get_roster(&db, event_id).await.expect("roster loads");
+        let roster = service
+            .get_roster(&db, event_id)
+            .await
+            .expect("roster loads");
         let extra_key = seat_key(party_id, extra_build, 1);
         service
             .assign_roster_seat(
@@ -7238,7 +7253,10 @@ mod tests {
             )
             .await
             .expect("the extra seat accepts an assignment");
-        let roster = service.get_roster(&db, event_id).await.expect("roster loads");
+        let roster = service
+            .get_roster(&db, event_id)
+            .await
+            .expect("roster loads");
         assert_eq!(
             roster
                 .seats
@@ -7250,14 +7268,13 @@ mod tests {
         );
 
         service
-            .delete_event_roster_role(
-                &db,
-                event_id,
-                new_build_role.id.expect("persisted role id"),
-            )
+            .delete_event_roster_role(&db, event_id, new_build_role.id.expect("persisted role id"))
             .await
             .expect("the extra role is removed");
-        let roster = service.get_roster(&db, event_id).await.expect("roster loads");
+        let roster = service
+            .get_roster(&db, event_id)
+            .await
+            .expect("roster loads");
         assert!(roster.seats.iter().all(|seat| seat.key != extra_key));
         assert_eq!(
             roster.bench.iter().map(|p| p.user_id).collect::<Vec<_>>(),
@@ -8566,10 +8583,18 @@ mod tests {
         for build in &options.builds {
             assert_eq!(build.availability, SignupAvailability::Allowed);
         }
-        let hammer = options.builds.iter().find(|b| b.build_id == w.hammer).unwrap();
+        let hammer = options
+            .builds
+            .iter()
+            .find(|b| b.build_id == w.hammer)
+            .unwrap();
         assert_eq!(hammer.weapon_key.as_deref(), Some(HAMMER_KEY));
         assert_eq!(hammer.weapon_name.as_deref(), Some("Polehammer"));
-        let mount = options.builds.iter().find(|b| b.build_id == w.mount).unwrap();
+        let mount = options
+            .builds
+            .iter()
+            .find(|b| b.build_id == w.mount)
+            .unwrap();
         assert_eq!(mount.weapon_key, None);
         assert_eq!(mount.weapon_name, None);
 
@@ -8579,9 +8604,18 @@ mod tests {
             .await
             .unwrap();
         assert!(options.has_declared_weapons);
-        assert_eq!(availability_of(&options, w.hammer), SignupAvailability::Allowed);
-        assert_eq!(availability_of(&options, w.sword), SignupAvailability::NotDeclared);
-        assert_eq!(availability_of(&options, w.mount), SignupAvailability::Allowed);
+        assert_eq!(
+            availability_of(&options, w.hammer),
+            SignupAvailability::Allowed
+        );
+        assert_eq!(
+            availability_of(&options, w.sword),
+            SignupAvailability::NotDeclared
+        );
+        assert_eq!(
+            availability_of(&options, w.mount),
+            SignupAvailability::Allowed
+        );
 
         // A lock with no declarations: only the locked weapon is closed.
         let options = service
@@ -8589,8 +8623,14 @@ mod tests {
             .await
             .unwrap();
         assert!(!options.has_declared_weapons);
-        assert_eq!(availability_of(&options, w.hammer), SignupAvailability::Allowed);
-        assert_eq!(availability_of(&options, w.sword), SignupAvailability::Locked);
+        assert_eq!(
+            availability_of(&options, w.hammer),
+            SignupAvailability::Allowed
+        );
+        assert_eq!(
+            availability_of(&options, w.sword),
+            SignupAvailability::Locked
+        );
 
         // Declared and locked: locked wins.
         let options = service
@@ -8598,8 +8638,14 @@ mod tests {
             .await
             .unwrap();
         assert!(options.has_declared_weapons);
-        assert_eq!(availability_of(&options, w.hammer), SignupAvailability::Locked);
-        assert_eq!(availability_of(&options, w.sword), SignupAvailability::NotDeclared);
+        assert_eq!(
+            availability_of(&options, w.hammer),
+            SignupAvailability::Locked
+        );
+        assert_eq!(
+            availability_of(&options, w.sword),
+            SignupAvailability::NotDeclared
+        );
 
         // An officer certified the sword the member never declared: it counts as theirs.
         let vouched = insert_user(&db, "vouched", "vouched@example.com").await;
@@ -8620,7 +8666,10 @@ mod tests {
             .get_event_signup_options(&db, w.event_id, vouched)
             .await
             .unwrap();
-        assert_eq!(availability_of(&options, w.sword), SignupAvailability::Allowed);
+        assert_eq!(
+            availability_of(&options, w.sword),
+            SignupAvailability::Allowed
+        );
     }
 
     #[tokio::test]
@@ -8651,7 +8700,12 @@ mod tests {
             "the secondary build is gated too"
         );
         assert!(
-            service.get_roster(&db, w.event_id).await.unwrap().bench.is_empty(),
+            service
+                .get_roster(&db, w.event_id)
+                .await
+                .unwrap()
+                .bench
+                .is_empty(),
             "a refused signup leaves nothing behind"
         );
 
@@ -8768,7 +8822,10 @@ mod tests {
             .find(|seat| seat.key == seat_key(w.party_id, w.hammer, 1))
             .unwrap();
         assert_eq!(seat.weapon_key.as_deref(), Some(HAMMER_KEY));
-        let occupant = seat.participant.as_ref().expect("the locked member sits there");
+        let occupant = seat
+            .participant
+            .as_ref()
+            .expect("the locked member sits there");
         assert_eq!(occupant.user_id, locked);
         assert_eq!(occupant.weapons.len(), 1);
         assert_eq!(occupant.weapons[0].weapon_key, HAMMER_KEY);
@@ -8818,12 +8875,7 @@ mod tests {
                 .await
                 .unwrap();
             service
-                .participate_with_roster_version(
-                    &db,
-                    w.event_id,
-                    other,
-                    join(Some(w.hammer), None),
-                )
+                .participate_with_roster_version(&db, w.event_id, other, join(Some(w.hammer), None))
                 .await
                 .expect_err("the single Polehammer slot is taken by the locked member");
             // Free the slot by switching the locked member to Fill, then let the other member in.
@@ -8840,12 +8892,7 @@ mod tests {
                 .await
                 .unwrap();
             service
-                .participate_with_roster_version(
-                    &db,
-                    w.event_id,
-                    other,
-                    join(Some(w.hammer), None),
-                )
+                .participate_with_roster_version(&db, w.event_id, other, join(Some(w.hammer), None))
                 .await
                 .unwrap();
 
@@ -8909,7 +8956,10 @@ mod tests {
                 .unwrap();
         }
 
-        let suggestions = service.get_roster_suggestions(&db, w.event_id).await.unwrap();
+        let suggestions = service
+            .get_roster_suggestions(&db, w.event_id)
+            .await
+            .unwrap();
         let hammer_placement = suggestions
             .placements
             .iter()
@@ -9850,7 +9900,9 @@ mod tests {
                 &db,
                 backend_splits::models::CreateIslandRequest {
                     name: "HQ".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -9896,7 +9948,9 @@ mod tests {
                 &db,
                 backend_splits::models::CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -9968,7 +10022,9 @@ mod tests {
                 &db,
                 backend_splits::models::CreateIslandRequest {
                     name: "x".to_string(),
-                    city: "lymhurst".to_string(),
+                    kind: Default::default(),
+                    city: Some("lymhurst".to_string()),
+                    zone: None,
                     tabs: vec!["Loot".to_string()],
                 },
             )
@@ -11461,11 +11517,19 @@ mod tests {
         };
 
         let ally_first = linked_battle_snapshot(
-            &battle(vec![guild("ally-id", 6), guild("own-id", 14), guild("enemy", 20)]),
+            &battle(vec![
+                guild("ally-id", 6),
+                guild("own-id", 14),
+                guild("enemy", 20),
+            ]),
             &context,
         );
         let own_first = linked_battle_snapshot(
-            &battle(vec![guild("own-id", 14), guild("ally-id", 6), guild("enemy", 20)]),
+            &battle(vec![
+                guild("own-id", 14),
+                guild("ally-id", 6),
+                guild("enemy", 20),
+            ]),
             &context,
         );
 
@@ -11608,7 +11672,11 @@ mod tests {
             .expect("grouping should succeed");
 
         let fights = fights_of_event(&db, event_id).await;
-        assert_eq!(fights.len(), 2, "different opponents are different engagements");
+        assert_eq!(
+            fights.len(),
+            2,
+            "different opponents are different engagements"
+        );
         assert!(fights.iter().all(|fight| fight.needs_review));
         assert!(fights.iter().all(|fight| fight.grouping_method == "seeded"));
     }
@@ -11620,7 +11688,8 @@ mod tests {
         let event_id = insert_event(&db, "Own guild only", author).await;
         let now = Utc::now();
         let context = BattleLinkingContext::new("weaklings-id", &[], &[]);
-        for (battle_id, start, player) in [(900_110_001, 0, "player-a"), (900_110_002, 12, "player-b")]
+        for (battle_id, start, player) in
+            [(900_110_001, 0, "player-a"), (900_110_002, 12, "player-b")]
         {
             insert_fight_with_snapshot(
                 &db,
@@ -11752,8 +11821,14 @@ mod tests {
             is_friendly: false,
             is_own: false,
         };
-        assert_eq!(guild_evidence_key(&guild("g1", "Name")).as_deref(), Some("id:g1"));
-        assert_eq!(guild_evidence_key(&guild("", " Name ")).as_deref(), Some("name:name"));
+        assert_eq!(
+            guild_evidence_key(&guild("g1", "Name")).as_deref(),
+            Some("id:g1")
+        );
+        assert_eq!(
+            guild_evidence_key(&guild("", " Name ")).as_deref(),
+            Some("name:name")
+        );
         assert_eq!(guild_evidence_key(&guild(" ", "")), None);
 
         let player = |id: &str, name: &str, guild_name: &str| BattlePlayer {
@@ -11867,7 +11942,10 @@ mod tests {
             .await
             .expect("grouping pass should succeed");
 
-        assert_eq!(merged, 0, "an officer's split must not be undone automatically");
+        assert_eq!(
+            merged, 0,
+            "an officer's split must not be undone automatically"
+        );
     }
 
     #[tokio::test]
@@ -11898,7 +11976,10 @@ mod tests {
             .await
             .expect("grouping pass should succeed");
 
-        assert_eq!(merged, 0, "the event must not absorb a battle outside its window");
+        assert_eq!(
+            merged, 0,
+            "the event must not absorb a battle outside its window"
+        );
     }
 
     #[tokio::test]
@@ -12031,9 +12112,15 @@ mod tests {
         let owned = fight_of_battle(&db, 900_180_001).await;
         assert_eq!(owned.event_id, Some(event_id));
         assert_eq!(owned.id, merged_id, "the event keeps the original fight");
-        assert_eq!(owned.grouping_method, "seeded", "the old grouping no longer applies");
+        assert_eq!(
+            owned.grouping_method, "seeded",
+            "the old grouping no longer applies"
+        );
         let foreign = fight_of_battle(&db, 900_180_002).await;
-        assert_eq!(foreign.event_id, None, "the event must not own a battle it never linked");
+        assert_eq!(
+            foreign.event_id, None,
+            "the event must not own a battle it never linked"
+        );
         assert_ne!(foreign.id, owned.id);
         assert_eq!(
             foreign.started_at.timestamp(),

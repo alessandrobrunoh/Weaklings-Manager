@@ -28,15 +28,9 @@
           "components": [
             {
               "type": 2,
-              "style": 3,
-              "label": "Partecipa",
-              "custom_id": "v1:ev:join:42"
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "Esci",
-              "custom_id": "v1:ev:leave:42"
+              "style": 5,
+              "label": "✅ Segnati sul sito",
+              "url": "https://guild.example/events/42"
             },
             {
               "type": 2,
@@ -49,12 +43,6 @@
               "style": 2,
               "label": "⋯ Gestisci",
               "custom_id": "v1:ev:manage:42"
-            },
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Sito",
-              "url": "https://guild.example/events/42"
             }
           ]
         },

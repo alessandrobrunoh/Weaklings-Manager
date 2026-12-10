@@ -18,6 +18,7 @@ pub mod city;
 mod copy_matrix_tests;
 pub mod discord_sync;
 pub mod models;
+pub mod photos;
 pub mod router;
 pub mod schemas;
 pub mod service;

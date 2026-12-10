@@ -323,20 +323,23 @@ async fn username_of(db: &DatabaseConnection, user_id: i64) -> Result<String, Ap
     backend_identity::users::display_name::resolve_by_id(db, user_id).await
 }
 
-/// Every build sharing one `(created_by, name, category)` identity, oldest version first.
+/// Every build sharing one `(created_by, name, category, role)` identity, oldest version first.
 ///
-/// The group *is* that triple — there is no separate group id — so the lookup uses the same
-/// trimmed, case-insensitive comparison as the uniqueness check, and a row whose name differs only
-/// in case still belongs to its group. Another creator's homonym is a different group.
+/// The group *is* that tuple — there is no separate group id — so the lookup uses the same
+/// trimmed, case-insensitive name comparison as the uniqueness check, and a row whose name differs
+/// only in case still belongs to its group. Another creator's homonym, or the same name under
+/// another role, is a different group.
 async fn build_version_group(
     db: &DatabaseConnection,
     name: &str,
     category_id: i64,
+    role: &str,
     created_by: i64,
 ) -> Result<Vec<build::Model>, AppError> {
     let key = identity_key(name);
     let mut group: Vec<build::Model> = build::Entity::find()
         .filter(BuildColumn::CategoryId.eq(category_id))
+        .filter(BuildColumn::Role.eq(role))
         .filter(BuildColumn::CreatedBy.eq(created_by))
         .all(db)
         .await?
@@ -347,9 +350,10 @@ async fn build_version_group(
     Ok(group)
 }
 
-/// Every comp sharing one `(name, category)` identity, oldest version first.
+/// Every comp sharing one `(created_by, name, category)` identity, oldest version first.
 ///
-/// See [`build_version_group`]; comps follow the same rule, and `parent_id` is independent of it.
+/// See [`build_version_group`]; comps have no role, so their identity stops at the category, and
+/// `parent_id` is independent of it.
 async fn comp_version_group(
     db: &impl ConnectionTrait,
     name: &str,
@@ -423,11 +427,20 @@ pub struct CompService;
 
 /// Normalizes a build or comp name for identity comparison.
 ///
-/// Identity is the `(name, category)` pair, compared trimmed and case-insensitively so that
+/// A build's identity is `(created_by, name, category, role)` and a comp's is
+/// `(created_by, name, category)`; the name part is compared trimmed and case-insensitively so that
 /// `"  pole hammer  "` cannot slip past `"Pole Hammer"`. The comparison lives here rather than in
 /// a database index so it behaves identically on every supported backend regardless of collation.
 fn identity_key(name: &str) -> String {
     name.trim().to_lowercase()
+}
+
+/// The conflict returned when a creator already holds a build with this name, category and role.
+fn build_identity_taken(name: &str, role: &str) -> AppError {
+    AppError::Conflict(format!(
+        "A build named {:?} with role {role} already exists in this category",
+        name.trim()
+    ))
 }
 
 impl CompService {
@@ -829,14 +842,20 @@ impl CompService {
             );
         }
 
-        let versions = build_version_group(db, &build.name, build.category_id, build.created_by)
-            .await?
-            .iter()
-            .map(|sibling| BuildVersionRef {
-                id: sibling.id,
-                version: sibling.version,
-            })
-            .collect();
+        let versions = build_version_group(
+            db,
+            &build.name,
+            build.category_id,
+            &build.role,
+            build.created_by,
+        )
+        .await?
+        .iter()
+        .map(|sibling| BuildVersionRef {
+            id: sibling.id,
+            version: sibling.version,
+        })
+        .collect();
         let summary = self.to_build_summary(db, build).await?;
 
         Ok(BuildDetail {
@@ -973,24 +992,27 @@ impl CompService {
             limit,
         ))
     }
-    /// Refuses a build identity — the `(created_by, name, category)` triple — that this creator
-    /// already holds.
+    /// Refuses a build identity — the `(created_by, name, category, role)` tuple — that this
+    /// creator already holds.
     ///
     /// `exclude_id` keeps a build from conflicting with itself when it is being renamed in place.
-    /// Versions of the same build deliberately share the triple, so they are not a conflict here;
-    /// the `(created_by, name, category_id, version)` index is what keeps two rows from claiming
-    /// one version. Another creator's homonym is allowed.
+    /// Versions of the same build deliberately share the tuple, so they are not a conflict here;
+    /// the `(created_by, name, category_id, role, version)` index is what keeps two rows from
+    /// claiming one version. Another creator's homonym, and the same name under another role, are
+    /// allowed.
     async fn ensure_build_identity_free(
         &self,
         db: &DatabaseConnection,
         name: &str,
         category_id: i64,
+        role: &str,
         created_by: i64,
         exclude_id: Option<i64>,
     ) -> Result<(), AppError> {
         let key = identity_key(name);
         let siblings = build::Entity::find()
             .filter(BuildColumn::CategoryId.eq(category_id))
+            .filter(BuildColumn::Role.eq(role))
             .filter(BuildColumn::CreatedBy.eq(created_by))
             .all(db)
             .await?;
@@ -999,33 +1021,38 @@ impl CompService {
             .iter()
             .any(|sibling| Some(sibling.id) != exclude_id && identity_key(&sibling.name) == key);
         if taken {
-            return Err(AppError::Conflict(format!(
-                "A build named {:?} already exists in this category",
-                name.trim()
-            )));
+            return Err(build_identity_taken(name, role));
         }
         Ok(())
     }
 
-    /// Refuses a group rename onto an identity another build group already holds.
+    /// Refuses moving a build group (rename, new category or new role) onto an identity another
+    /// build group of the same creator already holds.
     ///
-    /// Every version of the build being renamed is excluded, since they are moving together.
+    /// Every version of the build being moved is excluded, since they are moving together.
     async fn ensure_group_identity_free(
         &self,
         db: &DatabaseConnection,
         build: &build::Model,
         name: &str,
         category_id: i64,
+        role: &str,
     ) -> Result<(), AppError> {
-        let moving: std::collections::HashSet<i64> =
-            build_version_group(db, &build.name, build.category_id, build.created_by)
-                .await?
-                .iter()
-                .map(|sibling| sibling.id)
-                .collect();
+        let moving: std::collections::HashSet<i64> = build_version_group(
+            db,
+            &build.name,
+            build.category_id,
+            &build.role,
+            build.created_by,
+        )
+        .await?
+        .iter()
+        .map(|sibling| sibling.id)
+        .collect();
         let key = identity_key(name);
         let taken = build::Entity::find()
             .filter(BuildColumn::CategoryId.eq(category_id))
+            .filter(BuildColumn::Role.eq(role))
             .filter(BuildColumn::CreatedBy.eq(build.created_by))
             .all(db)
             .await?
@@ -1034,10 +1061,7 @@ impl CompService {
                 !moving.contains(&candidate.id) && identity_key(&candidate.name) == key
             });
         if taken {
-            return Err(AppError::Conflict(format!(
-                "A build named {:?} already exists in this category",
-                name.trim()
-            )));
+            return Err(build_identity_taken(name, role));
         }
         Ok(())
     }
@@ -1075,9 +1099,11 @@ impl CompService {
         Ok(())
     }
 
-    /// Refuses a comp identity — the `(name, category)` pair — that another comp already holds.
+    /// Refuses a comp identity — the `(created_by, name, category)` triple — that this creator
+    /// already holds.
     ///
-    /// See [`CompService::ensure_build_identity_free`]; the rules are identical.
+    /// See [`CompService::ensure_build_identity_free`]; the rules are identical, except that comps
+    /// have no role.
     async fn ensure_comp_identity_free(
         &self,
         db: &DatabaseConnection,
@@ -1134,8 +1160,15 @@ impl CompService {
             return Err(AppError::Validation(MAIN_WEAPON_REQUIRED.to_string()));
         }
 
-        self.ensure_build_identity_free(db, &req.name, req.category_id, creator_id, None)
-            .await?;
+        self.ensure_build_identity_free(
+            db,
+            &req.name,
+            req.category_id,
+            &req.role.to_string(),
+            creator_id,
+            None,
+        )
+        .await?;
 
         let txn = db.begin().await?;
 
@@ -1254,14 +1287,27 @@ impl CompService {
             let _ = category_id; // used above for validation
         }
 
-        // Switching a build to a role that needs a weapon requires one to be there. Other edits
-        // leave a legacy weaponless build editable, so it can still be fixed.
+        let group = build_version_group(
+            db,
+            &build.name,
+            build.category_id,
+            &build.role,
+            build.created_by,
+        )
+        .await?;
+
+        // The role is part of the group's identity, so a new role moves every version. Switching
+        // to a role that needs a weapon therefore requires one on each of them. Other edits leave
+        // a legacy weaponless build editable, so it can still be fixed.
         if let Some(new_role) = req.role
             && !role_needs_no_weapon(new_role)
             && new_role != parse_role(&build)?
-            && !has_main_weapon(db, build.id).await?
         {
-            return Err(AppError::Validation(MAIN_WEAPON_REQUIRED.to_string()));
+            for sibling in &group {
+                if !has_main_weapon(db, sibling.id).await? {
+                    return Err(AppError::Validation(MAIN_WEAPON_REQUIRED.to_string()));
+                }
+            }
         }
 
         let target_name = req
@@ -1271,24 +1317,33 @@ impl CompService {
             .trim()
             .to_string();
         let target_category = req.category_id.unwrap_or(build.category_id);
+        let target_role = req
+            .role
+            .map_or_else(|| build.role.clone(), |role| role.to_string());
         let identity_changed = identity_key(&target_name) != identity_key(&build.name)
-            || target_category != build.category_id;
+            || target_category != build.category_id
+            || target_role != build.role;
         if identity_changed {
-            self.ensure_group_identity_free(db, &build, &target_name, target_category)
-                .await?;
+            self.ensure_group_identity_free(
+                db,
+                &build,
+                &target_name,
+                target_category,
+                &target_role,
+            )
+            .await?;
         }
 
-        let group =
-            build_version_group(db, &build.name, build.category_id, build.created_by).await?;
         let txn = db.begin().await?;
 
-        // Name and category are the group's identity, so a rename moves every version at once —
-        // otherwise one version would split off into an identity of its own.
+        // Name, category and role are the group's identity, so changing one moves every version at
+        // once — otherwise one version would split off into an identity of its own.
         if identity_changed {
             for sibling in &group {
                 let mut moving: build::ActiveModel = sibling.clone().into();
                 moving.name = Set(target_name.clone());
                 moving.category_id = Set(target_category);
+                moving.role = Set(target_role.clone());
                 moving.updated_at = Set(now());
                 moving.update(&txn).await?;
             }
@@ -1302,9 +1357,6 @@ impl CompService {
         if let Some(description) = req.description {
             active.description = Set(Some(description));
         }
-        if let Some(role) = req.role {
-            active.role = Set(role.to_string());
-        }
         active.updated_at = Set(now());
         let updated = active.update(&txn).await?;
         txn.commit().await?;
@@ -1315,13 +1367,13 @@ impl CompService {
     /// Creates the next version of a build: a full copy that can be edited on its own.
     ///
     /// The copy carries both loadouts and every ability choice, because a version that silently
-    /// dropped the swap would be worse than no version at all. Name, category, and `created_by`
-    /// are inherited — they are the group's identity, and every version shares them. `creator_id`
-    /// is the officer who asked for the copy; it does not start a new group.
+    /// dropped the swap would be worse than no version at all. Name, category, role and
+    /// `created_by` are inherited — they are the group's identity, and every version shares them.
+    /// `creator_id` is the officer who asked for the copy; it does not start a new group.
     ///
     /// The new number is `max(version) + 1` within the group. Two concurrent requests would both
-    /// compute the same number, so the `(name, category_id, version)` unique index is what actually
-    /// decides; the loser retries rather than failing the officer's click.
+    /// compute the same number, so the `(created_by, name, category_id, role, version)` unique index
+    /// is what actually decides; the loser retries rather than failing the officer's click.
     pub async fn create_build_version(
         &self,
         db: &DatabaseConnection,
@@ -1342,14 +1394,19 @@ impl CompService {
 
         const ATTEMPTS: u8 = 5;
         for attempt in 1..=ATTEMPTS {
-            let next_version =
-                build_version_group(db, &source.name, source.category_id, source.created_by)
-                    .await?
-                    .iter()
-                    .map(|sibling| sibling.version)
-                    .max()
-                    .unwrap_or(0)
-                    + 1;
+            let next_version = build_version_group(
+                db,
+                &source.name,
+                source.category_id,
+                &source.role,
+                source.created_by,
+            )
+            .await?
+            .iter()
+            .map(|sibling| sibling.version)
+            .max()
+            .unwrap_or(0)
+                + 1;
 
             match self.insert_build_version(db, &source, next_version).await {
                 Ok(detail) => return Ok(detail),
@@ -5541,12 +5598,125 @@ mod tests {
             .await
             .expect("first Heavy Mace should be created");
 
-        expect_conflict(
+        let message = expect_conflict(
             service
                 .create_build(&db, alice, build_request("Heavy Mace", tank))
                 .await
                 .unwrap_err(),
         );
+        assert!(message.contains("dps"), "names the role: {message}");
+    }
+
+    fn build_request_as(name: &str, category_id: i64, role: BuildRole) -> CreateBuildRequest {
+        CreateBuildRequest {
+            role,
+            ..build_request(name, category_id)
+        }
+    }
+
+    #[tokio::test]
+    async fn the_same_creator_may_reuse_a_build_name_under_another_role() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let mace = insert_build_category(&db, "Mace").await;
+        let service = CompService::new();
+
+        let dps = service
+            .create_build(&db, alice, build_request("Heavy Mace", mace))
+            .await
+            .expect("dps Heavy Mace");
+        let tank = service
+            .create_build(
+                &db,
+                alice,
+                build_request_as("heavy mace", mace, BuildRole::Tank),
+            )
+            .await
+            .expect("another role is another identity");
+
+        // Each role is its own version group.
+        assert_eq!(dps.versions.len(), 1);
+        assert_eq!(tank.versions.len(), 1);
+        let tank_v2 = service
+            .create_build_version(&db, tank.summary.id, alice)
+            .await
+            .expect("tank v2");
+        assert_eq!(tank_v2.summary.version, 2);
+        assert_eq!(tank_v2.summary.role, BuildRole::Tank);
+        let dps_detail = service.get_build(&db, dps.summary.id).await.unwrap();
+        assert_eq!(
+            dps_detail.versions.len(),
+            1,
+            "the tank v2 is not a dps version"
+        );
+    }
+
+    #[tokio::test]
+    async fn another_creator_may_reuse_name_category_and_role() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let bob = insert_user(&db, "bob", "bob@example.com").await;
+        let mace = insert_build_category(&db, "Mace").await;
+        let service = CompService::new();
+
+        service
+            .create_build(&db, alice, build_request("Heavy Mace", mace))
+            .await
+            .unwrap();
+        service
+            .create_build(&db, bob, build_request("Heavy Mace", mace))
+            .await
+            .expect("identity is per creator");
+    }
+
+    #[tokio::test]
+    async fn changing_the_role_moves_every_version_and_checks_the_new_identity() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let mace = insert_build_category(&db, "Mace").await;
+        let service = CompService::new();
+
+        let dps = service
+            .create_build(&db, alice, build_request("Heavy Mace", mace))
+            .await
+            .unwrap();
+        let dps_v2 = service
+            .create_build_version(&db, dps.summary.id, alice)
+            .await
+            .unwrap();
+        let support = service
+            .create_build(
+                &db,
+                alice,
+                build_request_as("Heavy Mace", mace, BuildRole::Support),
+            )
+            .await
+            .unwrap();
+
+        let role_update = |role| UpdateBuildRequest {
+            name: None,
+            description: None,
+            role: Some(role),
+            category_id: None,
+        };
+        expect_conflict(
+            service
+                .update_build(&db, dps.summary.id, role_update(BuildRole::Support))
+                .await
+                .unwrap_err(),
+        );
+
+        let tank = service
+            .update_build(&db, dps.summary.id, role_update(BuildRole::Tank))
+            .await
+            .expect("tank is free");
+        assert_eq!(tank.summary.role, BuildRole::Tank);
+        assert_eq!(tank.versions.len(), 2, "both versions moved together");
+        let moved_v2 = service.get_build(&db, dps_v2.summary.id).await.unwrap();
+        assert_eq!(moved_v2.summary.role, BuildRole::Tank);
+        let untouched = service.get_build(&db, support.summary.id).await.unwrap();
+        assert_eq!(untouched.summary.role, BuildRole::Support);
+        assert_eq!(untouched.versions.len(), 1);
     }
 
     #[tokio::test]
