@@ -229,6 +229,53 @@ describe('Splits Component', () => {
     await fixture.whenStable();
   });
 
+  /** The full table sits behind "All"; most tests below exercise it. */
+  async function openAll(): Promise<void> {
+    (fixture.componentInstance as unknown as { toggleAll: () => void }).toggleAll();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('summarises the open splits and lists them under Needs you with their next action', () => {
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('8m');
+    expect(text).toContain('to pay out');
+    expect(text).toContain('10 payouts waiting');
+    expect(text).toContain('splits to finish');
+    expect(text).toContain('Needs you');
+    const row = fixture.nativeElement.querySelector('.sp-row') as HTMLElement;
+    expect(row.textContent).toContain('Castle Fight & Outpost Loot');
+    const steps = Array.from(row.querySelectorAll('.sp-step')) as HTMLElement[];
+    expect(steps.map((step) => step.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Tab (done)',
+      'Value (done)',
+      'People (done)',
+      'Event over (done)',
+    ]);
+    expect(row.querySelector('button.btn--primary')?.textContent).toContain('Finish & pay');
+    expect(fixture.nativeElement.textContent).toContain('Paid out recently');
+  });
+
+  it('asks for the open splits oldest first, pending and awaiting the event', () => {
+    expect(mockApiService.get).toHaveBeenCalledWith(
+      'api/splits',
+      expect.objectContaining({ status: 'pending', sort: 'created_at', order: 'asc' }),
+    );
+    expect(mockApiService.get).toHaveBeenCalledWith(
+      'api/splits',
+      expect.objectContaining({ status: 'awaiting_event', sort: 'created_at', order: 'asc' }),
+    );
+  });
+
+  it('keeps the full table behind All', async () => {
+    expect(fixture.nativeElement.querySelector('app-data-table')).toBeNull();
+    await openAll();
+    expect(fixture.nativeElement.querySelector('app-data-table')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('All splits');
+  });
+
   afterEach(() => {
     profile.set({
       id: '123',
@@ -240,7 +287,8 @@ describe('Splits Component', () => {
     fixture.destroy();
   });
 
-  it('renders the summary band with formatted values', () => {
+  it('renders the summary band with formatted values', async () => {
+    await openAll();
     const text = fixture.nativeElement.textContent;
     expect(text).toContain('Total Net Distributed');
     expect(text).toContain('24.50M');
@@ -328,7 +376,8 @@ describe('Splits Component', () => {
     }
   });
 
-  it('offers the split statuses as tabs and no longer as a column filter', () => {
+  it('offers the split statuses as tabs and no longer as a column filter', async () => {
+    await openAll();
     const tabs = Array.from(
       fixture.nativeElement.querySelectorAll('[role="tab"]') as NodeListOf<HTMLElement>,
       (tab) => tab.textContent ?? '',
@@ -339,18 +388,21 @@ describe('Splits Component', () => {
     expect(fixture.nativeElement.querySelector('.data-table__filter')).toBeNull();
   });
 
-  it('keeps the table toolbar search out of the page; search lives in the filter bar', () => {
+  it('keeps the table toolbar search out of the page; search lives in the filter bar', async () => {
+    await openAll();
     expect(fixture.nativeElement.querySelector('app-filter-bar input[type="text"]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.data-table__search-input')).toBeNull();
   });
 
-  it('renders the batch selection action strip when pending splits exist', () => {
+  it('renders the batch selection action strip when pending splits exist', async () => {
+    await openAll();
     const text = fixture.nativeElement.textContent;
     expect(text).toContain('Select all pending');
     expect(text).toContain('Complete selected');
   });
 
-  it('labels synchronized read-only copies in the split list', () => {
+  it('labels synchronized read-only copies in the split list', async () => {
+    await openAll();
     const page = fixture.componentInstance as unknown as {
       splits: { (): SplitSummary[]; set(value: SplitSummary[]): void };
     };
@@ -375,6 +427,7 @@ describe('Splits Component', () => {
   });
 
   it('requests pending splits when the Pending status tab is chosen', async () => {
+    await openAll();
     mockApiService.get.mockClear();
     const pendingTab = Array.from(
       fixture.nativeElement.querySelectorAll('[role="tab"]') as NodeListOf<HTMLButtonElement>,

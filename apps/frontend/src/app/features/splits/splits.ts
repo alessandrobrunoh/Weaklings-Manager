@@ -41,8 +41,10 @@ import { DataTableCell } from '../../shared/components/data-table/data-table-cel
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
+import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
+import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
@@ -61,9 +63,36 @@ import {
   locationPlace,
 } from './split-location';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
+import { SplitGlyph } from './split-glyph';
+import {
+  ageInDays,
+  formatAge,
+  formatCompactSilver,
+  formatShortDate,
+  nextSplitAction,
+  type SplitNextAction,
+  splitNet,
+  splitSteps,
+  STALE_AFTER_DAYS,
+} from './split-steps';
+
+/** One open split in the "Needs you" queue. */
+interface QueueItem {
+  readonly split: SplitSummary;
+  readonly name: string;
+  readonly age: string;
+  readonly stale: boolean;
+  readonly steps: readonly { readonly key: string; readonly label: string; readonly done: boolean }[];
+  readonly next: SplitNextAction;
+}
+
+/** Open splits fetched for the queue, per status; more than this is unusual for a guild. */
+const OPEN_SPLITS_LIMIT = 100;
+const RECENT_PAID_LIMIT = 5;
+/** Query parameters that only make sense for the full table; any of them opens it. */
+const ALL_VIEW_PARAMS = ['q', 'status', 'island', 'archived', 'page', 'sort'];
 
 const SORT_WHITELIST = new Set(['created_at', 'status', 'note']);
-const DEFAULT_SPLIT_FEE = 15;
 const DEFAULT_PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 const STATUS_ORDER: readonly SplitStatus[] = [
@@ -107,11 +136,15 @@ function newSplitBag(amount = 0): SplitBagDraft {
 }
 
 /**
- * Loot-split index: a summary band, status tabs, a filter bar and a server-paged table.
+ * Splits home: three summary cards (silver to pay out, splits to finish, free tabs), the
+ * "Needs you" queue of open splits with their steps and the one next action each, and the
+ * splits paid out recently.
  *
- * The page owns search, status, island and archived state; the URL carries it (`q`, `status`,
- * `island`, `archived`) and the table carries page, size and sort. Rows open the split detail.
- * Create lives in an `app-dialog`. Island catalog management belongs to admin.
+ * "All" opens the full index below (`view=all`): a summary band, the batch strip, status tabs,
+ * a filter bar and a server-paged table. The page owns search, status, island and archived
+ * state; the URL carries it (`q`, `status`, `island`, `archived`) and the table carries page,
+ * size and sort. Rows open the split detail. Create lives in an `app-dialog`. Island catalog
+ * management belongs to admin.
  */
 @Component({
   selector: 'app-splits',
@@ -122,13 +155,16 @@ function newSplitBag(amount = 0): SplitBagDraft {
     DataTableFooterCell,
     Dialog,
     EmptyState,
+    ErrorState,
     FilterBar,
     Icon,
+    Loading,
     Menu,
     PageHeader,
     PageStack,
     RouterLink,
     SearchDialog,
+    SplitGlyph,
     StatusChip,
     SummaryBand,
     Tabs,
@@ -138,12 +174,317 @@ function newSplitBag(amount = 0): SplitBagDraft {
       display: block;
       width: 100%;
     }
-    .workbench-page {
+    .splits-page {
+      min-width: 0;
+    }
+    .splits-page > section {
+      min-width: 0;
+    }
+
+    /* Summary cards */
+    .sp-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+      gap: 1rem;
+    }
+    .sp-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      min-width: 0;
+      padding: 1.5rem;
+      border-radius: var(--radius-xl);
+      background: var(--color-surface);
+      color: inherit;
+      text-decoration: none;
+    }
+    a.sp-stat:hover {
+      background: var(--color-surface-hover, var(--color-surface-2));
+    }
+    a.sp-stat:focus-visible {
+      outline: var(--focus-ring, 2px solid var(--color-primary));
+      outline-offset: 2px;
+    }
+    .sp-stat__line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.25rem 0.625rem;
+      margin: 0;
+    }
+    .sp-stat__value {
+      font-size: 2rem;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--color-text);
+      font-variant-numeric: tabular-nums;
+    }
+    .sp-stat__value--success {
+      color: var(--color-success);
+    }
+    .sp-stat__value--warning {
+      color: var(--color-warning);
+    }
+    .sp-stat__label {
+      font-size: var(--ui-text-md, 1rem);
+      font-weight: 600;
+      color: var(--color-text);
+    }
+    .sp-stat__hint {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+    }
+
+    /* Section headings */
+    .sp-section {
+      display: grid;
+      gap: 1rem;
+    }
+    .sp-section__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+    }
+    .sp-section__title {
+      margin: 0;
+      font-size: 1.375rem;
+      font-weight: 700;
+      color: var(--color-text);
+    }
+    .sp-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.25rem 0;
+      border: 0;
+      background: none;
+      color: var(--color-text-secondary);
+      font: inherit;
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .sp-link:hover {
+      color: var(--color-text);
+    }
+    .sp-link:focus-visible {
+      outline: var(--focus-ring, 2px solid var(--color-primary));
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+
+    /* Needs you queue */
+    .sp-queue {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .sp-row {
+      display: grid;
+      grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 1rem 1.5rem;
+      padding: 1.25rem 1.5rem;
+      border: 1px solid transparent;
+      border-radius: var(--radius-xl);
+      background: var(--color-surface);
+    }
+    .sp-row--stale {
+      border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
+    }
+    .sp-row__text {
+      display: grid;
+      gap: 0.375rem;
+      min-width: 0;
+    }
+    .sp-row__name {
+      overflow: hidden;
+      color: var(--color-text);
+      font-size: 1.125rem;
+      font-weight: 700;
+      text-decoration: none;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sp-row__name:hover {
+      text-decoration: underline;
+    }
+    .sp-row__name:focus-visible {
+      outline: var(--focus-ring, 2px solid var(--color-primary));
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+    .sp-row__meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.5rem;
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+    }
+    .sp-row__age {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      color: var(--color-text-muted, var(--color-text-secondary));
+    }
+    .sp-row__age--stale {
+      color: var(--color-warning);
+      font-weight: 700;
+    }
+    .sp-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .sp-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.375rem 0.625rem;
+      border-radius: var(--radius-pills, 999px);
+      background: var(--color-surface-2);
+      color: var(--color-text-muted, var(--color-text-secondary));
+      font-size: var(--ui-text-xs);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .sp-step--done {
+      background: color-mix(in srgb, var(--color-success) 10%, transparent);
+      color: var(--color-success);
+    }
+    .sp-row__action {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .sp-row__action .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      white-space: nowrap;
+    }
+    .sp-row__waiting {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--color-text-muted, var(--color-text-secondary));
+      font-size: var(--ui-text-sm);
+      font-weight: 500;
+    }
+    @media (max-width: 64rem) {
+      .sp-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .sp-steps {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+      .sp-row__action {
+        grid-column: 2;
+        grid-row: 1;
+      }
+    }
+    @media (max-width: 36rem) {
+      .sp-row {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 1rem;
+      }
+      .sp-steps,
+      .sp-row__action {
+        grid-column: 1;
+        grid-row: auto;
+      }
+      .sp-row__action {
+        justify-content: stretch;
+      }
+      .sp-row__action .btn {
+        flex: 1;
+        justify-content: center;
+      }
+    }
+
+    /* Paid out recently */
+    .sp-paid {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .sp-paid__row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.875rem 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .sp-paid__icon {
+      color: var(--color-success);
+    }
+    .sp-paid__name {
+      flex: 1;
       min-width: 0;
       overflow: hidden;
+      color: var(--color-text);
+      font-weight: 600;
+      text-decoration: none;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .workbench-page > section,
-    .workbench-page > app-data-table {
+    .sp-paid__name:hover {
+      text-decoration: underline;
+    }
+    .sp-paid__name:focus-visible {
+      outline: var(--focus-ring, 2px solid var(--color-primary));
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+    .sp-paid__amount {
+      color: var(--color-text-secondary);
+      font-size: var(--ui-text-sm);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .sp-paid__date {
+      min-width: 3.5rem;
+      color: var(--color-text-muted, var(--color-text-secondary));
+      font-size: var(--ui-text-sm);
+      text-align: right;
+      white-space: nowrap;
+    }
+    @media (max-width: 36rem) {
+      .sp-paid__row {
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+      }
+      .sp-paid__name {
+        flex-basis: calc(100% - 2.5rem);
+      }
+      .sp-paid__amount {
+        margin-inline-start: 1.875rem;
+      }
+      .sp-paid__date {
+        margin-inline-start: auto;
+      }
+    }
+
+    /* All splits */
+    .sp-all {
+      display: grid;
+      gap: 1rem;
+      min-width: 0;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--color-border);
+    }
+    .sp-all > * {
       min-width: 0;
     }
 
@@ -250,7 +591,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
   `,
   template: `
     <app-page-header
-      [title]="t('splits.title')"
+      [title]="t('nav.splits')"
       [subtitle]="t('splits.subtitle')"
       [menuItems]="headerMenuItems()"
       [menuLabel]="t('ui.menu.moreActions')"
@@ -259,16 +600,176 @@ function newSplitBag(amount = 0): SplitBagDraft {
       @if (canCreate()) {
         <button
           type="button"
-          class="btn btn--primary btn--sm inline-flex items-center gap-1.5"
+          class="btn btn--primary inline-flex items-center gap-1.5"
           (click)="openCreateDialog()"
         >
-          <app-icon name="plus" size="0.875rem" />
+          <app-icon name="plus" size="1rem" />
           <span>{{ t('splits.new') }}</span>
         </button>
       }
     </app-page-header>
 
-    <app-page-stack class="workbench-page">
+    <app-page-stack class="splits-page">
+      <section class="sp-stats" [attr.aria-label]="t('splits.home.statsLabel')">
+        <div class="sp-stat">
+          <p class="sp-stat__line">
+            <span class="sp-stat__value sp-stat__value--success">{{ compact(openNetTotal()) }}</span>
+            <span class="sp-stat__label">{{ t('splits.home.toPayOut') }}</span>
+          </p>
+          <p class="sp-stat__hint">{{ t('splits.home.payoutsWaiting', { count: openPayoutCount() }) }}</p>
+        </div>
+        <div class="sp-stat">
+          <p class="sp-stat__line">
+            <span class="sp-stat__value" [class.sp-stat__value--warning]="openSplits().length > 0">
+              {{ openSplits().length }}
+            </span>
+            <span class="sp-stat__label">{{ t('splits.home.toFinish') }}</span>
+          </p>
+          <p class="sp-stat__hint">
+            @if (oldestOpen(); as oldest) {
+              {{ t('splits.home.oldest', { age: age(oldest.created_at) }) }}
+            } @else {
+              {{ t('splits.home.nothingOpen') }}
+            }
+          </p>
+        </div>
+        <a class="sp-stat" routerLink="/tabs">
+          <p class="sp-stat__line">
+            <span class="sp-stat__value">
+              {{ t('splits.home.tabsOf', { free: tabStats().free, total: tabStats().total }) }}
+            </span>
+            <span class="sp-stat__label">{{ t('splits.home.tabsFree') }}</span>
+          </p>
+          <p class="sp-stat__hint">
+            {{ t('splits.home.tabsByKind', { city: tabStats().freeCity, hideout: tabStats().freeHideout }) }}
+          </p>
+        </a>
+      </section>
+
+      <section class="sp-section" aria-labelledby="sp-needs-h">
+        <h2 id="sp-needs-h" class="sp-section__title">{{ t('splits.home.needsYou') }}</h2>
+        @if (openLoading() && openSplits().length === 0) {
+          <app-loading />
+        } @else if (openFailed()) {
+          <app-error-state [message]="t('splits.home.openError')" (retry)="loadOverview()" />
+        } @else if (needsYou().length === 0) {
+          <app-empty-state icon="check" [message]="t('splits.home.needsYouEmpty')" />
+        } @else {
+          <ul class="sp-queue">
+            @for (item of needsYou(); track item.split.id) {
+              <li class="sp-row" [class.sp-row--stale]="item.stale">
+                <div class="sp-row__text">
+                  <a class="sp-row__name" [routerLink]="['/splits', item.split.id]">{{ item.name }}</a>
+                  <p class="sp-row__meta">
+                    <span>{{ item.split.created_by_username }} · {{ shortDate(item.split.created_at) }}</span>
+                    <span class="sp-row__age" [class.sp-row__age--stale]="item.stale">
+                      @if (item.stale) {
+                        <app-icon name="alert" size="0.875rem" />
+                        <span class="sr-only">{{ t('splits.home.stale') }}</span>
+                      } @else {
+                        <span aria-hidden="true">·</span>
+                      }
+                      {{ item.age }}
+                    </span>
+                  </p>
+                </div>
+                <ul class="sp-steps" [attr.aria-label]="t('splits.home.stepsLabel', { name: item.name })">
+                  @for (step of item.steps; track step.key) {
+                    <li class="sp-step" [class.sp-step--done]="step.done">
+                      @if (step.done) {
+                        <app-icon name="check" size="0.875rem" />
+                      } @else {
+                        <app-split-glyph name="circle" size="0.875rem" />
+                      }
+                      <span>{{ step.label }}</span>
+                      <span class="sr-only">{{ step.done ? t('splits.step.done') : t('splits.step.todo') }}</span>
+                    </li>
+                  }
+                </ul>
+                <div class="sp-row__action">
+                  @switch (item.next) {
+                    @case ('wait-event') {
+                      <span class="sp-row__waiting">
+                        <app-split-glyph name="hourglass" />
+                        {{ t('splits.next.waitEvent') }}
+                      </span>
+                    }
+                    @case ('finish') {
+                      <button
+                        type="button"
+                        class="btn btn--primary"
+                        [disabled]="batchRunning()"
+                        (click)="openSingleAccept(item.split)"
+                      >
+                        <app-icon name="check" size="1rem" />
+                        {{ t('splits.next.finish') }}
+                      </button>
+                    }
+                    @case ('open') {
+                      <a class="btn btn--ghost" [routerLink]="['/splits', item.split.id]">
+                        {{ t('splits.next.open') }}
+                        <app-icon name="arrow-right" size="1rem" />
+                      </a>
+                    }
+                    @default {
+                      <a
+                        class="btn btn--soft"
+                        [routerLink]="['/splits', item.split.id]"
+                        [queryParams]="{ edit: item.next }"
+                      >
+                        @if (item.next === 'set-value') {
+                          <app-icon name="coins" size="1rem" />
+                        } @else {
+                          <app-split-glyph [name]="item.next === 'assign-tab' ? 'map-pin' : 'user-search'" />
+                        }
+                        {{ nextLabel(item.next) }}
+                      </a>
+                    }
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="sp-section" aria-labelledby="sp-paid-h">
+        <div class="sp-section__head">
+          <h2 id="sp-paid-h" class="sp-section__title">{{ t('splits.home.paidRecently') }}</h2>
+          <button
+            type="button"
+            class="sp-link"
+            aria-controls="sp-all"
+            [attr.aria-expanded]="allOpen()"
+            (click)="toggleAll()"
+          >
+            {{ allOpen() ? t('splits.home.hideAll') : t('splits.home.all') }}
+            <app-icon [name]="allOpen() ? 'chevron-up' : 'arrow-right'" size="1rem" />
+          </button>
+        </div>
+        @if (recentPaid().length === 0) {
+          <p class="sp-stat__hint">{{ openLoading() ? t('common.loading') : t('splits.home.paidEmpty') }}</p>
+        } @else {
+          <ul class="sp-paid">
+            @for (split of recentPaid(); track split.id) {
+              <li class="sp-paid__row">
+                <app-split-glyph class="sp-paid__icon" name="circle-check" size="1.125rem" />
+                <a class="sp-paid__name" [routerLink]="['/splits', split.id]">
+                  {{ split.note || t('splits.untitled', { id: split.id }) }}
+                </a>
+                <span class="sp-paid__amount">
+                  {{ t('splits.home.amountPeople', { amount: compact(netOf(split)), count: split.participant_count }) }}
+                </span>
+                <span class="sp-paid__date">{{ shortDate(split.finalized_at || split.created_at) }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      @if (allOpen()) {
+      <section id="sp-all" class="sp-all" aria-labelledby="sp-all-h">
+      <h2 id="sp-all-h" class="sp-section__title">{{ t('splits.home.allTitle') }}</h2>
       <app-summary-band [ariaLabel]="t('splits.kpi.label')" [items]="summaryItems()" />
 
       @if (actionablePendingSplits().length > 0) {
@@ -306,7 +807,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
             }
             <button
               type="button"
-              class="btn btn--tonal btn--sm inline-flex items-center gap-1.5"
+              class="btn btn--soft btn--sm inline-flex items-center gap-1.5"
               [disabled]="selectedCount() === 0 || batchRunning()"
               (click)="completeSelected()"
             >
@@ -471,6 +972,8 @@ function newSplitBag(amount = 0): SplitBagDraft {
           <span class="num font-semibold">{{ formatAmount(pageNetTotal()) }}</span>
         </ng-template>
       </app-data-table>
+      </section>
+      }
     </app-page-stack>
 
     <!-- NEW SPLIT DIALOG -->
@@ -505,7 +1008,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
                     </div>
                     <button
                       type="button"
-                      class="btn btn--outline btn--sm whitespace-nowrap"
+                      class="btn btn--soft btn--sm whitespace-nowrap"
                       (click)="showEventSearch.set(true)"
                     >
                       {{ t('splits.link_event') }}
@@ -627,7 +1130,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
                 <div class="space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <span class="label">{{ t('splits.bags_value') }} (+)</span>
-                    <button type="button" class="btn btn--outline btn--sm" (click)="addBag()">
+                    <button type="button" class="btn btn--soft btn--sm" (click)="addBag()">
                       {{ t('splits.add_bag') }}
                     </button>
                   </div>
@@ -721,7 +1224,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
 
                 <button
                   type="button"
-                  class="btn btn--tonal btn--sm w-full"
+                  class="btn btn--soft btn--sm w-full"
                   [disabled]="matching() || !rawNames().trim()"
                   (click)="matchParticipants()"
                 >
@@ -734,11 +1237,11 @@ function newSplitBag(amount = 0): SplitBagDraft {
                   <h3 class="section-title">{{ t('splits.participants') }} ({{ participants().length }})</h3>
                   <div class="flex items-center gap-1.5">
                     @if (participants().length > 0) {
-                      <button type="button" class="btn btn--outline btn--sm" (click)="distributeDraftWeightsEvenly()">
+                      <button type="button" class="btn btn--soft btn--sm" (click)="distributeDraftWeightsEvenly()">
                         {{ t('splits.distribute_evenly') }}
                       </button>
                     }
-                    <button type="button" class="btn btn--outline btn--sm" (click)="showParticipantSearch.set(true)">
+                    <button type="button" class="btn btn--soft btn--sm" (click)="showParticipantSearch.set(true)">
                       {{ t('splits.add_participant') }}
                     </button>
                   </div>
@@ -826,7 +1329,7 @@ function newSplitBag(amount = 0): SplitBagDraft {
           <button type="button" class="btn btn--ghost" (click)="archiveTarget.set(null)">
             {{ t('common.cancel') }}
           </button>
-          <button type="button" class="btn btn--tonal" [disabled]="saving()" (click)="confirmArchive()">
+          <button type="button" class="btn btn--danger" [disabled]="saving()" (click)="confirmArchive()">
             {{ t('splits.archive') }}
           </button>
         </div>
@@ -954,6 +1457,19 @@ export class Splits {
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private loadRequest = 0;
 
+  /** The full table is behind "All"; a link carrying table state opens it directly. */
+  protected readonly allOpen = signal(
+    this.initialParams.get('view') === 'all' ||
+      ALL_VIEW_PARAMS.some((key) => this.initialParams.has(key)),
+  );
+  private allLoaded = false;
+
+  /** Open splits (pending and awaiting the event), oldest first, for the queue and the cards. */
+  protected readonly openSplits = signal<SplitSummary[]>([]);
+  protected readonly openLoading = signal(false);
+  protected readonly openFailed = signal(false);
+  protected readonly recentPaid = signal<SplitSummary[]>([]);
+
   private readonly selectedIds = signal<ReadonlySet<number>>(new Set());
   protected readonly batchRunning = signal(false);
   protected readonly showBatchConfirmDialog = signal(false);
@@ -1007,8 +1523,16 @@ export class Splits {
   protected readonly awaitingEventSplits = computed(() =>
     this.splits().filter((split) => isSplitAwaitingEvent(split.status)),
   );
+  /** Every split the page knows about: the table page plus the open queue, without duplicates. */
+  private readonly knownSplits = computed(() => {
+    const byId = new Map<number, SplitSummary>();
+    for (const split of [...this.openSplits(), ...this.splits()]) {
+      byId.set(split.id, split);
+    }
+    return [...byId.values()];
+  });
   protected readonly selectedSplits = computed(() =>
-    this.splits().filter(
+    this.knownSplits().filter(
       (split) =>
         split.status === 'pending' &&
         !split.archived_at &&
@@ -1101,6 +1625,57 @@ export class Splits {
       (this.showArchived() ? 1 : 0),
   );
   protected readonly filtersActive = computed(() => this.activeFilterCount() > 0);
+
+  /** Silver still to pay out across the open splits. */
+  protected readonly openNetTotal = computed(() =>
+    this.openSplits().reduce((sum, split) => sum + this.netOf(split), 0),
+  );
+  /** One payout per participant per open split (a member in two splits counts twice). */
+  protected readonly openPayoutCount = computed(() =>
+    this.openSplits().reduce((sum, split) => sum + split.participant_count, 0),
+  );
+  protected readonly oldestOpen = computed<SplitSummary | null>(() => this.openSplits()[0] ?? null);
+
+  /** Free tabs out of all tabs, and the free ones per location kind. */
+  protected readonly tabStats = computed(() => {
+    let total = 0;
+    let freeCity = 0;
+    let freeHideout = 0;
+    for (const island of this.islands()) {
+      const hideout = locationKind(island) === 'hideout';
+      for (const tab of island.tabs) {
+        total += 1;
+        if (!tab.occupied) {
+          if (hideout) freeHideout += 1;
+          else freeCity += 1;
+        }
+      }
+    }
+    return { total, free: freeCity + freeHideout, freeCity, freeHideout };
+  });
+
+  /** The queue: every open split, oldest first, with its steps and the one next action. */
+  protected readonly needsYou = computed<QueueItem[]>(() => {
+    this.translate.dict();
+    const locale = this.translate.locale();
+    const now = Date.now();
+    return this.openSplits().map((split) => {
+      const steps = splitSteps(split);
+      return {
+        split,
+        name: split.note || this.t('splits.untitled', { id: split.id }),
+        age: formatAge(split.created_at, locale, now),
+        stale: ageInDays(split.created_at, now) >= STALE_AFTER_DAYS,
+        steps: [
+          { key: 'tab', label: this.t('splits.step.tab'), done: steps.tab },
+          { key: 'value', label: this.t('splits.step.value'), done: steps.value },
+          { key: 'people', label: this.t('splits.step.people'), done: steps.people },
+          { key: 'event', label: this.t('splits.step.event'), done: steps.event },
+        ],
+        next: nextSplitAction(steps, this.canActOn(split)),
+      };
+    });
+  });
 
   protected readonly summaryItems = computed<SummaryItem[]>(() => {
     this.translate.dict();
@@ -1239,12 +1814,127 @@ export class Splits {
     });
     void this.loadIslands();
     void this.loadKpi();
-    void this.load();
+    void this.loadOverview();
+    if (this.allOpen()) {
+      void this.loadAll();
+    }
     void this.onEventSearchFilter({ search: '', dateFrom: '', dateTo: '' });
   }
 
   protected async refreshNow(): Promise<void> {
-    await Promise.all([this.loadKpi(), this.loadIslands(), this.load()]);
+    if (this.allOpen()) {
+      this.allLoaded = true;
+    }
+    await Promise.all([
+      this.loadKpi(),
+      this.loadIslands(),
+      this.loadOverview(),
+      this.allOpen() ? this.load() : Promise.resolve(),
+    ]);
+  }
+
+  /** Opens or closes the full table; opening it loads the first page once. */
+  protected toggleAll(): void {
+    const open = !this.allOpen();
+    this.allOpen.set(open);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: open ? 'all' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    if (open) {
+      void this.loadAll();
+    }
+  }
+
+  /** After a create, archive or payout: the cards, the queue, and the table when it is open. */
+  private async refreshAfterChange(): Promise<void> {
+    await Promise.all([
+      this.loadKpi(),
+      this.loadIslands(),
+      this.loadOverview(),
+      this.allLoaded ? this.load() : Promise.resolve(),
+    ]);
+  }
+
+  private async loadAll(): Promise<void> {
+    if (this.allLoaded) {
+      return;
+    }
+    this.allLoaded = true;
+    await this.load();
+  }
+
+  /** Open splits (pending and awaiting the event, oldest first) and the latest paid ones. */
+  protected async loadOverview(): Promise<void> {
+    this.openLoading.set(true);
+    this.openFailed.set(false);
+    const open = (status: SplitStatus) =>
+      firstValueFrom(
+        this.api.get<PaginatedData<SplitSummary>>('api/splits', {
+          page: 1,
+          limit: OPEN_SPLITS_LIMIT,
+          status,
+          sort: 'created_at',
+          order: 'asc',
+        }),
+      );
+    try {
+      const [pending, awaiting] = await Promise.all([open('pending'), open('awaiting_event')]);
+      this.openSplits.set(
+        [...(pending.items ?? []), ...(awaiting.items ?? [])]
+          .filter((split) => !split.archived_at)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      );
+    } catch {
+      this.openFailed.set(true);
+    }
+    try {
+      const paid = await firstValueFrom(
+        this.api.get<PaginatedData<SplitSummary>>('api/splits', {
+          page: 1,
+          limit: RECENT_PAID_LIMIT,
+          status: 'completed',
+          sort: 'created_at',
+          order: 'desc',
+        }),
+      );
+      this.recentPaid.set(paid.items ?? []);
+    } catch {
+      this.recentPaid.set([]);
+    } finally {
+      this.openLoading.set(false);
+    }
+  }
+
+  protected compact(value: number): string {
+    return formatCompactSilver(value, this.translate.locale());
+  }
+
+  protected age(iso: string): string {
+    return formatAge(iso, this.translate.locale());
+  }
+
+  protected shortDate(iso: string | null | undefined): string {
+    return formatShortDate(iso, this.translate.locale());
+  }
+
+  protected nextLabel(action: SplitNextAction): string {
+    switch (action) {
+      case 'assign-tab':
+        return this.t('splits.next.assignTab');
+      case 'set-value':
+        return this.t('splits.next.setValue');
+      case 'add-people':
+        return this.t('splits.next.addPeople');
+      case 'finish':
+        return this.t('splits.next.finish');
+      case 'wait-event':
+        return this.t('splits.next.waitEvent');
+      default:
+        return this.t('splits.next.open');
+    }
   }
 
   protected onHeaderMenu(id: string): void {
@@ -1349,16 +2039,7 @@ export class Splits {
   }
 
   protected netOf(split: SplitSummary): number {
-    if (split.net_value !== null && split.net_value !== undefined) {
-      return Number(split.net_value);
-    }
-    const estimated = Number(split.estimated_market_value);
-    const loot = estimated * (1 - Number(split.market_tax ?? 0) / 100);
-    return Math.max(
-      0,
-      (loot - Number(split.repair_value) + Number(split.bags_value)) *
-        (1 - Number(split.fee ?? DEFAULT_SPLIT_FEE) / 100),
-    );
+    return splitNet(split);
   }
 
   /** Net divided evenly by participants. Weighted shares are shown in the split detail. */
@@ -1414,7 +2095,7 @@ export class Splits {
       await firstValueFrom(this.api.post(`api/splits/${target.id}/archive`, {}));
       this.archiveTarget.set(null);
       this.toasts.success(this.t('splits.archiveSuccess'));
-      await Promise.all([this.load(), this.loadKpi()]);
+      await this.refreshAfterChange();
     } catch {
       this.toasts.error(this.t('splits.list.error.action'));
     } finally {
@@ -1427,7 +2108,7 @@ export class Splits {
     try {
       await firstValueFrom(this.api.post(`api/splits/${row.id}/unarchive`, {}));
       this.toasts.success(this.t('splits.unarchiveSuccess'));
-      await Promise.all([this.load(), this.loadKpi()]);
+      await this.refreshAfterChange();
     } catch {
       this.toasts.error(this.t('splits.list.error.action'));
     } finally {
@@ -1768,7 +2449,7 @@ export class Splits {
       for (const failure of result.failed) {
         this.toasts.error(this.t('splits.list.batchFailed', { id: failure.split_id }));
       }
-      await Promise.all([this.load(), this.loadKpi()]);
+      await this.refreshAfterChange();
     } catch {
       this.toasts.error(this.t('splits.list.error.action'));
     } finally {
@@ -1943,7 +2624,7 @@ export class Splits {
       };
       await firstValueFrom(this.api.post<SplitDetail>('api/splits', request));
       this.resetCreateForm();
-      await Promise.all([this.load(), this.loadKpi()]);
+      await this.refreshAfterChange();
       this.toasts.success(this.t('splits.list.created'));
     } catch {
       this.toasts.error(this.t('splits.list.error.action'));
