@@ -1,13 +1,26 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
   BuildDetail,
+  BuildItemSlot,
+  BuildRole,
   BuildSummary,
   CreateBuildRequest,
   PaginatedData,
+  UserWeapon,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -15,142 +28,400 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
-import type { EntityMenuItem } from '../../shared/components/entity-header/entity-header';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
-import { RoleTag, roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
-import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
-import {
-  weaponFamilyLabelKey,
-  weaponFamilyOrder,
-  type WeaponFamilyId,
-} from '../../shared/data/albion-weapon-families';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
+import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
+import { BUILD_ROLES, roleGlyph, roleLabelKey } from '../../shared/components/role-tag/role-tag';
 import { ownershipListParams, type OwnershipScope } from '../../shared/data/ownership-scope';
-import { weaponFamilyOfKey } from '../../shared/data/user-weapons';
-import { mainSlotProgress } from './build-loadouts';
-import { canChangeAuthored } from './comp-access';
+import { BuildItemIcon } from './build-item-icon';
+import { SLOT_LABEL_KEYS } from './build-loadouts';
+import { BUILD_ROLE_STYLES } from './build-role-styles';
 import {
-  activeFilterCount,
-  buildMatches,
-  compareGroups,
-  formatListDate,
-  groupVersions,
-  LIST_FETCH_LIMIT,
-  NO_FILTERS,
-  type ListFilters,
-  type ListSort,
-  type ListSortKey,
-  type VersionGroup,
-} from './comps-list-model';
+  PREVIEW_SLOTS,
+  ROLE_ICONS,
+  itemIconUrl,
+  mainItem,
+  playStatus,
+  weaponIconUrl,
+  type PlayStatus,
+} from './build-view-model';
+import { canChangeAuthored } from './comp-access';
+import { buildMatches, groupVersions, LIST_FETCH_LIMIT, NO_FILTERS } from './comps-list-model';
 import { ListArchiveDialog } from './list-archive-dialog';
-import { ListFilterBar, type FilterCategory } from './list-filter-bar';
-import { LIST_TABLE_STYLES } from './list-table-styles';
-import { Menu } from '../../shared/components/menu/menu';
+import type { FilterCategory } from './list-filter-bar';
 
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
+/** Cards rendered at once; "Show more" adds another page. Item previews load only for shown cards. */
+const PAGE_SIZE = 24;
+/** Build details fetched in parallel for the armour previews. */
+const DETAIL_CONCURRENCY = 6;
+const SKELETON_CARDS = [0, 1, 2, 3, 4, 5];
 
-/** What a list can group its rows by; "none" is the default and keeps one flat, sortable table. */
-type GroupBy = 'none' | 'weapon';
-
-/** One visible row: a weapon heading (only when grouped), a build's newest version, or an older version. */
-type BuildRow =
-  | { readonly kind: 'group'; readonly key: string; readonly name: string | null; readonly weaponKey: string | null; readonly count: number }
-  | { readonly kind: 'build'; readonly build: BuildSummary; readonly group: VersionGroup<BuildSummary>; readonly older: boolean };
+/** A card's armour preview: the items, or still loading, or unavailable. */
+type Preview = readonly BuildItemSlot[] | 'loading' | 'failed';
 
 /**
- * The builds list (`/builds`).
+ * The builds list (`/builds`): a grid of build cards.
  *
- * One dense table by default: weapon icon, build name and version, role, category, how much of the
- * main loadout is filled, date and author. A build's older versions fold under its newest one.
- * Grouping by weapon is an option, not the default (most weapons have a single build, so grouping by
- * default produced one card per row). The filters match the compositions list.
+ * Each card shows the weapon, name and role, the four armour pieces (fetched per shown card, six at
+ * a time, and cached), whether the member plays the weapon (from their own weapon list), and the
+ * category and author. A build's older versions fold under its newest one; the build page switches
+ * between them. Search, role chips and "Only weapons I play" sit on top; Mine/Everyone, category
+ * and the archive are the secondary filters.
  */
 @Component({
   selector: 'app-builds-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    NgTemplateOutlet,
-    RouterLink,
-    EmptyState,
-    ErrorState,
-    Icon,
-    ListArchiveDialog,
-    ListFilterBar,
-    RoleTag,
-    Menu,
-    WeaponIcon,
+  imports: [RouterLink, BuildItemIcon, EmptyState, ErrorState, Icon, ListArchiveDialog, Menu, OwnershipScopeToggle],
+  styles: [
+    BUILD_ROLE_STYLES,
+    `
+      :host {
+        display: block;
+      }
+      .bl-filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .bl-search {
+        flex: 1 1 16rem;
+        max-width: 20rem;
+      }
+      .bl-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .bl-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-height: 2.5rem;
+        padding: 0.5rem 1rem;
+        border: 0;
+        border-radius: var(--radius-pills, 999px);
+        background: var(--color-surface);
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .bl-chip:hover {
+        color: var(--color-text);
+      }
+      .bl-chip app-icon {
+        color: var(--br-role, currentColor);
+      }
+      .bl-chip[aria-pressed='true'] {
+        background: var(--color-text);
+        color: var(--color-bg);
+      }
+      .bl-chip[aria-pressed='true'] app-icon {
+        color: inherit;
+      }
+      .bl-chip:focus-visible,
+      .bl-switch:focus-within {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+      .bl-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.625rem;
+        margin-inline-start: auto;
+        border-radius: var(--radius-sm);
+        color: var(--color-text);
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .bl-refine {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+        margin-top: 0.875rem;
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+      }
+      .bl-refine select {
+        max-width: 14rem;
+      }
+      .bl-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        cursor: pointer;
+      }
+
+      .bl-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+        gap: 1.25rem;
+        margin: 2.5rem 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .bl-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 1.125rem;
+        height: 100%;
+        padding: 1.5rem;
+        border-radius: var(--radius-2xl, 20px);
+        background: var(--color-surface);
+        transition: background-color 120ms ease;
+      }
+      .bl-card:hover {
+        background: var(--color-surface-2);
+      }
+      .bl-card:focus-within {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+      .bl-card--archived {
+        opacity: 0.75;
+      }
+      .bl-top {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+      }
+      .bl-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        min-width: 0;
+      }
+      .bl-name {
+        margin: 0;
+        font-size: 1.1875rem;
+        font-weight: 700;
+        line-height: 1.5rem;
+        overflow-wrap: anywhere;
+      }
+      .bl-link {
+        color: var(--color-text);
+        text-decoration: none;
+      }
+      .bl-link:focus-visible {
+        outline: none;
+      }
+      .bl-link::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+      .bl-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .bl-tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.0625rem 0.5rem;
+        border-radius: var(--radius-pills, 999px);
+        background: var(--color-surface-2);
+        color: var(--color-text-secondary);
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+      .bl-items {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2.25rem;
+      }
+      .bl-empty-slot {
+        width: 36px;
+        height: 36px;
+        border: 1px dashed var(--color-border);
+        border-radius: var(--radius-sm, 8px);
+      }
+      .bl-skel {
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius-sm, 8px);
+        background: var(--color-surface-2);
+        animation: bl-pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes bl-pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bl-skel {
+          animation: none;
+        }
+      }
+      .bl-preview-note {
+        color: var(--color-text-muted);
+        font-size: 0.8125rem;
+      }
+      .bl-play {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin-inline-start: auto;
+        color: var(--color-text-secondary);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .bl-play--main {
+        color: var(--color-warning);
+      }
+      .bl-foot {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: auto;
+        padding-top: 1rem;
+        border-top: 1px solid var(--color-border);
+        color: var(--color-text-secondary);
+        font-size: 0.8125rem;
+        min-width: 0;
+      }
+      .bl-foot__text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bl-foot app-menu {
+        position: relative;
+        z-index: 1;
+        margin-inline-start: auto;
+        margin-block: -0.5rem;
+      }
+      .bl-card--skeleton {
+        min-height: 14rem;
+      }
+      .bl-more {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem 1rem;
+        margin-top: 2rem;
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+      }
+      @media (max-width: 40rem) {
+        .bl-search {
+          max-width: none;
+        }
+        .bl-switch {
+          margin-inline-start: 0;
+        }
+        .bl-grid {
+          margin-top: 1.5rem;
+        }
+      }
+    `,
   ],
-  styles: [LIST_TABLE_STYLES],
   template: `
-    <app-list-filter-bar
-      [searchLabel]="t('buildsList.searchLabel')"
-      [searchPlaceholder]="t('buildsList.searchPlaceholder')"
-      [query]="filters().query"
-      [scope]="scope()"
-      [categories]="categories()"
-      [categoryId]="filters().categoryId"
-      [showRole]="true"
-      [role]="filters().role"
-      [canShowArchived]="canArchiveAny()"
-      [showArchived]="showArchived()"
-      [activeCount]="panelFilterCount()"
-      (queryChange)="patchFilters({ query: $event })"
-      (scopeChange)="setScope($event)"
-      (categoryIdChange)="patchFilters({ categoryId: $event })"
-      (roleChange)="patchFilters({ role: $event })"
-      (showArchivedChange)="setShowArchived($event)"
-      (clear)="clearFilters()"
-    >
-      <label class="filter-field">
-        <span class="filter-field__label">{{ t('buildsList.family.label') }}</span>
-        <select class="select select--sm" [value]="filters().family ?? ''" (change)="onFamily($event)">
-          <option value="">{{ t('buildsList.family.all') }}</option>
-          @for (family of families(); track family) {
-            <option [value]="family">{{ t(familyKey(family)) }}</option>
-          }
-        </select>
+    <div class="bl-filters" role="search" [attr.aria-label]="t('buildsList.searchLabel')">
+      <label class="input-icon bl-search">
+        <app-icon name="search" size="1rem" />
+        <span class="sr-only">{{ t('buildsList.searchLabel') }}</span>
+        <input
+          class="input"
+          type="search"
+          autocomplete="off"
+          [placeholder]="t('buildsList.searchPlaceholder')"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
       </label>
-      <label class="filter-field">
-        <span class="filter-field__label">{{ t('buildsList.group.label') }}</span>
-        <select class="select select--sm" [value]="groupBy()" (change)="onGroupBy($event)">
-          <option value="none">{{ t('buildsList.group.none') }}</option>
-          <option value="weapon">{{ t('buildsList.group.weapon') }}</option>
-        </select>
+
+      <div class="bl-chips" role="group" [attr.aria-label]="t('common.role')">
+        <button type="button" class="bl-chip" [attr.aria-pressed]="role() === null" (click)="role.set(null)">
+          {{ t('buildsList.role.all') }}
+        </button>
+        @for (option of roleOptions(); track option) {
+          <button
+            type="button"
+            class="bl-chip br-tone--{{ option }}"
+            [attr.aria-pressed]="role() === option"
+            (click)="role.set(option)"
+          >
+            <app-icon [name]="roleIcon(option)" size="0.9375rem" />
+            {{ t(roleKey(option)) }}
+          </button>
+        }
+      </div>
+
+      <label class="bl-switch">
+        <input
+          class="switch"
+          type="checkbox"
+          role="switch"
+          [checked]="onlyMine()"
+          (change)="onlyMine.set($any($event.target).checked)"
+        />
+        {{ t('buildsList.onlyMine') }}
       </label>
-    </app-list-filter-bar>
+    </div>
+
+    <div class="bl-refine">
+      <app-ownership-scope-toggle [scope]="scope()" (scopeChange)="setScope($event)" />
+      @if (categories().length > 0) {
+        <label class="bl-check">
+          <span class="sr-only">{{ t('common.category') }}</span>
+          <select class="select select--sm" [value]="categoryId() ?? ''" (change)="onCategory($event)">
+            <option value="">{{ t('comps.allCategories') }}</option>
+            @for (category of categories(); track category.id) {
+              <option [value]="category.id">{{ category.name }}</option>
+            }
+          </select>
+        </label>
+      }
+      @if (canArchiveAny()) {
+        <label class="bl-check">
+          <input type="checkbox" [checked]="showArchived()" (change)="setShowArchived($any($event.target).checked)" />
+          {{ t('comps.showArchived') }}
+        </label>
+      }
+    </div>
 
     <p class="sr-only" role="status" aria-live="polite">{{ resultSummary() }}</p>
 
-    <ng-template #sortHeader let-key let-label="label">
-      <button
-        type="button"
-        class="lt-sort"
-        [attr.data-active]="sort().key === key"
-        (click)="sortBy(key)"
-      >
-        {{ label }}
-        <span class="lt-sort__arrow" aria-hidden="true">{{ arrow(key) }}</span>
-      </button>
-    </ng-template>
-
-    <div class="mt-3">
-      @if (failed()) {
-        <app-error-state
-          [message]="t('buildsList.error.load')"
-          [retryLabel]="t('common.retry')"
-          (retry)="reload()"
-        />
-      } @else if (!loading() && rows().length === 0) {
+    @if (failed()) {
+      <div class="mt-6">
+        <app-error-state [message]="t('buildsList.error.load')" [retryLabel]="t('common.retry')" (retry)="reload()" />
+      </div>
+    } @else if (loading()) {
+      <ul class="bl-grid" aria-hidden="true">
+        @for (n of skeleton; track n) {
+          <li class="bl-card bl-card--skeleton">
+            <div class="bl-top">
+              <span class="bl-skel" style="width: 80px; height: 80px; border-radius: 14px"></span>
+              <span class="bl-skel" style="width: 9rem; height: 1.25rem"></span>
+            </div>
+            <div class="bl-items">
+              <span class="bl-skel"></span><span class="bl-skel"></span><span class="bl-skel"></span><span class="bl-skel"></span>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (visible().length === 0) {
+      <div class="mt-6">
         @if (builds().length === 0) {
           <app-empty-state
             icon="package"
             [message]="showArchived() ? t('buildsList.empty.noArchived') : t('buildsList.empty.none')"
             [hint]="
-              showArchived()
-                ? undefined
-                : scope() === 'mine'
-                  ? t('comps.scope.emptyMine')
-                  : t('buildsList.empty.noneHint')
+              showArchived() ? undefined : scope() === 'mine' ? t('comps.scope.emptyMine') : t('buildsList.empty.noneHint')
             "
           >
             @if (canCreate() && !showArchived()) {
@@ -160,177 +431,100 @@ type BuildRow =
               </button>
             }
           </app-empty-state>
+        } @else if (onlyMine() && myWeapons().length === 0) {
+          <app-empty-state icon="swords" [message]="t('buildsList.empty.noWeapons')" [hint]="t('buildsList.empty.noWeaponsHint')">
+            <a class="btn btn--soft btn--sm" routerLink="/profile">{{ t('buildsList.empty.noWeaponsAction') }}</a>
+          </app-empty-state>
         } @else {
-          <app-empty-state
-            icon="search"
-            [message]="t('buildsList.empty.noMatch')"
-            [hint]="t('compsList.empty.noMatchHint')"
-          >
-            <button type="button" class="btn btn--outline btn--sm" (click)="clearFilters()">
+          <app-empty-state icon="search" [message]="t('buildsList.empty.noMatch')" [hint]="t('compsList.empty.noMatchHint')">
+            <button type="button" class="btn btn--soft btn--sm" (click)="clearFilters()">
               {{ t('ui.filters.clear') }}
             </button>
           </app-empty-state>
         }
-      } @else {
-        <div class="lt" [attr.aria-busy]="loading()">
-          <table class="lt-table" role="table" [attr.aria-label]="t('comps.builds')">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader" [attr.aria-sort]="ariaSort('name')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'name', label: t('buildsList.col.build') }"
-                  />
-                </th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('role')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'role', label: t('common.role') }"
-                  />
-                </th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('category')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'category', label: t('common.category') }"
-                  />
-                </th>
-                <th role="columnheader" class="lt-num" [attr.aria-sort]="ariaSort('size')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'size', label: t('buildsList.col.slots') }"
-                  />
-                </th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('updated')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'updated', label: t('buildsList.col.updated') }"
-                  />
-                </th>
-                <th role="columnheader" [attr.aria-sort]="ariaSort('author')">
-                  <ng-container
-                    [ngTemplateOutlet]="sortHeader"
-                    [ngTemplateOutletContext]="{ $implicit: 'author', label: t('compsList.col.author') }"
-                  />
-                </th>
-                <th role="columnheader" class="lt-actions"><span class="sr-only">{{ t('common.actions') }}</span></th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              @if (loading()) {
-                @for (n of skeleton; track n) {
-                  <tr class="lt-row lt-row--skeleton" role="row" aria-hidden="true">
-                    <td class="lt-c-name" role="cell">
-                      <span class="lt-name">
-                        <span class="lt-skel lt-skel--icon"></span>
-                        <span class="lt-skel" style="width: 8rem; margin-top: 0.5rem"></span>
-                      </span>
-                    </td>
-                    <td role="cell"><span class="lt-skel" style="width: 4.5rem"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 5rem"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 2rem"></span></td>
-                    <td class="lt-c-updated" role="cell"><span class="lt-skel" style="width: 4.5rem"></span></td>
-                    <td role="cell"><span class="lt-skel" style="width: 4rem"></span></td>
-                    <td class="lt-actions" role="cell"></td>
-                  </tr>
+      </div>
+    } @else {
+      <ul class="bl-grid" [attr.aria-label]="t('comps.builds')">
+        @for (b of shown(); track b.id) {
+          @let preview = previews().get(b.id) ?? 'loading';
+          @let status = play(b);
+          <li class="bl-card br-tone--{{ b.role }}" [class.bl-card--archived]="!!b.archived_at">
+            <div class="bl-top">
+              <app-build-item-icon [src]="weaponIcon(b)" [size]="80" radius="14px" [fallback]="glyph(b.role)" />
+              <div class="bl-text">
+                <h2 class="bl-name">
+                  <a class="bl-link" [routerLink]="['/builds', b.id]">{{ b.name }}</a>
+                </h2>
+                <div class="bl-meta">
+                  <span class="br-role-line">
+                    <app-icon [name]="roleIcon(b.role)" size="0.9375rem" />
+                    {{ t(roleKey(b.role)) }}
+                  </span>
+                  @if (b.version > 1) {
+                    <span class="bl-tag">v{{ b.version }}</span>
+                  }
+                  @if (b.archived_at) {
+                    <span class="bl-tag">{{ t('comps.archived') }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="bl-items">
+              @if (preview === 'loading') {
+                @for (slot of previewSlots; track slot) {
+                  <span class="bl-skel" aria-hidden="true"></span>
                 }
+                <span class="sr-only">{{ t('common.loading') }}</span>
+              } @else if (preview === 'failed') {
+                <span class="bl-preview-note">{{ t('buildsList.previewUnavailable') }}</span>
               } @else {
-                @for (row of rows(); track trackRow(row)) {
-                  @if (row.kind === 'group') {
-                    <tr class="lt-group" role="row">
-                      <td colspan="7" role="cell">
-                        <span class="lt-group__title">
-                          @if (row.weaponKey) {
-                            <app-weapon-icon size="sm" [weaponKey]="row.weaponKey" fallback="W" />
-                            {{ row.name }}
-                          } @else {
-                            {{ t('comps.noWeapon') }}
-                          }
-                          <span class="lt-muted" style="font-weight: 400">{{ row.count }}</span>
-                        </span>
-                      </td>
-                    </tr>
+                @for (slot of previewSlots; track slot) {
+                  @let piece = pieceOf(preview, slot);
+                  @if (piece) {
+                    <app-build-item-icon
+                      [src]="pieceIcon(piece)"
+                      [size]="36"
+                      radius="8px"
+                      [fallback]="piece.openalbion_item_name.charAt(0)"
+                      [alt]="piece.openalbion_item_name"
+                    />
                   } @else {
-                    @let b = row.build;
-                    <tr class="lt-row" [class.lt-row--older]="row.older" role="row">
-                      <td class="lt-c-name" role="cell">
-                        <div class="lt-name">
-                          <app-weapon-icon size="sm" [weaponKey]="b.weapon_key" [fallback]="glyph(b.role)" />
-                          <div class="lt-name__text">
-                            <a class="lt-link" [routerLink]="['/builds', b.id]">{{ b.name }}</a>
-                            <span class="lt-version">{{ versionLabel(row) }}</span>
-                            @if (b.archived_at) {
-                              <span class="chip chip--neutral text-xs ms-1">{{ t('comps.archived') }}</span>
-                            }
-                            <div class="lt-sub">
-                              <span>{{ b.weapon_name || t('comps.noWeapon') }}</span>
-                              @if (!row.older && row.group.older.length > 0) {
-                                <button
-                                  type="button"
-                                  class="lt-versions lt-above"
-                                  [attr.aria-expanded]="isExpanded(row.group.key)"
-                                  [attr.aria-label]="t('compsList.versions.toggle', { name: b.name })"
-                                  (click)="toggleVersions(row.group)"
-                                >
-                                  <span class="lt-versions__chevron" aria-hidden="true">
-                                    <app-icon name="chevron-right" size="0.75rem" />
-                                  </span>
-                                  {{ olderLabel(row.group.older.length) }}
-                                </button>
-                              }
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td role="cell"><app-role-tag [role]="b.role" /></td>
-                      <td role="cell">
-                        @if (b.category_name) {
-                          {{ b.category_name }}
-                        } @else {
-                          <span class="lt-empty-cell">{{ t('comps.noCategory') }}</span>
-                        }
-                      </td>
-                      <td class="lt-num" role="cell">
-                        @let slots = progress(b);
-                        <span class="lt-mobile-label">{{ t('buildsList.col.slots') }}</span>
-                        <span class="lt-mono" aria-hidden="true">{{ slots.filled }}/{{ slots.total }}</span>
-                        <span class="sr-only">{{
-                          t('buildsList.slotsAria', { filled: slots.filled, total: slots.total })
-                        }}</span>
-                      </td>
-                      <td class="lt-c-updated lt-muted" role="cell">{{ date(b.updated_at) }}</td>
-                      <td class="lt-muted" role="cell">{{ b.created_by_username }}</td>
-                      <td class="lt-actions" role="cell">
-                        <app-menu
-                          [items]="menuItems(b)"
-                          [label]="t('compsList.menu.label', { name: b.name })"
-                          (itemSelect)="onMenu($event, b)"
-                        />
-                      </td>
-                    </tr>
+                    <span class="bl-empty-slot" [attr.aria-label]="t('buildsList.emptySlot', { slot: t(slotKey(slot)) })" role="img"></span>
                   }
                 }
               }
-            </tbody>
-          </table>
-        </div>
+              @if (status === 'main') {
+                <span class="bl-play bl-play--main"><app-icon name="trophy" size="0.875rem" />{{ t('buildsList.play.main') }}</span>
+              } @else if (status === 'plays') {
+                <span class="bl-play"><app-icon name="check" size="0.875rem" />{{ t('buildsList.play.plays') }}</span>
+              }
+            </div>
 
-        @if (!loading()) {
-          <div class="lt-footer">
-            <span>{{ t('comps.showingCount', { shown: builds().length, total: total() }) }}</span>
-            @if (builds().length < total()) {
-              <button
-                type="button"
-                class="btn btn--outline btn--sm"
-                [disabled]="loadingMore()"
-                (click)="loadMore()"
-              >
-                {{ t('comps.loadMore') }}
-              </button>
-            }
-          </div>
+            <div class="bl-foot">
+              <app-icon name="package" size="0.875rem" />
+              <span class="bl-foot__text">
+                {{ b.category_name || t('comps.noCategory') }} · {{ t('buildDetail.byAuthor', { name: b.created_by_username }) }}
+              </span>
+              <app-menu
+                [items]="menuItems(b)"
+                [label]="t('compsList.menu.label', { name: b.name })"
+                (itemSelect)="onMenu($event, b)"
+              />
+            </div>
+          </li>
         }
+      </ul>
+
+      @if (visible().length > shown().length || builds().length < total()) {
+        <div class="bl-more">
+          <span>{{ t('comps.showingCount', { shown: shown().length, total: moreTotal() }) }}</span>
+          <button type="button" class="btn btn--soft btn--sm" [disabled]="loadingMore()" (click)="showMore()">
+            {{ t('comps.loadMore') }}
+          </button>
+        </div>
       }
-    </div>
+    }
 
     @if (pendingArchive(); as pending) {
       <app-list-archive-dialog
@@ -348,14 +542,18 @@ export class BuildsList {
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
-  /** Build categories, for the category facet. */
+  /** Build categories, for the category filter. */
   readonly categories = input<readonly FilterCategory[]>([]);
   /** The empty state's action: the officer wants to create a build. */
   readonly createRequested = output<void>();
 
-  protected readonly skeleton = SKELETON_ROWS;
+  protected readonly skeleton = SKELETON_CARDS;
+  protected readonly previewSlots = PREVIEW_SLOTS;
   protected readonly glyph = roleGlyph;
-  protected readonly familyKey = (family: WeaponFamilyId) => weaponFamilyLabelKey(family) as TranslationKey;
+  protected readonly roleKey = roleLabelKey;
+  protected readonly roleIcon = (role: BuildRole) => ROLE_ICONS[role];
+  protected readonly slotKey = (slot: BuildItemSlot['slot']) => SLOT_LABEL_KEYS[slot];
+  protected readonly pieceIcon = itemIconUrl;
 
   protected readonly builds = signal<readonly BuildSummary[]>([]);
   protected readonly total = signal(0);
@@ -363,101 +561,75 @@ export class BuildsList {
   protected readonly loadingMore = signal(false);
   protected readonly failed = signal(false);
   protected readonly saving = signal(false);
-  protected readonly scope = signal<OwnershipScope>('mine');
+  protected readonly scope = signal<OwnershipScope>('all');
   protected readonly showArchived = signal(false);
-  protected readonly filters = signal<ListFilters>(NO_FILTERS);
-  protected readonly groupBy = signal<GroupBy>('none');
-  protected readonly sort = signal<ListSort>({ key: 'name', direction: 'asc' });
-  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
+  protected readonly query = signal('');
+  protected readonly role = signal<BuildRole | null>(null);
+  protected readonly categoryId = signal<number | null>(null);
+  protected readonly onlyMine = signal(false);
+  protected readonly limit = signal(PAGE_SIZE);
   protected readonly pendingArchive = signal<{ id: number; name: string } | null>(null);
+  protected readonly myWeapons = signal<readonly UserWeapon[]>([]);
+  protected readonly previews = signal<ReadonlyMap<number, Preview>>(new Map());
 
   private loadedPage = 1;
   private generation = 0;
+  private readonly queue: number[] = [];
+  private running = 0;
+  private destroyed = false;
 
   protected readonly canCreate = computed(() => this.auth.hasPermission('comps.builds.create'));
   protected readonly canArchiveAny = computed(
-    () =>
-      this.auth.hasPermission('comps.builds.delete') ||
-      this.auth.hasPermission('comps.builds.manage'),
+    () => this.auth.hasPermission('comps.builds.delete') || this.auth.hasPermission('comps.builds.manage'),
   );
 
-  /** Weapon families present in the loaded builds, in display order. */
-  protected readonly families = computed<WeaponFamilyId[]>(() => {
-    const present = new Set<WeaponFamilyId>();
-    for (const build of this.builds()) {
-      if (build.weapon_key) {
-        present.add(weaponFamilyOfKey(build.weapon_key));
-      }
-    }
-    return weaponFamilyOrder().filter((family) => present.has(family));
+  /** Role chips: the roles present in the loaded builds, front line first. */
+  protected readonly roleOptions = computed<BuildRole[]>(() => {
+    const present = new Set(this.builds().map((build) => build.role));
+    return BUILD_ROLES.filter((role) => present.has(role));
   });
 
-  protected readonly groups = computed<VersionGroup<BuildSummary>[]>(() => {
-    const filters = this.filters();
-    const matching = this.builds().filter((build) => buildMatches(build, filters));
-    return groupVersions(matching).sort(
-      compareGroups(
-        this.sort(),
-        (build: BuildSummary) => mainSlotProgress(build).filled,
-        (build: BuildSummary) => build.updated_at,
-        this.translate.locale(),
-        (build: BuildSummary) => this.t(roleLabelKey(build.role)),
-      ),
+  /** Newest version of every build that passes the filters, front line first, then by name. */
+  protected readonly visible = computed<BuildSummary[]>(() => {
+    const filters = { ...NO_FILTERS, query: this.query(), role: this.role(), categoryId: this.categoryId() };
+    const weapons = this.myWeapons();
+    const onlyMine = this.onlyMine();
+    const matching = this.builds().filter(
+      (build) => buildMatches(build, filters) && (!onlyMine || playStatus(build.weapon_key, weapons) !== null),
     );
-  });
-
-  protected readonly rows = computed<BuildRow[]>(() => {
-    const open = this.expanded();
-    const flat = (groups: readonly VersionGroup<BuildSummary>[]): BuildRow[] =>
-      groups.flatMap((group) => [
-        { kind: 'build' as const, build: group.latest, group, older: false },
-        ...(open.has(group.key)
-          ? group.older.map((build) => ({ kind: 'build' as const, build, group, older: true }))
-          : []),
-      ]);
-    const groups = this.groups();
-    if (this.groupBy() !== 'weapon') {
-      return flat(groups);
-    }
-    const byWeapon = new Map<string, { name: string | null; weaponKey: string | null; groups: VersionGroup<BuildSummary>[] }>();
-    for (const group of groups) {
-      const weaponKey = group.latest.weapon_key;
-      const key = weaponKey ?? '';
-      const bucket = byWeapon.get(key);
-      if (bucket) {
-        bucket.groups.push(group);
-      } else {
-        byWeapon.set(key, {
-          name: weaponKey ? (group.latest.weapon_name ?? weaponKey) : null,
-          weaponKey,
-          groups: [group],
-        });
-      }
-    }
     const locale = this.translate.locale();
-    return [...byWeapon.entries()]
-      .sort(([leftKey, left], [rightKey, right]) =>
-        leftKey === '' ? 1 : rightKey === '' ? -1 : (left.name ?? '').localeCompare(right.name ?? '', locale),
-      )
-      .flatMap(([key, bucket]) => [
-        { kind: 'group' as const, key, name: bucket.name, weaponKey: bucket.weaponKey, count: bucket.groups.length },
-        ...flat(bucket.groups),
-      ]);
+    return groupVersions(matching)
+      .map((group) => group.latest)
+      .sort(
+        (left, right) =>
+          BUILD_ROLES.indexOf(left.role) - BUILD_ROLES.indexOf(right.role) ||
+          left.name.localeCompare(right.name, locale),
+      );
   });
 
-  protected readonly panelFilterCount = computed(
-    () =>
-      activeFilterCount(this.filters()) +
-      (this.showArchived() ? 1 : 0) +
-      (this.groupBy() !== 'none' ? 1 : 0),
+  protected readonly shown = computed(() => this.visible().slice(0, this.limit()));
+
+  /** What "Showing x of y" counts against: everything matching, or the server total while unloaded. */
+  protected readonly moreTotal = computed(() =>
+    this.builds().length < this.total() ? Math.max(this.total(), this.visible().length) : this.visible().length,
   );
 
   protected readonly resultSummary = computed(() =>
-    this.loading() ? '' : this.t('buildsList.resultCount', { count: this.groups().length }),
+    this.loading() ? '' : this.t('buildsList.resultCount', { count: this.visible().length }),
   );
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.queue.length = 0;
+    });
     void this.load();
+    void this.loadMyWeapons();
+    // Fetch the armour preview of every card on screen that has none yet.
+    effect(() => {
+      const ids = this.shown().map((build) => build.id);
+      untracked(() => this.requestPreviews(ids));
+    });
   }
 
   /** Reloads the first page; keeps the filters and the scope. */
@@ -465,29 +637,19 @@ export class BuildsList {
     await this.load();
   }
 
-  protected trackRow(row: BuildRow): string {
-    return row.kind === 'group' ? `g:${row.key}` : `b:${row.build.id}`;
-  }
-
-  protected patchFilters(patch: Partial<ListFilters>): void {
-    this.filters.update((current) => ({ ...current, ...patch }));
-  }
-
   protected clearFilters(): void {
-    this.filters.set(NO_FILTERS);
-    this.groupBy.set('none');
+    this.query.set('');
+    this.role.set(null);
+    this.categoryId.set(null);
+    this.onlyMine.set(false);
     if (this.showArchived()) {
       this.setShowArchived(false);
     }
   }
 
-  protected onFamily(event: Event): void {
+  protected onCategory(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
-    this.patchFilters({ family: value ? (value as WeaponFamilyId) : null });
-  }
-
-  protected onGroupBy(event: Event): void {
-    this.groupBy.set((event.target as HTMLSelectElement).value === 'weapon' ? 'weapon' : 'none');
+    this.categoryId.set(value ? Number(value) : null);
   }
 
   protected setScope(scope: OwnershipScope): void {
@@ -503,63 +665,31 @@ export class BuildsList {
     void this.load();
   }
 
-  protected sortBy(key: ListSortKey): void {
-    this.sort.update((current) => ({
-      key,
-      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
-    }));
+  protected showMore(): void {
+    if (this.visible().length > this.limit()) {
+      this.limit.update((value) => value + PAGE_SIZE);
+      return;
+    }
+    void this.loadMore();
   }
 
-  protected arrow(key: ListSortKey): string {
-    const sort = this.sort();
-    return sort.key !== key ? '' : sort.direction === 'asc' ? '▲' : '▼';
+  protected weaponIcon(build: BuildSummary): string | null {
+    return weaponIconUrl(build.weapon_key);
   }
 
-  protected ariaSort(key: ListSortKey): 'ascending' | 'descending' | 'none' {
-    const sort = this.sort();
-    return sort.key !== key ? 'none' : sort.direction === 'asc' ? 'ascending' : 'descending';
+  protected play(build: BuildSummary): PlayStatus {
+    return playStatus(build.weapon_key, this.myWeapons());
   }
 
-  protected isExpanded(key: string): boolean {
-    return this.expanded().has(key);
+  protected pieceOf(items: readonly BuildItemSlot[], slot: BuildItemSlot['slot']): BuildItemSlot | null {
+    return mainItem(items, slot);
   }
 
-  protected toggleVersions(group: VersionGroup<BuildSummary>): void {
-    this.expanded.update((current) => {
-      const next = new Set(current);
-      if (next.has(group.key)) {
-        next.delete(group.key);
-      } else {
-        next.add(group.key);
-      }
-      return next;
-    });
-  }
-
-  protected versionLabel(row: Extract<BuildRow, { kind: 'build' }>): string {
-    const version = `v${row.build.version}`;
-    return !row.older && row.group.older.length > 0
-      ? `${version} · ${this.t('compsList.versions.latest')}`
-      : version;
-  }
-
-  protected olderLabel(count: number): string {
-    return this.t(count === 1 ? 'compsList.versions.olderOne' : 'compsList.versions.olderMany', { count });
-  }
-
-  protected progress(build: BuildSummary): { filled: number; total: number } {
-    return mainSlotProgress(build);
-  }
-
-  protected date(value: string): string {
-    return formatListDate(value, this.translate.locale());
-  }
-
-  protected menuItems(build: BuildSummary): EntityMenuItem[] {
+  protected menuItems(build: BuildSummary): MenuItem[] {
     const busy = this.saving();
-    const items: EntityMenuItem[] = [];
+    const items: MenuItem[] = [];
     if (this.canCreate()) {
-      items.push({ id: 'clone', label: this.t('common.clone'), disabled: busy });
+      items.push({ id: 'clone', label: this.t('buildDetail.action.duplicate'), disabled: busy });
     }
     if (this.canArchive(build)) {
       items.push(
@@ -616,12 +746,55 @@ export class BuildsList {
       this.loadedPage = page;
       this.builds.update((current) => [...current, ...data.items]);
       this.total.set(data.total_items);
+      this.limit.update((value) => value + PAGE_SIZE);
     } catch {
       this.toasts.error(this.t('buildsList.error.load'));
     } finally {
       this.loadingMore.set(false);
     }
   }
+
+  // ---- armour previews ------------------------------------------------------------------------
+
+  private requestPreviews(ids: readonly number[]): void {
+    const known = this.previews();
+    const missing = ids.filter((id) => !known.has(id) && !this.queue.includes(id));
+    if (missing.length === 0) {
+      return;
+    }
+    this.queue.push(...missing);
+    this.pump();
+  }
+
+  private pump(): void {
+    while (!this.destroyed && this.running < DETAIL_CONCURRENCY && this.queue.length > 0) {
+      const id = this.queue.shift() as number;
+      this.running += 1;
+      void this.fetchPreview(id).finally(() => {
+        this.running -= 1;
+        this.pump();
+      });
+    }
+  }
+
+  private async fetchPreview(id: number): Promise<void> {
+    this.setPreview(id, 'loading');
+    try {
+      const detail = await firstValueFrom(this.api.get<BuildDetail>(`api/comps/builds/${id}`));
+      this.setPreview(id, detail.items ?? []);
+    } catch {
+      this.setPreview(id, 'failed');
+    }
+  }
+
+  private setPreview(id: number, preview: Preview): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.previews.update((current) => new Map(current).set(id, preview));
+  }
+
+  // ---- loading --------------------------------------------------------------------------------
 
   private canArchive(build: BuildSummary): boolean {
     return canChangeAuthored(
@@ -630,6 +803,16 @@ export class BuildsList {
       this.auth.hasPermission('comps.builds.delete'),
       this.auth.hasPermission('comps.builds.manage'),
     );
+  }
+
+  /** The member's own weapons, for "Your main" / "You play it"; an empty list when unavailable. */
+  private async loadMyWeapons(): Promise<void> {
+    try {
+      const weapons = await firstValueFrom(this.api.get<UserWeapon[]>('api/users/me/weapons'));
+      this.myWeapons.set(Array.isArray(weapons) ? weapons : []);
+    } catch {
+      this.myWeapons.set([]);
+    }
   }
 
   private fetch(page: number): Promise<PaginatedData<BuildSummary>> {
@@ -657,7 +840,10 @@ export class BuildsList {
       this.loadedPage = 1;
       this.builds.set(data.items);
       this.total.set(data.total_items);
-      this.expanded.set(new Set());
+      this.limit.set(PAGE_SIZE);
+      // Items may have changed (a clone, an edit elsewhere): previews are fetched again.
+      this.queue.length = 0;
+      this.previews.set(new Map());
     } catch {
       if (generation === this.generation) {
         this.failed.set(true);
@@ -672,9 +858,7 @@ export class BuildsList {
   private async post(id: number, action: 'archive' | 'unarchive', success: string): Promise<boolean> {
     this.saving.set(true);
     try {
-      const path =
-        action === 'archive' ? `api/comps/builds/${id}/archive` : `api/comps/builds/${id}/unarchive`;
-      await firstValueFrom(this.api.post(path, {}));
+      await firstValueFrom(this.api.post(`api/comps/builds/${id}/${action}`, {}));
       await this.load();
       this.toasts.success(success);
       return true;
@@ -686,7 +870,7 @@ export class BuildsList {
     }
   }
 
-  /** Clone copies the whole build, main and swap, under a "(copy)" name in the same category. */
+  /** Duplicate copies the whole build, main and swap, under a "(copy)" name in the same category. */
   private async clone(build: BuildSummary): Promise<void> {
     this.saving.set(true);
     try {
