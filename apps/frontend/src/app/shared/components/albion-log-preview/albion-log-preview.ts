@@ -199,7 +199,7 @@ export class AlbionLogPreview {
   protected amount(value: string): string {
     const parsed = Number(value);
     return Number.isFinite(parsed)
-      ? new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(parsed)
+      ? new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(parsed)
       : value;
   }
 }

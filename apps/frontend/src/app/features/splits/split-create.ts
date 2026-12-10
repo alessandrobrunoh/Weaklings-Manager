@@ -1614,8 +1614,9 @@ export class SplitCreatePage {
     document.getElementById(CREATE_FIELDS[field].id)?.focus();
   }
 
+  /** Whole silver: Albion has no fractions of silver. */
   protected formatAmount(value: number): string {
-    return value.toLocaleString(this.translate.locale(), { maximumFractionDigits: 2 });
+    return value.toLocaleString(this.translate.locale(), { maximumFractionDigits: 0 });
   }
 
   protected formatSigned(value: number): string {

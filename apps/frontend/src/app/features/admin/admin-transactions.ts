@@ -1232,10 +1232,10 @@ export class AdminTransactions {
     this.showRosterSearch.set(false);
   }
 
-  /** Unsigned amount with up to two decimals, the form the create and edit dialogs accept. */
+  /** Unsigned whole silver: Albion has no fractions of silver. */
   protected formatAmount(value: number | string | null | undefined): string {
     const numeric = Number(value ?? 0);
-    return new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 2 }).format(
+    return new Intl.NumberFormat(this.translate.locale(), { maximumFractionDigits: 0 }).format(
       Number.isFinite(numeric) ? numeric : 0,
     );
   }
@@ -1247,7 +1247,7 @@ export class AdminTransactions {
   protected formatSignedAmount(value: number | string | null | undefined): string {
     const numeric = Number(value ?? 0);
     return new Intl.NumberFormat(this.translate.locale(), {
-      maximumFractionDigits: 2,
+      maximumFractionDigits: 0,
       signDisplay: 'exceptZero',
     }).format(Number.isFinite(numeric) ? numeric : 0);
   }

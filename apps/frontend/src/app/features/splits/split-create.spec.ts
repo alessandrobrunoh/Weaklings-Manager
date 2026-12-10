@@ -235,10 +235,10 @@ describe('SplitCreatePage', () => {
     const bob = rows.find((row) => row.textContent?.includes('Bob')) as HTMLElement;
     expect(caller.textContent).toContain("Caller's Cut");
     expect(caller.textContent).toContain('+1%');
-    expect(caller.textContent).toContain('502,487.56');
+    expect(caller.textContent).toContain('502,488');
     expect(caller.textContent).toContain('50.25%');
     expect(caller.textContent).toContain('+2,488');
-    expect(bob.textContent).toContain('497,512.44');
+    expect(bob.textContent).toContain('497,512');
     expect(bob.textContent).toContain('−2,488');
     expect((fixture.nativeElement as HTMLElement).querySelector('.sc-flow__net-value')?.textContent).toContain('1,000,000');
   });
@@ -252,12 +252,12 @@ describe('SplitCreatePage', () => {
       { raw_name: 'B', user_id: 2, username: 'B', weight: 100 },
       { raw_name: 'C', user_id: 3, username: 'C', weight: 100 },
     ]);
-    // 100 silver after a 15% fee and 6% market tax: 100 × 0.94 × 0.85 = 79.90.
+    // 100 silver after a 15% fee and 6% market tax: 100 × 0.94 × 0.85 = 79.90, shown in whole silver.
     type(fixture, '#split-estimated', '100');
     await settle(fixture);
     const shares = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.sc-person__share')).map(
       (share) => share.textContent?.trim(),
     );
-    expect(shares).toEqual(['26.63', '26.63', '26.64']);
+    expect(shares).toEqual(['27', '27', '27']);
   });
 });

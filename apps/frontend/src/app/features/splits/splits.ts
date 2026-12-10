@@ -1729,7 +1729,7 @@ export class Splits {
     if (value === null || value === undefined) {
       return '—';
     }
-    return Number(value).toLocaleString();
+    return Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });
   }
 
   protected formatCompact(value: number | string | null | undefined): string {
@@ -1748,7 +1748,7 @@ export class Splits {
     if (abs >= 1_000) {
       return `${(num / 1_000).toFixed(1)}k`;
     }
-    return num.toLocaleString();
+    return num.toLocaleString(undefined, { maximumFractionDigits: 0 });
   }
 
   protected formatDate(iso: string): string {

@@ -831,7 +831,7 @@ export class Profile {
   }
 
   protected formatAmount(value: number | string): string {
-    return new Intl.NumberFormat().format(Number(value ?? 0));
+    return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Number(value ?? 0));
   }
 
   protected formatCompact(value: number): string {
