@@ -77,7 +77,12 @@ export const routes: Routes = [
         path: 'events',
         loadComponent: () => import('./features/events/events').then((m) => m.Events),
       },
-      { path: 'events/new', redirectTo: '/events' },
+      {
+        path: 'events/new',
+        canActivate: [permissionGuardTo('/events', 'events.create')],
+        loadComponent: () =>
+          import('./features/events/event-create').then((m) => m.EventCreatePage),
+      },
       {
         path: 'events/:eventId',
         loadComponent: () =>

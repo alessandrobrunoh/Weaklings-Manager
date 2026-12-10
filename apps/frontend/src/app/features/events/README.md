@@ -14,34 +14,43 @@ This directory contains the events list and an event detail page with Overview, 
 - **Caller**: the event strip shows who calls the event; that member gets Caller's Cut (+3%) on the event's split. It is the creator unless an officer picks another member in the edit dialog's "Caller" select (the creator first, then every signed-up member; a caller who left the roster stays listed). "Reset to the creator" sends `caller_user_id: 0`; the field is only sent when it changes. The pure helpers live in `detail/event-caller.ts`.
 - `detail/roster-lobby.ts` holds the pure seat grouping (by role, then build), role colours/labels, and the party heading / reorder helpers shared by the views.
 
-## New event dialog
+## Events list (`/events`, `events.ts`)
 
-The "New event" dialog (`events.ts`) is one form split into labelled sections, each with an `h3`:
+An agenda, not a table. The header holds the title, the "New event" link (the one primary action, only with `events.create`) and an Upcoming / My events / Past segmented control; its overflow menu has Refresh, Show archived and Export CSV. The view (`?view=mine|past|archived`) and the Past/archive search (`?search=`) live in the URL.
 
-- **Details**: name (required) and description.
-- **Schedule**: date, mass time and start time (all required). A note under the fields states the local timezone and offset and the UTC equivalent of mass and start, since Discord renders the announcement in each member's own timezone.
-- **Roster**: composition (Mine / Everyone list, required) and the optional player cap.
-- **Discord**: collapsed by default behind a disclosure button whose summary line shows what is set (pinged roles, alliance sync, VOD post). Holds the roles to ping, the alliance sync (only for a guild in an active alliance) and the VOD forum post, which is off by default (the API default is off too).
-- **Extras**: call to arms, regear and the correlated split; its island and tab selects appear only when the split is checked.
+- **Upcoming** loads every live, scheduled and still-ahead cancelled event (`status` + `date_from`, all pages) soonest first, grouped by local day ("Today", "Tomorrow", then weekday and day). Each row: start time, a stripe coloured by kind (call to arms, live, flash, default, muted for cancelled), title link, tags (Live, Call to arms, Flash Mass, Shared by…, Archived), "comp · by creator", a status column and one action.
+- The status column comes from each open event's roster snapshot (`GET /api/events/{id}/roster`, 4 at a time; helpers in `events-agenda.ts`): "You're in" with role · build (or "On the waiting list") and a "What to bring" action, otherwise the open seats per role in role colours with "N of M going" and "Sign up", or "Full" with "Waitlist". Flash masses say sign-up happens in Discord and load no roster. Every action opens the event detail, where signing up happens.
+- **My events** is Upcoming filtered to events the member is seated/waiting in or posted.
+- **Past** pages through events whose start has passed (`date_to`, newest first, 20 per page, "Load more"), dropping the still-open ones that Upcoming shows; it has a search box. **Archived** (from the header menu) does the same with `archived=true`.
+- Rows the member can manage (creator or `events.manage`; links need `events.manage`) get a row menu with Archive (confirm dialog) or Unarchive; a cancelled one gets Reopen (confirm) as its action.
 
-Validation is inline and tied to fields (`aria-invalid`, `aria-describedby` to the hint and the error). A field shows its error after it was left, and every error shows after the first submit; the submit then puts focus on a summary whose entries move focus to their field. The form is `novalidate`, so no browser bubbles compete with it. Focus starts on the name field and returns to the opener on close. The dialog body scrolls while the footer (Cancel / Create) stays in view, and every grid collapses to one column on phones.
+## Post an event (`/events/new`, `event-create.ts`)
+
+A full page behind `permissionGuardTo('/events', 'events.create')`, with a back link to Events. Four numbered steps on the left, a sticky preview on the right (stacked under the form on narrow screens):
+
+1. **What are you planning?** radio cards of the comp categories found in the comp list, plus "Anything"; picking one narrows step 3. Icons are guessed from the category name (`categoryIcon`).
+2. **When and where?** Today / Tomorrow chips and a date input chip, then Mass and Start time chips, with a note stating the local timezone and the UTC equivalent. Below, the loot split location ("No loot split" by default); picking one reveals its required tab and sends `create_split`.
+3. **Who do you need?** Mine / Everyone toggle, a search box above six comps, comp radio cards ("40 players · 2 parties", parties = seats / 20), then the optional player cap with a − / + stepper.
+4. **Anything else?** name (proposed as "comp · category" until the member types one), notes, the Call to arms card with a switch, the Discord roles to ping as removable chips plus an "Add role" select, and switches for regear, alliance sync (only for a guild in an active alliance) and the VOD forum post (off by default).
+
+The preview shows the date/time and call-to-arms chips, the name, "comp · by me", "0 of N going" and an inert Sign up; under it sit Post event and a hint. Validation is inline and tied to fields (`aria-invalid`, `aria-describedby`); errors show once a field was left and all of them after the first submit, which focuses a summary whose entries focus their field. On success the page opens the new event. Date helpers live in `event-create-schedule.ts`.
 
 ## Interface
 
-- The list component manages paginated events, search/status filters, sorting, load state, and summary counts. Its counts sit in the summary band; search, status and the archived switch sit in the shared filter bar. The page owns those filters and mirrors them to the URL (with page, size and sort); the data table only reports paging and sorting. Search waits 300 ms after typing. The header keeps "New event" as the one primary action and puts Refresh in its menu.
+- The list component loads its view, the roster digests, and handles archive / unarchive / reopen; the posting page loads comps, islands, alliance context and Discord roles and posts `CreateEventRequest`.
 - The detail page uses the selected event, roster operations, compositions, linked battles, and realtime roster service.
 - `CompPartyGroup` describes party number/name, slots, and filled/total counts.
 
 ## Invariants
 
 - Event creation requires a nonblank title, positive composition ID, valid optional player cap, a date that is not in the past, valid combined date/time values, and mass time no later than start time. A correlated split also requires an island and tab.
-- The VOD forum post is opt-in: the dialog and the API both default it to off.
+- The VOD forum post is opt-in: the posting page and the API both default it to off.
 - Detail loads discard stale responses by generation and event ID. Roster mutations include the current `roster_version`.
 - Event actions use permission or ownership checks in the UI.
 
 ## Side Effects
 
-The list loads events and stats, creates and archives/restores events, shows toasts, and navigates to a created event. The detail page loads event/roster/composition data, connects realtime roster updates, and posts or deletes mutations.
+The list loads events and their roster snapshots and archives/restores/reopens events; the posting page creates an event and navigates to it. Both show toasts. The detail page loads event/roster/composition data, connects realtime roster updates, and posts or deletes mutations.
 
 ## Verification
 
