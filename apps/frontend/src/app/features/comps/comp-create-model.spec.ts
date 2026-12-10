@@ -120,4 +120,11 @@ describe('validateCompDraft', () => {
   it('needs a parent only for a variant', () => {
     expect(validateCompDraft({ ...valid, variant: true }, []).map((error) => error.field)).toEqual(['parent']);
   });
+
+  it('lets a plain composition start empty but not a variant', () => {
+    expect(validateCompDraft({ ...valid, buildCount: 0 }, [])).toEqual([]);
+    expect(
+      validateCompDraft({ ...valid, variant: true, parentId: 3, buildCount: 0 }, []).map((error) => error.field),
+    ).toEqual(['builds']);
+  });
 });

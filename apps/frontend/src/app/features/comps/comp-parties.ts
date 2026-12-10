@@ -104,6 +104,50 @@ export function groupPartySeats(party: CompPartyView): CompPartyBuildGroup[] {
   return [...groups.values()];
 }
 
+/** Seats of one role, for the role sections of the composition editor. */
+export interface CompRoleSeats {
+  readonly role: BuildRole;
+  readonly seats: readonly CompPartySeat[];
+}
+
+/**
+ * Groups seats into role sections in role-priority order.
+ *
+ * `always` lists roles that get a section even when they have no seat (the editor offers an
+ * "Add a Tank build" tile in each of them); other roles appear only when seated.
+ */
+export function seatsByRole(
+  seats: readonly CompPartySeat[],
+  always: readonly BuildRole[] = [],
+): CompRoleSeats[] {
+  const byRole = new Map<BuildRole, CompPartySeat[]>();
+  for (const seat of seats) {
+    const list = byRole.get(seat.role) ?? [];
+    list.push(seat);
+    byRole.set(seat.role, list);
+  }
+  const roles = new Set<BuildRole>([...always, ...byRole.keys()]);
+  return [...roles]
+    .sort((a, b) => (ROLE_PRIORITY[a] ?? 99) - (ROLE_PRIORITY[b] ?? 99))
+    .map((role) => ({ role, seats: byRole.get(role) ?? [] }));
+}
+
+/**
+ * The composition's builds with quantities not saved yet applied, so seats and parties follow a
+ * stepper at once. A pending quantity of zero or less drops the build.
+ */
+export function withPendingQuantities(
+  builds: readonly CompBuildEntry[],
+  pending: ReadonlyMap<number, number>,
+): CompBuildEntry[] {
+  return builds
+    .map((entry) => {
+      const quantity = pending.get(entry.build_id);
+      return quantity === undefined ? entry : { ...entry, quantity };
+    })
+    .filter((entry) => entry.quantity > 0);
+}
+
 /** The role mix of a party in role-priority order, e.g. tank 4, healer 5, dps 11. */
 export function partyRoleMix(party: CompPartyView): CompPartyRoleCount[] {
   const counts = new Map<BuildRole, number>();

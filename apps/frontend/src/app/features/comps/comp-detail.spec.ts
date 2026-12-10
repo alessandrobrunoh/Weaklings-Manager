@@ -98,7 +98,7 @@ interface PageApi {
   displayedQuantity: (entry: CompDetail['builds'][number]) => number;
   step: (entry: CompDetail['builds'][number], delta: number) => void;
   onMenu: (id: string) => void;
-  openAdd: () => void;
+  addSeat: (build: BuildSummary) => void;
   shareWithAlliance: () => Promise<void>;
   unshareWithAlliance: () => Promise<void>;
 }
@@ -214,18 +214,18 @@ describe('CompDetailPage', () => {
   });
 
   describe('summary and roster', () => {
-    it('leads with the name and the key numbers', async () => {
+    it('leads with the name and one pill per party', async () => {
       const fixture = TestBed.createComponent(CompDetailPage);
       await settle(fixture);
       const root = fixture.nativeElement as HTMLElement;
 
       expect(root.querySelector('h1')?.textContent?.trim()).toBe('Main ZvZ');
-      const stats = root.querySelector('dl')?.textContent ?? '';
-      expect(stats).toContain('25');
-      expect(stats).toContain('Last party: 5 of 20');
+      const pills = Array.from(root.querySelectorAll('.ce-party')).map((pill) =>
+        pill.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      expect(pills).toEqual(['All · 25', 'Party 1 · 20', 'Party 2 · 5']);
       // No battles recorded: never a 0% win rate.
-      expect(stats).not.toContain('0%');
-      expect(stats).toContain('No battles yet');
+      expect(root.textContent).toContain('No battles recorded for this composition yet.');
     });
 
     it('chunks the roster into 20-player parties', async () => {
@@ -238,83 +238,74 @@ describe('CompDetailPage', () => {
       expect(parties[1]?.seats).toHaveLength(5);
     });
 
-    it('offers exactly the roster, parties and analytics views', async () => {
-      const fixture = TestBed.createComponent(CompDetailPage);
-      await settle(fixture);
-
-      const tablist = (fixture.nativeElement as HTMLElement).querySelector('[role="tablist"]')!;
-      const labels = Array.from(tablist.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent?.trim());
-      expect(labels).toEqual(['Roster', 'Parties', 'Analytics']);
-    });
-
-    it('lists builds front line first and fetches no loadout until a row is opened', async () => {
+    it('lays seats out in role sections, front line first, and narrows them to one party', async () => {
       const fixture = TestBed.createComponent(CompDetailPage);
       await settle(fixture);
       const root = fixture.nativeElement as HTMLElement;
 
-      const names = Array.from(root.querySelectorAll('tbody .cd-build__name')).map((cell) =>
-        cell.textContent?.replace(/\s+/g, ' ').trim(),
-      );
-      expect(names).toEqual(['Great Hammer v1', 'Hallowfall v1']);
+      const labels = () =>
+        Array.from(root.querySelectorAll('.ce-role__label')).map((label) =>
+          label.textContent?.replace(/\s+/g, ' ').trim(),
+        );
+      expect(labels()).toEqual(['Tank · 10', 'Healer · 15']);
+      expect(root.querySelectorAll('.ce-slot')).toHaveLength(25);
       expect(apiGet).not.toHaveBeenCalledWith('api/comps/builds/1');
+
+      (Array.from(root.querySelectorAll<HTMLButtonElement>('.ce-party')).at(-1))!.click();
+      await settle(fixture);
+      expect(labels()).toEqual(['Healer · 5']);
     });
 
-    it('expands a row on demand, caches the loadout and collapses again', async () => {
-      const fixture = TestBed.createComponent(CompDetailPage);
-      await settle(fixture);
-      const root = fixture.nativeElement as HTMLElement;
+    it('opens a seat’s loadout on demand and caches it', async () => {
+      const restore = patchShowModal();
+      try {
+        const fixture = TestBed.createComponent(CompDetailPage);
+        await settle(fixture);
+        const root = fixture.nativeElement as HTMLElement;
 
-      const toggle = root.querySelector('.cd-toggle') as HTMLButtonElement;
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      toggle.click();
-      await settle(fixture);
+        root.querySelector<HTMLButtonElement>('.ce-slot__main')!.click();
+        await settle(fixture);
+        expect(root.textContent).toContain('Polehammer');
 
-      expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      const detail = root.querySelector(`#${toggle.getAttribute('aria-controls')}`) as HTMLElement;
-      expect(detail.textContent).toContain('Polehammer');
-      expect(detail.textContent).toContain('Swap weapon');
-
-      toggle.click();
-      await settle(fixture);
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      toggle.click();
-      await settle(fixture);
-      expect(apiGet.mock.calls.filter(([path]) => path === 'api/comps/builds/1')).toHaveLength(1);
-    });
-
-    it('says when a loadout could not be loaded instead of staying blank', async () => {
-      const fixture = TestBed.createComponent(CompDetailPage);
-      await settle(fixture);
-      const root = fixture.nativeElement as HTMLElement;
-
-      const toggles = root.querySelectorAll<HTMLButtonElement>('.cd-toggle');
-      toggles[1]!.click();
-      await settle(fixture);
-
-      const t = TestBed.inject(TranslateService);
-      const detail = root.querySelector(`#${toggles[1]!.getAttribute('aria-controls')}`) as HTMLElement;
-      expect(detail.textContent).toContain(t.t('loadout.unavailable'));
+        root.querySelectorAll<HTMLButtonElement>('.ce-slot__main')[1]!.click();
+        await settle(fixture);
+        expect(apiGet.mock.calls.filter(([path]) => path === 'api/comps/builds/1')).toHaveLength(1);
+      } finally {
+        restore();
+      }
     });
   });
 
   describe('editing', () => {
-    it('switches one Edit action into a Done action with steppers, a single hint and an Add build button', async () => {
+    it('switches one Edit action into a Done action with seat removal, add tiles and the build picker', async () => {
       const fixture = TestBed.createComponent(CompDetailPage);
       await settle(fixture);
       const root = fixture.nativeElement as HTMLElement;
 
-      expect(root.querySelector('[aria-label^="Increase quantity of"]')).toBeNull();
+      expect(root.querySelector('[aria-label="Remove one Great Hammer seat"]')).toBeNull();
       buttonByText(root, 'Edit')!.click();
       await settle(fixture);
 
       expect(buttonByText(root, 'Done')).toBeDefined();
       expect(buttonByText(root, 'Edit')).toBeUndefined();
-      expect(root.querySelector('[aria-label="Increase quantity of Great Hammer"]')).not.toBeNull();
-      expect(root.querySelector('[aria-label="Decrease quantity of Great Hammer"]')).not.toBeNull();
-      expect(root.querySelector('input[type="number"]')).toBeNull();
-      expect(root.textContent).toContain('Quantity changes save as you make them.');
-      expect(buttonByText(root, 'Add build')).toBeDefined();
-      expect(root.querySelector('[aria-label="Remove Great Hammer from the composition"]')).not.toBeNull();
+      expect(root.querySelector('[aria-label="Remove one Great Hammer seat"]')).not.toBeNull();
+      expect(buttonByText(root, 'Add a Tank build')).toBeDefined();
+      // Every main role gets a section in the editor, even without seats.
+      expect(buttonByText(root, 'Add a DPS build')).toBeDefined();
+      expect(root.querySelector('app-comp-build-picker')).not.toBeNull();
+    });
+
+    it('adds a seat to a build already in the composition instead of adding it again', async () => {
+      vi.useFakeTimers();
+      const fixture = TestBed.createComponent(CompDetailPage);
+      await settle(fixture);
+      const page = api(fixture);
+
+      page.addSeat(tank);
+      expect(page.displayedQuantity(comp.builds[1]!)).toBe(11);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(apiPatch).toHaveBeenCalledWith('api/comps/1/builds/1', { quantity: 11 });
+      expect(apiPost).not.toHaveBeenCalledWith('api/comps/1/builds', expect.anything());
     });
 
     it('hides every edit control from someone who cannot change the composition', async () => {
@@ -355,26 +346,22 @@ describe('CompDetailPage', () => {
       expect(page.displayedQuantity(entry)).toBe(1);
     });
 
-    it('opens the add-build dialog from the empty state', async () => {
-      const restore = patchShowModal();
-      try {
-        apiGet.mockImplementation((path: string) => {
-          if (path === `api/comps/${comp.id}`) return of({ ...comp, builds: [], total_quantity: 0, build_count: 0 });
-          if (path === `api/comps/${comp.id}/performance`) return of(null);
-          return of({ items: [], total_items: 0, total_pages: 1, current_page: 1, limit: 200 });
-        });
-        const fixture = TestBed.createComponent(CompDetailPage);
-        await settle(fixture);
-        const root = fixture.nativeElement as HTMLElement;
+    it('opens the editor with the build picker from the empty state', async () => {
+      apiGet.mockImplementation((path: string) => {
+        if (path === `api/comps/${comp.id}`) return of({ ...comp, builds: [], total_quantity: 0, build_count: 0 });
+        if (path === `api/comps/${comp.id}/performance`) return of(null);
+        return of({ items: [], total_items: 0, total_pages: 1, current_page: 1, limit: 200 });
+      });
+      const fixture = TestBed.createComponent(CompDetailPage);
+      await settle(fixture);
+      const root = fixture.nativeElement as HTMLElement;
 
-        expect(root.textContent).toContain('No builds yet.');
-        buttonByText(root, 'Add build')!.click();
-        await settle(fixture);
+      expect(root.textContent).toContain('No builds yet.');
+      buttonByText(root, 'Add builds')!.click();
+      await settle(fixture);
 
-        expect(root.querySelector('app-comp-add-build-dialog')).not.toBeNull();
-      } finally {
-        restore();
-      }
+      expect(root.querySelector('app-comp-build-picker')).not.toBeNull();
+      expect(buttonByText(root, 'Done')).toBeDefined();
     });
 
     it('requires a category when editing composition details and offers no uncategorized value', async () => {

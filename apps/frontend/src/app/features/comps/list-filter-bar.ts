@@ -64,15 +64,17 @@ export interface FilterCategory {
           </select>
         </label>
       }
-      <label class="filter-field">
-        <span class="filter-field__label">{{ t('common.category') }}</span>
-        <select class="select select--sm" [value]="categoryId() ?? ''" (change)="onCategory($event)">
-          <option value="">{{ t('comps.allCategories') }}</option>
-          @for (category of categories(); track category.id) {
-            <option [value]="category.id">{{ category.name }}</option>
-          }
-        </select>
-      </label>
+      @if (showCategory()) {
+        <label class="filter-field">
+          <span class="filter-field__label">{{ t('common.category') }}</span>
+          <select class="select select--sm" [value]="categoryId() ?? ''" (change)="onCategory($event)">
+            <option value="">{{ t('comps.allCategories') }}</option>
+            @for (category of categories(); track category.id) {
+              <option [value]="category.id">{{ category.name }}</option>
+            }
+          </select>
+        </label>
+      }
 
       <ng-content />
 
@@ -99,6 +101,8 @@ export class ListFilterBar {
   readonly scope = input<OwnershipScope>('mine');
   readonly categories = input<readonly FilterCategory[]>([]);
   readonly categoryId = input<number | null>(null);
+  /** Whether the category facet is offered; off when the page shows category pills instead. */
+  readonly showCategory = input(true);
   /** Whether the role facet is offered (builds yes, compositions no). */
   readonly showRole = input(false);
   readonly role = input<BuildRole | null>(null);

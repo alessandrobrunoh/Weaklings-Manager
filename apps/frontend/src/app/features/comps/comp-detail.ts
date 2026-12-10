@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
@@ -6,6 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import type {
   BuildDetail,
   BuildRole,
+  BuildSummary,
   CompBuildEntry,
   CompCategoryView,
   CompDetail,
@@ -24,13 +33,10 @@ import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
-import {
-  EntityHeader,
-  type EntityMenuItem,
-} from '../../shared/components/entity-header/entity-header';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { LoadoutView } from '../../shared/components/loadout-view/loadout-view';
+import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import {
   BUILD_ROLES,
@@ -40,25 +46,24 @@ import {
 } from '../../shared/components/role-tag/role-tag';
 import { VersionDiffList } from '../../shared/components/version-diff-list/version-diff-list';
 import { VersionSwitcher } from '../../shared/components/version-switcher/version-switcher';
-import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import {
   ownershipListParams,
   ownershipOptionLabel,
   type OwnershipScope,
 } from '../../shared/data/ownership-scope';
-import { CompAddBuildDialog, type CompBuildAddition } from './comp-add-build-dialog';
+import { CompBuildPicker } from './comp-build-picker';
 import { canChangeAuthored } from './comp-access';
+import { categoryTone } from './comp-card-model';
 import {
   COMP_PARTY_SIZE,
-  groupPartySeats,
-  partyRoleMix,
+  seatsByRole,
   simulateCompParties,
-  type CompPartyView,
+  withPendingQuantities,
+  type CompPartySeat,
 } from './comp-parties';
+import { COMP_PILL_STYLES, roleColorVar, roleIcon } from './comp-styles';
 import { diffCompVersions, type VersionDiffEntry } from './version-diff';
-
-type DetailTab = 'roster' | 'parties' | 'analytics';
 
 interface AllianceShareStatus {
   shared: boolean;
@@ -68,985 +73,828 @@ interface AllianceShareStatus {
   };
 }
 
+/** Which seats the board shows: every seat, or one simulated party. */
+type PartyFilter = 'all' | number;
+
+/** State of the last save while editing, for the header pill. */
+type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
+
 /** Longest composition name the lists lay out without truncating awkwardly. */
 const MAX_NAME_LENGTH = 80;
 
-/** How long a quantity stepper waits for more clicks before it saves. */
+/** How long a seat change waits for more clicks before it saves. */
 const QUANTITY_SAVE_DELAY_MS = 450;
 
+/** Roles the editor always offers a section (and an "Add a … build" tile) for. */
+const EDITOR_ROLES: readonly BuildRole[] = ['tank', 'healer', 'support', 'dps'];
+
 /**
- * Composition detail page.
+ * Composition page and editor (`/comps/:compId`).
  *
- * Leads with a summary header (key numbers, one primary action, an overflow menu) and then three
- * views of the same roster: a compact build list whose rows expand to the full loadout, the
- * parties the roster splits into, and the analysis (role balance, weapons, battle performance,
- * market price). Editing is one mode switched on by the header's Edit action: quantity steppers on
- * the roster, remove buttons, and a single "Add build" dialog.
+ * The header carries the category, version and save state, the name, one primary action (Edit,
+ * then Done) and an overflow menu. Below it, party pills pick which seats the board shows (every
+ * seat, or one simulated party of {@link COMP_PARTY_SIZE}), and the board lays the seats out in
+ * role sections. A seat opens the build's loadout. In edit mode every seat gets a remove button,
+ * each role section ends in an "Add a Tank build" tile, and the build picker sits beside the board;
+ * adding a build already in the composition adds one more seat. Seat changes save after a short
+ * pause and the header says when they are saved. Analytics (role balance, weapons, battles, market
+ * price) follow the board.
  *
- * Build loadouts are fetched lazily, the first time a build is expanded or inspected, and cached
- * for the lifetime of the page.
- *
- * @example
- * ```ts
- * routes.push({ path: 'comps/:compId', loadComponent: () => import('./comp-detail').then(m => m.CompDetailPage) });
- * ```
+ * Build loadouts are fetched lazily, the first time a seat is inspected, and cached for the
+ * lifetime of the page. Opening the page with `?edit=1` (after "Create & add builds") starts in
+ * edit mode for someone allowed to edit.
  */
 @Component({
   selector: 'app-comp-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    CompAddBuildDialog,
+    CompBuildPicker,
     Dialog,
     EmptyState,
-    EntityHeader,
     ErrorState,
     Icon,
     LoadoutView,
+    Menu,
     OwnershipScopeToggle,
     RoleTag,
     VersionDiffList,
     VersionSwitcher,
-    Tabs,
     WeaponIcon,
   ],
-  styles: `
-    :host {
-      display: block;
-      color: var(--color-text);
-    }
-    .cd-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-    }
-    .cd-muted {
-      color: var(--color-text-secondary);
-    }
-    .cd-mono {
-      font-family: var(--font-mono);
-    }
-    .cd-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      min-height: 1.375rem;
-      padding: 0 0.5rem;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-sm);
-      background: var(--color-surface-2);
-      color: var(--color-text-secondary);
-      font-size: 0.75rem;
-      font-weight: 500;
-      white-space: nowrap;
-    }
-    .cd-tag--state {
-      border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
-      background: var(--color-warning-container);
-      color: var(--color-warning);
-    }
-    .cd-badges {
-      display: inline-flex;
-      flex-wrap: wrap;
-      gap: 0.375rem;
-    }
-    .cd-badges:empty {
-      display: none;
-    }
-    .cd-meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.25rem 1rem;
-    }
-    .cd-meta a {
-      color: var(--color-text-secondary);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-    .cd-meta a:hover {
-      color: var(--color-text);
-    }
-
-    /* ---- summary band -------------------------------------------------- */
-    .cd-stats {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.875rem 1.5rem;
-      margin: 0;
-    }
-    @media (min-width: 40rem) {
-      .cd-stats {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+  styles: [
+    COMP_PILL_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 2rem;
+        color: var(--color-text);
       }
-    }
-    .cd-stat dt {
-      font-size: 0.75rem;
-      line-height: 1rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-stat dd {
-      margin: 0;
-    }
-    .cd-stat__value {
-      font-family: var(--font-mono);
-      font-size: 1.25rem;
-      font-weight: 500;
-      line-height: 1.75rem;
-      color: var(--color-text-heading);
-    }
-    .cd-stat__hint {
-      font-size: 0.75rem;
-      line-height: 1rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-roles {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem 1rem;
-      margin: 0.875rem 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .cd-roles li {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.375rem;
-    }
-    .cd-roles__n {
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      font-weight: 600;
-    }
-
-    /* ---- shared bits --------------------------------------------------- */
-    .cd-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem 1rem;
-      min-height: 2rem;
-    }
-    .cd-toolbar__note {
-      font-size: 0.8125rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-panel {
-      min-width: 0;
-      padding: 1rem;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-    }
-    .cd-panel__title {
-      margin: 0 0 0.75rem;
-      font-size: 0.9375rem;
-      font-weight: 600;
-      color: var(--color-text-heading);
-    }
-    .cd-panel__note {
-      margin: 0;
-      font-size: 0.875rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-link-btn {
-      padding: 0;
-      border: 0;
-      background: none;
-      color: var(--color-text-secondary);
-      font: inherit;
-      font-size: 0.8125rem;
-      text-decoration: underline;
-      text-underline-offset: 2px;
-      cursor: pointer;
-    }
-    .cd-link-btn:hover {
-      color: var(--color-text);
-    }
-    .cd-link-btn:focus-visible,
-    .cd-toggle:focus-visible,
-    .cd-line:focus-visible,
-    .cd-step:focus-visible,
-    .cd-icon-btn:focus-visible {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 2px;
-    }
-
-    /* ---- roster table -------------------------------------------------- */
-    .cd-roster {
-      container-type: inline-size;
-      container-name: roster;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-    }
-    .cd-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .cd-table th {
-      padding: 0.5rem 0.75rem;
-      border-bottom: 1px solid var(--color-border);
-      font-size: 0.75rem;
-      font-weight: 500;
-      text-align: start;
-      color: var(--color-text-secondary);
-    }
-    .cd-table td {
-      padding: 0.375rem 0.75rem;
-      border-top: 1px solid var(--color-border);
-      vertical-align: middle;
-    }
-    .cd-table tbody tr:first-child td {
-      border-top: 0;
-    }
-    .cd-num {
-      text-align: end;
-      white-space: nowrap;
-    }
-    .cd-table th.cd-num {
-      text-align: end;
-    }
-    .cd-tr--open > td {
-      background: var(--color-surface-2);
-    }
-    .cd-tr--detail > td {
-      padding: 0.25rem 0.75rem 1rem 4.375rem;
-      background: var(--color-surface-2);
-      border-top: 0;
-    }
-    .cd-toggle {
-      display: flex;
-      align-items: center;
-      gap: 0.625rem;
-      width: 100%;
-      min-height: 2.75rem;
-      padding: 0;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: none;
-      color: inherit;
-      font: inherit;
-      text-align: start;
-      cursor: pointer;
-    }
-    .cd-chevron {
-      display: inline-flex;
-      flex: 0 0 auto;
-      color: var(--color-text-secondary);
-    }
-    .cd-build {
-      min-width: 0;
-    }
-    .cd-build__name {
-      display: block;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 1.25rem;
-      overflow-wrap: anywhere;
-    }
-    .cd-build__version {
-      margin-inline-start: 0.375rem;
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      font-weight: 400;
-      color: var(--color-text-secondary);
-    }
-    .cd-build__sub {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.125rem 0.5rem;
-      font-size: 0.75rem;
-      line-height: 1.125rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-role-inline {
-      display: none;
-    }
-    .cd-qty {
-      font-family: var(--font-mono);
-      font-size: 0.875rem;
-      font-weight: 600;
-    }
-    .cd-actions {
-      display: inline-flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 0.25rem;
-    }
-    .cd-icon-btn {
-      display: inline-grid;
-      place-items: center;
-      width: 2rem;
-      height: 2rem;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: none;
-      color: var(--color-text-secondary);
-      cursor: pointer;
-    }
-    .cd-icon-btn:hover:not(:disabled) {
-      background: var(--color-surface-hover);
-      color: var(--color-text);
-    }
-    .cd-icon-btn--danger:hover:not(:disabled) {
-      color: var(--color-error);
-    }
-    .cd-icon-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .cd-stepper {
-      display: inline-flex;
-      align-items: center;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-    }
-    .cd-step {
-      width: 2rem;
-      height: 2rem;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: none;
-      color: var(--color-text);
-      font-size: 1.125rem;
-      line-height: 1;
-      cursor: pointer;
-    }
-    .cd-step:hover:not(:disabled) {
-      background: var(--color-surface-hover);
-    }
-    .cd-step:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .cd-step__value {
-      min-width: 2rem;
-      text-align: center;
-      font-family: var(--font-mono);
-      font-size: 0.875rem;
-      font-weight: 600;
-    }
-    @container roster (max-width: 38rem) {
-      .cd-col--role {
-        display: none;
+      .ce-muted {
+        color: var(--color-text-secondary);
       }
-      .cd-role-inline {
+      .ce-mono {
+        font-family: var(--font-mono);
+      }
+      .ce-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      /* ---- header ------------------------------------------------------ */
+      .ce-back {
         display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        align-self: flex-start;
+        color: var(--color-text-secondary);
+        font-size: 0.9375rem;
+        font-weight: 500;
+        text-decoration: none;
       }
-      .cd-tr--detail > td {
-        padding-inline-start: 0.75rem;
+      .ce-back:hover {
+        color: var(--color-text);
       }
-    }
+      .ce-back:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+        border-radius: var(--radius-sm);
+      }
+      .ce-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 1.25rem;
+        margin-top: -0.75rem;
+      }
+      .ce-head__main {
+        display: flex;
+        flex: 1 1 22rem;
+        flex-direction: column;
+        gap: 0.625rem;
+        min-width: 0;
+      }
+      .ce-tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.625rem;
+      }
+      .ce-title {
+        margin: 0;
+        font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
+        font-weight: 800;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+        color: var(--color-text-heading, var(--color-text));
+        overflow-wrap: anywhere;
+      }
+      .ce-desc {
+        margin: 0;
+        max-width: 48rem;
+        font-size: 1rem;
+        font-weight: 500;
+        color: var(--color-text-secondary);
+      }
+      .ce-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.875rem;
+        margin: 0;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--color-text-muted);
+      }
+      .ce-meta a {
+        color: var(--color-text-secondary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .ce-meta a:hover {
+        color: var(--color-text);
+      }
+      .ce-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.625rem;
+      }
 
-    /* ---- parties ------------------------------------------------------- */
-    .cd-parties {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-      gap: 1rem;
-      align-items: start;
-    }
-    .cd-party__head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.25rem 0.75rem;
-    }
-    .cd-party__title {
-      margin: 0;
-      font-size: 0.9375rem;
-      font-weight: 600;
-      color: var(--color-text-heading);
-    }
-    .cd-party__count {
-      font-size: 0.8125rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-party__mix {
-      margin: 0.25rem 0 0.5rem;
-      font-size: 0.8125rem;
-      color: var(--color-text-secondary);
-    }
-    .cd-lines {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .cd-lines li + li {
-      border-top: 1px solid var(--color-border);
-    }
-    .cd-line {
-      display: flex;
-      align-items: center;
-      gap: 0.625rem;
-      width: 100%;
-      min-height: 2.75rem;
-      padding: 0.25rem 0.25rem;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: none;
-      color: inherit;
-      font: inherit;
-      text-align: start;
-      cursor: pointer;
-    }
-    .cd-line:hover {
-      background: var(--color-surface-hover);
-    }
-    .cd-line__name {
-      flex: 1 1 auto;
-      min-width: 0;
-      font-size: 0.875rem;
-      font-weight: 500;
-      overflow-wrap: anywhere;
-    }
-    .cd-line__qty {
-      flex: 0 0 auto;
-      min-width: 2rem;
-      text-align: end;
-      font-family: var(--font-mono);
-      font-size: 0.875rem;
-      font-weight: 600;
-    }
+      /* ---- party pills ------------------------------------------------- */
+      .ce-parties {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.625rem;
+      }
+      .ce-party {
+        min-height: 2.5rem;
+        padding: 0.5rem 1.125rem;
+        border: 1px solid transparent;
+        border-radius: var(--radius-buttons, 0.75rem);
+        background: var(--color-surface);
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .ce-party:hover {
+        color: var(--color-text);
+      }
+      .ce-party[aria-pressed='true'] {
+        border-color: var(--color-text-muted);
+        background: var(--color-surface-2);
+        color: var(--color-text);
+      }
+      .ce-party:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
 
-    /* ---- analytics ----------------------------------------------------- */
-    .cd-analytics {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-      gap: 1rem;
-      align-items: start;
-    }
-    .cd-balance {
-      display: grid;
-      grid-template-columns: auto minmax(3rem, 1fr) auto;
-      align-items: center;
-      gap: 0.5rem 0.75rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .cd-balance li {
-      display: contents;
-    }
-    .cd-bar {
-      height: 0.5rem;
-      border-radius: var(--radius-sm);
-      background: var(--color-surface-2);
-      overflow: hidden;
-    }
-    .cd-bar > span {
-      display: block;
-      height: 100%;
-      background: var(--color-text-muted);
-    }
-    .cd-balance__value {
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      text-align: end;
-      white-space: nowrap;
-    }
-    .cd-kv {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-      gap: 0.75rem 1rem;
-      margin: 0 0 1rem;
-    }
-    .cd-weapons {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .cd-weapons li {
-      display: flex;
-      align-items: center;
-      gap: 0.625rem;
-      min-height: 2.5rem;
-    }
-    .cd-weapons li + li {
-      border-top: 1px solid var(--color-border);
-    }
-    .cd-data {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.8125rem;
-    }
-    .cd-data th,
-    .cd-data td {
-      padding: 0.375rem 0.5rem;
-      border-top: 1px solid var(--color-border);
-      text-align: start;
-    }
-    .cd-data thead th {
-      border-top: 0;
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--color-text-secondary);
-    }
-    .cd-data .cd-num {
-      text-align: end;
-    }
-    .cd-outcome {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-    }
-    .cd-outcome--ahead {
-      color: var(--color-success);
-    }
-    .cd-outcome--behind {
-      color: var(--color-error);
-    }
-    .cd-table-scroll {
-      overflow-x: auto;
-    }
+      /* ---- board ------------------------------------------------------- */
+      .ce-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.75rem;
+        align-items: start;
+      }
+      @media (min-width: 64rem) {
+        .ce-body--editing {
+          grid-template-columns: minmax(0, 1fr) 21.25rem;
+        }
+      }
+      .ce-board {
+        display: flex;
+        flex-direction: column;
+        gap: 1.375rem;
+        min-width: 0;
+        padding: 1.5rem;
+        border-radius: var(--radius-2xl, 1.25rem);
+        background: var(--color-surface);
+      }
+      @media (max-width: 40rem) {
+        .ce-board {
+          padding: 1rem;
+        }
+      }
+      .ce-role {
+        display: flex;
+        flex-direction: column;
+        gap: 0.625rem;
+      }
+      .ce-role__label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+        color: var(--ce-role, var(--color-text-secondary));
+        font-size: 0.8125rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .ce-slots {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+        gap: 0.625rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .ce-slot {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-height: 4rem;
+        padding-inline-end: 0.5rem;
+        border-radius: var(--radius-xl, 0.875rem);
+        background: var(--color-surface-2);
+      }
+      .ce-slot__main {
+        display: flex;
+        flex: 1 1 auto;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 0;
+        min-height: 4rem;
+        padding: 0 0.25rem 0 0.75rem;
+        border: 0;
+        border-radius: var(--radius-xl, 0.875rem);
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+      }
+      .ce-slot__main:focus-visible,
+      .ce-slot__remove:focus-visible,
+      .ce-slot--add:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+      .ce-slot:hover {
+        background: var(--color-surface-hover, var(--color-surface-2));
+      }
+      .ce-slot app-weapon-icon {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: var(--radius-sm, 0.5rem);
+      }
+      .ce-slot__text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 0.125rem;
+        min-width: 0;
+      }
+      .ce-slot__name {
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.3;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ce-slot__sub {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--color-text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ce-slot__remove {
+        display: inline-grid;
+        flex: 0 0 auto;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border: 0;
+        border-radius: var(--radius-sm, 0.5rem);
+        background: none;
+        color: var(--color-text-muted);
+        cursor: pointer;
+      }
+      .ce-slot__remove:hover:not(:disabled) {
+        background: var(--color-surface);
+        color: var(--color-error);
+      }
+      .ce-slot__remove:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .ce-slot--add {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 4rem;
+        border: 1px dashed var(--color-border);
+        border-radius: var(--radius-xl, 0.875rem);
+        background: transparent;
+        color: var(--color-text-muted);
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .ce-slot--add:hover,
+      .ce-slot--add[aria-pressed='true'] {
+        border-color: var(--ce-role, var(--color-text-muted));
+        color: var(--color-text);
+      }
+      .ce-picker {
+        min-width: 0;
+        padding: 1.5rem;
+        border: 1px solid color-mix(in oklab, var(--color-primary) 33%, transparent);
+        border-radius: var(--radius-2xl, 1.25rem);
+        background: var(--color-surface);
+      }
+      @media (min-width: 64rem) {
+        .ce-picker {
+          position: sticky;
+          top: 1.5rem;
+        }
+      }
 
-    /* ---- skeleton ------------------------------------------------------ */
-    .cd-skel__bar,
-    .cd-skel__cell,
-    .cd-skel__row {
-      border-radius: var(--radius-sm);
-      background: var(--color-surface-2);
-    }
-    .cd-skel__bar--title {
-      width: min(18rem, 70%);
-      height: 1.75rem;
-    }
-    .cd-skel__bar--meta {
-      width: min(26rem, 90%);
-      height: 1rem;
-      margin-block-start: 0.625rem;
-    }
-    .cd-skel__stats {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
-      margin-block: 1.25rem;
-    }
-    @media (min-width: 40rem) {
-      .cd-skel__stats {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+      /* ---- analytics --------------------------------------------------- */
+      .ce-section-title {
+        margin: 0;
+        font-size: 1.375rem;
+        font-weight: 700;
+        color: var(--color-text-heading, var(--color-text));
       }
-    }
-    .cd-skel__cell {
-      height: 3.25rem;
-    }
-    .cd-skel__row {
-      height: 2.75rem;
-      margin-block-start: 0.5rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .cd-skel__bar,
-      .cd-skel__cell,
-      .cd-skel__row {
-        animation: cd-pulse 1.4s ease-in-out infinite;
+      .ce-analytics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+        gap: 1.25rem;
+        align-items: start;
       }
-    }
-    @keyframes cd-pulse {
-      50% {
-        opacity: 0.5;
+      .ce-panel {
+        min-width: 0;
+        padding: 1.5rem;
+        border-radius: var(--radius-2xl, 1.25rem);
+        background: var(--color-surface);
       }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .cd-chevron {
-        transition: none;
+      .ce-panel__title {
+        margin: 0 0 1rem;
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--color-text-heading, var(--color-text));
       }
-    }
-  `,
+      .ce-panel__note {
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--color-text-secondary);
+      }
+      .ce-balance {
+        display: grid;
+        grid-template-columns: auto minmax(3rem, 1fr) auto;
+        align-items: center;
+        gap: 0.625rem 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .ce-balance li {
+        display: contents;
+      }
+      .ce-balance__role {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        color: var(--ce-role);
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .ce-bar {
+        height: 0.375rem;
+        border-radius: 2px;
+        background: var(--color-surface-2);
+        overflow: hidden;
+      }
+      .ce-bar > span {
+        display: block;
+        height: 100%;
+        background: var(--ce-role, var(--color-text-muted));
+      }
+      .ce-balance__value {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        text-align: end;
+        white-space: nowrap;
+        color: var(--color-text-secondary);
+      }
+      .ce-weapons {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .ce-weapons li {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 2.75rem;
+      }
+      .ce-weapons li + li {
+        border-top: 1px solid var(--color-border);
+      }
+      .ce-kv {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+        gap: 0.875rem 1rem;
+        margin: 0 0 1rem;
+      }
+      .ce-stat dt {
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-text-muted);
+      }
+      .ce-stat dd {
+        margin: 0;
+      }
+      .ce-stat__value {
+        font-size: 1.375rem;
+        font-weight: 700;
+        line-height: 1.75rem;
+        color: var(--color-text-heading, var(--color-text));
+      }
+      .ce-stat__hint {
+        font-size: 0.75rem;
+        color: var(--color-text-secondary);
+      }
+      .ce-data {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+      .ce-data th,
+      .ce-data td {
+        padding: 0.5rem;
+        border-top: 1px solid var(--color-border);
+        text-align: start;
+      }
+      .ce-data thead th {
+        border-top: 0;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--color-text-muted);
+      }
+      .ce-num,
+      .ce-data .ce-num {
+        text-align: end;
+        white-space: nowrap;
+      }
+      .ce-table-scroll {
+        overflow-x: auto;
+      }
+      .ce-outcome {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .ce-outcome--ahead {
+        color: var(--color-success);
+      }
+      .ce-outcome--behind {
+        color: var(--color-error);
+      }
+      .ce-panel__head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      /* ---- skeleton ---------------------------------------------------- */
+      .ce-skel {
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+      }
+      .ce-skel--title {
+        width: min(22rem, 70%);
+        height: 2.5rem;
+      }
+      .ce-skel--pills {
+        width: min(16rem, 50%);
+        height: 2.5rem;
+        margin-top: 1.5rem;
+      }
+      .ce-skel--board {
+        height: 22rem;
+        margin-top: 1.5rem;
+        border-radius: var(--radius-2xl, 1.25rem);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .ce-skel {
+          animation: ce-pulse 1.4s ease-in-out infinite;
+        }
+      }
+      @keyframes ce-pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+    `,
+  ],
   template: `
+    <a class="ce-back" routerLink="/comps">
+      <app-icon name="chevron-left" size="1rem" />
+      {{ t('comps.title') }}
+    </a>
+
     @if (loading()) {
       <div role="status" aria-busy="true">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div aria-hidden="true">
-          <div class="cd-skel__bar cd-skel__bar--title"></div>
-          <div class="cd-skel__bar cd-skel__bar--meta"></div>
-          <div class="cd-skel__stats">
-            <div class="cd-skel__cell"></div>
-            <div class="cd-skel__cell"></div>
-            <div class="cd-skel__cell"></div>
-            <div class="cd-skel__cell"></div>
-          </div>
-          <div class="cd-skel__row"></div>
-          <div class="cd-skel__row"></div>
-          <div class="cd-skel__row"></div>
-          <div class="cd-skel__row"></div>
-          <div class="cd-skel__row"></div>
+          <div class="ce-skel ce-skel--title"></div>
+          <div class="ce-skel ce-skel--pills"></div>
+          <div class="ce-skel ce-skel--board"></div>
         </div>
       </div>
     } @else if (comp(); as current) {
-      <app-entity-header
-        [title]="current.name"
-        [description]="current.description"
-        [menuItems]="menuItems()"
-        [menuLabel]="t('entityHeader.moreActions')"
-        (menuSelect)="onMenu($event)"
-      >
-        <span entityBadges class="cd-badges">
-          @if (current.archived_at) {
-            <span class="cd-tag cd-tag--state">{{ t('comps.archived') }}</span>
+      <header class="ce-head">
+        <div class="ce-head__main">
+          <div class="ce-tags">
+            <span class="cp-pill" [attr.data-tone]="tone()">{{ current.category_name || t('comps.noCategory') }}</span>
+            @if ((current.versions ?? []).length > 1) {
+              <app-version-switcher
+                [versions]="current.versions ?? []"
+                [currentId]="current.id"
+                [busy]="saving()"
+                [label]="t('comps.version')"
+                [compact]="true"
+                (select)="openVersion($event)"
+              />
+            } @else {
+              <span class="cp-pill">v{{ current.version }}</span>
+            }
+            @if (current.archived_at) {
+              <span class="cp-pill" data-tone="warning">{{ t('comps.archived') }}</span>
+            }
+            @if (isGuildTenant() && shareStatus()?.shared) {
+              <span class="cp-pill" data-tone="info">{{ t('comps.sharedWithAlliance') }}</span>
+            }
+            @if (editing()) {
+              <span class="cp-pill" role="status" [attr.data-tone]="saveTone()">
+                @switch (saveState()) {
+                  @case ('saving') {
+                    <app-icon name="loader" size="0.875rem" />
+                    {{ t('compEditor.save.saving') }}
+                  }
+                  @case ('failed') {
+                    <app-icon name="alert" size="0.875rem" />
+                    {{ t('compEditor.save.failed') }}
+                  }
+                  @case ('saved') {
+                    <app-icon name="check" size="0.875rem" />
+                    {{ t('compEditor.save.saved') }}
+                  }
+                  @default {
+                    <app-icon name="edit" size="0.875rem" />
+                    {{ t('compEditor.save.editing') }}
+                  }
+                }
+              </span>
+            }
+          </div>
+          <h1 class="ce-title">{{ current.name }}</h1>
+          @if (current.description) {
+            <p class="ce-desc">{{ current.description }}</p>
           }
-          @if (isGuildTenant() && shareStatus()?.shared) {
-            <span class="cd-tag">{{ t('comps.sharedWithAlliance') }}</span>
-          }
-        </span>
-
-        <div entityMeta class="cd-meta">
-          @if ((current.versions ?? []).length > 1) {
-            <app-version-switcher
-              [versions]="current.versions ?? []"
-              [currentId]="current.id"
-              [busy]="saving()"
-              [label]="t('comps.version')"
-              [compact]="true"
-              (select)="openVersion($event)"
-            />
-          } @else {
-            <span class="cd-mono">v{{ current.version }}</span>
-          }
-          <span>{{ current.category_name || t('comps.noCategory') }}</span>
-          <span>{{ t('compDetail.byAuthor', { name: current.created_by_username }) }}</span>
-          <span>{{ t('compDetail.createdOn', { date: formatDate(current.created_at) }) }}</span>
-          @if (parentComp(); as parent) {
-            <a [routerLink]="['/comps', parent.id]">{{ t('compDetail.variantOf', { name: parent.name }) }}</a>
-          }
+          <p class="ce-meta">
+            <span>{{ t('compDetail.byAuthor', { name: current.created_by_username }) }}</span>
+            <span>{{ t('compDetail.createdOn', { date: formatDate(current.created_at) }) }}</span>
+            @if (parentComp(); as parent) {
+              <a [routerLink]="['/comps', parent.id]">{{ t('compDetail.variantOf', { name: parent.name }) }}</a>
+            }
+          </p>
         </div>
 
-        @if (canManage()) {
-          <button
-            entityPrimary
-            type="button"
-            class="btn btn--primary"
-            [disabled]="saving()"
-            (click)="toggleEdit()"
-          >
-            <app-icon [name]="editing() ? 'check' : 'edit'" size="1rem" />
-            {{ editing() ? t('compDetail.action.done') : t('compDetail.action.edit') }}
-          </button>
+        <div class="ce-actions">
+          @if (canManage()) {
+            <button type="button" class="btn btn--primary" [disabled]="saving() && !editing()" (click)="toggleEdit()">
+              <app-icon [name]="editing() ? 'check' : 'edit'" size="1rem" />
+              {{ editing() ? t('compDetail.action.done') : t('compDetail.action.edit') }}
+            </button>
+          }
+          @if (menuItems().length > 0) {
+            <app-menu
+              appearance="outline"
+              [items]="menuItems()"
+              [label]="t('entityHeader.moreActions')"
+              (itemSelect)="onMenu($event)"
+            />
+          }
+        </div>
+      </header>
+
+      @if (displayedBuilds().length === 0 && !editing()) {
+        <app-empty-state
+          icon="users"
+          [message]="t('comps.noBuilds')"
+          [hint]="canManage() ? t('compDetail.empty.hint') : undefined"
+        >
+          @if (canManage()) {
+            <button type="button" class="btn btn--primary btn--sm" (click)="startAdding()">
+              <app-icon name="plus" size="0.875rem" />
+              {{ t('compEditor.empty.action') }}
+            </button>
+          }
+        </app-empty-state>
+      } @else {
+        @if (parties().length > 0) {
+          <div class="ce-parties" role="group" [attr.aria-label]="t('compEditor.parties.label')">
+            @if (parties().length > 1) {
+              <button
+                type="button"
+                class="ce-party"
+                [attr.aria-pressed]="activeParty() === 'all'"
+                (click)="partyFilter.set('all')"
+              >
+                {{ t('compEditor.parties.all', { count: seatTotal() }) }}
+              </button>
+            }
+            @for (party of parties(); track party.partyNumber) {
+              <button
+                type="button"
+                class="ce-party"
+                [attr.aria-pressed]="activeParty() === party.partyNumber"
+                (click)="partyFilter.set(party.partyNumber)"
+              >
+                {{ t('compEditor.parties.party', { number: party.partyNumber, count: party.seats.length }) }}
+              </button>
+            }
+          </div>
         }
 
-        <div entitySummary>
-          <dl class="cd-stats">
-            <div class="cd-stat">
-              <dt>{{ t('compDetail.stat.players') }}</dt>
-              <dd class="cd-stat__value">{{ current.total_quantity }}</dd>
-            </div>
-            <div class="cd-stat">
-              <dt>{{ t('compDetail.stat.parties') }}</dt>
-              <dd class="cd-stat__value">{{ parties().length }}</dd>
-              @if (lastPartyShort(); as last) {
-                <dd class="cd-stat__hint">{{ t('compDetail.stat.lastParty', { count: last, size: partySize }) }}</dd>
-              }
-            </div>
-            <div class="cd-stat">
-              <dt>{{ t('compDetail.stat.builds') }}</dt>
-              <dd class="cd-stat__value">{{ current.builds.length }}</dd>
-              <dd class="cd-stat__hint">{{ t('compDetail.stat.weapons', { count: weapons().length }) }}</dd>
-            </div>
-            <div class="cd-stat">
-              <dt>{{ t('comps.winrate') }}</dt>
-              <dd class="cd-stat__value">{{ winRateText() }}</dd>
-              <dd class="cd-stat__hint">{{ winRateHint() }}</dd>
-            </div>
-          </dl>
-          @if (roleDistribution().length > 0) {
-            <ul class="cd-roles" [attr.aria-label]="t('compDetail.roleBreakdown')">
-              @for (dist of roleDistribution(); track dist.role) {
-                <li>
-                  <app-role-tag [role]="dist.role" />
-                  <span class="cd-roles__n">{{ dist.quantity }}</span>
-                </li>
-              }
-            </ul>
-          }
-        </div>
-      </app-entity-header>
-
-      <div class="cd-stack">
-        <app-tabs [options]="tabOptions()" [active]="tab()" (activeChange)="onTabChange($event)" />
-
-        <!-- ================= ROSTER ================= -->
-        @if (tab() === 'roster') {
-          <section class="cd-stack" [attr.aria-label]="t('compDetail.tab.roster')">
-            @if (current.builds.length === 0) {
-              <app-empty-state
-                icon="package"
-                [message]="t('comps.noBuilds')"
-                [hint]="canManage() ? t('compDetail.empty.hint') : undefined"
-              >
-                @if (canManage()) {
-                  <button type="button" class="btn btn--primary btn--sm" (click)="openAdd()">
-                    <app-icon name="plus" size="0.875rem" />
-                    {{ t('comps.addBuild') }}
-                  </button>
-                }
-              </app-empty-state>
-            } @else {
-              <div class="cd-toolbar">
-                @if (editing()) {
-                  <span class="cd-toolbar__note" role="status">{{ t('compDetail.edit.hint') }}</span>
-                  <button type="button" class="btn btn--outline btn--sm" [disabled]="saving()" (click)="openAdd()">
-                    <app-icon name="plus" size="0.875rem" />
-                    {{ t('comps.addBuild') }}
-                  </button>
-                } @else {
-                  <span class="cd-toolbar__note">{{ t('compDetail.roster.hint') }}</span>
-                  <button type="button" class="cd-link-btn" (click)="toggleAll()">
-                    {{ allOpen() ? t('comps.collapseAll') : t('comps.expandAll') }}
-                  </button>
-                }
-              </div>
-
-              <div class="cd-roster">
-                <table class="cd-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{{ t('compDetail.col.build') }}</th>
-                      <th scope="col" class="cd-col--role">{{ t('common.role') }}</th>
-                      <th scope="col" class="cd-num">{{ t('compDetail.col.players') }}</th>
-                      <th scope="col"><span class="sr-only">{{ t('common.actions') }}</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (entry of rosterEntries(); track entry.build_id) {
-                      <tr class="cd-tr" [class.cd-tr--open]="isOpen(entry.build_id)">
-                        <td>
-                          <button
-                            type="button"
-                            class="cd-toggle"
-                            [attr.aria-expanded]="isOpen(entry.build_id)"
-                            [attr.aria-controls]="'cd-detail-' + entry.build_id"
-                            (click)="toggleBuild(entry.build_id)"
-                          >
-                            <span class="cd-chevron" aria-hidden="true">
-                              <app-icon [name]="isOpen(entry.build_id) ? 'chevron-down' : 'chevron-right'" size="1rem" />
-                            </span>
-                            <app-weapon-icon [weaponKey]="entry.build.weapon_key" [fallback]="glyph(entry.build.role)" />
-                            <span class="cd-build">
-                              <span class="cd-build__name">
-                                {{ entry.build.name }}
-                                <span class="cd-build__version">v{{ entry.build.version }}</span>
-                              </span>
-                              <span class="cd-build__sub">
-                                <app-role-tag class="cd-role-inline" [role]="entry.build.role" />
-                                <span>{{ entry.build.weapon_name || t('comps.noWeapon') }}</span>
-                              </span>
-                            </span>
-                          </button>
-                        </td>
-                        <td class="cd-col--role"><app-role-tag [role]="entry.build.role" /></td>
-                        <td class="cd-num">
-                          @if (editing()) {
-                            <span class="cd-stepper" role="group" [attr.aria-label]="t('compDetail.quantity.of', { name: entry.build.name })">
-                              <button
-                                type="button"
-                                class="cd-step"
-                                [disabled]="saving() || displayedQuantity(entry) <= 1"
-                                [attr.aria-label]="t('compDetail.quantity.decreaseNamed', { name: entry.build.name })"
-                                (click)="step(entry, -1)"
-                              >
-                                −
-                              </button>
-                              <output class="cd-step__value" aria-live="polite">{{ displayedQuantity(entry) }}</output>
-                              <button
-                                type="button"
-                                class="cd-step"
-                                [disabled]="saving()"
-                                [attr.aria-label]="t('compDetail.quantity.increaseNamed', { name: entry.build.name })"
-                                (click)="step(entry, 1)"
-                              >
-                                +
-                              </button>
-                            </span>
-                          } @else {
-                            <span class="cd-qty">×{{ entry.quantity }}</span>
-                          }
-                        </td>
-                        <td class="cd-num">
-                          <span class="cd-actions">
-                            <a
-                              class="cd-icon-btn"
-                              [routerLink]="['/builds', entry.build_id]"
-                              [attr.aria-label]="t('comps.openNamedBuild', { name: entry.build.name })"
-                              [title]="t('comps.openBuild')"
-                            >
-                              <app-icon name="arrow-right" size="1rem" />
-                            </a>
-                            @if (editing()) {
-                              <button
-                                type="button"
-                                class="cd-icon-btn cd-icon-btn--danger"
-                                [disabled]="saving()"
-                                [attr.aria-label]="t('compDetail.remove', { name: entry.build.name })"
-                                [title]="t('compDetail.removeShort')"
-                                (click)="removeBuild(entry.build_id)"
-                              >
-                                <app-icon name="close" size="1rem" />
-                              </button>
-                            }
+        <div class="ce-body" [class.ce-body--editing]="editing()">
+          <section class="ce-board" [attr.aria-label]="t('compEditor.seats')">
+            @for (section of roleSections(); track section.role) {
+              <div class="ce-role" [style.--ce-role]="roleColor(section.role)">
+                <h2 class="ce-role__label">
+                  <app-icon [name]="icon(section.role)" size="0.875rem" />
+                  {{ t(roleKey(section.role)) }} · {{ section.seats.length }}
+                </h2>
+                <ul class="ce-slots">
+                  @for (seat of section.seats; track seat.globalIndex) {
+                    <li class="ce-slot">
+                      <button
+                        type="button"
+                        class="ce-slot__main"
+                        [attr.aria-label]="t('comps.inspectBuild', { name: seat.build.name })"
+                        (click)="inspect(seat.buildId)"
+                      >
+                        <app-weapon-icon [weaponKey]="seat.build.weapon_key" [fallback]="glyph(seat.role)" />
+                        <span class="ce-slot__text">
+                          <span class="ce-slot__name">{{ seat.build.name }}</span>
+                          <span class="ce-slot__sub">
+                            v{{ seat.build.version }} · {{ seat.build.weapon_name || t('comps.noWeapon') }}
                           </span>
-                        </td>
-                      </tr>
-                      @if (isOpen(entry.build_id)) {
-                        <tr class="cd-tr--detail" [id]="'cd-detail-' + entry.build_id">
-                          <td colspan="4">
-                            <app-loadout-view
-                              [items]="buildDetails().get(entry.build_id)?.items"
-                              [loading]="isBuildLoading(entry.build_id)"
-                              [unavailable]="isBuildFailed(entry.build_id)"
-                            />
-                          </td>
-                        </tr>
+                        </span>
+                      </button>
+                      @if (editing()) {
+                        <button
+                          type="button"
+                          class="ce-slot__remove"
+                          [disabled]="saving()"
+                          [attr.aria-label]="t('compEditor.removeSeat', { name: seat.build.name })"
+                          [title]="t('compDetail.removeShort')"
+                          (click)="removeSeat(seat)"
+                        >
+                          <app-icon name="close" size="1rem" />
+                        </button>
                       }
-                    }
-                  </tbody>
-                </table>
+                    </li>
+                  }
+                  @if (editing()) {
+                    <li>
+                      <button
+                        type="button"
+                        class="ce-slot--add"
+                        [attr.aria-pressed]="pickerRole() === section.role"
+                        (click)="choosePickerRole(section.role)"
+                      >
+                        <app-icon name="plus" size="1rem" />
+                        {{ t('compEditor.addSeatRole', { role: t(roleKey(section.role)) }) }}
+                      </button>
+                    </li>
+                  }
+                </ul>
               </div>
             }
           </section>
-        }
 
-        <!-- ================= PARTIES ================= -->
-        @if (tab() === 'parties') {
-          @if (parties().length === 0) {
-            <app-empty-state icon="package" [message]="t('comps.noBuilds')" />
-          } @else {
-            <div class="cd-parties">
-              @for (party of parties(); track party.partyNumber) {
-                <section class="cd-panel" [attr.aria-labelledby]="'cd-party-' + party.partyNumber">
-                  <header class="cd-party__head">
-                    <h2 class="cd-party__title" [id]="'cd-party-' + party.partyNumber">
-                      {{ t('comps.partyNum', { number: party.partyNumber }) }}
-                    </h2>
-                    <span class="cd-party__count">
-                      @if (party.seats.length < partySize) {
-                        {{ t('compDetail.party.playersPartial', { count: party.seats.length, size: partySize }) }}
-                      } @else {
-                        {{ t('compDetail.party.players', { count: party.seats.length }) }}
-                      }
-                    </span>
-                  </header>
-                  <p class="cd-party__mix">{{ roleMixText(party) }}</p>
-                  <ul class="cd-lines">
-                    @for (group of groupSeats(party); track group.buildId) {
-                      <li>
-                        <button
-                          type="button"
-                          class="cd-line"
-                          [attr.aria-label]="t('comps.inspectBuild', { name: group.build.name })"
-                          (click)="inspect(group.buildId)"
-                        >
-                          <app-weapon-icon size="sm" [weaponKey]="group.build.weapon_key" [fallback]="glyph(group.role)" />
-                          <span class="cd-line__name">
-                            {{ group.build.name }}
-                            <span class="cd-build__version">v{{ group.build.version }}</span>
-                          </span>
-                          <app-role-tag [role]="group.role" />
-                          <span class="cd-line__qty">×{{ group.count }}</span>
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                </section>
-              }
-            </div>
+          @if (editing()) {
+            <aside class="ce-picker">
+              <app-comp-build-picker
+                [role]="pickerRole()"
+                [seatCounts]="seatCounts()"
+                [saving]="saving()"
+                (pick)="addSeat($event)"
+                (roleChange)="pickerRole.set($event)"
+              />
+            </aside>
           }
-        }
+        </div>
+      }
 
-        <!-- ================= ANALYTICS ================= -->
-        @if (tab() === 'analytics') {
-          <div class="cd-analytics">
-            <div class="cd-stack">
-              <section class="cd-panel" aria-labelledby="cd-balance-title">
-                <h2 class="cd-panel__title" id="cd-balance-title">{{ t('comps.roleBalance') }}</h2>
-                @if (roleDistribution().length === 0) {
-                  <p class="cd-panel__note">{{ t('comps.noBuilds') }}</p>
-                } @else {
-                  <ul class="cd-balance">
-                    @for (dist of roleDistribution(); track dist.role) {
-                      <li>
-                        <app-role-tag [role]="dist.role" />
-                        <span class="cd-bar" aria-hidden="true">
-                          <span [style.width.%]="rolePercent(dist.quantity)"></span>
-                        </span>
-                        <span class="cd-balance__value">{{ dist.quantity }} · {{ rolePercent(dist.quantity) }}%</span>
-                      </li>
-                    }
-                  </ul>
-                }
+      @if (current.builds.length > 0) {
+        <section class="ce-stack" aria-labelledby="ce-analytics-title">
+          <h2 class="ce-section-title" id="ce-analytics-title">{{ t('compDetail.tab.analytics') }}</h2>
+          <div class="ce-analytics">
+            <div class="ce-stack">
+              <section class="ce-panel" aria-labelledby="ce-balance-title">
+                <h3 class="ce-panel__title" id="ce-balance-title">{{ t('comps.roleBalance') }}</h3>
+                <ul class="ce-balance">
+                  @for (dist of roleDistribution(); track dist.role) {
+                    <li [style.--ce-role]="roleColor(dist.role)">
+                      <span class="ce-balance__role">
+                        <app-icon [name]="icon(dist.role)" size="0.875rem" />
+                        {{ t(roleKey(dist.role)) }}
+                      </span>
+                      <span class="ce-bar" aria-hidden="true">
+                        <span [style.width.%]="rolePercent(dist.quantity)"></span>
+                      </span>
+                      <span class="ce-balance__value">{{ dist.quantity }} · {{ rolePercent(dist.quantity) }}%</span>
+                    </li>
+                  }
+                </ul>
               </section>
 
-              <section class="cd-panel" aria-labelledby="cd-weapons-title">
-                <h2 class="cd-panel__title" id="cd-weapons-title">{{ t('comps.weaponsInComp') }}</h2>
-                @if (weapons().length === 0) {
-                  <p class="cd-panel__note">{{ t('comps.noBuilds') }}</p>
-                } @else {
-                  <ul class="cd-weapons">
-                    @for (weapon of weapons(); track weapon.key) {
-                      <li>
-                        <app-weapon-icon size="sm" [weaponKey]="weapon.key" fallback="–" />
-                        <span class="flex-1 min-w-0 text-sm">{{ weapon.name }}</span>
-                        <span class="cd-mono text-sm">×{{ weapon.players }}</span>
-                      </li>
-                    }
-                  </ul>
-                }
+              <section class="ce-panel" aria-labelledby="ce-weapons-title">
+                <h3 class="ce-panel__title" id="ce-weapons-title">{{ t('comps.weaponsInComp') }}</h3>
+                <ul class="ce-weapons">
+                  @for (weapon of weapons(); track weapon.key) {
+                    <li>
+                      <app-weapon-icon size="sm" [weaponKey]="weapon.key" fallback="–" />
+                      <span class="flex-1 min-w-0 text-sm font-medium">{{ weapon.name }}</span>
+                      <span class="text-sm ce-muted">×{{ weapon.players }}</span>
+                    </li>
+                  }
+                </ul>
               </section>
             </div>
 
-            <div class="cd-stack">
-              <section class="cd-panel" aria-labelledby="cd-perf-title">
-                <h2 class="cd-panel__title" id="cd-perf-title">{{ t('comps.battlePerformance') }}</h2>
+            <div class="ce-stack">
+              <section class="ce-panel" aria-labelledby="ce-perf-title">
+                <h3 class="ce-panel__title" id="ce-perf-title">{{ t('comps.battlePerformance') }}</h3>
                 @if (performance(); as perf) {
                   @if (perf.stats.total_battles === 0) {
-                    <p class="cd-panel__note">{{ t('compDetail.perf.none') }}</p>
+                    <p class="ce-panel__note">{{ t('compDetail.perf.none') }}</p>
                   } @else {
-                    <dl class="cd-kv">
-                      <div class="cd-stat">
+                    <dl class="ce-kv">
+                      <div class="ce-stat">
                         <dt>{{ t('comps.winrate') }}</dt>
-                        <dd class="cd-stat__value">{{ percentText(perf.stats.win_rate) }}</dd>
+                        <dd class="ce-stat__value">{{ percentText(perf.stats.win_rate) }}</dd>
+                        <dd class="ce-stat__hint">{{ t('compDetail.stat.record', { wins: perf.stats.wins, losses: perf.stats.losses }) }}</dd>
                       </div>
-                      <div class="cd-stat">
-                        <dt>{{ t('comps.winsLosses') }}</dt>
-                        <dd class="cd-stat__value">{{ perf.stats.wins }} / {{ perf.stats.losses }}</dd>
-                      </div>
-                      <div class="cd-stat">
+                      <div class="ce-stat">
                         <dt>{{ t('comps.totalBattles') }}</dt>
-                        <dd class="cd-stat__value">{{ perf.stats.total_battles }}</dd>
+                        <dd class="ce-stat__value">{{ perf.stats.total_battles }}</dd>
+                        <dd class="ce-stat__hint">{{ t('compCards.usedEvents', { count: perf.events_with_battles }) }}</dd>
                       </div>
-                      <div class="cd-stat">
+                      <div class="ce-stat">
                         <dt>{{ t('comps.kdRatio') }}</dt>
-                        <dd class="cd-stat__value">{{ formatRatio(perf.stats.kill_death_ratio) }}</dd>
-                        <dd class="cd-stat__hint">{{ perf.stats.total_kills }} / {{ perf.stats.total_deaths }}</dd>
+                        <dd class="ce-stat__value">{{ formatRatio(perf.stats.kill_death_ratio) }}</dd>
+                        <dd class="ce-stat__hint">{{ perf.stats.total_kills }} / {{ perf.stats.total_deaths }}</dd>
                       </div>
-                      <div class="cd-stat">
+                      <div class="ce-stat">
                         <dt>{{ t('comps.killFame') }}</dt>
-                        <dd class="cd-stat__value">{{ formatNumber(perf.stats.total_kill_fame) }}</dd>
+                        <dd class="ce-stat__value">{{ formatNumber(perf.stats.total_kill_fame) }}</dd>
                       </div>
                     </dl>
 
                     @if (perf.stats.top_opponents.length > 0) {
-                      <h3 class="text-sm font-semibold mb-1">{{ t('comps.topOpponents') }}</h3>
-                      <div class="cd-table-scroll">
-                        <table class="cd-data">
+                      <h4 class="text-sm font-semibold mb-1">{{ t('comps.topOpponents') }}</h4>
+                      <div class="ce-table-scroll">
+                        <table class="ce-data">
                           <thead>
                             <tr>
                               <th scope="col">{{ t('comps.opponent') }}</th>
-                              <th scope="col" class="cd-num">{{ t('compDetail.perf.wins') }}</th>
-                              <th scope="col" class="cd-num">{{ t('compDetail.perf.losses') }}</th>
-                              <th scope="col" class="cd-num">{{ t('comps.winPercent') }}</th>
+                              <th scope="col" class="ce-num">{{ t('compDetail.perf.wins') }}</th>
+                              <th scope="col" class="ce-num">{{ t('compDetail.perf.losses') }}</th>
+                              <th scope="col" class="ce-num">{{ t('comps.winPercent') }}</th>
                             </tr>
                           </thead>
                           <tbody>
                             @for (opponent of perf.stats.top_opponents; track opponentKey(opponent)) {
                               <tr>
                                 <th scope="row" class="font-medium">{{ opponent.guild_name }}</th>
-                                <td class="cd-num cd-mono">{{ opponent.wins }}</td>
-                                <td class="cd-num cd-mono">{{ opponent.losses }}</td>
-                                <td class="cd-num cd-mono">
-                                  <span class="cd-outcome" [class.cd-outcome--ahead]="outcome(opponent) === 'ahead'" [class.cd-outcome--behind]="outcome(opponent) === 'behind'">
+                                <td class="ce-num">{{ opponent.wins }}</td>
+                                <td class="ce-num">{{ opponent.losses }}</td>
+                                <td class="ce-num">
+                                  <span
+                                    class="ce-outcome"
+                                    [class.ce-outcome--ahead]="outcome(opponent) === 'ahead'"
+                                    [class.ce-outcome--behind]="outcome(opponent) === 'behind'"
+                                  >
                                     @switch (outcome(opponent)) {
                                       @case ('ahead') { <app-icon name="check" size="0.875rem" /> }
                                       @case ('behind') { <app-icon name="close" size="0.875rem" /> }
@@ -1063,61 +911,51 @@ const QUANTITY_SAVE_DELAY_MS = 450;
                     }
                   }
                 } @else {
-                  <p class="cd-panel__note">{{ t('compDetail.perf.unavailable') }}</p>
+                  <p class="ce-panel__note">{{ t('compDetail.perf.unavailable') }}</p>
                 }
               </section>
 
-              <section class="cd-panel" aria-labelledby="cd-price-title">
-                <div class="flex items-baseline justify-between gap-2">
-                  <h2 class="cd-panel__title" id="cd-price-title">{{ t('comps.price.title') }}</h2>
+              <section class="ce-panel" aria-labelledby="ce-price-title">
+                <div class="ce-panel__head">
+                  <h3 class="ce-panel__title" id="ce-price-title">{{ t('comps.price.title') }}</h3>
                   @if (compPrice(); as price) {
-                    <span class="cd-mono text-sm font-semibold">{{ formatSilver(price.total) }}</span>
+                    <span class="text-sm font-semibold">{{ formatSilver(price.total) }}</span>
                   }
                 </div>
                 @if (compPrice(); as price) {
                   @if (price.builds.length > 0) {
-                    <div class="cd-table-scroll">
-                      <table class="cd-data">
+                    <div class="ce-table-scroll">
+                      <table class="ce-data">
                         <thead>
                           <tr>
                             <th scope="col">{{ t('compDetail.col.build') }}</th>
-                            <th scope="col" class="cd-num">{{ t('compDetail.col.players') }}</th>
-                            <th scope="col" class="cd-num">{{ t('comps.price.perItem') }}</th>
-                            <th scope="col" class="cd-num">{{ t('comps.price.total') }}</th>
+                            <th scope="col" class="ce-num">{{ t('compDetail.col.players') }}</th>
+                            <th scope="col" class="ce-num">{{ t('comps.price.perItem') }}</th>
+                            <th scope="col" class="ce-num">{{ t('comps.price.total') }}</th>
                           </tr>
                         </thead>
                         <tbody>
                           @for (row of price.builds; track row.build_id) {
                             <tr>
                               <th scope="row" class="font-medium">{{ row.build_name }}</th>
-                              <td class="cd-num cd-mono">×{{ row.quantity }}</td>
-                              <td class="cd-num cd-mono">{{ formatSilver(row.unit_total) }}</td>
-                              <td class="cd-num cd-mono">{{ formatSilver(row.subtotal) }}</td>
+                              <td class="ce-num">×{{ row.quantity }}</td>
+                              <td class="ce-num">{{ formatSilver(row.unit_total) }}</td>
+                              <td class="ce-num">{{ formatSilver(row.subtotal) }}</td>
                             </tr>
                           }
                         </tbody>
                       </table>
                     </div>
                   } @else {
-                    <p class="cd-panel__note">{{ t('comps.price.unavailable') }}</p>
+                    <p class="ce-panel__note">{{ t('comps.price.unavailable') }}</p>
                   }
                 } @else {
-                  <p class="cd-panel__note">{{ t('comps.price.unavailable') }}</p>
+                  <p class="ce-panel__note">{{ t('comps.price.unavailable') }}</p>
                 }
               </section>
             </div>
           </div>
-        }
-      </div>
-
-      <!-- ================= ADD BUILD ================= -->
-      @if (addOpen()) {
-        <app-comp-add-build-dialog
-          [assignedIds]="assignedBuildIds()"
-          [saving]="saving()"
-          (add)="addBuild($event)"
-          (closed)="addOpen.set(false)"
-        />
+        </section>
       }
 
       <!-- ================= INSPECT ================= -->
@@ -1128,12 +966,12 @@ const QUANTITY_SAVE_DELAY_MS = 450;
           size="lg"
           (closed)="inspectedBuildId.set(null)"
         >
-          <div class="cd-stack">
-            <div class="cd-meta text-sm cd-muted">
+          <div class="ce-stack">
+            <div class="ce-meta">
               <app-role-tag [role]="inspected.build.role" />
               <span>{{ inspected.build.category_name || t('comps.noCategory') }}</span>
               <span>{{ t('compDetail.byAuthor', { name: inspected.build.created_by_username }) }}</span>
-              <span class="cd-mono">×{{ inspected.quantity }}</span>
+              <span>×{{ inspected.quantity }}</span>
             </div>
             <app-loadout-view
               [items]="buildDetails().get(inspected.build_id)?.items"
@@ -1146,7 +984,7 @@ const QUANTITY_SAVE_DELAY_MS = 450;
               {{ t('common.close') }}
             </button>
             <a
-              class="btn btn--primary btn--sm"
+              class="btn btn--soft btn--sm"
               [routerLink]="['/builds', inspected.build_id]"
               (click)="inspectedBuildId.set(null)"
             >
@@ -1170,12 +1008,12 @@ const QUANTITY_SAVE_DELAY_MS = 450;
                   type="text"
                   required
                   [attr.aria-invalid]="nameError() ? 'true' : null"
-                  [attr.aria-describedby]="nameError() ? 'cd-name-error' : null"
+                  [attr.aria-describedby]="nameError() ? 'ce-name-error' : null"
                   [value]="editName()"
                   (input)="onEditNameChange($event)"
                 />
                 @if (nameError(); as message) {
-                  <span id="cd-name-error" class="text-xs text-error" role="alert">{{ message }}</span>
+                  <span id="ce-name-error" class="text-xs text-error" role="alert">{{ message }}</span>
                 }
               </label>
               <label>
@@ -1232,17 +1070,17 @@ const QUANTITY_SAVE_DELAY_MS = 450;
             </label>
 
             @if (comparison(); as pair) {
-              <p class="text-sm cd-muted">
+              <p class="text-sm ce-muted">
                 {{ t('compDetail.compare.direction', { from: 'v' + pair.before.version, to: 'v' + pair.after.version }) }}
               </p>
               <div class="grid gap-3 sm:grid-cols-2">
-                <section class="cd-panel">
+                <section class="ce-panel">
                   <h3 class="text-sm font-semibold">{{ t('compDetail.compare.older', { version: pair.before.version }) }}</h3>
-                  <p class="text-sm cd-muted mt-1">{{ performanceSummary(pair.beforePerformance) }}</p>
+                  <p class="text-sm ce-muted mt-1">{{ performanceSummary(pair.beforePerformance) }}</p>
                 </section>
-                <section class="cd-panel">
+                <section class="ce-panel">
                   <h3 class="text-sm font-semibold">{{ t('compDetail.compare.newer', { version: pair.after.version }) }}</h3>
-                  <p class="text-sm cd-muted mt-1">{{ performanceSummary(pair.afterPerformance) }}</p>
+                  <p class="text-sm ce-muted mt-1">{{ performanceSummary(pair.afterPerformance) }}</p>
                 </section>
               </div>
 
@@ -1259,7 +1097,7 @@ const QUANTITY_SAVE_DELAY_MS = 450;
                 [changedLabel]="t('comps.changed')"
               />
             } @else if (compareLoading()) {
-              <p class="text-sm cd-muted" role="status">{{ t('common.loading') }}</p>
+              <p class="text-sm ce-muted" role="status">{{ t('common.loading') }}</p>
             }
           </div>
           <div dialogFooter>
@@ -1272,10 +1110,10 @@ const QUANTITY_SAVE_DELAY_MS = 450;
       @if (pendingArchive()) {
         <app-dialog [title]="t('common.confirm')" size="sm" (closed)="closeArchiveConfirm()">
           <p>{{ t('comps.archiveConfirm') }}</p>
-          <p class="mt-2 text-sm cd-muted">{{ current.name }}</p>
+          <p class="mt-2 text-sm ce-muted">{{ current.name }}</p>
           <div dialogFooter>
             <button type="button" class="btn btn--ghost" (click)="closeArchiveConfirm()">{{ t('common.cancel') }}</button>
-            <button type="button" class="btn btn--tonal" [disabled]="saving()" (click)="confirmArchiveComp()">
+            <button type="button" class="btn btn--danger" [disabled]="saving()" (click)="confirmArchiveComp()">
               {{ t('comps.archive') }}
             </button>
           </div>
@@ -1283,7 +1121,7 @@ const QUANTITY_SAVE_DELAY_MS = 450;
       }
     } @else if (notFound()) {
       <app-empty-state icon="package" [message]="t('comps.notFound')" [hint]="t('compDetail.notFound.hint')">
-        <a class="btn btn--outline btn--sm" routerLink="/comps">
+        <a class="btn btn--soft btn--sm" routerLink="/comps">
           <app-icon name="chevron-left" size="0.875rem" />
           {{ t('compDetail.notFound.back') }}
         </a>
@@ -1307,6 +1145,8 @@ export class CompDetailPage {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
+  private readonly picker = viewChild(CompBuildPicker);
+
   protected readonly t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
@@ -1322,20 +1162,24 @@ export class CompDetailPage {
   protected readonly compPrice = signal<CompPriceView | null>(null);
   protected readonly shareStatus = signal<AllianceShareStatus | null>(null);
 
-  protected readonly tab = signal<DetailTab>('roster');
   protected readonly editing = signal(false);
+  protected readonly saveState = signal<SaveState>('idle');
+  protected readonly partyFilter = signal<PartyFilter>('all');
+  /** Role the build picker is narrowed to; `null` lists every role. */
+  protected readonly pickerRole = signal<BuildRole | null>(null);
   protected readonly partySize = COMP_PARTY_SIZE;
   protected readonly glyph = roleGlyph;
+  protected readonly roleKey = roleLabelKey;
+  protected readonly roleColor = roleColorVar;
+  protected readonly icon = roleIcon;
 
   // ---- lazily loaded build loadouts ----------------------------------------
   protected readonly buildDetails = signal<ReadonlyMap<number, BuildDetail>>(new Map());
   private readonly buildLoading = signal<ReadonlySet<number>>(new Set());
   private readonly buildFailed = signal<ReadonlySet<number>>(new Set());
-  private readonly expanded = signal<ReadonlySet<number>>(new Set());
   protected readonly inspectedBuildId = signal<number | null>(null);
 
   // ---- editing ---------------------------------------------------------------
-  protected readonly addOpen = signal(false);
   protected readonly pendingQuantity = signal<ReadonlyMap<number, number>>(new Map());
   private readonly quantityTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
@@ -1409,13 +1253,29 @@ export class CompDetailPage {
   );
 
   // ---- derived view data -----------------------------------------------------
-  protected readonly menuItems = computed<EntityMenuItem[]>(() => {
+  protected readonly tone = computed(() => {
+    const current = this.comp();
+    return current ? categoryTone({ id: current.category_id, name: current.category_name }) : 'info';
+  });
+
+  protected readonly saveTone = computed(() => {
+    switch (this.saveState()) {
+      case 'saved':
+        return 'success';
+      case 'failed':
+        return 'danger';
+      default:
+        return null;
+    }
+  });
+
+  protected readonly menuItems = computed<MenuItem[]>(() => {
     const current = this.comp();
     if (!current) {
       return [];
     }
     const disabled = this.saving();
-    const items: EntityMenuItem[] = [];
+    const items: MenuItem[] = [];
     if (this.canManage()) {
       items.push({ id: 'editDetails', label: this.t('compDetail.action.editDetails'), disabled });
       items.push({ id: 'clone', label: this.t('common.clone'), disabled });
@@ -1443,12 +1303,6 @@ export class CompDetailPage {
     return items;
   });
 
-  protected readonly tabOptions = computed<readonly TabOption[]>(() => [
-    { id: 'roster', label: this.t('compDetail.tab.roster') },
-    { id: 'parties', label: this.t('compDetail.tab.parties') },
-    { id: 'analytics', label: this.t('compDetail.tab.analytics') },
-  ]);
-
   /** Roster order: front line first (role priority), then by name and version. */
   protected readonly rosterEntries = computed<CompBuildEntry[]>(() => {
     const entries = [...(this.comp()?.builds ?? [])];
@@ -1460,18 +1314,40 @@ export class CompDetailPage {
     );
   });
 
-  protected readonly assignedBuildIds = computed(() =>
-    (this.comp()?.builds ?? []).map((entry) => entry.build_id),
+  /** The roster with seat changes not saved yet applied, so the board follows every click. */
+  protected readonly displayedBuilds = computed(() =>
+    withPendingQuantities(this.rosterEntries(), this.pendingQuantity()),
   );
 
-  protected readonly parties = computed(() => simulateCompParties(this.comp()?.builds ?? []));
+  protected readonly parties = computed(() => simulateCompParties(this.displayedBuilds()));
 
-  /** Seats in the last party when it is not full, so the header can say the last party is short. */
-  protected readonly lastPartyShort = computed(() => {
+  protected readonly seatTotal = computed(() =>
+    this.displayedBuilds().reduce((sum, entry) => sum + entry.quantity, 0),
+  );
+
+  /** The selected party, falling back to every seat when it no longer exists. */
+  protected readonly activeParty = computed<PartyFilter>(() => {
     const parties = this.parties();
-    const last = parties[parties.length - 1];
-    return last && last.seats.length < COMP_PARTY_SIZE ? last.seats.length : null;
+    const filter = this.partyFilter();
+    if (parties.length === 1) {
+      return 1;
+    }
+    return filter !== 'all' && parties.some((party) => party.partyNumber === filter) ? filter : 'all';
   });
+
+  protected readonly roleSections = computed(() => {
+    const filter = this.activeParty();
+    const seats =
+      filter === 'all'
+        ? this.parties().flatMap((party) => party.seats)
+        : (this.parties().find((party) => party.partyNumber === filter)?.seats ?? []);
+    return seatsByRole(seats, this.editing() ? EDITOR_ROLES : []);
+  });
+
+  /** Seats per build id, shown next to the picker's options. */
+  protected readonly seatCounts = computed(
+    () => new Map(this.displayedBuilds().map((entry) => [entry.build_id, entry.quantity])),
+  );
 
   protected readonly roleDistribution = computed(() => {
     const quantities = new Map<BuildRole, number>();
@@ -1505,29 +1381,9 @@ export class CompDetailPage {
     );
   });
 
-  protected readonly allOpen = computed(() => {
-    const builds = this.comp()?.builds ?? [];
-    return builds.length > 0 && builds.every((entry) => this.expanded().has(entry.build_id));
-  });
-
   protected readonly inspectedEntry = computed(() => {
     const id = this.inspectedBuildId();
     return id === null ? null : (this.comp()?.builds.find((entry) => entry.build_id === id) ?? null);
-  });
-
-  protected readonly winRateText = computed(() => {
-    const stats = this.performance()?.stats;
-    return stats && stats.total_battles > 0 ? this.percentText(stats.win_rate) : '—';
-  });
-
-  protected readonly winRateHint = computed(() => {
-    const stats = this.performance()?.stats;
-    if (!stats) {
-      return this.t('compDetail.perf.unavailableShort');
-    }
-    return stats.total_battles === 0
-      ? this.t('compDetail.perf.noBattles')
-      : this.t('compDetail.stat.record', { wins: stats.wins, losses: stats.losses });
   });
 
   // Keep the current values visible even when the options request is paginated or temporarily
@@ -1565,7 +1421,7 @@ export class CompDetailPage {
       }
       this.compId.set(id);
       this.resetForNewComp();
-      void this.load(id);
+      void this.load(id).then(() => this.applyEditQuery());
     });
     this.destroyRef.onDestroy(() => this.clearQuantityTimers());
   }
@@ -1603,12 +1459,6 @@ export class CompDetailPage {
     }
   }
 
-  protected onTabChange(id: string): void {
-    if (id === 'roster' || id === 'parties' || id === 'analytics') {
-      this.tab.set(id);
-    }
-  }
-
   protected async openVersion(compId: number): Promise<void> {
     if (compId === this.comp()?.id) {
       return;
@@ -1616,41 +1466,17 @@ export class CompDetailPage {
     await this.router.navigate(['/comps', compId]);
   }
 
+  /** `?edit=1` (after "Create & add builds") opens the editor for someone allowed to edit. */
+  private applyEditQuery(): void {
+    const wantsEdit = this.route.snapshot.queryParamMap?.get('edit');
+    if (wantsEdit && this.canManage() && this.comp()) {
+      this.editing.set(true);
+    }
+  }
+
   // ===========================================================================
-  // Roster
+  // Seats
   // ===========================================================================
-
-  protected isOpen(buildId: number): boolean {
-    return this.expanded().has(buildId);
-  }
-
-  protected toggleBuild(buildId: number): void {
-    const opening = !this.expanded().has(buildId);
-    this.expanded.update((current) => {
-      const next = new Set(current);
-      if (opening) {
-        next.add(buildId);
-      } else {
-        next.delete(buildId);
-      }
-      return next;
-    });
-    if (opening) {
-      void this.loadBuildDetail(buildId);
-    }
-  }
-
-  protected toggleAll(): void {
-    const builds = this.comp()?.builds ?? [];
-    if (this.allOpen()) {
-      this.expanded.set(new Set());
-      return;
-    }
-    this.expanded.set(new Set(builds.map((entry) => entry.build_id)));
-    for (const entry of builds) {
-      void this.loadBuildDetail(entry.build_id);
-    }
-  }
 
   protected isBuildLoading(buildId: number): boolean {
     return this.buildLoading().has(buildId);
@@ -1683,25 +1509,62 @@ export class CompDetailPage {
   }
 
   // ===========================================================================
-  // Edit mode: quantities, add, remove
+  // Edit mode: seats, add, remove
   // ===========================================================================
 
   protected async toggleEdit(): Promise<void> {
     if (this.editing()) {
       await this.flushAllQuantities();
       this.editing.set(false);
+      this.saveState.set('idle');
       return;
     }
+    this.saveState.set('idle');
     this.editing.set(true);
-    this.tab.set('roster');
+  }
+
+  /** The empty state's action: switch to the editor with the picker ready. */
+  protected startAdding(): void {
+    this.editing.set(true);
+    this.saveState.set('idle');
+    setTimeout(() => this.picker()?.focusSearch());
+  }
+
+  /** An "Add a Tank build" tile: narrow the picker to that role and move focus to it. */
+  protected choosePickerRole(role: BuildRole): void {
+    this.pickerRole.set(role);
+    setTimeout(() => this.picker()?.focusSearch());
   }
 
   protected displayedQuantity(entry: CompBuildEntry): number {
     return this.pendingQuantity().get(entry.build_id) ?? entry.quantity;
   }
 
+  /** Adds one seat of a build: a build already in the composition gets one more seat. */
+  protected addSeat(build: BuildSummary): void {
+    const entry = this.comp()?.builds.find((candidate) => candidate.build_id === build.id);
+    if (entry) {
+      this.step(entry, 1);
+    } else {
+      void this.addBuild(build, 1);
+    }
+  }
+
+  /** Removes one seat; the last seat of a build removes the build from the composition. */
+  protected removeSeat(seat: CompPartySeat): void {
+    const entry = this.comp()?.builds.find((candidate) => candidate.build_id === seat.buildId);
+    if (!entry) {
+      return;
+    }
+    if (this.displayedQuantity(entry) > 1) {
+      this.step(entry, -1);
+    } else {
+      void this.removeBuild(entry.build_id);
+    }
+  }
+
   /**
-   * Steps a quantity. The number on screen changes at once; the save waits a moment so several
+   * Steps a quantity. The seats on screen change at once; the save waits a moment so several
    * clicks in a row become one request.
    */
   protected step(entry: CompBuildEntry, delta: number): void {
@@ -1710,6 +1573,7 @@ export class CompDetailPage {
       return;
     }
     this.pendingQuantity.update((current) => new Map(current).set(entry.build_id, next));
+    this.saveState.set('saving');
     const timer = this.quantityTimers.get(entry.build_id);
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -1743,15 +1607,12 @@ export class CompDetailPage {
         this.api.patch<CompDetail>(`api/comps/${comp.id}/builds/${buildId}`, { quantity }),
       );
       this.comp.set(updated);
-      this.toasts.success(this.t('comps.quantityUpdated'));
+      this.saveState.set('saved');
     } catch {
+      this.saveState.set('failed');
       this.toasts.error(this.t('compDetail.error.save'));
     } finally {
-      this.pendingQuantity.update((current) => {
-        const next = new Map(current);
-        next.delete(buildId);
-        return next;
-      });
+      this.pendingQuantity.update((current) => withoutKey(current, buildId));
       this.saving.set(false);
     }
   }
@@ -1763,30 +1624,24 @@ export class CompDetailPage {
     this.quantityTimers.clear();
   }
 
-  protected openAdd(): void {
-    if (!this.editing()) {
-      this.editing.set(true);
-    }
-    this.tab.set('roster');
-    this.addOpen.set(true);
-  }
-
-  protected async addBuild(addition: CompBuildAddition): Promise<void> {
+  protected async addBuild(build: BuildSummary, quantity: number): Promise<void> {
     const comp = this.comp();
     if (!comp) {
       return;
     }
     this.saving.set(true);
+    this.saveState.set('saving');
     try {
       const updated = await firstValueFrom(
         this.api.post<CompDetail>(`api/comps/${comp.id}/builds`, {
-          build_id: addition.build.id,
-          quantity: addition.quantity,
+          build_id: build.id,
+          quantity,
         }),
       );
       this.comp.set(updated);
-      this.toasts.success(this.t('comps.buildAdded'));
+      this.saveState.set('saved');
     } catch {
+      this.saveState.set('failed');
       this.toasts.error(this.t('compDetail.error.save'));
     } finally {
       this.saving.set(false);
@@ -1798,12 +1653,21 @@ export class CompDetailPage {
     if (!comp) {
       return;
     }
+    // A seat change still waiting to save would patch a build that is no longer there.
+    const timer = this.quantityTimers.get(buildId);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.quantityTimers.delete(buildId);
+    }
+    this.pendingQuantity.update((current) => withoutKey(current, buildId));
     this.saving.set(true);
+    this.saveState.set('saving');
     try {
       await firstValueFrom(this.api.delete(`api/comps/${comp.id}/builds/${buildId}`));
       await this.load(this.compId(), true);
-      this.toasts.success(this.t('comps.buildRemoved'));
+      this.saveState.set('saved');
     } catch {
+      this.saveState.set('failed');
       this.toasts.error(this.t('compDetail.error.save'));
     } finally {
       this.saving.set(false);
@@ -1811,19 +1675,8 @@ export class CompDetailPage {
   }
 
   // ===========================================================================
-  // Parties and analytics helpers
+  // Analytics helpers
   // ===========================================================================
-
-  protected groupSeats(party: CompPartyView) {
-    return groupPartySeats(party);
-  }
-
-  /** "Tank 4 · Healer 5 · DPS 11", plain text so role never relies on colour. */
-  protected roleMixText(party: CompPartyView): string {
-    return partyRoleMix(party)
-      .map(({ role, count }) => `${this.t(roleLabelKey(role))} ${count}`)
-      .join(' · ');
-  }
 
   protected rolePercent(quantity: number): number {
     const total = this.comp()?.total_quantity ?? 0;
@@ -2268,9 +2121,10 @@ export class CompDetailPage {
 
   private resetForNewComp(): void {
     this.editing.set(false);
-    this.addOpen.set(false);
+    this.saveState.set('idle');
+    this.partyFilter.set('all');
+    this.pickerRole.set(null);
     this.inspectedBuildId.set(null);
-    this.expanded.set(new Set());
     this.pendingQuantity.set(new Map());
     this.clearQuantityTimers();
     this.comparing.set(false);
@@ -2352,5 +2206,12 @@ export class CompDetailPage {
 function withoutId(set: ReadonlySet<number>, id: number): Set<number> {
   const next = new Set(set);
   next.delete(id);
+  return next;
+}
+
+/** A copy of `map` without `key`. */
+function withoutKey(map: ReadonlyMap<number, number>, key: number): Map<number, number> {
+  const next = new Map(map);
+  next.delete(key);
   return next;
 }

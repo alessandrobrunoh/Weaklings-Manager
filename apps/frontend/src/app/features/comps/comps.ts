@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import type { BuildCategoryView, CompCategoryView, CompSummary } from '../../core/models/api.models';
+import type { BuildCategoryView } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslateService } from '../../core/services/translate.service';
@@ -22,36 +22,24 @@ import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { BuildCreateDialog } from './build-create-dialog';
 import { BuildsList } from './builds-list';
 import { CompCategories } from './comp-categories';
-import { CompCreateDialog } from './comp-create-dialog';
-import { CompsList } from './comps-list';
 
 type TabId = 'list' | 'categories';
 
 /**
- * Compositions and builds workspace: the page shell both `/comps` and `/builds` render.
+ * Builds workspace shell (`/builds`, through `Builds`).
  *
- * It owns what the two tabs share: the header (refresh, the create action of the current tab), the
- * category lists (they feed the filters and the create flows) and the open create dialog. The
- * list itself lives in `CompsList` or `BuildsList`, the categories table in `CompCategories`, and
- * the create flows in `CompCreateDialog` and `BuildCreateDialog`.
+ * It owns the header (refresh, the create action of the current tab), the build categories (they
+ * feed the filters and the create flow) and the open create dialog. The list lives in
+ * `BuildsList`, the categories table in `CompCategories`, the create flow in `BuildCreateDialog`.
+ * Compositions used to share this shell; they now have their own page, `Compositions`.
  *
- * The lists stay mounted (only hidden) when the Categories tab is open, so filters and scroll
+ * The list stays mounted (only hidden) when the Categories tab is open, so filters and scroll
  * survive a visit to the other tab.
  */
 @Component({
   selector: 'app-comps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    BuildCreateDialog,
-    BuildsList,
-    CompCategories,
-    CompCreateDialog,
-    CompsList,
-    Icon,
-    PageHeader,
-    PageStack,
-    Tabs,
-  ],
+  imports: [BuildCreateDialog, BuildsList, CompCategories, Icon, PageHeader, PageStack, Tabs],
   styles: `
     :host {
       display: block;
@@ -59,10 +47,7 @@ type TabId = 'list' | 'categories';
     }
   `,
   template: `
-    <app-page-header
-      [title]="page() === 'builds' ? t('comps.builds') : t('comps.title')"
-      [subtitle]="t('comps.subtitle')"
-    >
+    <app-page-header [title]="t('comps.builds')" [subtitle]="t('comps.subtitle')">
       <button
         type="button"
         class="btn btn--outline btn--sm"
@@ -89,20 +74,12 @@ type TabId = 'list' | 'categories';
 
     <app-page-stack>
       <div [hidden]="tab() !== 'list'">
-        @if (page() === 'comps') {
-          <app-comps-list
-            [categories]="compCategories()"
-            (createRequested)="openCreate()"
-            (variantRequested)="openVariant($event)"
-          />
-        } @else {
-          <app-builds-list [categories]="buildCategories()" (createRequested)="openCreate()" />
-        }
+        <app-builds-list [categories]="buildCategories()" (createRequested)="openCreate()" />
       </div>
       <div [hidden]="tab() !== 'categories'">
         <app-comp-categories
-          [kind]="page() === 'builds' ? 'build' : 'comp'"
-          [categories]="page() === 'builds' ? buildCategories() : compCategories()"
+          kind="build"
+          [categories]="buildCategories()"
           [loading]="categoriesLoading()"
           [failed]="categoriesFailed()"
           (changed)="loadCategories()"
@@ -112,76 +89,48 @@ type TabId = 'list' | 'categories';
     </app-page-stack>
 
     @if (createOpen()) {
-      @if (page() === 'comps') {
-        <app-comp-create-dialog
-          [categories]="compCategories()"
-          [parent]="variantParent()"
-          (created)="onCreated()"
-          (closed)="closeCreate()"
-        />
-      } @else {
-        <app-build-create-dialog
-          [categories]="buildCategories()"
-          (created)="onCreated()"
-          (closed)="closeCreate()"
-        />
-      }
+      <app-build-create-dialog
+        [categories]="buildCategories()"
+        (created)="onCreated()"
+        (closed)="closeCreate()"
+      />
     }
   `,
 })
 export class Comps implements OnInit {
-  /** Which workspace is exposed by the route: compositions or builds. */
-  readonly page = input<'comps' | 'builds'>('comps');
+  /** Kept for the `Builds` wrapper (`page="builds"`); builds is the only workspace left here. */
+  readonly page = input<'builds'>('builds');
 
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
 
-  private readonly compsList = viewChild(CompsList);
   private readonly buildsList = viewChild(BuildsList);
   private readonly categoriesTab = viewChild(CompCategories);
 
   protected readonly tab = signal<TabId>('list');
   protected readonly createOpen = signal(false);
-  /** Set when the create dialog opens as "New variant of this composition". */
-  protected readonly variantParent = signal<CompSummary | null>(null);
   protected readonly categoriesLoading = signal(true);
   protected readonly categoriesFailed = signal(false);
   protected readonly buildCategories = signal<readonly BuildCategoryView[]>([]);
-  protected readonly compCategories = signal<readonly CompCategoryView[]>([]);
 
-  protected readonly tabOptions = computed<TabOption[]>(() =>
-    this.page() === 'comps'
-      ? [
-          { id: 'list', label: this.t('comps.comps') },
-          { id: 'categories', label: this.t('comps.compCategories') },
-        ]
-      : [
-          { id: 'list', label: this.t('comps.builds') },
-          { id: 'categories', label: this.t('comps.buildCategories') },
-        ],
+  protected readonly tabOptions = computed<TabOption[]>(() => [
+    { id: 'list', label: this.t('comps.builds') },
+    { id: 'categories', label: this.t('comps.buildCategories') },
+  ]);
+
+  protected readonly canCreateCurrent = computed(() =>
+    this.auth.hasPermission(
+      this.tab() === 'categories' ? 'comps.build_categories.create' : 'comps.builds.create',
+    ),
   );
 
-  protected readonly canCreateCurrent = computed(() => {
-    const builds = this.page() === 'builds';
-    if (this.tab() === 'categories') {
-      return this.auth.hasPermission(
-        builds ? 'comps.build_categories.create' : 'comps.comp_categories.create',
-      );
-    }
-    return this.auth.hasPermission(builds ? 'comps.builds.create' : 'comps.comps.create');
-  });
-
   ngOnInit(): void {
-    // The route input is only known now, and it decides which category list to fetch.
     void this.loadCategories();
   }
 
   protected createButtonLabel(): string {
-    if (this.tab() === 'categories') {
-      return this.t('comps.createCategory');
-    }
-    return this.t(this.page() === 'builds' ? 'comps.createBuild' : 'comps.createComp');
+    return this.t(this.tab() === 'categories' ? 'comps.createCategory' : 'comps.createBuild');
   }
 
   protected switchTab(next: string): void {
@@ -195,45 +144,29 @@ export class Comps implements OnInit {
       this.categoriesTab()?.openCreate();
       return;
     }
-    this.variantParent.set(null);
-    this.createOpen.set(true);
-  }
-
-  protected openVariant(parent: CompSummary): void {
-    this.variantParent.set(parent);
     this.createOpen.set(true);
   }
 
   protected closeCreate(): void {
     this.createOpen.set(false);
-    this.variantParent.set(null);
   }
 
   protected onCreated(): void {
     this.closeCreate();
-    void (this.page() === 'comps' ? this.compsList()?.reload() : this.buildsList()?.reload());
+    void this.buildsList()?.reload();
   }
 
   protected async refreshNow(): Promise<void> {
-    await Promise.all([
-      this.loadCategories(),
-      this.page() === 'comps' ? this.compsList()?.reload() : this.buildsList()?.reload(),
-    ]);
+    await Promise.all([this.loadCategories(), this.buildsList()?.reload()]);
   }
 
   protected async loadCategories(): Promise<void> {
     this.categoriesLoading.set(true);
     this.categoriesFailed.set(false);
     try {
-      if (this.page() === 'builds') {
-        this.buildCategories.set(
-          await firstValueFrom(this.api.get<BuildCategoryView[]>('api/comps/build-categories')),
-        );
-      } else {
-        this.compCategories.set(
-          await firstValueFrom(this.api.get<CompCategoryView[]>('api/comps/comp-categories')),
-        );
-      }
+      this.buildCategories.set(
+        await firstValueFrom(this.api.get<BuildCategoryView[]>('api/comps/build-categories')),
+      );
     } catch {
       this.categoriesFailed.set(true);
     } finally {

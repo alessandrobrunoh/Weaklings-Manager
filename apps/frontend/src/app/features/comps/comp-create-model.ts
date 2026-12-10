@@ -130,7 +130,9 @@ export function validateCompDraft(draft: CompDraft, existingNames: readonly stri
   if (draft.variant && (draft.parentId === null || draft.parentId <= 0)) {
     errors.push({ field: 'parent', code: 'required' });
   }
-  if (draft.buildCount === 0) {
+  // A plain composition may start empty (its seats are filled in the editor); a variant must add
+  // something, since the backend only accepts one bigger than its parent.
+  if (draft.variant && draft.buildCount === 0) {
     errors.push({ field: 'builds', code: 'required' });
   }
   return errors;
