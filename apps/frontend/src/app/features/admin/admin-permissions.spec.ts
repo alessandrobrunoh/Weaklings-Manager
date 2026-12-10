@@ -131,7 +131,7 @@ describe('AdminPermissions', () => {
     fixture.detectChanges();
     const option = Array.from(
       fixture.nativeElement.querySelectorAll('[role="option"]') as NodeListOf<HTMLButtonElement>,
-    ).find((candidate) => candidate.textContent?.trim() === 'events') as HTMLButtonElement;
+    ).find((candidate) => candidate.textContent?.trim() === 'Events') as HTMLButtonElement;
     option.click();
 
     fixture.detectChanges();

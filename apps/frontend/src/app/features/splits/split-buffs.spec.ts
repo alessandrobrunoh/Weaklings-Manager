@@ -63,7 +63,7 @@ describe('split buffs', () => {
     const total = [...shares.values()].reduce((sum, row) => sum + row.share, 0);
     expect(Math.round(total * 100)).toBe(100_000_000);
     const delta = [...shares.values()].reduce((sum, row) => sum + (row.share - row.baseShare), 0);
-    expect(Math.round(delta * 100)).toBe(0);
+    expect(Math.abs(Math.round(delta * 100))).toBe(0);
   });
 
   it('never loses a cent and does not depend on row order', () => {

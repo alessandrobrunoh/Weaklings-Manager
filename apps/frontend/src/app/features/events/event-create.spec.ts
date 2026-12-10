@@ -124,6 +124,8 @@ describe('EventCreatePage', () => {
         TranslateService,
       ],
     }).compileComponents();
+    // A successful post opens the event; the test router has no such route.
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     await render();
   });
 

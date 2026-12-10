@@ -192,7 +192,7 @@ describe('IntelPlayersPage', () => {
     input.value = 'alicealb';
     input.dispatchEvent(new Event('input'));
     await settle(fixture);
-    const body = fixture.nativeElement.querySelector('tbody')?.textContent ?? '';
+    const body = fixture.nativeElement.querySelector('app-data-table tbody')?.textContent ?? '';
     expect(body).toContain('alice');
     expect(body).not.toContain('bob');
   });

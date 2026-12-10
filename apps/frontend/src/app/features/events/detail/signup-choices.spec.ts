@@ -59,9 +59,7 @@ describe('signup choices', () => {
     expect(
       participantChoiceIds({
         primary_build_id: null,
-        primary_build_name: 'Fill',
         secondary_build_id: null,
-        secondary_build_name: null,
       }),
     ).toEqual([]);
   });

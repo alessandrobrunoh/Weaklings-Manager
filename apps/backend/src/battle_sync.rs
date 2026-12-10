@@ -922,6 +922,31 @@ mod tests {
         let db = backend_migration::testkit::migrated_sqlite().await;
         let now = Utc::now();
         insert_snapshot(&db, 7, minutes_ago(now, 90), minutes_ago(now, 80), now).await;
+        // The repair re-normalizes evidence from the snapshot JSON first, so the stored payload
+        // carries the same guilds and the name-only enemy player as the evidence rows below.
+        {
+            use sea_orm::{ActiveModelTrait, IntoActiveModel};
+            let mut snapshot = SnapshotEntity::find()
+                .filter(SnapshotColumn::BattleId.eq(7))
+                .one(&db)
+                .await
+                .expect("snapshot query")
+                .expect("snapshot exists")
+                .into_active_model();
+            snapshot.guilds_json = Set(serde_json::json!([
+                { "id": "guild-1", "name": "Weaklings", "players": 1, "kills": 0, "deaths": 0,
+                  "kill_fame": 0, "winner": false },
+                { "id": "foe-1", "name": "D R A U G R", "players": 1, "kills": 0, "deaths": 0,
+                  "kill_fame": 0, "winner": false }
+            ])
+            .to_string());
+            snapshot.players_json = Set(serde_json::json!([
+                { "id": "foe", "name": "FoeGuy", "guild_id": "", "guild_name": "D R A U G R",
+                  "kills": 0, "deaths": 0, "kill_fame": 0, "death_fame": 0, "item_power": 1300.0 }
+            ])
+            .to_string());
+            snapshot.update(&db).await.expect("snapshot update");
+        }
         for (id, name, friendly) in [
             ("guild-1", "Weaklings", true),
             ("foe-1", "D R A U G R", false),
