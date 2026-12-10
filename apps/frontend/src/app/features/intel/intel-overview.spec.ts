@@ -8,6 +8,7 @@ import type { IntelOverview, IntelTotals } from '../../core/models/api.models';
 import { IntelService } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
 import { Chart } from '../../shared/components/chart/chart';
+import { IntelChartCard } from './intel-chart-card';
 import { IntelOverviewPage } from './intel-overview';
 import { IntelPeriodState } from './intel-period';
 
@@ -145,6 +146,10 @@ describe('IntelOverviewPage', () => {
         remove: { imports: [Chart] },
         add: { imports: [ChartStub] },
       })
+      .overrideComponent(IntelChartCard, {
+        remove: { imports: [Chart] },
+        add: { imports: [ChartStub] },
+      })
       .compileComponents();
     TestBed.inject(TranslateService).use('en');
     fixture = TestBed.createComponent(IntelOverviewPage);
@@ -192,17 +197,15 @@ describe('IntelOverviewPage', () => {
     expect(text).toContain('+20 pts');
   });
 
-  it('shows when we fight, what our wins look like and recent sessions', async () => {
+  it('stays a summary: outcome split here, rhythm and win factors on their own tabs', async () => {
     await mount();
     await settle(fixture);
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('When we fight');
-    expect(text).toContain('Busiest: Sat 19:00 (7 fights)');
-    expect(text).toContain('best win rate: Tue 20:00');
-    expect(text).toContain('Averages over 6 victories and 4 defeats');
-    expect(text).toContain('IP gap (ours − theirs)');
-    expect(text).toContain('Showing 1 of 6.');
-    expect(text).toContain('19:00–19:35 UTC');
+    expect(text).toContain('Outcome split');
+    expect(text).not.toContain('When we fight');
+    expect(text).not.toContain('Averages over 6 victories and 4 defeats');
+    const more = fixture.nativeElement.querySelector('a.i-more') as HTMLAnchorElement;
+    expect(more.getAttribute('href')).toContain('/intel/fights');
   });
 
   it('says there is nothing to compare with when the previous period is missing', async () => {

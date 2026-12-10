@@ -3,8 +3,10 @@ import { firstValueFrom } from 'rxjs';
 
 import type { IntelAlliance, IntelAllianceGuild } from '../../core/models/api.models';
 import { IntelService } from '../../core/services/intel.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { chartChrome, chartPalette } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
@@ -12,7 +14,10 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Meter } from '../../shared/components/meter/meter';
+import { IntelChartCard } from './intel-chart-card';
+import { buildBarChart, intelColors } from './intel-charts';
 import { IntelFormat } from './intel-format';
+import { compareBy } from './intel-insights';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
 import { IntelStats, type IntelStatItem } from './intel-stats';
 
@@ -21,12 +26,13 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
  *
  * A guild is on our side when the battle marked it friendly (own guild plus configured allies,
  * or every member guild for an alliance tenant). "Together" means two or more of those guilds
- * fought the same fight.
+ * fought the same fight. Charts compare the win rate together against alone, per guild, and
+ * each guild's kills against its deaths.
  */
 @Component({
   selector: 'app-intel-alliance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, EmptyState, ErrorState, Icon, IntelPeriod, IntelStats, Loading, Meter],
+  imports: [DataTable, DataTableCell, EmptyState, ErrorState, Icon, IntelChartCard, IntelPeriod, IntelStats, Loading, Meter],
   styleUrls: ['./intel-ui.css'],
   template: `
     <div class="i-page">
@@ -83,6 +89,12 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
               </div>
             </section>
 
+            <div class="i-grid i-grid--3">
+              <app-intel-chart-card [title]="t('intel.alx.together')" [hint]="t('intel.alx.togetherHint')" [chart]="togetherChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.alx.rates')" [hint]="t('intel.alx.ratesHint')" [chart]="rateChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.alx.trades')" [hint]="t('intel.alx.tradesHint')" [chart]="tradeChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+            </div>
+
             <app-data-table
               [columns]="columns"
               [rows]="d.guilds"
@@ -129,6 +141,7 @@ import { IntelStats, type IntelStatItem } from './intel-stats';
 })
 export class IntelAlliancePage {
   private readonly intel = inject(IntelService);
+  private readonly theme = inject(ThemeService);
   private readonly translate = inject(TranslateService);
   protected readonly fmt = inject(IntelFormat);
   protected readonly period = inject(IntelPeriodState);
@@ -164,14 +177,74 @@ export class IntelAlliancePage {
     });
   });
 
+  private readonly colors = computed(() => {
+    const dark = this.theme.isDark();
+    return intelColors(chartPalette(dark), chartChrome(dark));
+  });
+
+  /** Our win rate when one guild of ours fought against when several did. */
+  protected readonly togetherChart = computed(() => {
+    const d = this.data();
+    if (!d || (d.together.decided === 0 && d.alone.decided === 0)) return null;
+    const c = this.colors();
+    const groups = [
+      { label: this.t('intel.al.together'), record: d.together },
+      { label: this.t('intel.al.alone'), record: d.alone },
+    ];
+    return buildBarChart({
+      categories: groups.map((g) => g.label),
+      categoryHeader: this.t('intel.c.group'),
+      percent: true,
+      series: [{ name: this.t('intel.winRate'), data: groups.map((g) => g.record.win_rate), color: c.win }],
+      format: (v) => this.fmt.pct(v),
+      extra: [{ header: this.t('intel.fights'), values: groups.map((g) => this.fmt.int(g.record.fights)) }],
+      chrome: c.chrome,
+    });
+  });
+
+  /** Our win rate in the fights each guild took part in. */
+  protected readonly rateChart = computed(() => {
+    const guilds = (this.data()?.guilds ?? []).filter((g) => g.decided > 0).slice(0, 10);
+    if (guilds.length === 0) return null;
+    const c = this.colors();
+    return buildBarChart({
+      categories: guilds.map((g) => g.name),
+      categoryHeader: this.t('intel.al.guild'),
+      horizontal: true,
+      percent: true,
+      series: [{ name: this.t('intel.winRate'), data: guilds.map((g) => g.win_rate), color: c.win }],
+      format: (v) => this.fmt.pct(v),
+      extra: [{ header: this.t('intel.fights'), values: guilds.map((g) => this.fmt.int(g.fights)) }],
+      chrome: c.chrome,
+    });
+  });
+
+  /** Kills and deaths per guild of our side. */
+  protected readonly tradeChart = computed(() => {
+    const guilds = (this.data()?.guilds ?? []).filter((g) => g.kills > 0 || g.deaths > 0).slice(0, 10);
+    if (guilds.length === 0) return null;
+    const c = this.colors();
+    return buildBarChart({
+      categories: guilds.map((g) => g.name),
+      categoryHeader: this.t('intel.al.guild'),
+      horizontal: true,
+      series: [
+        { name: this.t('intel.kills'), data: guilds.map((g) => g.kills), color: c.palette.ally },
+        { name: this.t('intel.col.deaths'), data: guilds.map((g) => g.deaths), color: c.palette.enemy },
+      ],
+      format: (v) => this.fmt.int(v),
+      chrome: c.chrome,
+    });
+  });
+
   protected readonly columns: readonly DataTableColumn<IntelAllianceGuild>[] = [
-    { key: 'name', label: 'intel.al.guild', searchable: true, sortable: true, accessor: (r) => r.name },
-    { key: 'fights', label: 'intel.fights', sortable: true, accessor: (r) => r.fights, align: 'right' },
-    { key: 'win_rate', label: 'intel.winRate', sortable: true, accessor: (r) => r.win_rate ?? -1, align: 'right' },
-    { key: 'avg_players', label: 'intel.al.avgPlayers', sortable: true, accessor: (r) => r.avg_players, align: 'right' },
-    { key: 'kills', label: 'intel.kills', sortable: true, accessor: (r) => r.kills, align: 'right' },
-    { key: 'deaths', label: 'intel.col.deaths', sortable: true, accessor: (r) => r.deaths, align: 'right' },
-    { key: 'kill_fame', label: 'intel.killFame', sortable: true, accessor: (r) => r.kill_fame, align: 'right' },
+    { key: 'name', label: 'intel.al.guild', searchable: true, sortable: true, accessor: (r) => r.name, comparator: compareBy((r) => r.name) },
+    { key: 'fights', label: 'intel.fights', sortable: true, accessor: (r) => r.fights, comparator: compareBy((r) => r.fights), align: 'right' },
+    { key: 'win_rate', label: 'intel.winRate', sortable: true, accessor: (r) => r.win_rate ?? -1, comparator: compareBy((r) => r.win_rate), align: 'right' },
+    { key: 'avg_players', label: 'intel.al.avgPlayers', sortable: true, accessor: (r) => r.avg_players, comparator: compareBy((r) => r.avg_players), align: 'right' },
+    { key: 'kills', label: 'intel.kills', sortable: true, accessor: (r) => r.kills, comparator: compareBy((r) => r.kills), align: 'right' },
+    { key: 'deaths', label: 'intel.col.deaths', sortable: true, accessor: (r) => r.deaths, comparator: compareBy((r) => r.deaths), align: 'right' },
+    { key: 'kill_fame', label: 'intel.killFame', sortable: true, accessor: (r) => r.kill_fame, comparator: compareBy((r) => r.kill_fame), align: 'right' },
   ];
 
   protected readonly trackGuild = (row: IntelAllianceGuild): unknown => row.name;

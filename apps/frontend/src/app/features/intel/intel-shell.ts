@@ -10,33 +10,42 @@ import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { IntelPeriodState } from './intel-period';
 
 /** Tab ids, in display order. The id doubles as the child route path. */
-const TABS = ['overview', 'players', 'comps', 'opponents', 'alliance'] as const;
+const TABS = ['overview', 'fights', 'mass', 'players', 'comps', 'opponents', 'killboard', 'alliance'] as const;
 type IntelTab = (typeof TABS)[number];
 
 /** The path segment under `/intel` for each tab; the overview is the index route. */
 const TAB_PATH: Record<IntelTab, string> = {
   overview: '',
+  fights: 'fights',
+  mass: 'mass',
   players: 'players',
   comps: 'comps',
   opponents: 'opponents',
+  killboard: 'killboard',
   alliance: 'alliance',
 };
 
 const TAB_LABEL: Record<IntelTab, TranslationKey> = {
   overview: 'intel.hub.tab.overview',
+  fights: 'intel.hub.tab.fights',
+  mass: 'intel.hub.tab.mass',
   players: 'intel.hub.tab.players',
   comps: 'intel.hub.tab.comps',
   opponents: 'intel.hub.tab.opponents',
+  killboard: 'intel.hub.tab.killboard',
   alliance: 'intel.hub.tab.alliance',
 };
 
 /**
- * Intel: one section, five questions. The fight list itself is the Battles page.
+ * Intel: one section, eight questions. Each statistic lives on exactly one tab.
  *
  * - Overview: how are we doing, and what changed?
+ * - Fights: what wins and loses a fight (size, numbers, gear, first blood, healers, flow)?
+ * - Mass: when do we play, how many turn up, and who comes?
  * - Players: how is each member doing?
  * - Comps: which comps do well, and against whom?
  * - Opponents: who are we facing, and what do they field?
+ * - Kills & deaths: who kills, who dies, with what, and at what gear gap?
  * - Alliance: how much does each guild of our side weigh, and are we better together?
  *
  * The shell owns the page header, the tabs and the shared period; each tab is a child route.

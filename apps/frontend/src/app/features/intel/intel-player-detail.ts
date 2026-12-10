@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { IntelBuildVerdict, IntelMemberDeaths, IntelPlayer, IntelPlayerFight } from '../../core/models/api.models';
 import { ApiError } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
@@ -16,18 +17,25 @@ import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { Meter } from '../../shared/components/meter/meter';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { OBSERVED_ROLES, type ObservedRole, roleLabelKey, toObservedRole } from '../../shared/components/role-tag/role-tag';
 import type { StatTone } from '../../shared/components/summary-band/summary-band';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
-import { buildTrendChart } from './intel-charts';
+import { IntelChartCard } from './intel-chart-card';
+import { buildBarChart, buildLineChart, buildRecordChart, buildTrendChart, intelColors } from './intel-charts';
 import { IntelFormat } from './intel-format';
+import { bucketRecords } from './intel-insights';
+import { weekdayNames } from './intel-patterns';
 import { IntelPeriod, IntelPeriodState } from './intel-period';
+import { IntelRankCard, type IntelRankRow, sharesOf } from './intel-rank-card';
 import { IntelStats, type IntelStatItem } from './intel-stats';
 import { MemberLifetime } from './member-lifetime';
 import { OutcomeChip } from './outcome-chip';
 
 /**
  * One member's page: trend, fights, weapons, who kills them, roles, builds and comps for a
- * period, then their lifetime fame outside PvP (which ignores the period).
+ * period, then their lifetime fame outside PvP (which ignores the period). Charts per fight
+ * show their gear, damage and healing over time, our record by the role they played, and when
+ * they turn up; the teammates and victims cards list whom they fight beside and whom they kill.
  *
  * Sits outside the Intel shell (it is a detail page), so it provides its own
  * {@link IntelPeriodState}, seeded from the link that brought the viewer here. The backend
@@ -41,7 +49,9 @@ import { OutcomeChip } from './outcome-chip';
     EmptyState,
     ErrorState,
     Icon,
+    IntelChartCard,
     IntelPeriod,
+    IntelRankCard,
     IntelStats,
     Loading,
     MemberLifetime,
@@ -159,6 +169,19 @@ import { OutcomeChip } from './outcome-chip';
                 </div>
               }
             </section>
+
+            <div class="i-grid i-grid--3">
+              <app-intel-chart-card [wide]="true" [title]="t('intel.pdx.gear')" [hint]="t('intel.pdx.gearHint')" [chart]="gearChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.pdx.roles')" [hint]="t('intel.pdx.rolesHint')" [chart]="roleRecordChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [wide]="true" [title]="t('intel.pdx.output')" [hint]="t('intel.pdx.outputHint')" [chart]="outputChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [title]="t('intel.pdx.weekdays')" [hint]="t('intel.pdx.weekdaysHint')" [chart]="weekdayChart()" [stale]="loading()" height="14rem" [empty]="t('intel.c.noData')" />
+              <app-intel-chart-card [full]="true" [title]="t('intel.pdx.hours')" [hint]="t('intel.pdx.hoursHint')" [chart]="hourChart()" [stale]="loading()" height="12rem" [empty]="t('intel.c.noData')" />
+            </div>
+
+            <div class="i-grid i-grid--2">
+              <app-intel-rank-card [title]="t('intel.pdx.teammates')" [hint]="t('intel.pdx.teammatesHint')" [rows]="teammateRows()" [empty]="t('intel.c.noData')" />
+              <app-intel-rank-card [title]="t('intel.pdx.victims')" [hint]="victimsHint()" [rows]="victimRows()" [empty]="t('intel.pdx.noVictims')" />
+            </div>
 
             <div class="i-grid i-grid--3">
               <section class="i-card i-span-2" aria-labelledby="intel-pd-killers">
@@ -376,6 +399,7 @@ import { OutcomeChip } from './outcome-chip';
 export class IntelPlayerDetailPage {
   private readonly intel = inject(IntelService);
   private readonly route = inject(ActivatedRoute);
+  private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
   private readonly translate = inject(TranslateService);
   protected readonly fmt = inject(IntelFormat);
@@ -492,6 +516,121 @@ export class IntelPlayerDetailPage {
       chrome: chartChrome(dark),
     });
   });
+
+  private readonly colors = computed(() => {
+    const dark = this.theme.isDark();
+    return intelColors(chartPalette(dark), chartChrome(dark));
+  });
+
+  /** The member's fights, oldest first, for the per-fight charts. */
+  private readonly chronological = computed(() =>
+    [...(this.data()?.fights ?? [])].sort((a, b) => a.started_at.localeCompare(b.started_at)),
+  );
+
+  protected readonly gearChart = computed(() => {
+    const fights = this.chronological().filter((f) => f.avg_item_power !== null);
+    if (fights.length < 2) return null;
+    const c = this.colors();
+    return buildLineChart({
+      categories: fights.map((f) => this.fmt.shortDate(f.started_at)),
+      categoryHeader: this.t('common.date'),
+      series: [{ name: this.t('intel.avgIp'), data: fights.map((f) => f.avg_item_power), color: c.palette.lootIn, area: true }],
+      format: (v) => this.fmt.int(v),
+      chrome: c.chrome,
+    });
+  });
+
+  protected readonly outputChart = computed(() => {
+    const fights = this.chronological();
+    if (!fights.some((f) => f.damage_done > 0 || f.healing_done > 0)) return null;
+    const c = this.colors();
+    return buildBarChart({
+      categories: fights.map((f) => this.fmt.shortDate(f.started_at)),
+      categoryHeader: this.t('common.date'),
+      series: [
+        { name: this.t('intel.col.damage'), data: fights.map((f) => f.damage_done), color: c.palette.outflow },
+        { name: this.t('intel.col.healing'), data: fights.map((f) => f.healing_done), color: c.palette.regearPaid },
+      ],
+      format: (v) => (v === null ? '—' : this.fmt.compact(v)),
+      chrome: c.chrome,
+    });
+  });
+
+  /** Our record in the member's fights, by the role they played in each. */
+  protected readonly roleRecordChart = computed(() => {
+    const fights = this.data()?.fights ?? [];
+    const order = OBSERVED_ROLES.filter((role) => fights.some((f) => f.role && toObservedRole(f.role) === role));
+    if (order.length === 0) return null;
+    const c = this.colors();
+    const rows = bucketRecords(fights, order, (f) => (f.role ? toObservedRole(f.role) : null), (f) => f.outcome);
+    return buildRecordChart({
+      rows: rows.map((row) => ({ label: this.t(roleLabelKey(row.bucket as ObservedRole)), wins: row.wins, losses: row.losses, draws: row.draws, winRate: row.winRate })),
+      categoryHeader: this.t('fights.role'),
+      names: { wins: this.t('intel.c.wins'), losses: this.t('intel.c.losses'), draws: this.t('intel.c.draws'), winRate: this.t('intel.winRate') },
+      formatRate: (v) => this.fmt.pct(v),
+      horizontal: true,
+      colors: c,
+    });
+  });
+
+  protected readonly weekdayChart = computed(() => {
+    const fights = this.data()?.fights ?? [];
+    if (fights.length === 0) return null;
+    const counts = Array.from({ length: 7 }, () => 0);
+    for (const f of fights) counts[(new Date(f.started_at).getUTCDay() + 6) % 7]++;
+    const c = this.colors();
+    return buildBarChart({
+      categories: weekdayNames(this.translate.locale()),
+      categoryHeader: this.t('intel.patterns.weekday'),
+      series: [{ name: this.t('intel.fights'), data: counts, color: c.palette.fights }],
+      format: (v) => this.fmt.int(v),
+      chrome: c.chrome,
+    });
+  });
+
+  protected readonly hourChart = computed(() => {
+    const fights = this.data()?.fights ?? [];
+    if (fights.length === 0) return null;
+    const counts = Array.from({ length: 24 }, () => 0);
+    for (const f of fights) counts[new Date(f.started_at).getUTCHours()]++;
+    const c = this.colors();
+    return buildBarChart({
+      categories: counts.map((_, hour) => `${String(hour).padStart(2, '0')}:00`),
+      categoryHeader: this.t('intel.patterns.hour'),
+      series: [{ name: this.t('intel.fights'), data: counts, color: c.palette.fights }],
+      format: (v) => this.fmt.int(v),
+      chrome: c.chrome,
+    });
+  });
+
+  protected readonly teammateRows = computed<IntelRankRow[]>(() => {
+    const mates = (this.data()?.teammates ?? []).slice(0, 10);
+    const shares = sharesOf(mates.map((m) => m.fights));
+    return mates.map((m, i) => ({
+      id: String(m.user_id),
+      label: m.username,
+      sub: this.t('intel.pdx.together', { rate: this.fmt.pct(m.win_rate) }),
+      value: this.t('intel.pl.fightsCount', { n: this.fmt.int(m.fights) }),
+      share: shares[i],
+      // Another member's page needs the officer permission; without it the name stays plain.
+      link: this.auth.hasPermission('intel.report.view') ? ['/intel/players', m.user_id] : null,
+      queryParams: this.period.queryParams(),
+    }));
+  });
+
+  protected readonly victimRows = computed<IntelRankRow[]>(() => {
+    const victims = (this.data()?.victims?.killers ?? []).slice(0, 10);
+    const shares = sharesOf(victims.map((v) => v.kills));
+    return victims.map((v, i) => ({
+      id: `${v.name}-${i}`,
+      label: v.name,
+      sub: v.guild_name,
+      value: this.fmt.int(v.kills),
+      share: shares[i],
+    }));
+  });
+
+  protected readonly victimsHint = computed(() => this.t('intel.pdx.victimsHint', { n: this.data()?.victims?.total ?? 0 }));
 
   constructor() {
     effect(() => {
