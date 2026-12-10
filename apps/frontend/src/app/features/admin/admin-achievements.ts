@@ -300,39 +300,43 @@ const ACTIVITY_GLYPHS: Readonly<Record<string, ActivityIconName>> = {
           (queryChange)="setFilter('query', $event)"
           (clear)="filters.set(emptyFilters)"
         >
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('admin.achievements.filter.scope') }}</span>
-            <select class="select select--sm" (change)="setFilter('scope', selectValue($event))">
-              <option value="" [selected]="!filters().scope">{{ t('common.all') }}</option>
-              <option value="seasonal" [selected]="filters().scope === 'seasonal'">{{ t('achievements.scope.seasonal') }}</option>
-              <option value="permanent" [selected]="filters().scope === 'permanent'">{{ t('achievements.scope.permanent') }}</option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('admin.achievements.filter.kind') }}</span>
-            <select class="select select--sm" (change)="setFilter('kind', selectValue($event))">
-              <option value="" [selected]="!filters().kind">{{ t('common.all') }}</option>
-              <option value="auto" [selected]="filters().kind === 'auto'">{{ t('admin.achievements.kind.auto') }}</option>
-              <option value="manual" [selected]="filters().kind === 'manual'">{{ t('admin.achievements.kind.manual') }}</option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="filter-field__label">{{ t('admin.achievements.filter.category') }}</span>
-            <select class="select select--sm" (change)="setFilter('category', selectValue($event))">
-              <option value="" [selected]="!filters().category">{{ t('common.all') }}</option>
-              @for (category of categories(); track category) {
-                <option [value]="category" [selected]="filters().category === category">{{ category }}</option>
-              }
-            </select>
-          </label>
-          <label class="filter-check">
-            <input
-              type="checkbox"
-              [checked]="filters().showArchived"
-              (change)="setFilter('showArchived', checkedValue($event))"
+          <div class="filter-field">
+            <label class="filter-field__label" for="achv-filter-scope">{{ t('admin.achievements.filter.scope') }}</label>
+            <app-select
+              inputId="achv-filter-scope"
+              size="sm"
+              [options]="scopeFilterOptions()"
+              [value]="filters().scope"
+              (valueChange)="setFilter('scope', $event)"
             />
-            {{ t('admin.achievements.filter.archived') }}
-          </label>
+          </div>
+          <div class="filter-field">
+            <label class="filter-field__label" for="achv-filter-kind">{{ t('admin.achievements.filter.kind') }}</label>
+            <app-select
+              inputId="achv-filter-kind"
+              size="sm"
+              [options]="kindFilterOptions()"
+              [value]="filters().kind"
+              (valueChange)="setFilter('kind', $event)"
+            />
+          </div>
+          <div class="filter-field">
+            <label class="filter-field__label" for="achv-filter-category">{{ t('admin.achievements.filter.category') }}</label>
+            <app-select
+              inputId="achv-filter-category"
+              size="sm"
+              [options]="categoryFilterOptions()"
+              [value]="filters().category"
+              (valueChange)="setFilter('category', $event)"
+            />
+          </div>
+          <app-checkbox
+            class="filter-check"
+            inputId="achv-filter-archived"
+            [label]="t('admin.achievements.filter.archived')"
+            [checked]="filters().showArchived"
+            (checkedChange)="setFilter('showArchived', $event)"
+          />
         </app-filter-bar>
 
         @if (loading()) {
@@ -680,6 +684,20 @@ export class AdminAchievements {
   protected readonly filtered = computed(() => filterCatalog(this.definitions(), this.filters()));
   protected readonly filterCount = computed(() => activeFilterCount(this.filters()));
   protected readonly categories = computed(() => categoriesOf(this.definitions()));
+  protected readonly scopeFilterOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('common.all') },
+    { value: 'seasonal', label: this.t('achievements.scope.seasonal') },
+    { value: 'permanent', label: this.t('achievements.scope.permanent') },
+  ]);
+  protected readonly kindFilterOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('common.all') },
+    { value: 'auto', label: this.t('admin.achievements.kind.auto') },
+    { value: 'manual', label: this.t('admin.achievements.kind.manual') },
+  ]);
+  protected readonly categoryFilterOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('common.all') },
+    ...this.categories().map((category) => ({ value: category, label: category })),
+  ]);
 
   // Evaluation
   protected readonly evaluating = signal(false);
@@ -811,13 +829,6 @@ export class AdminAchievements {
     return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
   }
 
-  protected selectValue(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
-  }
-
-  protected checkedValue(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
 
   protected asScope(value: string): AchievementScope {
     return value === 'seasonal' ? 'seasonal' : 'permanent';

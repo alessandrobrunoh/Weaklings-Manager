@@ -13,6 +13,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
@@ -73,6 +74,7 @@ function moduleLabel(resource: string): string {
   selector: 'app-admin-roles',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Checkbox,
     DataTable,
     DataTableCell,
     Dialog,
@@ -270,44 +272,29 @@ function moduleLabel(resource: string): string {
           </div>
           <fieldset class="grid gap-3">
             <legend class="label mb-1">{{ t('admin.roles.flags') }}</legend>
-            <label class="flex items-start gap-2">
-              <input
-                class="checkbox mt-0.5"
-                type="checkbox"
-                [checked]="draft().is_default"
-                (change)="updateDraftFlag('is_default', $event)"
-              />
-              <span>
-                <span class="block text-xs">{{ t('admin.roles.default') }}</span>
-                <span class="hint block">{{ t('admin.roles.defaultHint') }}</span>
-              </span>
-            </label>
-            <label class="flex items-start gap-2">
-              <input
-                class="checkbox mt-0.5"
-                type="checkbox"
-                [checked]="draft().is_staff"
-                [disabled]="!draft().discord_role_id"
-                (change)="updateDraftFlag('is_staff', $event)"
-              />
-              <span>
-                <span class="block text-xs">{{ t('admin.roles.staff') }}</span>
-                <span class="hint block">{{ t('admin.roles.staffHint') }}</span>
-              </span>
-            </label>
-            <label class="flex items-start gap-2">
-              <input
-                class="checkbox mt-0.5"
-                type="checkbox"
-                [checked]="draft().grants_staff"
-                [disabled]="!draft().discord_role_id"
-                (change)="updateDraftFlag('grants_staff', $event)"
-              />
-              <span>
-                <span class="block text-xs">{{ t('admin.roles.staffEligible') }}</span>
-                <span class="hint block">{{ t('admin.roles.staffEligibleHint') }}</span>
-              </span>
-            </label>
+            <app-checkbox
+              inputId="role-flag-default"
+              [label]="t('admin.roles.default')"
+              [hint]="t('admin.roles.defaultHint')"
+              [checked]="draft().is_default"
+              (checkedChange)="updateDraftFlag('is_default', $event)"
+            />
+            <app-checkbox
+              inputId="role-flag-staff"
+              [label]="t('admin.roles.staff')"
+              [hint]="t('admin.roles.staffHint')"
+              [checked]="draft().is_staff"
+              [disabled]="!draft().discord_role_id"
+              (checkedChange)="updateDraftFlag('is_staff', $event)"
+            />
+            <app-checkbox
+              inputId="role-flag-grants-staff"
+              [label]="t('admin.roles.staffEligible')"
+              [hint]="t('admin.roles.staffEligibleHint')"
+              [checked]="draft().grants_staff"
+              [disabled]="!draft().discord_role_id"
+              (checkedChange)="updateDraftFlag('grants_staff', $event)"
+            />
           </fieldset>
         </form>
         <div dialogFooter>
@@ -527,8 +514,7 @@ export class AdminRoles {
     }));
   }
 
-  protected updateDraftFlag(field: 'is_default' | 'is_staff' | 'grants_staff', event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
+  protected updateDraftFlag(field: 'is_default' | 'is_staff' | 'grants_staff', checked: boolean): void {
     this.draft.update((draft) => ({ ...draft, [field]: checked }));
   }
 

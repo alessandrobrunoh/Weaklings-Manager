@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 
 import { TranslateService } from '../../../core/services/translate.service';
-import { Icon } from '../icon/icon';
+import { Icon, type IconName } from '../icon/icon';
 
 export interface SelectOption {
   value: string;
@@ -48,6 +48,7 @@ let nextId = 0;
     .app-select__trigger:disabled { cursor: not-allowed; opacity: 0.6; }
     .app-select__value { flex: 1; min-width: 0; }
     .app-select__placeholder { color: var(--color-text-muted); }
+    .app-select__icon { flex-shrink: 0; color: var(--color-text-muted); }
     .app-select__chevron { flex-shrink: 0; color: var(--color-text-secondary); transition: transform var(--motion-fast); }
     .app-select__trigger[aria-expanded='true'] .app-select__chevron { transform: rotate(180deg); }
     .app-select__empty { padding: 0.5rem 0.625rem; color: var(--color-text-secondary); font-size: var(--ui-text-sm); }
@@ -104,8 +105,9 @@ let nextId = 0;
       class="select app-select__trigger"
       [class.select--sm]="size() === 'sm'"
       role="combobox"
-      [id]="triggerId"
+      [id]="inputId() || triggerId"
       [disabled]="disabled()"
+      [attr.aria-invalid]="invalid() ? 'true' : null"
       [attr.aria-label]="ariaLabel() || null"
       [attr.aria-labelledby]="ariaLabelledBy() || null"
       [attr.aria-describedby]="ariaDescribedBy() || null"
@@ -116,6 +118,9 @@ let nextId = 0;
       (click)="toggle()"
       (keydown)="onTriggerKey($event)"
     >
+      @if (icon(); as leading) {
+        <app-icon class="app-select__icon" [name]="leading" size="1rem" />
+      }
       <span class="app-select__value truncate">
         @if (selected(); as current) {
           {{ current.label }}
@@ -134,7 +139,7 @@ let nextId = 0;
       (invalid)="$event.preventDefault()"
     />
     @if (open()) {
-      <ul class="app-select__panel" role="listbox" [id]="listId" [attr.aria-labelledby]="triggerId">
+      <ul class="app-select__panel" role="listbox" [id]="listId" [attr.aria-labelledby]="inputId() || triggerId">
         @for (option of options(); track option.value; let i = $index) {
           <li role="presentation">
             <button
@@ -173,6 +178,12 @@ export class Select {
   readonly ariaLabel = input('');
   readonly ariaLabelledBy = input('');
   readonly ariaDescribedBy = input('');
+  /** Id of the trigger, so a `<label for>` can point at it. Generated when empty. */
+  readonly inputId = input('');
+  /** Shows the error border and sets `aria-invalid`. */
+  readonly invalid = input(false);
+  /** Optional decorative icon at the start of the trigger (toolbar filters). */
+  readonly icon = input<IconName | ''>('');
 
   readonly valueChange = output<string>();
 

@@ -11,15 +11,18 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { DataTable } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import type { DataTableColumn } from '../../shared/components/data-table/data-table-column';
+import { DateTimeInput } from '../../shared/components/datetime-input/datetime-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { channelSelectOptions } from '../../shared/discord/discord-options';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { type ActivityIconName, AdminActivityIcon } from './admin-activity-icon';
@@ -239,14 +242,17 @@ function rankLevel(rank: GuildRank): number {
     AdminProgressionDeliveries,
     AdminProgressionForecast,
     AdminProgressionRewards,
+    Checkbox,
     DataTable,
     DataTableCell,
+    DateTimeInput,
     Dialog,
     ErrorState,
     Icon,
     Loading,
     PageHeader,
     SearchableSelect,
+    Select,
   ],
   template: `
     <app-page-header
@@ -649,20 +655,15 @@ function rankLevel(rank: GuildRank): number {
                 {{ t('admin.progression.rankXpAtLevel', { xp: formatInt(rankDialogXp()) }) }}
               </p>
             </div>
-            <label class="grid gap-1.5">
-              <span class="label">{{ t('admin.progression.rankDiscordRole') }}</span>
-              <select class="input" [value]="dialog.discord_role_id" (change)="updateRankDialogRole($event)">
-                <option value="">{{ t('admin.progression.rankUnmapped') }}</option>
-                @for (role of discordRoles(); track role.id) {
-                  <option [value]="role.id">{{ role.name }} ({{ role.id }})</option>
-                }
-                @if (dialog.discord_role_id && !hasDiscordRole(dialog.discord_role_id)) {
-                  <option [value]="dialog.discord_role_id">
-                    {{ dialog.discord_role_id }} ({{ t('admin.progression.rankUnavailable') }})
-                  </option>
-                }
-              </select>
-            </label>
+            <div class="grid gap-1.5">
+              <label class="label" for="rank-dialog-role">{{ t('admin.progression.rankDiscordRole') }}</label>
+              <app-select
+                inputId="rank-dialog-role"
+                [options]="rankRoleOptions()"
+                [value]="dialog.discord_role_id"
+                (valueChange)="updateRankDialogRole($event)"
+              />
+            </div>
           </form>
           <div dialogFooter class="flex w-full flex-wrap items-center justify-between gap-2">
             @if (dialog.index !== null && dialog.index > 0) {
@@ -701,28 +702,37 @@ function rankLevel(rank: GuildRank): number {
               <input class="input" type="text" [value]="dialog.name" required
                 (input)="updateSeasonDialog('name', $event)" />
             </label>
-            <label class="grid gap-1.5">
-              <span class="label">
+            <div class="grid gap-1.5">
+              <label class="label" for="season-dialog-starts">
                 {{ t('admin.progression.startsAt') }}
                 <span style="color: var(--color-error)" aria-hidden="true">*</span>
-              </span>
-              <input class="input mono" type="datetime-local" required [value]="dialog.starts_at"
-                (input)="updateSeasonDialog('starts_at', $event)" />
-            </label>
-            <label class="grid gap-1.5">
-              <span class="label">
+              </label>
+              <app-datetime-input
+                inputId="season-dialog-starts"
+                [required]="true"
+                [value]="dialog.starts_at"
+                (valueChange)="updateSeasonDialog('starts_at', $event)"
+              />
+            </div>
+            <div class="grid gap-1.5">
+              <label class="label" for="season-dialog-ends">
                 {{ t('admin.progression.endsAt') }}
                 <span style="color: var(--color-error)" aria-hidden="true">*</span>
-              </span>
-              <input class="input mono" type="datetime-local" required [value]="dialog.ends_at"
-                (input)="updateSeasonDialog('ends_at', $event)" />
-            </label>
-            @if (dialog.id === null) {
-              <label class="flex items-center gap-2">
-                <input class="checkbox" type="checkbox" [checked]="dialog.activate"
-                  (change)="toggleSeasonDialogActivate($event)" />
-                <span>{{ t('admin.progression.activateOnCreate') }}</span>
               </label>
+              <app-datetime-input
+                inputId="season-dialog-ends"
+                [required]="true"
+                [value]="dialog.ends_at"
+                (valueChange)="updateSeasonDialog('ends_at', $event)"
+              />
+            </div>
+            @if (dialog.id === null) {
+              <app-checkbox
+                inputId="season-dialog-activate"
+                [label]="t('admin.progression.activateOnCreate')"
+                [checked]="dialog.activate"
+                (checkedChange)="toggleSeasonDialogActivate($event)"
+              />
             }
           </form>
           <div dialogFooter class="flex w-full flex-wrap justify-end gap-2">
@@ -766,6 +776,18 @@ export class AdminProgression {
   protected readonly rankSaving = signal(false);
   protected readonly rankDialog = signal<RankDialog | null>(null);
   protected readonly seasonDialog = signal<SeasonDialog | null>(null);
+  /** Discord role choices for the rank dialog; a mapped role that no longer exists stays listed. */
+  protected readonly rankRoleOptions = computed<SelectOption[]>(() => {
+    const current = this.rankDialog()?.discord_role_id ?? '';
+    const options: SelectOption[] = [
+      { value: '', label: this.t('admin.progression.rankUnmapped') },
+      ...this.discordRoles().map((role) => ({ value: role.id, label: `${role.name} (${role.id})` })),
+    ];
+    if (current && !this.hasDiscordRole(current)) {
+      options.push({ value: current, label: `${current} (${this.t('admin.progression.rankUnavailable')})` });
+    }
+    return options;
+  });
   /** Season whose Guild Pass rewards and delivery queue are shown. */
   protected readonly passSeasonId = signal<number | null>(null);
   protected readonly canDeliver = computed(() => this.auth.hasPermission('progression.rewards.deliver'));
@@ -1066,8 +1088,7 @@ export class AdminProgression {
     this.rankDialog.update((dialog) => (dialog ? { ...dialog, [field]: value } : dialog));
   }
 
-  protected updateRankDialogRole(event: Event): void {
-    const roleId = (event.target as HTMLSelectElement).value;
+  protected updateRankDialogRole(roleId: string): void {
     this.rankDialog.update((dialog) => (dialog ? { ...dialog, discord_role_id: roleId } : dialog));
   }
 
@@ -1182,13 +1203,13 @@ export class AdminProgression {
     this.seasonDialog.set(null);
   }
 
-  protected updateSeasonDialog(field: 'name' | 'starts_at' | 'ends_at', event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected updateSeasonDialog(field: 'name' | 'starts_at' | 'ends_at', eventOrValue: Event | string): void {
+    const value =
+      typeof eventOrValue === 'string' ? eventOrValue : (eventOrValue.target as HTMLInputElement).value;
     this.seasonDialog.update((dialog) => (dialog ? { ...dialog, [field]: value } : dialog));
   }
 
-  protected toggleSeasonDialogActivate(event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
+  protected toggleSeasonDialogActivate(checked: boolean): void {
     this.seasonDialog.update((dialog) => (dialog ? { ...dialog, activate: checked } : dialog));
   }
 

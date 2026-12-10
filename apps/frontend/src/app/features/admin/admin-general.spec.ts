@@ -124,6 +124,13 @@ describe('AdminGeneral', () => {
     expect(branding.preview).toHaveBeenCalledWith(
       expect.objectContaining({ primary: '#22c55e' }),
     );
+    const swatch = host().querySelector<HTMLElement>('[data-swatch="primary"]');
+    expect(['rgb(34, 197, 94)', '#22c55e']).toContain(swatch?.style.backgroundColor);
+  });
+
+  it('uses no native colour picker, only the hex field and its preview swatch', () => {
+    expect(host().querySelector('input[type="color"]')).toBeNull();
+    expect(host().querySelectorAll('[data-swatch]').length).toBe(3);
   });
 
   it('refuses to save a colour that is not a hex value', async () => {

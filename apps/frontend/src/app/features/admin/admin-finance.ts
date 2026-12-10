@@ -21,6 +21,7 @@ import { chartPalette } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Loading } from '../../shared/components/loading/loading';
 import type { MenuItem } from '../../shared/components/menu/menu';
@@ -263,6 +264,7 @@ function toDateInput(date: Date): string {
     DataTable,
     DataTableCell,
     DataTableFooterCell,
+    DateInput,
     ErrorState,
     Loading,
     PageHeader,
@@ -287,7 +289,7 @@ function toDateInput(date: Date): string {
       gap: 0.5rem;
     }
     .fin-date {
-      inline-size: 9.5rem;
+      inline-size: 11rem;
     }
     .fin-kpi__delta {
       color: var(--color-text-secondary);
@@ -484,27 +486,29 @@ function toDateInput(date: Date): string {
         />
         @if (period() === 'custom') {
           <div class="fin-dates">
-            <label class="filter-field">
-              <span class="filter-field__label">{{ t('bank.finance.from') }}</span>
-              <input
-                class="input input--sm fin-date"
-                type="date"
+            <div class="filter-field">
+              <label class="filter-field__label" for="finance-custom-from">{{ t('bank.finance.from') }}</label>
+              <app-date-input
+                class="fin-date"
+                inputId="finance-custom-from"
+                size="sm"
                 [value]="customFrom()"
                 [max]="customTo()"
-                (change)="onCustomFrom($event)"
+                (valueChange)="onCustomFrom($event)"
               />
-            </label>
-            <label class="filter-field">
-              <span class="filter-field__label">{{ t('bank.finance.to') }}</span>
-              <input
-                class="input input--sm fin-date"
-                type="date"
+            </div>
+            <div class="filter-field">
+              <label class="filter-field__label" for="finance-custom-to">{{ t('bank.finance.to') }}</label>
+              <app-date-input
+                class="fin-date"
+                inputId="finance-custom-to"
+                size="sm"
                 [value]="customTo()"
                 [min]="customFrom()"
                 [max]="today()"
-                (change)="onCustomTo($event)"
+                (valueChange)="onCustomTo($event)"
               />
-            </label>
+            </div>
           </div>
         }
         @if (report()) {
@@ -1014,13 +1018,13 @@ export class AdminFinance {
     void this.loadFinance();
   }
 
-  protected onCustomFrom(event: Event): void {
-    this.customFrom.set((event.target as HTMLInputElement).value);
+  protected onCustomFrom(value: string): void {
+    this.customFrom.set(value);
     void this.loadFinance();
   }
 
-  protected onCustomTo(event: Event): void {
-    this.customTo.set((event.target as HTMLInputElement).value);
+  protected onCustomTo(value: string): void {
+    this.customTo.set(value);
     void this.loadFinance();
   }
 

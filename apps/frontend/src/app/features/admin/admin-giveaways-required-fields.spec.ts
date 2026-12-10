@@ -43,7 +43,10 @@ describe('AdminGiveaways required fields', () => {
           useValue: { hasPermission: (permission: string) => permission === 'giveaways.create' },
         },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: TranslateService, useValue: { t: (key: string) => key } },
+        {
+          provide: TranslateService,
+          useValue: { t: (key: string) => key, locale: () => 'en-US', language: () => 'en' },
+        },
         { provide: AlbionCatalogService, useValue: { load: vi.fn().mockResolvedValue([]) } },
       ],
     }).compileComponents();
@@ -56,7 +59,10 @@ describe('AdminGiveaways required fields', () => {
       'form',
     )[0] as HTMLFormElement;
     expect(form.textContent).toContain('validation.requiredLegend');
+    // The title input and the end time picker's hidden validity input.
     expect(form.querySelectorAll('input[required]')).toHaveLength(2);
+    expect(form.querySelector('app-datetime-input #giveaway-ends-at')).not.toBeNull();
+    expect(form.querySelector('input[type="datetime-local"]')).toBeNull();
     expect(form.querySelectorAll('label [aria-hidden="true"]')).toHaveLength(2);
     expect(form.checkValidity()).toBe(false);
     expect(form.querySelector('input[type="number"][required]')).toBeNull();
@@ -110,7 +116,7 @@ describe('AdminGiveaways required fields', () => {
         { provide: ApiService, useValue: { get, post: vi.fn(), put: vi.fn() } },
         { provide: AuthService, useValue: { hasPermission: (permission: string) => permission === 'giveaways.manage' } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en-GB' } },
+        { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en-GB', language: () => 'en' } },
         { provide: AlbionCatalogService, useValue: { load: vi.fn().mockResolvedValue([]) } },
       ],
     }).compileComponents();

@@ -13,6 +13,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
@@ -21,6 +22,7 @@ import { Loading } from '../../shared/components/loading/loading';
 import type { MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { groupLabel, groupPermissions, permissionParts, type PermissionGroup } from './permission-groups';
 
 /** Save feedback shown above the matrix. */
@@ -69,7 +71,7 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
 @Component({
   selector: 'app-admin-permissions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, FilterBar, Icon, Loading, PageHeader, PageStack],
+  imports: [Checkbox, EmptyState, ErrorState, FilterBar, Icon, Loading, PageHeader, PageStack, Select],
   styles: `
     :host {
       display: block;
@@ -190,11 +192,8 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
       min-height: 2.75rem;
       cursor: pointer;
     }
-    .cell-hit input {
-      width: 1.25rem;
-      height: 1.25rem;
-      accent-color: var(--col-tone, var(--color-primary));
-      cursor: pointer;
+    .cell-hit {
+      --checkbox-accent: var(--col-tone, var(--color-primary));
     }
 
     .group-row th {
@@ -288,29 +287,28 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
           (queryChange)="searchQuery.set($event)"
           (clear)="clearFilters()"
         >
-          <label filterPrimary class="filter-field">
-            <span class="filter-field__label">{{ t('admin.permissions.area') }}</span>
-            <select class="select select--sm" [value]="selectedModule()" (change)="onModuleChange($event)">
-              <option value="all">{{ t('admin.permissions.allModules') }}</option>
-              @for (mod of allModules(); track mod) {
-                <option [value]="mod">{{ groupLabel(mod) }}</option>
-              }
-            </select>
-          </label>
+          <div filterPrimary class="filter-field">
+            <label class="filter-field__label" for="perm-filter-area">{{ t('admin.permissions.area') }}</label>
+            <app-select
+              inputId="perm-filter-area"
+              size="sm"
+              [options]="moduleOptions()"
+              [value]="selectedModule()"
+              (valueChange)="onModuleChange($event)"
+            />
+          </div>
 
           <fieldset class="filter-field">
             <legend class="filter-field__label">{{ t('admin.permissions.showRoles') }}</legend>
             <div class="flex flex-wrap gap-x-4 gap-y-1">
               @for (role of rankedRoles(); track role.role_id) {
-                <label class="filter-check">
-                  <input
-                    type="checkbox"
-                    [checked]="isRoleVisible(role.role_id)"
-                    [disabled]="isOnlyVisibleRole(role.role_id)"
-                    (change)="toggleRoleVisibility(role.role_id)"
-                  />
-                  {{ role.role_name }}
-                </label>
+                <app-checkbox
+                  [inputId]="'perm-role-visible-' + role.role_id"
+                  [label]="role.role_name"
+                  [checked]="isRoleVisible(role.role_id)"
+                  [disabled]="isOnlyVisibleRole(role.role_id)"
+                  (checkedChange)="toggleRoleVisibility(role.role_id)"
+                />
               }
             </div>
           </fieldset>
@@ -394,14 +392,19 @@ const VERB_KEYS: Readonly<Record<string, TranslationKey>> = {
                         </th>
                         @for (role of visibleRoles(); track role.role_id) {
                           <td class="matrix-cell" [style.--col-tone]="roleTone(role.role_id)">
-                            <label class="cell-hit">
-                              <input
-                                type="checkbox"
-                                [attr.aria-label]="t('admin.permissions.cellLabel', { permission: permission, role: role.role_name })"
+                            <!-- The whole cell stays a pointer target; the checkbox is the keyboard target. -->
+                            <div
+                              class="cell-hit"
+                              (click)="$event.target === $event.currentTarget && toggle(role, permission, !hasPermission(role, permission))"
+                            >
+                              <app-checkbox
+                                [inputId]="'perm-cell-' + role.role_id + '-' + permission"
+                                [label]="t('admin.permissions.cellLabel', { permission: permission, role: role.role_name })"
+                                [labelHidden]="true"
                                 [checked]="hasPermission(role, permission)"
-                                (change)="toggle(role, permission, $event)"
+                                (checkedChange)="toggle(role, permission, $event)"
                               />
-                            </label>
+                            </div>
                           </td>
                         }
                       </tr>
@@ -478,6 +481,11 @@ export class AdminPermissions {
     const groups = this.permissionGroups();
     return [...new Set(groups.map((g) => g.resource))].sort();
   });
+
+  protected readonly moduleOptions = computed<SelectOption[]>(() => [
+    { value: 'all', label: this.t('admin.permissions.allModules') },
+    ...this.allModules().map((mod) => ({ value: mod, label: groupLabel(mod) })),
+  ]);
 
   /** Role names per permission key, across all roles (not only the visible columns). */
   private readonly grantedByKey = computed(() => {
@@ -600,8 +608,8 @@ export class AdminPermissions {
     }
   }
 
-  protected onModuleChange(event: Event): void {
-    this.selectedModule.set((event.target as HTMLSelectElement).value);
+  protected onModuleChange(value: string): void {
+    this.selectedModule.set(value || 'all');
   }
 
   protected toggleRoleVisibility(roleId: string): void {
@@ -673,8 +681,7 @@ export class AdminPermissions {
     return keys.every((key) => role.permissions.includes(key));
   }
 
-  protected toggle(role: RolePermissionsView, permission: string, event: Event): Promise<void> {
-    const checked = (event.target as HTMLInputElement).checked;
+  protected toggle(role: RolePermissionsView, permission: string, checked: boolean): Promise<void> {
     return this.enqueueSave(role.role_id, (current) =>
       checked
         ? [...new Set([...current, permission])]

@@ -61,6 +61,7 @@ import {
   SearchDialog,
   type SearchDialogOption,
 } from '../../shared/components/search-dialog/search-dialog';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Stat, SummaryBand } from '../../shared/components/summary-band/summary-band';
 import { VersionSwitcher } from '../../shared/components/version-switcher/version-switcher';
@@ -133,6 +134,7 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
     EntityHeader,
     PageStack,
     SearchDialog,
+    Select,
     Stat,
     StatusChip,
     SummaryBand,
@@ -298,16 +300,14 @@ function buildSlotForAbilities(abilities: OpenAlbionItemAbilities): BuildSlot {
                             />
                           </td>
                           <td>
-                            <select
-                              class="select select--sm"
-                              [attr.aria-label]="t('tests.side')"
+                            <app-select
+                              size="sm"
+                              [ariaLabel]="t('tests.side')"
+                              [options]="sideOptions()"
                               [value]="group.side"
                               [disabled]="!canManage()"
-                              (change)="onGroupSideChange(i, $event)"
-                            >
-                              <option value="ally">{{ t('tests.ally') }}</option>
-                              <option value="enemy">{{ t('tests.enemy') }}</option>
-                            </select>
+                              (valueChange)="onGroupSideChange(i, $event)"
+                            />
                           </td>
                           <td>
                             <input
@@ -856,6 +856,11 @@ export class TestDetailPage {
 
   protected readonly canManage = computed(() => this.auth.hasPermission('combat.tests.manage'));
 
+  protected readonly sideOptions = computed<SelectOption[]>(() => [
+    { value: 'ally', label: this.t('tests.ally') },
+    { value: 'enemy', label: this.t('tests.enemy') },
+  ]);
+
   protected readonly dirty = computed(
     () => JSON.stringify(this.draft()) !== JSON.stringify(this.savedDefinition()),
   );
@@ -1147,8 +1152,8 @@ export class TestDetailPage {
     this.updateGroup(index, { id: (event.target as HTMLInputElement).value.trim() });
   }
 
-  protected onGroupSideChange(index: number, event: Event): void {
-    this.updateGroup(index, { side: (event.target as HTMLSelectElement).value as ScenarioSide });
+  protected onGroupSideChange(index: number, side: string): void {
+    this.updateGroup(index, { side: side as ScenarioSide });
   }
 
   protected onGroupLabelChange(index: number, event: Event): void {

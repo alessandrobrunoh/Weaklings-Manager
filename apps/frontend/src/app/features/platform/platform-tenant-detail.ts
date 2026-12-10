@@ -12,6 +12,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Checkbox } from '../../shared/components/checkbox/checkbox';
+import { ChoiceGroup, type ChoiceOption } from '../../shared/components/choice-group/choice-group';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import {
@@ -49,6 +50,7 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Checkbox,
+    ChoiceGroup,
     Dialog,
     EmptyState,
     EntityHeader,
@@ -104,17 +106,6 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
       margin: 0;
       padding: 0;
       border: 0;
-    }
-    .tenant-radios {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem 1.25rem;
-    }
-    .tenant-radio {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-size: var(--ui-text-sm);
     }
     .tenant-back {
       display: inline-flex;
@@ -330,25 +321,15 @@ const TENANT_TABS: readonly TenantTab[] = ['overview', 'access', 'albion', 'feat
                 (input)="onText(albionGuildDraft, $event)"
               />
             </label>
-            <fieldset class="grid gap-2">
-              <legend class="label">{{ t('register.region') }}</legend>
-              <div class="tenant-radios">
-                @for (region of regions; track region.id) {
-                  <label class="tenant-radio" [attr.for]="'region-' + region.id">
-                    <input
-                      class="radio"
-                      type="radio"
-                      name="albion_api_region"
-                      [id]="'region-' + region.id"
-                      [value]="region.id"
-                      [checked]="regionDraft() === region.id"
-                      (change)="regionDraft.set(region.id)"
-                    />
-                    {{ t(region.labelKey) }}
-                  </label>
-                }
-              </div>
-            </fieldset>
+            <div class="grid gap-2">
+              <span class="label" aria-hidden="true">{{ t('register.region') }}</span>
+              <app-choice-group
+                [options]="regionOptions()"
+                [value]="regionDraft()"
+                [ariaLabel]="t('register.region')"
+                (valueChange)="onRegion($event)"
+              />
+            </div>
             <label class="block" for="tenant-allied-ids">
               <span class="label">{{ t('platform.tenants.alliedIds') }}</span>
               <input
@@ -511,6 +492,10 @@ export class PlatformTenantDetail {
     { id: 'albion', label: this.t('platform.tenant.tab.albion') },
     { id: 'features', label: this.t('platform.tenant.features') },
   ]);
+
+  protected readonly regionOptions = computed<ChoiceOption[]>(() =>
+    this.regions.map((region) => ({ id: region.id, label: this.t(region.labelKey) })),
+  );
 
   protected readonly rankOptions = computed<SelectOption[]>(() => [
     { value: '', label: this.t('platform.tenants.none') },
@@ -735,7 +720,10 @@ export class PlatformTenantDetail {
     this.alliedNamesDraft.set(row.albion_allied_guild_names ?? '');
     this.rankDraft.set(row.rank_id ?? '');
     this.defaultDraft.set(row.is_default === true);
-    const region = row.albion_api_region;
+    this.onRegion(row.albion_api_region ?? '');
+  }
+
+  protected onRegion(region: string): void {
     if (region === 'americas' || region === 'asia' || region === 'europe') {
       this.regionDraft.set(region);
     }

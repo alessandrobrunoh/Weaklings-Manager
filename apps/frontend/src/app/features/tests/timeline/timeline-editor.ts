@@ -18,6 +18,7 @@ import type {
 import { TranslateService } from '../../../core/services/translate.service';
 import type { TranslationKey } from '../../../i18n/en';
 import { albionAbilityIconUrl } from '../../../shared/data/albion-abilities';
+import { Checkbox } from '../../../shared/components/checkbox/checkbox';
 import { Icon } from '../../../shared/components/icon/icon';
 import {
   CLIP_GAP,
@@ -88,7 +89,7 @@ const MAGNET_PX = 6;
 @Component({
   selector: 'app-timeline-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Checkbox, Icon],
   host: {
     '(document:pointermove)': 'onPointerMove($event)',
     '(document:pointerup)': 'onPointerUp($event)',
@@ -100,14 +101,13 @@ const MAGNET_PX = 6;
         <p class="text-xs text-[var(--color-text-tertiary)]">{{ t('tests.timeline.snapHint') }}</p>
         <div class="flex items-center gap-2">
           @if (result()) {
-            <label class="flex items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
-                [checked]="showResults()"
-                (change)="showResults.set($any($event.target).checked)"
-              />
-              {{ t('tests.timeline.showResults') }}
-            </label>
+            <app-checkbox
+              class="text-xs"
+              inputId="timeline-show-results"
+              [label]="t('tests.timeline.showResults')"
+              [checked]="showResults()"
+              (checkedChange)="showResults.set($event)"
+            />
           }
           <button
             type="button"

@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy, Component, OnDestroy, ViewEncapsulation, afterNextRender,
-  effect, inject, signal,
+  computed, effect, inject, signal,
 } from '@angular/core';
 import { NgZone } from '@angular/core';
 
+import { Checkbox } from '../shared/components/checkbox/checkbox';
 import { Icon } from '../shared/components/icon/icon';
+import { Select, type SelectOption } from '../shared/components/select/select';
 import { ChristmasEngine } from './christmas-engine';
 import { ChristmasSettings, intensities, ornamentKeys, ornaments, presets } from './christmas-settings';
 
@@ -89,6 +91,7 @@ export class ChristmasGreetings {
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The layers style elements outside this component (cards, top bar, body).
   encapsulation: ViewEncapsulation.None,
+  imports: [Checkbox, Select],
   styleUrl: './christmas-decorations.css',
   template: `
     @if (settings.defaults()?.enabled) {
@@ -96,35 +99,46 @@ export class ChristmasGreetings {
         <summary class="btn btn--tonal">❄ Addobbi</summary>
         <div class="xmas-panel card">
           <p class="hint">Queste preferenze valgono solo per questo browser.</p>
-          <label class="xmas-check">
-            <input #off type="checkbox" [checked]="settings.off()" (change)="settings.setOff(off.checked)" />
-            Disattiva tutti gli addobbi su questo browser
-          </label>
+          <app-checkbox
+            inputId="xmas-off"
+            label="Disattiva tutti gli addobbi su questo browser"
+            [checked]="settings.off()"
+            (checkedChange)="settings.setOff($event)"
+          />
           <fieldset class="xmas-group" [disabled]="settings.off()">
             <legend>Personalizza gli addobbi</legend>
-            <label class="xmas-field">Preset
-              <select #preset class="select" (change)="settings.setPreset(+preset.value); preset.value = ''">
-                <option value="" selected>Scegli un preset…</option>
-                @for (item of presets; track item.name; let i = $index) {
-                  <option [value]="i + 1">{{ item.name }}</option>
-                }
-              </select>
-            </label>
-            <label class="xmas-field">Intensità
-              <select #intensity class="select" (change)="settings.setIntensity(+intensity.value)">
-                @for (name of intensities; track name; let i = $index) {
-                  <option [value]="i + 1" [selected]="settings.intensity() === i + 1">{{ name }}</option>
-                }
-              </select>
-            </label>
+            <div class="xmas-field">
+              <label class="xmas-field__label" for="xmas-preset">Preset</label>
+              <!-- An action menu: picking a preset applies it, the field then reads "choose" again. -->
+              <app-select
+                inputId="xmas-preset"
+                placeholder="Scegli un preset…"
+                value=""
+                [options]="presetOptions"
+                [disabled]="settings.off()"
+                (valueChange)="onPreset($event)"
+              />
+            </div>
+            <div class="xmas-field">
+              <label class="xmas-field__label" for="xmas-intensity">Intensità</label>
+              <app-select
+                inputId="xmas-intensity"
+                [options]="intensityOptions"
+                [value]="intensityValue()"
+                [disabled]="settings.off()"
+                (valueChange)="settings.setIntensity(+$event)"
+              />
+            </div>
             <p class="hint">Puoi accendere più addobbi insieme.</p>
             <div class="xmas-options">
               @for (key of keys; track key) {
-                <label class="xmas-check">
-                  <input #layer type="checkbox" [checked]="settings.selected().includes(key)"
-                    (change)="settings.setLayer(key, layer.checked)" />
-                  {{ ornaments[key] }}
-                </label>
+                <app-checkbox
+                  [inputId]="'xmas-layer-' + key"
+                  [label]="ornaments[key]"
+                  [checked]="settings.selected().includes(key)"
+                  [disabled]="settings.off()"
+                  (checkedChange)="settings.setLayer(key, $event)"
+                />
               }
             </div>
           </fieldset>
@@ -166,8 +180,15 @@ export class ChristmasDecorations implements OnDestroy {
   protected readonly settings = inject(ChristmasSettings);
   protected readonly keys = ornamentKeys;
   protected readonly ornaments = ornaments;
-  protected readonly presets = presets;
-  protected readonly intensities = intensities;
+  protected readonly presetOptions: readonly SelectOption[] = presets.map((item, i) => ({
+    value: String(i + 1),
+    label: item.name,
+  }));
+  protected readonly intensityOptions: readonly SelectOption[] = intensities.map((name, i) => ({
+    value: String(i + 1),
+    label: name,
+  }));
+  protected readonly intensityValue = computed(() => String(this.settings.intensity()));
   /** Starts frozen when the operating system asks for less motion. */
   protected readonly reducedMotion =
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -195,6 +216,11 @@ export class ChristmasDecorations implements OnDestroy {
   ngOnDestroy(): void {
     this.zone.runOutsideAngular(() => this.engine?.destroy());
     this.engine = null;
+  }
+
+  /** Applies the picked preset; the menu itself stays on "choose a preset". */
+  protected onPreset(value: string): void {
+    if (value) this.settings.setPreset(+value);
   }
 
   protected fly(): void {

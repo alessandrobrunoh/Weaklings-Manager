@@ -84,7 +84,7 @@ describe('TimelineInspector', () => {
 
   it('toggles one unit off without touching the rest', () => {
     const checkboxes = [
-      ...fixture.nativeElement.querySelectorAll('input[type="checkbox"]'),
+      ...fixture.nativeElement.querySelectorAll('app-checkbox input'),
     ] as HTMLInputElement[];
     const first = checkboxes.find((box) => box.checked);
     first?.dispatchEvent(new Event('change'));
@@ -187,8 +187,7 @@ describe('TimelineInspector spell select', () => {
 
   /**
    * The ability catalog is fetched, so the options always arrive after the cast they describe.
-   * A `[value]` binding on the select is applied while the option does not exist yet and is never
-   * re-applied, which showed the card as if no spell had been chosen.
+   * The selection must survive that: the card must not look as if no spell had been chosen.
    */
   it('shows the chosen spell once its options arrive', async () => {
     fixture.componentRef.setInput('spellOptions', [
@@ -198,15 +197,30 @@ describe('TimelineInspector spell select', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    expect(select.value).toBe('WHIRL');
+    const trigger = fixture.nativeElement.querySelector(
+      'app-searchable-select .ss__trigger',
+    ) as HTMLButtonElement;
+    expect(trigger.textContent).toContain('Earth Shatter');
   });
 
   it('shows the caster group the cast already names', () => {
-    const casterSelect = [...fixture.nativeElement.querySelectorAll('select')].find((el) =>
-      [...(el as HTMLSelectElement).options].some((option) => option.value === 'ally'),
-    ) as HTMLSelectElement;
-    expect(casterSelect.value).toBe('ally');
+    const trigger = fixture.nativeElement.querySelector(
+      'app-select .app-select__trigger',
+    ) as HTMLButtonElement;
+    expect(trigger.textContent).toContain('Polehammer (ally)');
+  });
+
+  it('patches the caster group picked from the list', async () => {
+    const patched = vi.fn();
+    fixture.componentInstance.patched.subscribe(patched);
+    (fixture.nativeElement.querySelector('app-select .app-select__trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const option = [...fixture.nativeElement.querySelectorAll('app-select [role="option"]')].find((el) =>
+      (el as HTMLElement).textContent?.includes('(enemy)'),
+    ) as HTMLButtonElement;
+    option.click();
+    expect(patched).toHaveBeenCalledWith({ index: 0, patch: { caster_group_id: 'enemy' } });
   });
 });
 

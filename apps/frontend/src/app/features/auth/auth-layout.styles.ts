@@ -257,7 +257,7 @@ export const AUTH_LAYOUT_STYLES = `
     padding: 0;
   }
 
-  /* Choice tiles (kit "Choice tiles"): a native radio, visually hidden, inside a card. */
+  /* Choice tiles (kit "Choice tiles"): a role="radio" button drawn as a card. */
   :host .auth-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -274,6 +274,9 @@ export const AUTH_LAYOUT_STYLES = `
     border: 1px solid var(--color-border);
     border-radius: var(--radius-cards);
     background: var(--color-surface);
+    color: inherit;
+    font: inherit;
+    text-align: start;
     cursor: pointer;
     transition: border-color 120ms ease, background-color 120ms ease;
   }
@@ -283,24 +286,12 @@ export const AUTH_LAYOUT_STYLES = `
     background: var(--color-surface-2);
   }
 
-  :host .auth-tile input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  :host .auth-tile:has(input:checked) {
+  :host .auth-tile[aria-checked='true'] {
     border-color: var(--color-primary);
     background: color-mix(in oklab, var(--color-primary) 8%, var(--color-surface));
   }
 
-  :host .auth-tile:has(input:focus-visible) {
+  :host .auth-tile:focus-visible {
     outline: var(--focus-ring);
     outline-offset: 2px;
   }
@@ -323,7 +314,7 @@ export const AUTH_LAYOUT_STYLES = `
     color: var(--color-text-secondary);
   }
 
-  :host .auth-tile:has(input:checked) .auth-tile__icon {
+  :host .auth-tile[aria-checked='true'] .auth-tile__icon {
     color: var(--color-primary-text, var(--color-primary));
   }
 
@@ -332,7 +323,7 @@ export const AUTH_LAYOUT_STYLES = `
     visibility: hidden;
   }
 
-  :host .auth-tile:has(input:checked) .auth-tile__check {
+  :host .auth-tile[aria-checked='true'] .auth-tile__check {
     visibility: visible;
   }
 
@@ -368,17 +359,8 @@ export const AUTH_LAYOUT_STYLES = `
     font-size: var(--ui-text-md);
     font-weight: 600;
     color: var(--color-text-secondary);
+    font-family: inherit;
     cursor: pointer;
-  }
-
-  :host .auth-pill input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    border: 0;
   }
 
   :host .auth-pill:hover {
@@ -386,13 +368,13 @@ export const AUTH_LAYOUT_STYLES = `
     color: var(--color-text);
   }
 
-  :host .auth-pill:has(input:checked) {
+  :host .auth-pill[aria-checked='true'] {
     border-color: var(--color-text);
     background: var(--color-text);
     color: var(--color-bg);
   }
 
-  :host .auth-pill:has(input:focus-visible) {
+  :host .auth-pill:focus-visible {
     outline: var(--focus-ring);
     outline-offset: 2px;
   }

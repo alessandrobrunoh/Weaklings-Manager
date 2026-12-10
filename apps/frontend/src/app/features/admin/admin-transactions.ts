@@ -15,9 +15,11 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
@@ -128,9 +130,11 @@ function localDay(iso: string | null | undefined): string {
   selector: 'app-admin-transactions',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Checkbox,
     DataTable,
     DataTableCell,
     DataTableFooterCell,
+    DateInput,
     Dialog,
     Icon,
     Menu,
@@ -212,44 +216,52 @@ function localDay(iso: string | null | undefined): string {
             (input)="onMemberInput($event)"
           />
         </label>
-        <label class="eco-field">
-          <span class="sr-only">{{ t('admin.transactions.fields.type') }}</span>
-          <app-icon class="eco-field__icon" name="filter" size="1rem" />
-          <select class="select" (change)="onTypeFilter($event)">
-            <option value="" [selected]="!typeFilter()">{{ t('admin.transactions.filters.allTypes') }}</option>
-            @for (type of typeOptions(); track type) {
-              <option [value]="type" [selected]="typeFilter() === type">{{ typeLabel(type) }}</option>
-            }
-          </select>
-        </label>
-        <label class="eco-field">
-          <span class="sr-only">{{ t('common.status') }}</span>
-          <app-icon class="eco-field__icon" name="circle-dot" size="1rem" />
-          <select class="select" (change)="onStatusFilter($event)">
-            <option value="" [selected]="!statusFilter()">{{ t('admin.transactions.filters.allStatuses') }}</option>
-            @for (status of statuses; track status) {
-              <option [value]="status" [selected]="statusFilter() === status">{{ statusLabel(status) }}</option>
-            }
-          </select>
-        </label>
-        <label class="eco-field">
-          <span class="sr-only">{{ t('admin.transactions.filters.period') }}</span>
-          <app-icon class="eco-field__icon" name="calendar" size="1rem" />
-          <select class="select" (change)="onPeriodFilter($event)">
-            @for (option of periodOptions(); track option.id) {
-              <option [value]="option.id" [selected]="period() === option.id">{{ option.label }}</option>
-            }
-          </select>
-        </label>
+        <div class="eco-field">
+          <app-select
+            icon="filter"
+            [options]="typeFilterOptions()"
+            [value]="typeFilter()"
+            [ariaLabel]="t('admin.transactions.fields.type')"
+            (valueChange)="onTypeFilter($event)"
+          />
+        </div>
+        <div class="eco-field">
+          <app-select
+            icon="circle-dot"
+            [options]="statusFilterOptions()"
+            [value]="statusFilter()"
+            [ariaLabel]="t('common.status')"
+            (valueChange)="onStatusFilter($event)"
+          />
+        </div>
+        <div class="eco-field">
+          <app-select
+            icon="calendar"
+            [options]="periodSelectOptions()"
+            [value]="period()"
+            [ariaLabel]="t('admin.transactions.filters.period')"
+            (valueChange)="onPeriodFilter($event)"
+          />
+        </div>
         @if (period() === 'custom') {
-          <label class="eco-field eco-field--date">
-            <span class="sr-only">{{ t('admin.transactions.filters.dateFrom') }}</span>
-            <input class="input" type="date" [value]="dateFrom()" [max]="dateTo() || null" (change)="onDateFilter('from', $event)" />
-          </label>
-          <label class="eco-field eco-field--date">
-            <span class="sr-only">{{ t('admin.transactions.filters.dateTo') }}</span>
-            <input class="input" type="date" [value]="dateTo()" [min]="dateFrom() || null" (change)="onDateFilter('to', $event)" />
-          </label>
+          <div class="eco-field eco-field--date">
+            <app-date-input
+              inputId="transactions-date-from"
+              [value]="dateFrom()"
+              [max]="dateTo()"
+              [ariaLabel]="t('admin.transactions.filters.dateFrom')"
+              (valueChange)="onDateFilter('from', $event)"
+            />
+          </div>
+          <div class="eco-field eco-field--date">
+            <app-date-input
+              inputId="transactions-date-to"
+              [value]="dateTo()"
+              [min]="dateFrom()"
+              [ariaLabel]="t('admin.transactions.filters.dateTo')"
+              (valueChange)="onDateFilter('to', $event)"
+            />
+          </div>
         }
         @if (activeFilterCount() > 0) {
           <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
@@ -430,10 +442,12 @@ function localDay(iso: string | null | undefined): string {
             />
           </label>
 
-          <label class="flex items-center gap-2">
-            <input type="checkbox" [checked]="newToGuildBank()" (change)="onNewToGuildBank($event)" />
-            <span class="text-xs">{{ t('admin.transactions.fields.toGuildBank') }}</span>
-          </label>
+          <app-checkbox
+            inputId="new-transaction-to-guild-bank"
+            [label]="t('admin.transactions.fields.toGuildBank')"
+            [checked]="newToGuildBank()"
+            (checkedChange)="newToGuildBank.set($event)"
+          />
         </form>
         <div dialogFooter>
           <button type="button" class="btn btn--ghost" (click)="closeCreate()">
@@ -548,10 +562,12 @@ function localDay(iso: string | null | undefined): string {
             />
           </label>
 
-          <label class="flex items-center gap-2">
-            <input type="checkbox" [checked]="editToGuildBank()" (change)="onEditToGuildBank($event)" />
-            <span class="text-xs">{{ t('admin.transactions.fields.toGuildBank') }}</span>
-          </label>
+          <app-checkbox
+            inputId="edit-transaction-to-guild-bank"
+            [label]="t('admin.transactions.fields.toGuildBank')"
+            [checked]="editToGuildBank()"
+            (checkedChange)="editToGuildBank.set($event)"
+          />
         </form>
         <div dialogFooter>
           <button type="button" class="btn btn--ghost" (click)="closeEdit()">
@@ -764,6 +780,20 @@ export class AdminTransactions {
     return [...types].sort((a, b) => a.localeCompare(b));
   });
 
+  protected readonly statusFilterOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('admin.transactions.filters.allStatuses') },
+    ...this.statuses.map((status) => ({ value: status, label: this.statusLabel(status) })),
+  ]);
+
+  protected readonly typeFilterOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('admin.transactions.filters.allTypes') },
+    ...this.typeOptions().map((type) => ({ value: type, label: this.typeLabel(type) })),
+  ]);
+
+  protected readonly periodSelectOptions = computed<SelectOption[]>(() =>
+    this.periodOptions().map((option) => ({ value: option.id, label: option.label })),
+  );
+
   protected readonly activeFilterCount = computed(
     () =>
       [
@@ -855,8 +885,8 @@ export class AdminTransactions {
     this.onMemberChange((event.target as HTMLInputElement).value);
   }
 
-  protected onPeriodFilter(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as PeriodId;
+  protected onPeriodFilter(raw: string): void {
+    const value = raw as PeriodId;
     if (!PERIOD_IDS.includes(value)) {
       return;
     }
@@ -889,19 +919,17 @@ export class AdminTransactions {
     }
   }
 
-  protected onStatusFilter(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onStatusFilter(value: string): void {
     this.statusFilter.set(STATUSES.includes(value as TransactionStatus) ? (value as TransactionStatus) : '');
     this.syncUrl();
   }
 
-  protected onTypeFilter(event: Event): void {
-    this.typeFilter.set((event.target as HTMLSelectElement).value);
+  protected onTypeFilter(value: string): void {
+    this.typeFilter.set(value);
     this.syncUrl();
   }
 
-  protected onDateFilter(bound: 'from' | 'to', event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected onDateFilter(bound: 'from' | 'to', value: string): void {
     if (bound === 'from') {
       this.dateFrom.set(value);
     } else {
@@ -993,9 +1021,6 @@ export class AdminTransactions {
   protected onNewSplitId(event: Event): void {
     this.newSplitId.set((event.target as HTMLInputElement).value);
   }
-  protected onNewToGuildBank(event: Event): void {
-    this.newToGuildBank.set((event.target as HTMLInputElement).checked);
-  }
 
   protected async onCreate(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -1068,9 +1093,6 @@ export class AdminTransactions {
   }
   protected onEditSplitId(event: Event): void {
     this.editSplitId.set((event.target as HTMLInputElement).value);
-  }
-  protected onEditToGuildBank(event: Event): void {
-    this.editToGuildBank.set((event.target as HTMLInputElement).checked);
   }
 
   protected async onEditSubmit(event: SubmitEvent): Promise<void> {

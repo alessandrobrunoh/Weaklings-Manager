@@ -2,10 +2,11 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { Select } from '../select/select';
 import { FilterBar } from './filter-bar';
 
 @Component({
-  imports: [FilterBar],
+  imports: [FilterBar, Select],
   template: `
     <app-filter-bar
       searchLabel="Search members"
@@ -16,13 +17,17 @@ import { FilterBar } from './filter-bar';
       (clear)="cleared = cleared + 1"
     >
       <span filterPrimary id="primary">Primary</span>
-      <label class="filter-field"><span class="filter-field__label">Role</span><select id="role"></select></label>
+      <div class="filter-field">
+        <span class="filter-field__label" id="role-label">Role</span>
+        <app-select id="role" size="sm" ariaLabelledBy="role-label" [options]="roles" value="" />
+      </div>
     </app-filter-bar>
   `,
 })
 class Host {
   readonly query = signal('');
   readonly active = signal(0);
+  readonly roles = [{ value: '', label: 'Any role' }];
   cleared = 0;
 }
 

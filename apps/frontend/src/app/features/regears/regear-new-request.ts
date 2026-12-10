@@ -140,6 +140,9 @@ const SLOT_ORDER: readonly BuildSlot[] = [
       border: 1px solid transparent;
       border-radius: var(--radius-md);
       background: var(--color-surface-2);
+      color: inherit;
+      font: inherit;
+      text-align: start;
       cursor: pointer;
       transition:
         border-color var(--motion-fast),
@@ -148,21 +151,45 @@ const SLOT_ORDER: readonly BuildSlot[] = [
     .option-card:hover {
       border-color: var(--color-border-strong);
     }
-    .option-card:has(.option-card__radio:checked) {
+    .option-card[aria-checked='true'] {
       border-color: var(--color-primary);
       background: var(--color-primary-subtle);
     }
-    .option-card:has(.option-card__radio:focus-visible) {
+    .option-card:focus-visible {
       outline: var(--focus-ring);
       outline-offset: 2px;
     }
+    /* Drawn radio mark: a ring, filled with a dot when the card is chosen. */
     .option-card__radio {
       flex-shrink: 0;
+      display: inline-grid;
+      place-content: center;
       width: 1.125rem;
       height: 1.125rem;
       margin: 0.125rem 0 0;
-      accent-color: var(--color-primary);
-      cursor: pointer;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-full);
+      background: var(--color-surface-1);
+    }
+    .option-card__radio::before {
+      content: '';
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: var(--radius-full);
+      background: var(--color-primary);
+      transform: scale(0);
+      transition: transform var(--motion-fast);
+    }
+    .option-card[aria-checked='true'] .option-card__radio {
+      border-color: var(--color-primary);
+    }
+    .option-card[aria-checked='true'] .option-card__radio::before {
+      transform: scale(1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .option-card__radio::before {
+        transition: none;
+      }
     }
     .option-card__text {
       display: grid;
@@ -244,26 +271,32 @@ const SLOT_ORDER: readonly BuildSlot[] = [
               <h2 id="regear-step-event" class="step__title">{{ t('regears.newRequest.step.event') }}</h2>
             </div>
             <p class="hint">{{ t('regears.newRequest.step.eventHint') }}</p>
-            <fieldset class="option-group">
-              <legend class="sr-only">{{ t('regears.newRequest.step.event') }}</legend>
-              @for (event of events(); track event.event_id) {
-                <label class="option-card">
-                  <input
-                    type="radio"
-                    name="regear-event"
-                    class="option-card__radio"
-                    [checked]="event.event_id === selectedEventId()"
-                    (change)="selectEvent(event.event_id)"
-                  />
+            <div
+              class="option-group"
+              role="radiogroup"
+              aria-labelledby="regear-step-event"
+              (keydown)="onRadioKeydown($event)"
+            >
+              @for (event of events(); track event.event_id; let first = $first) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="option-card"
+                  data-group="regear-event"
+                  [attr.aria-checked]="event.event_id === selectedEventId()"
+                  [attr.tabindex]="event.event_id === selectedEventId() || (first && selectedEventId() === null) ? 0 : -1"
+                  (click)="selectEvent(event.event_id)"
+                >
+                  <span class="option-card__radio" aria-hidden="true"></span>
                   <span class="option-card__text">
                     <span class="option-card__title">{{ event.event_title }}</span>
                     @if (event.primary_build_name) {
                       <span class="option-card__meta">{{ event.primary_build_name }}</span>
                     }
                   </span>
-                </label>
+                </button>
               }
-            </fieldset>
+            </div>
           </section>
 
           @if (selectedEvent(); as event) {
@@ -275,26 +308,32 @@ const SLOT_ORDER: readonly BuildSlot[] = [
               </div>
               @if (event.comp_builds.length > 1) {
                 <p class="hint">{{ t('regears.newRequest.step.buildHint') }}</p>
-                <fieldset class="option-group">
-                  <legend class="sr-only">{{ t('regears.newRequest.step.build') }}</legend>
-                  @for (option of event.comp_builds; track option.build_id) {
-                    <label class="option-card">
-                      <input
-                        type="radio"
-                        name="regear-build"
-                        class="option-card__radio"
-                        [checked]="option.build_id === selectedBuildId()"
-                        (change)="selectBuild(option.build_id)"
-                      />
+                <div
+                  class="option-group"
+                  role="radiogroup"
+                  aria-labelledby="regear-step-build"
+                  (keydown)="onRadioKeydown($event)"
+                >
+                  @for (option of event.comp_builds; track option.build_id; let first = $first) {
+                    <button
+                      type="button"
+                      role="radio"
+                      class="option-card"
+                      data-group="regear-build"
+                      [attr.aria-checked]="option.build_id === selectedBuildId()"
+                      [attr.tabindex]="option.build_id === selectedBuildId() || (first && selectedBuildId() === null) ? 0 : -1"
+                      (click)="selectBuild(option.build_id)"
+                    >
+                      <span class="option-card__radio" aria-hidden="true"></span>
                       <span class="option-card__text">
                         <span class="option-card__title">{{ option.build_name }}</span>
                         @if (option.quantity > 1) {
                           <span class="option-card__meta">×{{ option.quantity }}</span>
                         }
                       </span>
-                    </label>
+                    </button>
                   }
-                </fieldset>
+                </div>
               } @else if (selectedBuildName(); as name) {
                 <p class="hint">{{ t('regears.newRequest.step.buildSingle', { name: name }) }}</p>
               } @else {
@@ -566,6 +605,25 @@ export class RegearNewRequest {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** Radio-group keyboard pattern for the option cards: arrows move focus and the choice together. */
+  protected onRadioKeydown(event: KeyboardEvent): void {
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    if (!forward && !backward) {
+      return;
+    }
+    const group = event.currentTarget as HTMLElement;
+    const radios = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
+    const index = radios.indexOf(event.target as HTMLElement);
+    if (index < 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = radios[(index + (forward ? 1 : -1) + radios.length) % radios.length];
+    next.focus();
+    next.click();
   }
 
   protected selectEvent(eventId: number): void {

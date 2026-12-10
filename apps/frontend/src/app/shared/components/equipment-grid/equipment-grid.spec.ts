@@ -1,9 +1,11 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { expect, it } from 'vitest';
 
 import { TranslateService } from '../../../core/services/translate.service';
 import type { Language } from '../../../core/services/translate.service';
+import { Select } from '../select/select';
 import { EquipmentGrid } from './equipment-grid';
 
 it('localizes equipment slot labels when the active language changes', async () => {
@@ -63,11 +65,16 @@ it('shows the draft tier, enchantment and quality in the open picker instead of 
   const fixture = await renderEditing({ draftTier: 'T6', draftEnchantment: 2, draftQuality: 3 });
   const root = fixture.nativeElement as HTMLElement;
 
-  const selects = [...root.querySelectorAll('select')] as HTMLSelectElement[];
-  expect(selects).toHaveLength(3);
-  expect(selects[0].value).toBe('T6');
-  expect(selects[1].value).toBe('2');
-  expect(selects[2].value).toBe('3');
+  expect(root.querySelector('select')).toBeNull();
+  const value = (field: string) =>
+    (
+      fixture.debugElement.query(By.css(`app-select[data-field="${field}"]`)).componentInstance as Select
+    ).value();
+  expect(root.querySelectorAll('app-select')).toHaveLength(3);
+  expect(value('tier')).toBe('T6');
+  expect(value('enchantment')).toBe('2');
+  expect(value('quality')).toBe('3');
+  expect(root.querySelector('app-select[data-field="tier"] .app-select__trigger')?.textContent).toContain('T6');
 
   fixture.destroy();
   TestBed.resetTestingModule();

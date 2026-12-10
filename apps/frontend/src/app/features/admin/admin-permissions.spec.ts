@@ -126,9 +126,13 @@ describe('AdminPermissions', () => {
   });
 
   it('filters permissions by module selection', async () => {
-    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    select.value = 'events';
-    select.dispatchEvent(new Event('change'));
+    const trigger = fixture.nativeElement.querySelector('#perm-filter-area') as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+    const option = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="option"]') as NodeListOf<HTMLButtonElement>,
+    ).find((candidate) => candidate.textContent?.trim() === 'events') as HTMLButtonElement;
+    option.click();
 
     fixture.detectChanges();
     await fixture.whenStable();
@@ -183,9 +187,7 @@ describe('AdminPermissions', () => {
     const instance = fixture.componentInstance;
     const member = mockMatrix.roles[1];
 
-    await instance['toggle'](member, 'events.delete', {
-      target: { checked: true },
-    } as unknown as Event);
+    await instance['toggle'](member, 'events.delete', true);
 
     expect(api.put).toHaveBeenCalledWith('api/admin/roles/member/permissions', {
       permissions: ['splits.create', 'events.delete'],

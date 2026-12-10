@@ -16,8 +16,11 @@ import {
 import { albionItemSupportsQuality } from '../../data/albion-equipment-catalog';
 import { AbilityBar, type AbilityChoiceChange } from '../ability-bar/ability-bar';
 import { Dialog } from '../dialog/dialog';
+import { Select, type SelectOption } from '../select/select';
 import { TranslateService } from '../../../core/services/translate.service';
 import { SLOT_LABEL_KEYS, SLOT_ORDER } from '../../../features/comps/build-loadouts';
+
+let nextEquipmentGridId = 0;
 
 /**
  * Slot cards laid out as a 3×3 character sheet plus a centred mount.
@@ -58,7 +61,7 @@ import { SLOT_LABEL_KEYS, SLOT_ORDER } from '../../../features/comps/build-loado
 @Component({
   selector: 'app-equipment-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AbilityBar, Dialog],
+  imports: [AbilityBar, Dialog, Select],
   styles: `
     .equipment-picker__toolbar {
       display: grid;
@@ -225,37 +228,41 @@ import { SLOT_LABEL_KEYS, SLOT_ORDER } from '../../../features/comps/build-loado
                     />
                   </label>
 
-                <label class="text-left">
-                  <span class="label">{{ t('equipment.tier') }}</span>
-                  <select class="select" (change)="onTierChange($event)">
-                    @for (tier of tiers(); track tier) {
-                      <option [value]="tier" [selected]="tier === draftTier()">{{ tier }}</option>
-                    }
-                  </select>
-                </label>
+                <div class="text-left">
+                  <span class="label" [id]="fieldId('tier')">{{ t('equipment.tier') }}</span>
+                  <app-select
+                    data-field="tier"
+                    [ariaLabelledBy]="fieldId('tier')"
+                    [options]="tierOptions()"
+                    [value]="draftTier()"
+                    (valueChange)="onTierChange($event)"
+                  />
+                </div>
 
                 @if (supportsEnchantmentForSlot(slot)) {
-                  <label class="text-left">
-                    <span class="label">{{ t('equipment.enchantment') }}</span>
-                    <select class="select" (change)="onEnchantmentChange($event)">
-                      @for (level of enchantments; track level) {
-                        <option [value]="level" [selected]="level === draftEnchantment()">
-                          {{ level === 0 ? t('equipment.plain') : '.' + level }}
-                        </option>
-                      }
-                    </select>
-                  </label>
+                  <div class="text-left">
+                    <span class="label" [id]="fieldId('enchantment')">{{ t('equipment.enchantment') }}</span>
+                    <app-select
+                      data-field="enchantment"
+                      [ariaLabelledBy]="fieldId('enchantment')"
+                      [options]="enchantmentOptions()"
+                      [value]="'' + draftEnchantment()"
+                      (valueChange)="onEnchantmentChange($event)"
+                    />
+                  </div>
                 }
 
                 @if (supportsQualityForSlot(slot)) {
-                  <label class="text-left">
-                    <span class="label">{{ t('equipment.quality') }}</span>
-                    <select class="select" (change)="onQualityChange($event)">
-                      @for (grade of qualities; track grade.id) {
-                        <option [value]="grade.id" [selected]="grade.id === draftQuality()">{{ grade.label }}</option>
-                      }
-                    </select>
-                  </label>
+                  <div class="text-left">
+                    <span class="label" [id]="fieldId('quality')">{{ t('equipment.quality') }}</span>
+                    <app-select
+                      data-field="quality"
+                      [ariaLabelledBy]="fieldId('quality')"
+                      [options]="qualityOptions"
+                      [value]="'' + draftQuality()"
+                      (valueChange)="onQualityChange($event)"
+                    />
+                  </div>
                 }
 
                 </div>
@@ -350,13 +357,13 @@ export class EquipmentGrid {
   /** Slot currently being edited — drives which large native dialog is open. */
   readonly editingSlot = input<BuildSlot | null>(null);
 
-  /** Tier filter bound to the open picker dialog's tier `<select>`. */
+  /** Tier filter bound to the open picker dialog's tier `app-select`. */
   readonly draftTier = input('T8');
 
-  /** Albion quality (1..=5) bound to the open picker dialog's quality `<select>`. */
+  /** Albion quality (1..=5) bound to the open picker dialog's quality `app-select`. */
   readonly draftQuality = input(DEFAULT_ALBION_ITEM_QUALITY);
 
-  /** Albion enchantment (0..=4) bound to the open picker dialog's enchantment `<select>`. */
+  /** Albion enchantment (0..=4) bound to the open picker dialog's enchantment `app-select`. */
   readonly draftEnchantment = input<number>(DEFAULT_ALBION_ITEM_ENCHANTMENT);
 
   /** Search box value of the open picker dialog. */
@@ -412,9 +419,28 @@ export class EquipmentGrid {
   readonly abilityChoice = output<AbilityChoiceChange>();
 
   protected readonly slots = SLOT_ORDER;
-  protected readonly qualities = ALBION_ITEM_QUALITIES;
+  private readonly uid = nextEquipmentGridId++;
 
-  protected readonly enchantments = ALBION_ITEM_ENCHANTMENTS;
+  protected readonly qualityOptions: readonly SelectOption[] = ALBION_ITEM_QUALITIES.map((grade) => ({
+    value: String(grade.id),
+    label: grade.label,
+  }));
+
+  protected readonly tierOptions = computed<SelectOption[]>(() =>
+    this.tiers().map((tier) => ({ value: tier, label: tier })),
+  );
+
+  protected readonly enchantmentOptions = computed<SelectOption[]>(() =>
+    ALBION_ITEM_ENCHANTMENTS.map((level) => ({
+      value: String(level),
+      label: level === 0 ? this.t('equipment.plain') : `.${level}`,
+    })),
+  );
+
+  /** Id of a picker field's visible label, unique per grid instance. */
+  protected fieldId(field: 'tier' | 'enchantment' | 'quality'): string {
+    return `equipment-grid-${this.uid}-${field}`;
+  }
 
   /** Pre-indexed lookup so per-slot rendering stays O(1) at scale. */
   private readonly itemsBySlot = computed(() => {
@@ -446,16 +472,16 @@ export class EquipmentGrid {
     this.itemSelect.emit(String(item.id));
   }
 
-  protected onTierChange(event: Event): void {
-    this.tierChange.emit((event.target as HTMLSelectElement).value);
+  protected onTierChange(value: string): void {
+    this.tierChange.emit(value);
   }
 
-  protected onQualityChange(event: Event): void {
-    this.qualityChange.emit(Number((event.target as HTMLSelectElement).value));
+  protected onQualityChange(value: string): void {
+    this.qualityChange.emit(Number(value));
   }
 
-  protected onEnchantmentChange(event: Event): void {
-    this.enchantmentChange.emit(Number((event.target as HTMLSelectElement).value));
+  protected onEnchantmentChange(value: string): void {
+    this.enchantmentChange.emit(Number(value));
   }
 
   /** The slot chip's tier, written the way the game does it: `T8.2`, or `T8` when plain. */

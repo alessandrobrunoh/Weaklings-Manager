@@ -8,7 +8,14 @@ import type {
 } from '../../../core/models/api.models';
 import { TranslateService } from '../../../core/services/translate.service';
 import type { TranslationKey } from '../../../i18n/en';
+import { Checkbox } from '../../../shared/components/checkbox/checkbox';
+import { ChoiceGroup, type ChoiceOption } from '../../../shared/components/choice-group/choice-group';
 import { Icon } from '../../../shared/components/icon/icon';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../../shared/components/searchable-select/searchable-select';
+import { Select, type SelectOption } from '../../../shared/components/select/select';
 import { albionCombatIconUrl } from '../../../shared/data/albion-equipment-catalog';
 import { type GroupedSpellOptions, snapSeconds, unitIdsOfGroup } from './scenario-timeline';
 
@@ -32,7 +39,7 @@ interface TargetSection {
 @Component({
   selector: 'app-timeline-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Checkbox, ChoiceGroup, Icon, SearchableSelect, Select],
   template: `
     <div class="tl-side">
       <div class="mb-3 flex items-center justify-between gap-2">
@@ -83,27 +90,25 @@ interface TargetSection {
             }
           </div>
 
-          <label class="grid gap-1">
-            <span class="label">{{ t('tests.spellId') }}</span>
+          <div class="grid gap-1">
+            <span class="label" id="timeline-inspector-spell-label">{{ t('tests.spellId') }}</span>
             @if (spellOptions().length > 0) {
               <!--
-                Selection is declared per option rather than by binding value on the select: the
-                ability options are fetched, so that binding runs while the matching option does
-                not exist yet, silently resolves to nothing, and is never re-applied because the
-                bound id itself never changed.
+                The selected id lives in the cast, not in the control, so the fetched ability
+                options can arrive after the cast without the selection being lost.
               -->
-              <select class="select select--sm" [disabled]="!canManage()" (change)="onSpell($event)">
-                <option value="" [selected]="!current.spell_id">{{ t('tests.pickSpell') }}</option>
-                @for (slot of spellOptions(); track slot.group) {
-                  <optgroup [label]="slot.group">
-                    @for (option of slot.options; track option.value) {
-                      <option [value]="option.value" [selected]="option.value === current.spell_id">
-                        {{ option.label }}
-                      </option>
-                    }
-                  </optgroup>
-                }
-              </select>
+              <app-searchable-select
+                [ariaLabel]="t('tests.spellId')"
+                [options]="spellSelectOptions()"
+                [value]="current.spell_id"
+                [emptyLabel]="t('tests.pickSpell')"
+                [searchPlaceholder]="t('common.search')"
+                [noMatchesLabel]="t('picker.noMatches')"
+                [emptyOptionsLabel]="t('picker.empty')"
+                [clearLabel]="t('picker.clear')"
+                [disabled]="!canManage()"
+                (valueChange)="onSpellValue($event)"
+              />
             } @else {
               <p class="text-xs text-[var(--color-text-tertiary)]">
                 {{ t('tests.timeline.pickWeaponForSpells') }}
@@ -112,6 +117,7 @@ interface TargetSection {
                 class="input input--sm font-mono"
                 type="text"
                 placeholder="SPELL_ID"
+                aria-labelledby="timeline-inspector-spell-label"
                 [value]="current.spell_id"
                 [disabled]="!canManage()"
                 (change)="onSpell($event)"
@@ -122,18 +128,19 @@ interface TargetSection {
                 {{ t('tests.timeline.spellNotOnWeapon') }}
               </span>
             }
-          </label>
+          </div>
 
-          <label class="grid gap-1">
-            <span class="label">{{ t('tests.caster') }}</span>
-            <select class="select select--sm" [disabled]="!canManage()" (change)="onCaster($event)">
-              @for (group of groups(); track $index) {
-                <option [value]="group.id" [selected]="group.id === current.caster_group_id">
-                  {{ group.label }} ({{ group.id }})
-                </option>
-              }
-            </select>
-          </label>
+          <div class="grid gap-1">
+            <span class="label" id="timeline-inspector-caster-label">{{ t('tests.caster') }}</span>
+            <app-select
+              size="sm"
+              ariaLabelledBy="timeline-inspector-caster-label"
+              [options]="casterOptions()"
+              [value]="current.caster_group_id"
+              [disabled]="!canManage()"
+              (valueChange)="onCaster($event)"
+            />
+          </div>
 
           <label class="grid gap-1">
             <span class="label">{{ t('tests.castAt') }}</span>
@@ -172,24 +179,16 @@ interface TargetSection {
             </div>
           }
 
-          <fieldset class="grid gap-1">
-            <legend class="label">{{ t('tests.attackerStyle') }}</legend>
-            <div class="flex flex-wrap gap-3">
-              @for (style of styles; track style) {
-                <label class="flex items-center gap-1.5 text-xs">
-                  <input
-                    type="radio"
-                    name="attacker-style"
-                    [value]="style"
-                    [checked]="(current.attacker_style ?? 'melee') === style"
-                    [disabled]="!canManage()"
-                    (change)="onAttackerStyle(style)"
-                  />
-                  {{ t(styleKey(style)) }}
-                </label>
-              }
-            </div>
-          </fieldset>
+          <div class="grid gap-1">
+            <span class="label" aria-hidden="true">{{ t('tests.attackerStyle') }}</span>
+            <app-choice-group
+              [options]="styleOptions()"
+              [value]="current.attacker_style ?? 'melee'"
+              [ariaLabel]="t('tests.attackerStyle')"
+              [disabled]="!canManage()"
+              (valueChange)="onAttackerStyle($event)"
+            />
+          </div>
 
           <div class="grid gap-1">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -250,16 +249,14 @@ interface TargetSection {
                 <ul class="unit-list" role="list">
                   @for (unitId of section.unitIds; track unitId) {
                     <li>
-                      <label class="flex items-center gap-1.5 text-xs">
-                        <input
-                          type="checkbox"
-                          class="checkbox"
-                          [checked]="current.target_ids.includes(unitId)"
-                          [disabled]="!canManage()"
-                          (change)="toggleUnit(unitId)"
-                        />
-                        <span class="font-mono">{{ unitId }}</span>
-                      </label>
+                      <app-checkbox
+                        class="font-mono text-xs"
+                        [inputId]="'timeline-target-' + unitId"
+                        [label]="unitId"
+                        [checked]="current.target_ids.includes(unitId)"
+                        [disabled]="!canManage()"
+                        (checkedChange)="toggleUnit(unitId)"
+                      />
                     </li>
                   }
                 </ul>
@@ -373,6 +370,21 @@ export class TimelineInspector {
   protected readonly t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
+  protected readonly styleOptions = computed<ChoiceOption[]>(() =>
+    this.styles.map((style) => ({ id: style, label: this.t(this.styleKey(style)) })),
+  );
+
+  protected readonly casterOptions = computed<SelectOption[]>(() =>
+    this.groups().map((group) => ({ value: group.id, label: `${group.label} (${group.id})` })),
+  );
+
+  /** The caster's abilities as searchable options, the slot as the option group. */
+  protected readonly spellSelectOptions = computed<SearchableSelectOption[]>(() =>
+    this.spellOptions().flatMap((slot) =>
+      slot.options.map((option) => ({ id: option.value, label: option.label, group: slot.group })),
+    ),
+  );
+
   /** A spell the caster's weapon does not list — kept, but worth saying out loud. */
   protected readonly spellIsForeign = computed(() => {
     const current = this.cast();
@@ -427,15 +439,15 @@ export class TimelineInspector {
   }
 
   protected onSpell(event: Event): void {
-    const target = event.target as HTMLInputElement | HTMLSelectElement;
-    this.patched.emit({ index: this.castIndex(), patch: { spell_id: target.value.trim() } });
+    this.onSpellValue((event.target as HTMLInputElement).value);
   }
 
-  protected onCaster(event: Event): void {
-    this.patched.emit({
-      index: this.castIndex(),
-      patch: { caster_group_id: (event.target as HTMLSelectElement).value },
-    });
+  protected onSpellValue(spellId: string): void {
+    this.patched.emit({ index: this.castIndex(), patch: { spell_id: spellId.trim() } });
+  }
+
+  protected onCaster(groupId: string): void {
+    this.patched.emit({ index: this.castIndex(), patch: { caster_group_id: groupId } });
   }
 
   protected onCastAt(event: Event): void {
@@ -443,8 +455,8 @@ export class TimelineInspector {
     this.patched.emit({ index: this.castIndex(), patch: { cast_at: snapSeconds(value) } });
   }
 
-  protected onAttackerStyle(style: AttackerStyle): void {
-    this.patched.emit({ index: this.castIndex(), patch: { attacker_style: style } });
+  protected onAttackerStyle(style: string): void {
+    this.patched.emit({ index: this.castIndex(), patch: { attacker_style: style as AttackerStyle } });
   }
 
   protected emitTargets(targetIds: string[]): void {

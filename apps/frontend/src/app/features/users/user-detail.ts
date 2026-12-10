@@ -35,6 +35,7 @@ import { BlockUserDialog } from './block-user-dialog';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Avatar } from '../../shared/components/avatar/avatar';
+import { DateTimeInput } from '../../shared/components/datetime-input/datetime-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
@@ -102,6 +103,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
     DataTable,
     DataTableCell,
     DatePipe,
+    DateTimeInput,
     DecimalPipe,
     Dialog,
     ErrorState,
@@ -625,15 +627,14 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
                   (input)="updateDraft('setMultiplier', $event)"
                 />
               </label>
-              <label class="grid gap-1.5">
-                <span class="label">{{ t('users.adjust.expires') }}</span>
-                <input
-                  class="input w-full"
-                  type="datetime-local"
+              <div class="grid gap-1.5">
+                <label class="label" for="user-adjust-expires">{{ t('users.adjust.expires') }}</label>
+                <app-datetime-input
+                  inputId="user-adjust-expires"
                   [value]="draft().expiresAt"
-                  (input)="updateDraft('expiresAt', $event)"
+                  (valueChange)="setDraftField('expiresAt', $event)"
                 />
-              </label>
+              </div>
             </div>
 
             <label class="grid gap-1.5">
@@ -1066,7 +1067,10 @@ export class UserDetailPage {
   }
 
   protected updateDraft(field: keyof AdjustDraft, event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+    this.setDraftField(field, (event.target as HTMLInputElement).value);
+  }
+
+  protected setDraftField(field: keyof AdjustDraft, value: string): void {
     this.draft.update((current) => ({ ...current, [field]: value }));
   }
 

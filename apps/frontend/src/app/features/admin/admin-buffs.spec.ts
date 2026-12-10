@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
+import { Select } from '../../shared/components/select/select';
 import { AdminBuffs } from './admin-buffs';
 
 const definitions: BuffDefinitionView[] = [
@@ -112,7 +114,7 @@ describe('AdminBuffs', () => {
             profile: () => ({ user_id: userId }),
           },
         },
-        { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en' } },
+        { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en', language: () => 'en' } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(AdminBuffs);
@@ -134,10 +136,16 @@ describe('AdminBuffs', () => {
     return found as HTMLButtonElement;
   }
 
+  /** Types into a text field, or picks a value of an `app-select` through its output. */
   function select(root: ParentNode, field: string, value: string): void {
-    const element = root.querySelector(`[data-field="${field}"]`) as HTMLSelectElement | HTMLInputElement;
-    element.value = value;
-    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input'));
+    const element = root.querySelector(`[data-field="${field}"]`) as HTMLElement;
+    if (element.tagName.toLowerCase() === 'app-select') {
+      const picker = fixture.debugElement.query(By.css(`app-select[data-field="${field}"]`)).componentInstance as Select;
+      picker.valueChange.emit(value);
+      return;
+    }
+    (element as HTMLInputElement).value = value;
+    element.dispatchEvent(new Event('input'));
   }
 
   function submit(id: string): void {
@@ -174,7 +182,10 @@ describe('AdminBuffs', () => {
     await settle();
 
     const dialog = document.querySelector('dialog') as HTMLElement;
-    const definitionOptions = [...dialog.querySelectorAll('[data-field="definition"] option')].map((o) => o.textContent);
+    (dialog.querySelector('[data-field="definition"] .app-select__trigger') as HTMLButtonElement).click();
+    await settle();
+    const definitionOptions = [...dialog.querySelectorAll('[data-field="definition"] [role="option"]')].map((o) => o.textContent);
+    expect(definitionOptions.some((text) => text?.includes('Bag runner'))).toBe(true);
     expect(definitionOptions.some((text) => text?.includes("Caller's Cut"))).toBe(false);
 
     (fixture.componentInstance as unknown as AdminBuffsHarness).onAssignMember('7');

@@ -92,7 +92,7 @@ async function createComponent(ledger: TransactionView[] = []): Promise<{
       { provide: ApiService, useValue: api },
       { provide: AuthService, useValue: { hasPermission: () => true } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-      { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en' } },
+      { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en', language: () => 'en' } },
     ],
   }).compileComponents();
 

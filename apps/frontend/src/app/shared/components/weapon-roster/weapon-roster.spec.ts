@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +9,7 @@ import { ApiService } from '../../../core/services/api.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { TranslateService } from '../../../core/services/translate.service';
 import { AlbionCatalogService } from '../../services/albion-catalog.service';
+import { Select } from '../select/select';
 import { WeaponRoster } from './weapon-roster';
 
 const POLE = 'weapon:2H_POLEHAMMER';
@@ -91,10 +93,12 @@ describe('WeaponRoster', () => {
   const host = () => fixture.nativeElement as HTMLElement;
   const names = () =>
     [...host().querySelectorAll('.wr__name')].map((name) => name.textContent?.trim());
+  const group = (key: string) =>
+    host().querySelector<HTMLElement>(`[role="radiogroup"][data-group="weapon-level-${key}"]`);
   const radio = (key: string, level: string) =>
-    host().querySelector<HTMLInputElement>(`input[name="weapon-level-${key}"][value="${level}"]`);
+    group(key)?.querySelector<HTMLButtonElement>(`[role="radio"][data-value="${level}"]`) ?? null;
   const checkedLevel = (key: string) =>
-    host().querySelector<HTMLInputElement>(`input[name="weapon-level-${key}"]:checked`)?.value;
+    group(key)?.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.dataset['value'];
   const button = (text: string) =>
     [...host().querySelectorAll<HTMLButtonElement>('button')].find((candidate) =>
       candidate.textContent?.includes(text),
@@ -109,10 +113,11 @@ describe('WeaponRoster', () => {
     await settle();
   }
 
-  async function choose(select: HTMLSelectElement | null, value: string): Promise<void> {
-    if (!select) throw new Error('select missing');
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
+  /** Picks a value in the filter `app-select` marked `data-field`, through its output. */
+  async function choose(field: 'family' | 'level', value: string): Promise<void> {
+    const select = fixture.debugElement.query(By.css(`app-select[data-field="${field}"]`));
+    if (!select) throw new Error(`${field} select missing`);
+    (select.componentInstance as Select).valueChange.emit(value);
     await settle();
   }
 
@@ -136,12 +141,16 @@ describe('WeaponRoster', () => {
   it('offers None, Base and Main as a radio group per weapon', async () => {
     await create([]);
 
-    const group = host().querySelector('fieldset.wr__levels');
-    const labels = [...(group?.querySelectorAll('label') ?? [])].map((label) =>
-      label.textContent?.trim(),
+    const levels = group(BOW);
+    const labels = [...(levels?.querySelectorAll('[role="radio"]') ?? [])].map((choice) =>
+      choice.textContent?.trim(),
     );
     expect(labels).toEqual(['None', 'Base', 'Main']);
-    expect(group?.querySelector('legend')?.textContent).toContain('Level for');
+    expect(levels?.getAttribute('aria-label')).toContain('Level for');
+    expect(host().querySelector('input[type="radio"]')).toBeNull();
+    // Roving tabindex: only the checked level is in the tab order.
+    expect(radio(BOW, 'none')?.tabIndex).toBe(0);
+    expect(radio(BOW, 'main')?.tabIndex).toBe(-1);
   });
 
   it('explains every level, a certification and a lock in a legend on top', async () => {
@@ -232,8 +241,8 @@ describe('WeaponRoster', () => {
 
     expect(host().textContent).toContain('Locked by an officer');
     expect(host().querySelector('.wr__row--locked')).not.toBeNull();
-    const locked = host().querySelector<HTMLInputElement>(`input[name="weapon-level-${POLE}"]`);
-    expect(locked?.closest('fieldset')?.disabled).toBe(true);
+    expect(group(POLE)?.getAttribute('aria-disabled')).toBe('true');
+    expect(radio(POLE, 'main')?.disabled).toBe(true);
     expect(checkedLevel(POLE)).toBe('basic');
     expect(host().querySelector('button[aria-pressed][aria-label^="Lock"]')).toBeNull();
   });
@@ -291,15 +300,15 @@ describe('WeaponRoster', () => {
   it('filters by family and by level, and shows only declared weapons on request', async () => {
     await create([row(POLE, 'Polehammer', 'main'), row(BOW, 'Bow', 'basic')]);
 
-    const selects = host().querySelectorAll<HTMLSelectElement>('select');
-    await choose(selects[0], 'bows');
+    expect(host().querySelector('select')).toBeNull();
+    await choose('family', 'bows');
     expect(names()).toEqual(['Bow', 'Longbow']);
 
-    await choose(selects[1], 'undeclared');
+    await choose('level', 'undeclared');
     expect(names()).toEqual(['Longbow']);
 
-    await choose(selects[0], 'all');
-    await choose(selects[1], 'all');
+    await choose('family', 'all');
+    await choose('level', 'all');
     const toggle = button('Declared only');
     expect(toggle?.getAttribute('aria-pressed')).toBe('false');
     toggle?.click();
@@ -373,7 +382,8 @@ describe('WeaponRoster', () => {
 
     expect(names()).toEqual(['Polehammer']);
     expect(host().querySelector('button[aria-pressed][aria-label^="Lock"]')).toBeNull();
-    expect(host().querySelector('fieldset')?.disabled).toBe(true);
+    expect(group(POLE)?.getAttribute('aria-disabled')).toBe('true');
+    expect(radio(POLE, 'basic')?.disabled).toBe(true);
     expect(host().textContent).not.toContain('Save weapons');
   });
 

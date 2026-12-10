@@ -17,10 +17,11 @@ let nextFilterBarId = 0;
  * Slots:
  * - `[filterPrimary]` - always visible, next to the search box: the Mine/Everyone switch, a status
  *   segmented control. Keep to one or two things.
- * - default content - the facets (selects, checkboxes). Wrap each select in
- *   `<label class="filter-field"><span class="filter-field__label">Role</span><select class="select select--sm">...`
- *   and a checkbox in `<label class="filter-check">`. They are laid out as a wrapping row and sit
- *   inside the collapsible panel on a phone.
+ * - default content - the facets (`app-select`s, `app-checkbox`es). Wrap each select in
+ *   `<div class="filter-field"><span class="filter-field__label" id="role-label">Role</span>`
+ *   `<app-select size="sm" ariaLabelledBy="role-label" ...>` and use `app-checkbox` (or a
+ *   `.switch`) for a toggle, never a native select or checkbox. They are laid out as a wrapping
+ *   row and sit inside the collapsible panel on a phone.
  *
  * @example
  * ```html
@@ -32,7 +33,10 @@ let nextFilterBarId = 0;
  *   (clear)="reset()"
  * >
  *   <app-tabs filterPrimary variant="segmented" ... />
- *   <label class="filter-field"><span class="filter-field__label">Role</span> <select class="select select--sm">...</select></label>
+ *   <div class="filter-field">
+ *     <span class="filter-field__label" id="role-label">Role</span>
+ *     <app-select size="sm" ariaLabelledBy="role-label" [options]="roleOptions()" [value]="role()" (valueChange)="role.set($event)" />
+ *   </div>
  * </app-filter-bar>
  * ```
  */

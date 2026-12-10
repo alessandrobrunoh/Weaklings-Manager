@@ -9,7 +9,8 @@
  *   between rows. It stacks under 640px.
  * - `.eco-heading`: a section heading outside a card, with an optional count and a hint.
  * - `.eco-toolbar`, `.eco-field`, `.eco-field__icon`: the filter row above a table; a field is
- *   a native `select` or `input` with a leading icon.
+ *   a text `input` with a leading icon, an `app-select` (its own `icon` input) or an
+ *   `app-date-input`. Native selects and date inputs are not used.
  * - `.eco-tag` (+ `--success`, `--danger`, `--info`, `--special`, `--warning`, `--neutral`): a
  *   tinted label chip, always with text so colour is never the only signal.
  * - `.eco-in` / `.eco-out`: signed silver amounts.
@@ -132,6 +133,12 @@ export const ECONOMY_PAGE_STYLES = `
   .eco-field__icon + .input,
   .eco-field__icon + .select {
     padding-inline-start: 2.375rem;
+  }
+  /* Custom controls carry their own leading icon (app-select [icon], the pickers' calendar). */
+  .eco-field > app-select,
+  .eco-field > app-date-input {
+    inline-size: 100%;
+    font-weight: 600;
   }
 
   .eco-tag {

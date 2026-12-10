@@ -96,7 +96,8 @@ export type IconName =
   | 'arrow-down-to-line'
   | 'arrow-up-right'
   | 'send'
-  | 'lightbulb';
+  | 'lightbulb'
+  | 'clock';
 
 /**
  * Inline SVG icon primitive for the app shell and feature cards.
@@ -159,6 +160,10 @@ export type IconName =
           <path d="M16 2v4" />
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <path d="M3 10h18" />
+        }
+        @case ('clock') {
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 6v6l4 2" />
         }
         @case ('chart') {
           <path d="M3 3v18h18" />
