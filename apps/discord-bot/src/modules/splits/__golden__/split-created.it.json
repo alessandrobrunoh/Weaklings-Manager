@@ -7,15 +7,33 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Split #120 creato\nPer ora sei l’unico partecipante: aggiungi gli altri con `/split participant`.\nOCR dello screenshot, borse e pesi sono sul sito."
+          "content": "-# ⚔ Split #120\n### ✅ Split #120 creato\n👥 Per ora sei l’unico partecipante.\n-# OCR dello screenshot, borse e pesi sono sul sito."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 5,
+              "custom_id": "v1:split:add:120:members",
+              "placeholder": "➕ Aggiungi partecipanti…",
+              "min_values": 1,
+              "max_values": 25
+            }
+          ]
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
+              "style": 2,
+              "label": "🧾 Apri lo split",
+              "custom_id": "v1:split:show:120"
+            },
+            {
+              "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "Sito",
               "url": "https://guild.example/splits/120"
             }
           ]

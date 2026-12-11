@@ -1,18 +1,44 @@
 {
   "custom_id": "v1:regear:reject-form:31",
-  "title": "Rifiuta il regear #31",
+  "title": "✖ Rifiuta il regear #31",
   "components": [
     {
       "type": 18,
       "label": "Motivo",
-      "description": "Il membro lo legge",
+      "component": {
+        "type": 3,
+        "custom_id": "reason",
+        "placeholder": "Motivo",
+        "options": [
+          {
+            "label": "Non era nella comp",
+            "value": "comp"
+          },
+          {
+            "label": "Build sbagliata",
+            "value": "build"
+          },
+          {
+            "label": "Morte fuori evento",
+            "value": "outside"
+          },
+          {
+            "label": "Altro",
+            "value": "other"
+          }
+        ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "Dettagli",
+      "description": "Il membro lo legge; servono con «Altro»",
       "component": {
         "type": 4,
-        "custom_id": "reason",
+        "custom_id": "details",
         "style": 2,
-        "required": true,
-        "min_length": 1,
-        "max_length": 500
+        "required": false,
+        "max_length": 400
       }
     }
   ]

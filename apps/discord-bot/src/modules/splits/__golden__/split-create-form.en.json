@@ -1,6 +1,6 @@
 {
   "custom_id": "v1:split:create-form",
-  "title": "New split",
+  "title": "🧾 New split",
   "components": [
     {
       "type": 18,
@@ -44,20 +44,34 @@
         "custom_id": "repairs",
         "style": 1,
         "required": false,
-        "placeholder": "Optional, for example 1.2m",
+        "placeholder": "For example 1.2m",
         "max_length": 20
       }
     },
     {
       "type": 18,
-      "label": "Event id",
+      "label": "Event",
+      "description": "The participants come from its sign-ups",
       "component": {
-        "type": 4,
+        "type": 3,
         "custom_id": "event",
-        "style": 1,
-        "required": false,
-        "placeholder": "Optional: the participants come from its sign-ups",
-        "max_length": 12
+        "placeholder": "Event",
+        "options": [
+          {
+            "label": "⚔️ ZvZ Wednesday · today",
+            "value": "7"
+          },
+          {
+            "label": "⚔️ Castle Fight · yesterday",
+            "value": "6"
+          },
+          {
+            "label": "No event",
+            "value": "none"
+          }
+        ],
+        "min_values": 0,
+        "required": false
       }
     },
     {
@@ -68,7 +82,7 @@
         "custom_id": "note",
         "style": 1,
         "required": false,
-        "placeholder": "Optional, for example the boss or the item",
+        "placeholder": "For example the boss or the item",
         "max_length": 200
       }
     }

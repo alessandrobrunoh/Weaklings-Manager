@@ -45,6 +45,18 @@ export interface ForumSplit extends SplitMoney {
   participants: readonly ForumParticipant[];
 }
 
+/**
+ * Custom ids of the post's buttons. They mirror the codec of the module's components
+ * (`split:participants`, `split:roster`): the poller draws the post without the router, and a
+ * test checks that both agree.
+ */
+export const forumIds = {
+  /** "👥 Shares": the participants and their shares, privately. */
+  shares: (id: number): string => `v1:split:participants:${id}`,
+  /** "➕ Add participants" on a post without participants: the author or `splits.edit`. */
+  roster: (id: number): string => `v1:split:roster:${id}`,
+};
+
 export function statusTone(status: string): Tone {
   switch (status) {
     case 'completed':
@@ -55,6 +67,18 @@ export function statusTone(status: string): Tone {
     default:
       return 'brand';
   }
+}
+
+const STATUS_ICON: Record<string, string> = {
+  pending: '⏳',
+  awaiting_event: '🕒',
+  completed: '✅',
+  not_completed: '↩',
+  lost: '❌',
+};
+
+export function statusIcon(status: string): string {
+  return STATUS_ICON[status] ?? '•';
 }
 
 export function statusLabel(t: Translator, status: string): string {
@@ -70,6 +94,16 @@ export function statusLabel(t: Translator, status: string): string {
   }
 }
 
+/** `⏳ Pending`: the status with its icon, as headers and selects show it. */
+export function statusBadge(t: Translator, status: string): string {
+  return `${statusIcon(status)} ${statusLabel(t, status)}`;
+}
+
+/** Lost or not completed: nobody is paid, so no share is shown. */
+export function isVoid(status: string): boolean {
+  return status === 'lost' || status === 'not_completed';
+}
+
 /** The event the split belongs to, or "No event". */
 export function splitContext(t: Translator, split: Pick<ForumSplit, 'event_title'>): string {
   return split.event_title?.trim() || t('split.noEvent');
@@ -77,8 +111,8 @@ export function splitContext(t: Translator, split: Pick<ForumSplit, 'event_title
 
 const MONTH_DAY: Record<string, Intl.DateTimeFormat> = {};
 
-/** `3 dic` / `Dec 3`: thread names cannot hold Discord timestamps. Albion runs on UTC. */
-function shortDate(locale: string, iso: string): string {
+/** `3 dic` / `Dec 3`: thread names and select options cannot hold Discord timestamps. Albion runs on UTC. */
+export function shortDate(locale: string, iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   MONTH_DAY[locale] ??= new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -128,11 +162,11 @@ function signed(value: number, format: (abs: number) => string): string {
 }
 
 /**
- * A participant's buffs and what they change, compact: `Caller's Cut +3% · +14,229 from buffs`.
- * The silver delta shows when it is not zero (it is negative for those funding others' buffs).
- * Empty without buffs and delta.
+ * A participant's buffs and the silver they move, compact: `Caller's Cut +3% · +14,229`. The
+ * silver shows when it is not zero (it is negative for those funding others' buffs); `bold`
+ * puts it in bold, as the forum post does. Empty without buffs and delta.
  */
-export function buffNote(ui: Pick<Kit, 't' | 'num' | 'silver' | 'plain'>, participant: ForumParticipant): string {
+export function buffNote(ui: Pick<Kit, 't' | 'num' | 'silver' | 'plain'>, participant: ForumParticipant, bold = false): string {
   const { t } = ui;
   const parts: string[] = [];
   const buffs = (participant.buffs ?? []).filter((buff) => decimal(buff.percent) !== 0);
@@ -144,33 +178,32 @@ export function buffNote(ui: Pick<Kit, 't' | 'num' | 'silver' | 'plain'>, partic
     parts.push(named.join(', '));
   }
   const delta = decimal(participant.buff_delta);
-  if (Math.round(delta) !== 0) parts.push(t('split.buffs.delta', { amount: signed(delta, (v) => ui.silver(v)) }));
+  if (Math.round(delta) !== 0) {
+    const amount = signed(delta, (v) => ui.silver(v));
+    parts.push(bold ? `**${amount}**` : amount);
+  }
   return parts.join(' · ');
 }
 
 /** The forum post's buff lines: only the participants with a buff, at most ten. */
 function buffLines(ui: Kit, participants: readonly ForumParticipant[]): string[] {
   const buffed = participants.filter((p) => (p.buffs ?? []).some((buff) => decimal(buff.percent) !== 0));
-  const lines = buffed.slice(0, MAX_FORUM_BUFF_LINES).map((p) => `${participantLabel(ui, p)} · ${buffNote(ui, p)}`);
+  const lines = buffed.slice(0, MAX_FORUM_BUFF_LINES).map((p) => `${participantLabel(ui, p)} · ${buffNote(ui, p, true)}`);
   const hidden = buffed.length - MAX_FORUM_BUFF_LINES;
   if (hidden > 0) lines.push(`-# ${ui.t('split.forum.more', { count: hidden })}`);
   return lines;
 }
 
-/** The money line: total, guild fee and market tax, then each participant's share or the pool. */
-export function moneyLines(ui: Kit, split: ForumSplit): string[] {
+/**
+ * The key figure, as a `###` line: each participant's share when everyone gets the same, the
+ * pool otherwise, and the bare total once the split is lost or not completed.
+ */
+export function headline(ui: Kit, split: ForumSplit): string {
   const { t } = ui;
+  if (isVoid(split.status)) return `### ${t('split.money.total', { total: ui.silver(decimal(split.estimated_market_value)) })}`;
   const net = netValue(split);
   const share = equalShare(split.participants, net);
-  const count = t.plural('split.money.participants', split.participants.length);
-  return [
-    t('split.money.total', {
-      total: ui.silver(decimal(split.estimated_market_value)),
-      fee: ui.num(decimal(split.fee)),
-      tax: ui.num(decimal(split.market_tax)),
-    }),
-    `${share !== null ? t('split.money.each', { share: ui.silver(share) }) : t('split.money.net', { net: ui.silver(net) })} · ${count}`,
-  ];
+  return `### ${share !== null ? t('split.money.each', { share: ui.silver(share) }) : t('split.money.net', { net: ui.silver(net) })}`;
 }
 
 /** `fort_sterling` → `Fort Sterling`: the backend sends the city key, the post shows the game's name. */
@@ -182,26 +215,44 @@ export function cityName(key: string): string {
     .join(' ');
 }
 
+/** `🏝️ Wolf Den · Loot (Martlock)`, or nothing before a tab is assigned. */
+export function locationPart(ui: Kit, split: ForumSplit): string | null {
+  if (!split.island_name && !split.island_tab_name) return null;
+  const place =
+    split.island_kind === 'hideout' ? ui.t('split.forum.hideout') : ui.plain(split.island_city ? cityName(split.island_city) : '—', 30);
+  return ui.t('split.forum.location', {
+    island: ui.plain(split.island_name ?? '—', 60),
+    tab: ui.plain(split.island_tab_name ?? '—', 60),
+    city: place,
+  });
+}
+
+/** `Guild fee 15% · market tax 6% · note “Boss chest”`: the small line under the figures. */
+function feesLine(ui: Kit, split: ForumSplit): string | null {
+  const parts: string[] = [];
+  if (!isVoid(split.status)) {
+    parts.push(ui.t('split.forum.fees', { fee: ui.num(decimal(split.fee)), tax: ui.num(decimal(split.market_tax)) }));
+  }
+  if (split.note?.trim()) parts.push(ui.t('split.forum.note', { note: ui.plain(split.note, 200) }));
+  return parts.length > 0 ? `-# ${parts.join(' · ')}` : null;
+}
+
 export function splitForumPost(ui: Kit, split: ForumSplit): UiMessage {
   const { t } = ui;
-  const lines = moneyLines(ui, split);
-  if (split.island_name || split.island_tab_name) {
-    const place =
-      split.island_kind === 'hideout'
-        ? t('split.forum.hideout')
-        : ui.plain(split.island_city ? cityName(split.island_city) : '—', 30);
-    lines.push(
-      t('split.forum.location', {
-        island: ui.plain(split.island_name ?? '—', 60),
-        tab: ui.plain(split.island_tab_name ?? '—', 60),
-        city: place,
-      }),
-    );
-  } else if (split.status === 'pending' || split.status === 'awaiting_event') {
-    // The tab is optional at creation but required to complete the split.
-    lines.push(`-# ${t('split.forum.noTab')}`);
-  }
-  if (split.note?.trim()) lines.push(`-# ${t('split.forum.note', { note: ui.plain(split.note, 200) })}`);
+  const voided = isVoid(split.status);
+  const open = split.status === 'pending' || split.status === 'awaiting_event';
+  const count = t('split.money.heads', { count: split.participants.length });
+  const location = locationPart(ui, split);
+  const facts = voided
+    ? [count]
+    : [t('split.money.total', { total: ui.silver(decimal(split.estimated_market_value)) }), count];
+  if (location) facts.push(location);
+
+  const lines = [headline(ui, split), facts.join(' · ')];
+  const fees = feesLine(ui, split);
+  if (fees) lines.push(fees);
+  // The tab is optional at creation but required to complete the split.
+  if (!location && open) lines.push(`-# ${t('split.forum.noTab')}`);
 
   const shownIds: string[] = [];
   let roster = t('split.forum.none');
@@ -214,18 +265,30 @@ export function splitForumPost(ui: Kit, split: ForumSplit): UiMessage {
     }
   }
 
-  const blocks = [ui.text(`${t('split.forum.participants')}\n${roster}`)];
+  const blocks = [ui.separator(), ui.text(`${t('split.forum.participants')}\n${roster}`)];
   const buffs = buffLines(ui, split.participants);
   if (buffs.length > 0) blocks.push(ui.text(`${t('split.buffs.title')}\n${buffs.join('\n')}`));
+
+  const site = ui.openOnSite(`/splits/${split.id}`, t('split.site'));
+  const buttons = [];
+  if (!voided) {
+    blocks.push(ui.separator());
+    buttons.push(
+      split.participants.length === 0 && open
+        ? ui.button({ label: t('split.forum.add'), customId: forumIds.roster(split.id) })
+        : ui.button({ label: t('split.forum.shares'), customId: forumIds.shares(split.id) }),
+    );
+  }
 
   return ui.card({
     tone: statusTone(split.status),
     area: t('split.name', { id: split.id }),
-    headerExtra: [statusLabel(t, split.status)],
-    title: ui.plain(splitContext(t, split), 120),
+    headerExtra: [statusBadge(t, split.status)],
+    title: `🧾 ${ui.plain(splitContext(t, split), 120)}`,
+    titleLevel: 2,
     body: lines.join('\n'),
     blocks,
-    actions: [ui.row(ui.openOnSite(`/splits/${split.id}`))],
+    actions: [ui.row(...buttons, site)],
     // The post pings who took part when it is created, as the old one did; edits never ping.
     mentions: { users: shownIds },
   });
