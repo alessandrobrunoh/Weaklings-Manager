@@ -1,11 +1,11 @@
 {
   "custom_id": "v1:giveaway:form",
-  "title": "New giveaway",
+  "title": "🎁 New giveaway",
   "components": [
     {
       "type": 18,
       "label": "Prize",
-      "description": "What the winner gets: it becomes the title of the card",
+      "description": "It becomes the title of the card",
       "component": {
         "type": 4,
         "custom_id": "title",
@@ -28,8 +28,8 @@
     },
     {
       "type": 18,
-      "label": "Silver (optional)",
-      "description": "Credited to the winner in the guild bank",
+      "label": "Silver",
+      "description": "Credited to the winner in the bank",
       "component": {
         "type": 4,
         "custom_id": "silver",
@@ -40,7 +40,7 @@
     },
     {
       "type": 18,
-      "label": "Regear requests (optional)",
+      "label": "Regear requests",
       "description": "Added to the winner’s regear requests",
       "component": {
         "type": 4,
@@ -52,7 +52,7 @@
     },
     {
       "type": 18,
-      "label": "Description (optional)",
+      "label": "Description",
       "component": {
         "type": 4,
         "custom_id": "description",

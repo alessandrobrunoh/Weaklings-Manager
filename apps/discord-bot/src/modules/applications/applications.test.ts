@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Interaction } from 'discord.js';
 import { LOCALES, translator } from '../../copy/index.js';
+import { memberCapabilities } from '../../framework/capabilities.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
+import { fakeCapabilitiesDoc } from '../../testing/fake-caps.js';
 import { fakeGuild, type FakeGuildOptions } from '../../testing/fake-guild.js';
-import { fakeButton, fakeCommand, fakeModal, type FakeBase, type FakeRecord } from '../../testing/fake-interaction.js';
+import { fakeButton, fakeCommand, fakeModal, fakeSelect, type FakeBase, type FakeRecord } from '../../testing/fake-interaction.js';
 import { assertGolden } from '../../testing/golden.js';
 import { testRouter } from '../../testing/harness.js';
 import { createKit } from '../../ui/kit.js';
 import {
   applicationAccept,
+  applicationAdminChannel,
+  applicationAdminPost,
+  applicationAdminToggle,
+  applicationRoles,
   applicationClose,
   applicationDecline,
   applicationForm,
@@ -21,6 +27,7 @@ import {
   ticketOpen,
 } from './index.js';
 import {
+  adminPanelView,
   applicationArchiveView,
   applicationFormView,
   decidedView,
@@ -133,10 +140,10 @@ test('the form opens a private thread, saves the application, links the characte
     ],
   );
   const welcome = text(thread.sent[0].payload);
-  assert.match(welcome, /Candidatura #8/);
+  assert.match(welcome, /Candidatura · #8/);
   assert.match(welcome, new RegExp(`<@${APPLICANT.id}>`));
   assert.match(welcome, new RegExp(`<@&${STAFF_ROLE}>`));
-  assert.match(welcome, /collegato automaticamente/);
+  assert.match(welcome, /### 🧑 NuovoAO · collegato/);
   assert.ok(welcome.includes(applicationManage.encode({ id: 8 })) && welcome.includes(applicationClose.encode({ id: 8 })));
   assert.match(text(submit.of('editReply')[0]), /Application sent/);
 });
@@ -180,7 +187,7 @@ test('a returning applicant gets their archived thread back', async () => {
   assert.equal(guild.threads.length, 0, 'no new thread');
   const thread = guild.channel(THREAD)!;
   assert.equal(thread.archived, false);
-  assert.match(text(thread.sent[0].payload), /open again/);
+  assert.match(text(thread.sent[0].payload), /Welcome back[\s\S]*Application reopened/);
   assert.match(text(submit.of('editReply')[0]), /Application reopened/);
 });
 
@@ -236,14 +243,14 @@ test('accepting gives the roles, posts the outcome, disables the thread buttons,
   ], 'the join role was not held, so only the member role is added');
   const thread = guild.channel(THREAD)!;
   const outcome = text(thread.sent[0].payload);
-  assert.match(outcome, /Candidatura accettata/);
+  assert.match(outcome, /## ✅ Accettata/);
   assert.match(outcome, new RegExp(`<@&${MEMBER_ROLE}>`));
   const [edit] = guild.message('700000000000000001')!.edits as Array<{ components: unknown }>;
   const disabled = text(edit.components);
   assert.ok(!/"disabled":false/.test(disabled) && /"disabled":true/.test(disabled), 'the legacy buttons are disabled');
   assert.equal(thread.locked, true);
   assert.equal(thread.archived, true);
-  assert.match(text(guild.channel(ARCHIVE)!.sent[0].payload), /Candidatura #7 · accettata/);
+  assert.match(text(guild.channel(ARCHIVE)!.sent[0].payload), /Candidature · #7[\s\S]*### ✅ Accettata/);
   assert.equal(click.of('deferUpdate').length, 1, 'the menu is replaced');
   assert.match(text(click.last()), /Application accepted/);
 });
@@ -271,8 +278,42 @@ test('a role Discord refuses is reported, and the decision stands', async () => 
   const { router } = testRouter({ api, caps: { permissions: ['applications.manage'] }, settings: SETTINGS });
   const click = inServer(fakeButton(applicationAccept.encode({ id: 7, trial: false }), { user: OFFICER }) as Fake, guild);
   await router.dispatch(click);
-  assert.match(text(click.last()), /could not change the roles/);
+  const answer = text(click.last());
+  assert.match(answer, /could not change the roles/);
+  const retry = applicationRoles.encode({ id: 7, user: APPLICANT.id, role: MEMBER_ROLE, trial: '0' });
+  assert.ok(answer.includes(retry), 'Retry carries the roles to give');
+  assert.ok(answer.includes(`https://discord.com/channels/${guild.guild.id}/${THREAD}`), 'Outcome links to the thread');
   assert.equal(guild.channel(THREAD)!.archived, true);
+});
+
+test('Retry gives the roles again without asking the backend, and only to applications.manage', async () => {
+  const retry = applicationRoles.encode({ id: 7, user: APPLICANT.id, role: MEMBER_ROLE, trial: '0' });
+  {
+    const guild = server({ roles: { [STAFF_ROLE]: [OFFICER.id], [MEMBER_ROLE]: [] } });
+    const api = new FakeActorApi();
+    const { router } = testRouter({ api, caps: { permissions: ['applications.manage'] }, settings: SETTINGS });
+    const click = inServer(fakeButton(retry, { user: OFFICER }) as Fake, guild);
+    await router.dispatch(click);
+    assert.equal(api.calls.length, 0);
+    assert.deepEqual(guild.roleChanges, [{ memberId: APPLICANT.id, change: `+${MEMBER_ROLE}` }], 'no trial role: only the member role');
+    assert.equal(click.of('deferUpdate').length, 1, 'the warning is replaced');
+    assert.match(text(click.last()), /Roles updated/);
+  }
+  {
+    const guild = server({ lockedMembers: [APPLICANT.id] });
+    const { router } = testRouter({ caps: { permissions: ['applications.manage'] }, settings: SETTINGS });
+    const click = inServer(fakeButton(retry, { user: OFFICER }) as Fake, guild);
+    await router.dispatch(click);
+    assert.match(text(click.last()), /could not change the roles[\s\S]*Retry/);
+  }
+  {
+    const guild = server();
+    const { router } = testRouter({ caps: { permissions: [] }, settings: SETTINGS });
+    const click = inServer(fakeButton(retry, asStaffWithoutPermission) as Fake, guild);
+    await router.dispatch(click);
+    assert.match(text(click.last()), /🔒[\s\S]*applications\.manage/);
+    assert.equal(guild.roleChanges.length, 0);
+  }
 });
 
 test('declining asks for confirmation first, then decides', async () => {
@@ -287,7 +328,7 @@ test('declining asks for confirmation first, then decides', async () => {
   const confirm = inServer(fakeButton(confirmIdOf(click), { user: OFFICER }) as Fake, guild);
   await router.dispatch(confirm);
   assert.deepEqual(api.writes().map((c) => c.path), ['api/applications/7/decline']);
-  assert.match(text(guild.channel(THREAD)!.sent[0].payload), /Application declined/);
+  assert.match(text(guild.channel(THREAD)!.sent[0].payload), /## ✖ Declined/);
   assert.equal(guild.channel(THREAD)!.archived, true);
   assert.match(text(confirm.last()), /Application declined/);
 });
@@ -332,7 +373,7 @@ test('Open a ticket creates a private thread and welcomes its author, from the l
     assert.equal(thread.name, 'ticket-nuovoao', id);
     assert.deepEqual(api.writes().map((c) => c.body), [{ thread_id: thread.id, username: 'nuovoao' }], id);
     const welcome = text(thread.sent[0].payload);
-    assert.match(welcome, /Support ticket #3/, id);
+    assert.match(welcome, /Support ticket · #3/, id);
     assert.ok(welcome.includes(ticketClose.encode({ id: 3 })), id);
     assert.match(text(click.last()), /Ticket opened/, id);
   }
@@ -350,8 +391,8 @@ test('the author closes their ticket: note in the thread, a line in the archive,
   assert.deepEqual(api.writes().map((c) => c.path), ['api/tickets/3/close']);
   assert.match(text(guild.channel(THREAD)!.sent[0].payload), /Ticket closed/);
   const note = text(guild.channel(ARCHIVE)!.sent[0].payload);
-  assert.match(note, /Support ticket #3 closed/);
-  assert.match(note, /open for 3 hours/);
+  assert.match(note, /Support ticket · #3[\s\S]*Ticket closed/);
+  assert.match(note, /⏱️ 3 h/);
   assert.equal(guild.channel(THREAD)!.archived, true);
 });
 
@@ -376,71 +417,190 @@ test('another member cannot close a ticket without applications.manage; staff wi
 
 // ── /admin applications ─────────────────────────────────────────────────────
 
-test('/admin applications panel is refused without admin.settings.manage, before anything is posted', async () => {
+/**
+ * Capabilities with `/admin applications` as the backend will list it. Until the catalogue
+ * snapshot catches up it still names the old `applications panel|open|close` subcommands.
+ */
+function adminCaps(permissions: string[]) {
+  const doc = fakeCapabilitiesDoc({ permissions });
+  const accessible = permissions.includes('admin.settings.manage');
+  doc.commands = doc.commands.map((command) =>
+    command.name === 'admin'
+      ? {
+          ...command,
+          accessible,
+          subcommands: [
+            {
+              name: 'applications',
+              module: 'applications',
+              enabled: true,
+              accessible,
+              rule: 'permission',
+              required_permissions: ['admin.settings.manage'],
+              owner_permissions: [],
+            },
+          ],
+        }
+      : command,
+  );
+  return memberCapabilities(doc);
+}
+
+const PANEL_MESSAGE = '700000000000000009';
+const OTHER_CHANNEL = '500000000000000004';
+const asAdmin: FakeBase = { user: OFFICER };
+
+function settingsApi(settings: Record<string, unknown>) {
+  return new FakeActorApi()
+    .on('GET', 'api/admin/settings', settings)
+    .on('PUT', 'api/admin/settings', (call) => ({ ...settings, ...(call.body as object) }));
+}
+
+test('/admin applications is refused without admin.settings.manage, before anything is read', async () => {
   const guild = server();
   const api = new FakeActorApi();
-  const { router } = testRouter({ api, caps: { permissions: ['applications.manage'] }, settings: SETTINGS });
-  const command = inServer(fakeCommand({ name: 'admin', group: 'applications', sub: 'panel' }) as Fake, guild);
+  const { router } = testRouter({ api, caps: adminCaps(['applications.manage']), settings: SETTINGS });
+  const command = inServer(fakeCommand({ name: 'admin', sub: 'applications' }) as Fake, guild);
   await router.dispatch(command);
   assert.match(text(command.last()), /🔒[\s\S]*admin\.settings\.manage/);
   assert.equal(api.calls.length, 0);
   assert.equal(guild.posted().length, 0);
 });
 
-test('/admin applications panel posts the panel and saves its message id as the member', async () => {
-  const guild = server();
-  const api = new FakeActorApi()
-    .on('GET', 'api/admin/settings', SETTINGS)
-    .on('PUT', 'api/admin/settings', (call) => ({ ...SETTINGS, ...(call.body as object) }));
-  const state = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings: SETTINGS });
-  const command = inServer(fakeCommand({ name: 'admin', group: 'applications', sub: 'panel' }) as Fake, guild);
-  await state.router.dispatch(command);
+test('/admin applications opens the admin panel: state, Close, Repost and the channel picker', async () => {
+  const settings = { ...SETTINGS, discord_applications_panel_message_id: PANEL_MESSAGE };
+  const api = settingsApi(settings);
+  const { router } = testRouter({ api, caps: adminCaps(['admin.settings.manage']), settings });
+  const command = inServer(fakeCommand({ name: 'admin', sub: 'applications', user: OFFICER }) as Fake, server());
+  await router.dispatch(command);
+  assert.equal(api.writes().length, 0, 'opening the panel changes nothing');
+  const panel = text(command.of('editReply')[0]);
+  assert.match(panel, new RegExp(`🟢 \\*\\*Open\\*\\* · panel in <#${PANEL}>`));
+  assert.ok(panel.includes(applicationAdminToggle.encode({ open: false })), 'Close');
+  assert.ok(panel.includes(applicationAdminPost.encode({})), 'Repost');
+  assert.match(panel, /Repost panel/);
+  assert.ok(panel.includes(applicationAdminChannel.encode({})), 'channel picker');
+  assert.match(panel, /"type":8/, 'a channel select');
+});
+
+test('the admin panel components are refused without admin.settings.manage', async () => {
+  for (const make of [
+    () => fakeButton(applicationAdminToggle.encode({ open: true }), asStaffWithoutPermission),
+    () => fakeButton(applicationAdminPost.encode({}), asStaffWithoutPermission),
+    () => fakeSelect(applicationAdminChannel.encode({}), [OTHER_CHANNEL], asStaffWithoutPermission),
+  ]) {
+    const guild = server();
+    const api = new FakeActorApi();
+    const { router } = testRouter({ api, caps: { permissions: ['applications.manage'] }, settings: SETTINGS });
+    const click = inServer(make() as Fake, guild);
+    await router.dispatch(click);
+    assert.match(text(click.last()), /🔒[\s\S]*admin\.settings\.manage/);
+    assert.equal(api.calls.length, 0);
+    assert.equal(guild.posted().length, 0);
+  }
+});
+
+test('Repost posts a fresh panel, saves its message id as the member and takes the old one down', async () => {
+  const settings = { ...SETTINGS, discord_applications_panel_message_id: PANEL_MESSAGE };
+  const guild = server({ messages: [{ channelId: PANEL, id: PANEL_MESSAGE, payload: { content: 'old panel' } }] });
+  const api = settingsApi(settings);
+  const state = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings });
+  const click = inServer(fakeButton(applicationAdminPost.encode({}), asAdmin) as Fake, guild);
+  await state.router.dispatch(click);
   const [panel] = guild.channel(PANEL)!.sent;
   assert.ok(text(panel.payload).includes(applicationOpen.encode({})));
   assert.deepEqual(api.writes().map((c) => [c.method, c.body]), [['PUT', { discord_applications_panel_message_id: panel.id }]]);
   assert.equal(state.settingsForgotten, 1);
-  assert.match(text(command.last()), /Panel posted/);
+  assert.equal(guild.message(PANEL_MESSAGE)!.deleted, true, 'the old panel is gone');
+  assert.equal(click.of('deferUpdate').length, 1, 'the admin panel is updated in place');
+  assert.match(text(click.last()), /Panel posted in/);
 });
 
-test('/admin applications panel takes the post down when the backend refuses to save it', async () => {
+test('Post takes the panel down again when the backend refuses to save it', async () => {
   const guild = server();
   const api = new FakeActorApi().on('GET', 'api/admin/settings', SETTINGS).fail('PUT', 'api/admin/settings', 403, 'forbidden');
   const { router } = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings: SETTINGS });
-  const command = inServer(fakeCommand({ name: 'admin', group: 'applications', sub: 'panel' }) as Fake, guild);
-  await router.dispatch(command);
+  const click = inServer(fakeButton(applicationAdminPost.encode({}), asAdmin) as Fake, guild);
+  await router.dispatch(click);
   assert.equal(guild.channel(PANEL)!.sent[0].deleted, true);
 });
 
-test('/admin applications open saves the switch and turns a legacy panel into the new one in place', async () => {
-  const PANEL_MESSAGE = '700000000000000009';
+test('Post asks for a channel first when none is set, and posts nothing', async () => {
+  const settings = { ...SETTINGS, discord_applications_channel_id: null };
+  const guild = server();
+  const api = settingsApi(settings);
+  const { router } = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings });
+  const click = inServer(fakeButton(applicationAdminPost.encode({}), asAdmin) as Fake, guild);
+  await router.dispatch(click);
+  assert.equal(guild.posted().length, 0);
+  assert.equal(api.writes().length, 0);
+  assert.match(text(click.last()), /Pick the panel channel below first/);
+});
+
+test('the channel picker moves the panel: posted there, channel and message saved, old panel deleted', async () => {
+  const settings = { ...SETTINGS, discord_applications_panel_message_id: PANEL_MESSAGE };
+  const guild = server({
+    channels: [
+      { id: PANEL, type: 'text' },
+      { id: OTHER_CHANNEL, type: 'text' },
+      { id: THREAD, type: 'thread', parentId: PANEL },
+    ],
+    messages: [{ channelId: PANEL, id: PANEL_MESSAGE, payload: { content: 'old panel' } }],
+  });
+  const api = settingsApi(settings);
+  const { router } = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings });
+  const pick = inServer(fakeSelect(applicationAdminChannel.encode({}), [OTHER_CHANNEL], asAdmin) as Fake, guild);
+  await router.dispatch(pick);
+  const [panel] = guild.channel(OTHER_CHANNEL)!.sent;
+  assert.ok(panel, 'the panel is posted in the new channel');
+  assert.deepEqual(api.writes().map((c) => c.body), [
+    { discord_applications_channel_id: OTHER_CHANNEL, discord_applications_panel_message_id: panel.id },
+  ]);
+  assert.equal(guild.message(PANEL_MESSAGE)!.deleted, true);
+  const reply = text(pick.last());
+  assert.match(reply, new RegExp(`Panel moved to <#${OTHER_CHANNEL}>`));
+  assert.match(reply, new RegExp(`panel in <#${OTHER_CHANNEL}>`));
+});
+
+test('the channel picker refuses a channel the bot cannot post in', async () => {
+  const guild = server();
+  const api = settingsApi(SETTINGS);
+  const { router } = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings: SETTINGS });
+  const pick = inServer(fakeSelect(applicationAdminChannel.encode({}), [THREAD], asAdmin) as Fake, guild);
+  await router.dispatch(pick);
+  assert.equal(guild.posted().length, 0);
+  assert.equal(api.writes().length, 0);
+  assert.match(text(pick.last()), /is not a text channel/);
+});
+
+test('Open saves the switch and turns a legacy panel into the new one in place; the poller announces', async () => {
   const closed = { ...SETTINGS, discord_applications_open: false, discord_applications_panel_message_id: PANEL_MESSAGE };
   const guild = server({ messages: [{ channelId: PANEL, id: PANEL_MESSAGE, payload: { content: '', embeds: [{ title: 'old' }] } }] });
-  const api = new FakeActorApi()
-    .on('GET', 'api/admin/settings', closed)
-    .on('PUT', 'api/admin/settings', (call) => ({ ...closed, ...(call.body as object) }));
+  const api = settingsApi(closed);
   const state = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings: closed });
-  const command = inServer(fakeCommand({ name: 'admin', group: 'applications', sub: 'open' }) as Fake, guild);
-  await state.router.dispatch(command);
+  const click = inServer(fakeButton(applicationAdminToggle.encode({ open: true }), asAdmin) as Fake, guild);
+  await state.router.dispatch(click);
   assert.deepEqual(api.writes().map((c) => c.body), [{ discord_applications_open: true }]);
   assert.equal(state.settingsForgotten, 1);
   const [edit] = guild.message(PANEL_MESSAGE)!.edits as Array<Record<string, unknown>>;
   assert.equal(edit.content, null);
   assert.deepEqual(edit.embeds, []);
-  assert.match(text(edit), /Applications 🟢/);
-  const reply = text(command.last());
-  assert.match(reply, /Applications are open/);
+  assert.match(text(edit), /🟢 Applications open/);
+  const reply = text(click.last());
+  assert.match(reply, /Applications opened/);
   assert.match(reply, new RegExp(`<#${STATUS}>`), 'says where the announcement goes');
+  assert.ok(reply.includes(applicationAdminToggle.encode({ open: false })), 'the button now closes');
   assert.equal(guild.channel(STATUS)!.sent.length, 0, 'the announcement is the poller\'s job');
 });
 
-test('/admin applications close changes nothing when they are already closed', async () => {
+test('Close changes nothing when applications are already closed', async () => {
   const closed = { ...SETTINGS, discord_applications_open: false };
   const api = new FakeActorApi().on('GET', 'api/admin/settings', closed);
   const { router } = testRouter({ api, caps: { permissions: ['admin.settings.manage'] }, settings: closed });
-  const command = inServer(fakeCommand({ name: 'admin', group: 'applications', sub: 'close' }) as Fake, server());
-  await router.dispatch(command);
+  const click = inServer(fakeButton(applicationAdminToggle.encode({ open: false }), asAdmin) as Fake, server());
+  await router.dispatch(click);
   assert.equal(api.writes().length, 0);
-  assert.match(text(command.last()), /already closed/);
+  assert.match(text(click.last()), /already closed/);
 });
 
 // ── Announcement ────────────────────────────────────────────────────────────
@@ -465,7 +625,7 @@ test('the status announcement pings @everyone when no role is set, or the settin
 
 test('the panel disables Apply while applications are closed', () => {
   const closed = text(applicationsPanelMessage(kit('it'), { ...SETTINGS, discord_applications_open: false }));
-  assert.match(closed, /Candidature 🔴/);
+  assert.match(closed, /🔴 Candidature chiuse/);
   assert.match(closed, /"disabled":true/);
 });
 
@@ -499,7 +659,7 @@ for (const locale of LOCALES) {
     const name = (n: string) => `applications-${n}.${locale}`;
     assertGolden(import.meta.url, name('panel-open'), applicationsPanelMessage(ui, SETTINGS));
     assertGolden(import.meta.url, name('panel-closed'), applicationsPanelMessage(ui, { ...SETTINGS, discord_applications_open: false }));
-    assertGolden(import.meta.url, name('status-open'), applicationsStatusMessage(ui, SETTINGS));
+    assertGolden(import.meta.url, name('status-open'), applicationsStatusMessage(ui, { ...SETTINGS, discord_applications_panel_message_id: '700000000000000009' } as never, '1'));
     assertGolden(import.meta.url, name('status-closed-role'), applicationsStatusMessage(ui, { ...SETTINGS, discord_applications_open: false, discord_applications_status_role_id: STAFF_ROLE } as never));
     assertGolden(import.meta.url, name('form'), applicationFormView(ui, applicationForm.encode({})));
     assertGolden(import.meta.url, name('welcome'), welcomeView(ui, {
@@ -516,11 +676,19 @@ for (const locale of LOCALES) {
     }));
     for (const outcome of ['accepted', 'trial', 'declined', 'closed'] as const) {
       assertGolden(import.meta.url, name(`result-${outcome}`), resultView(ui, {
-        outcome, applicantId: APPLICANT.id, deciderId: OFFICER.id, roleId: outcome === 'declined' ? null : MEMBER_ROLE,
+        applicationId: 8, outcome, applicantId: APPLICANT.id, deciderId: OFFICER.id, roleId: outcome === 'declined' ? null : MEMBER_ROLE,
         trialUntil: outcome === 'trial' ? '2026-12-15T00:00:00Z' : null, settings: SETTINGS,
       }));
     }
-    assertGolden(import.meta.url, name('decided-roles-failed'), decidedView(ui, { outcome: 'accepted', channelId: THREAD, applicantId: APPLICANT.id, rolesFailed: true }));
+    assertGolden(import.meta.url, name('decided-roles-failed'), decidedView(ui, {
+      applicationId: 8, outcome: 'accepted', channelId: THREAD, applicantId: APPLICANT.id, rolesFailed: true,
+      threadUrl: `https://discord.com/channels/1/${THREAD}`,
+      retryId: applicationRoles.encode({ id: 8, user: APPLICANT.id, role: MEMBER_ROLE, trial: '0' }),
+    }));
+    assertGolden(import.meta.url, name('admin'), adminPanelView(ui, {
+      open: true, channelId: PANEL, posted: true,
+      ids: { toggle: applicationAdminToggle.encode({ open: false }), post: applicationAdminPost.encode({}), channel: applicationAdminChannel.encode({}) },
+    }));
     assertGolden(import.meta.url, name('archive'), applicationArchiveView(ui, {
       applicationId: 8, outcome: 'trial', applicantId: APPLICANT.id, deciderId: OFFICER.id, threadUrl: `https://discord.com/channels/1/${THREAD}`,
     }));

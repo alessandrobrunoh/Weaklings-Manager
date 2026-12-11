@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ Application accepted\nThe outcome is in <#500000000000000010> and the thread is archived.\nI could not change the roles of <@222222222222222222>: check that the bot role sits above those roles."
+          "content": "-# ⚔ Application #8\n### ⚠️ Accepted, roles not updated\nI could not change the roles of <@222222222222222222>.\n-# Move the bot role above those roles, then retry."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "🔁 Retry",
+              "custom_id": "v1:application:roles:8:222222222222222222:600000000000000002:0"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Outcome",
+              "url": "https://discord.com/channels/1/500000000000000010"
+            }
+          ]
         }
       ]
     }

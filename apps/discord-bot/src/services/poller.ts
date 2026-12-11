@@ -1024,7 +1024,7 @@ export class Poller {
       }
       const channel = await this.client.channels.fetch(channelId);
       if (!channel?.isTextBased() || channel.isDMBased()) return;
-      await channel.send(applicationsStatusMessage(this.publicKit(), settings));
+      await channel.send(applicationsStatusMessage(this.publicKit(), settings, this.guildId));
       this.save();
     } catch (error) {
       console.warn('[Poller] Could not announce application status:', error);

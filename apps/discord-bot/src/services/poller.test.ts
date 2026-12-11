@@ -3395,7 +3395,7 @@ test("an applications open/close change updates the panel in place and announces
     const [edit] = panelMessage.edits as Array<Record<string, unknown>>;
     assert.equal(edit.content, null, "a legacy embed panel becomes the new card");
     assert.deepEqual(edit.embeds, []);
-    assert.match(JSON.stringify(edit), /Applications 🟢/);
+    assert.match(JSON.stringify(edit), /🟢 Applications open/);
     assert.equal(status.sent.length, 1);
     const announcement = status.sent[0] as { allowedMentions: { parse: string[] } };
     assert.match(JSON.stringify(announcement), /@everyone[\s\S]*Applications open/);
@@ -3448,7 +3448,7 @@ test("a drawn giveaway gets its card updated in place and one winner message", a
     const edit = cardMessage.edits[0] as Record<string, unknown>;
     assert.equal(edit.content, null);
     assert.deepEqual(edit.embeds, []);
-    assert.match(JSON.stringify(edit), /"disabled":true/, "Join and Withdraw are disabled");
+    assert.doesNotMatch(JSON.stringify(edit), /giveaway:(join|leave)/, "a drawn card drops Join and Withdraw");
     assert.equal(giveaways.sent.length, 1, "the winner is announced once");
     const winner = giveaways.sent[0] as { allowedMentions: { users: string[] } };
     assert.match(JSON.stringify(winner), /<@222222222222222222> wins/);

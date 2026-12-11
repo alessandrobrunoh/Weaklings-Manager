@@ -1,11 +1,11 @@
 {
   "custom_id": "v1:giveaway:form",
-  "title": "Nuovo giveaway",
+  "title": "🎁 Nuovo giveaway",
   "components": [
     {
       "type": 18,
       "label": "Premio",
-      "description": "Cosa vince il vincitore: diventa il titolo della scheda",
+      "description": "Diventa il titolo della scheda",
       "component": {
         "type": 4,
         "custom_id": "title",
@@ -28,8 +28,8 @@
     },
     {
       "type": 18,
-      "label": "Argento (facoltativo)",
-      "description": "Accreditato al vincitore in banca di gilda",
+      "label": "Argento",
+      "description": "Accreditato al vincitore in banca",
       "component": {
         "type": 4,
         "custom_id": "silver",
@@ -40,8 +40,8 @@
     },
     {
       "type": 18,
-      "label": "Richieste di regear (facoltative)",
-      "description": "Si aggiungono alle richieste di regear del vincitore",
+      "label": "Richieste di regear",
+      "description": "Si aggiungono a quelle del vincitore",
       "component": {
         "type": 4,
         "custom_id": "regear",
@@ -52,7 +52,7 @@
     },
     {
       "type": 18,
-      "label": "Descrizione (facoltativa)",
+      "label": "Descrizione",
       "component": {
         "type": 4,
         "custom_id": "description",

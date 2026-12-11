@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "@everyone\n### 🟢 Applications open\nWe are looking for new players. Apply from <#500000000000000001>."
+          "content": "-# ⚔ Iron Wolves · Recruitment\n@everyone\n## 🟢 Applications open\nWe are looking for new players."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "📝 Apply",
+              "url": "https://discord.com/channels/1/500000000000000001/700000000000000009"
+            }
+          ]
         }
       ]
     }
