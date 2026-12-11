@@ -7,7 +7,7 @@ and snapshot as data.
 
 ## Interface
 
-- `createKit({ brand, t, frontendUrl })` returns the `Kit` handlers get as `ctx.ui` / `ctx.uiPublic`: `card`, `notice`, `confirm`, `paginator`, `header`, `deepLink`, `openOnSite`, `list`, `section`, `select`, `selectRow`, `capOptions`, `modal`, `textField`, `selectField` and the formatters.
+- `createKit({ brand, t, frontendUrl })` returns the `Kit` handlers get as `ctx.ui` / `ctx.uiPublic`: `card`, `notice`, `confirm`, `paginator`, `header`, `miniHeader`, `deepLink`, `openOnSite`, `list`, `section`, `gallery`, `select`, `selectRow`, `userSelect`, `roleSelect`, `channelSelect`, `capOptions`, `modal`, `textField`, `selectField` and the formatters. A card with `compact` drops the brand from its header (`-# ⚔ {area}`), for private replies about something the area names.
 - `components.ts`: raw builders and `LIMITS`. `format.ts`: `ts` (Discord timestamps), `silver`, `num`, `bar`, `plain`, `truncate`, `mention`. `message.ts`: `message(components, mentions)` and `UiMessage`. `tones.ts`: `TONES`.
 
 ## Invariants
