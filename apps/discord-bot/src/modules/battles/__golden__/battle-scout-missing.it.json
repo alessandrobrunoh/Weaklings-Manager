@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ℹ️ La battaglia #9 non è ancora salvata\nIntel registra le battaglie che il sito ha già sincronizzato. Riprova tra qualche minuto."
+          "content": "-# ⚔ Intel\n### ⏳ Battaglia #9 non ancora salvata\nRiprova tra qualche minuto."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🔁 Riprova",
+              "custom_id": "v1:battle:scout:9"
+            }
+          ]
         }
       ]
     }

@@ -3,9 +3,9 @@ import { LOCALES, translator } from '../../copy/index.js';
 import { assertGolden } from '../../testing/golden.js';
 import { createKit } from '../../ui/kit.js';
 import type { BuildDetail, CompDetail } from './api.js';
-import { ambiguousView, buildView, compView, notFoundView } from './view.js';
+import { buildView, compView, pickView } from './view.js';
 
-/** Golden snapshots of `/build view` and `/comp view` in both languages (`UPDATE_GOLDEN=1 npm test`). */
+/** Golden snapshots of `/build` and `/comp` in both languages (`UPDATE_GOLDEN=1 npm test`). */
 
 const kit = (locale: 'en' | 'it') => createKit({ brand: 'Iron Wolves', t: translator(locale), frontendUrl: 'https://guild.example' });
 
@@ -40,11 +40,24 @@ for (const locale of LOCALES) {
   test(`golden: comps messages (${locale})`, () => {
     const ui = kit(locale);
     const name = (n: string) => `comps-${n}.${locale}`;
-    assertGolden(import.meta.url, name('build'), buildView(ui, { build: BUILD, imageName: 'build.png' }));
-    assertGolden(import.meta.url, name('build-text'), buildView(ui, { build: { ...BUILD, category_name: null }, imageName: null }));
-    assertGolden(import.meta.url, name('build-not-found'), notFoundView(ui, 'build'));
-    assertGolden(import.meta.url, name('build-many'), ambiguousView(ui, 'build', Array.from({ length: 17 }, (_, i) => `Fire ZvZ Player${i}`)));
-    assertGolden(import.meta.url, name('comp'), compView(ui, COMP));
-    assertGolden(import.meta.url, name('comp-empty'), compView(ui, { ...COMP, builds: [], total_quantity: 0, category_name: null }));
+    assertGolden(import.meta.url, name('build'), buildView(ui, { build: BUILD, imageName: 'build.png', switchId: 'v1:comps:build-text:12' }));
+    assertGolden(import.meta.url, name('build-text'), buildView(ui, { build: { ...BUILD, category_name: null }, imageName: null, switchId: 'v1:comps:build-image:12' }));
+    assertGolden(import.meta.url, name('build-not-found'), pickView(ui, {
+      kind: 'build',
+      reason: 'none',
+      options: [{ id: 1, label: 'Hallowfall Healer Nyx', description: 'Healer' }, { id: 2, label: 'Hallowfall ZvZ Kael', description: 'Healer' }],
+      total: 2,
+      pickId: 'v1:comps:build-pick',
+    }));
+    assertGolden(import.meta.url, name('build-not-found-bare'), pickView(ui, { kind: 'build', reason: 'none', options: [], total: 0, pickId: 'v1:comps:build-pick' }));
+    assertGolden(import.meta.url, name('build-many'), pickView(ui, {
+      kind: 'build',
+      reason: 'many',
+      options: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, label: `Fire ZvZ Player${i}`, description: 'DPS' })),
+      total: 30,
+      pickId: 'v1:comps:build-pick',
+    }));
+    assertGolden(import.meta.url, name('comp'), compView(ui, COMP, { openBuildId: 'v1:comps:comp-build' }));
+    assertGolden(import.meta.url, name('comp-empty'), compView(ui, { ...COMP, builds: [], total_quantity: 0, category_name: null }, { openBuildId: 'v1:comps:comp-build' }));
   });
 }

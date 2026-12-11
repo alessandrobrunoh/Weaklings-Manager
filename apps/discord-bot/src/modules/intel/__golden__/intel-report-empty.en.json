@@ -7,16 +7,30 @@
       "components": [
         {
           "type": 10,
-          "content": "### No fights in the last 30 days\nThe report fills in as the website syncs battles."
+          "content": "-# ⚔ Intel\n### 📊 No fights in the last 30 days"
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Open the report",
-              "url": "https://guild.example/intel"
+              "type": 3,
+              "custom_id": "v1:intel:period:0",
+              "placeholder": "Period…",
+              "options": [
+                {
+                  "label": "7 days",
+                  "value": "7"
+                },
+                {
+                  "label": "30 days",
+                  "value": "30",
+                  "default": true
+                },
+                {
+                  "label": "90 days",
+                  "value": "90"
+                }
+              ]
             }
           ]
         }

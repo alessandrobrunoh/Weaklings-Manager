@@ -7,7 +7,144 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ Più build corrispondono\nScegline una dalla lista, oppure scrivi il nome completo:\n• `Fire ZvZ Player0`\n• `Fire ZvZ Player1`\n• `Fire ZvZ Player2`\n• `Fire ZvZ Player3`\n• `Fire ZvZ Player4`\n• `Fire ZvZ Player5`\n• `Fire ZvZ Player6`\n• `Fire ZvZ Player7`\n• `Fire ZvZ Player8`\n• `Fire ZvZ Player9`\n• `Fire ZvZ Player10`\n• `Fire ZvZ Player11`\n• `Fire ZvZ Player12`\n• `Fire ZvZ Player13`\n• `Fire ZvZ Player14`\n…e altre 2."
+          "content": "-# ⚔ Build\n### 🔎 30 build corrispondono\nScegli quella giusta:\n-# …e altre 5: scrivi il nome completo per restringere la ricerca."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:comps:build-pick",
+              "placeholder": "Build…",
+              "options": [
+                {
+                  "label": "Fire ZvZ Player0",
+                  "value": "1",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player1",
+                  "value": "2",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player2",
+                  "value": "3",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player3",
+                  "value": "4",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player4",
+                  "value": "5",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player5",
+                  "value": "6",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player6",
+                  "value": "7",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player7",
+                  "value": "8",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player8",
+                  "value": "9",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player9",
+                  "value": "10",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player10",
+                  "value": "11",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player11",
+                  "value": "12",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player12",
+                  "value": "13",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player13",
+                  "value": "14",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player14",
+                  "value": "15",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player15",
+                  "value": "16",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player16",
+                  "value": "17",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player17",
+                  "value": "18",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player18",
+                  "value": "19",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player19",
+                  "value": "20",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player20",
+                  "value": "21",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player21",
+                  "value": "22",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player22",
+                  "value": "23",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player23",
+                  "value": "24",
+                  "description": "DPS"
+                },
+                {
+                  "label": "Fire ZvZ Player24",
+                  "value": "25",
+                  "description": "DPS"
+                }
+              ]
+            }
+          ]
         }
       ]
     }

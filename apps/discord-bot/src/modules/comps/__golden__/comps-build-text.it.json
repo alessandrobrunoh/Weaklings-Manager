@@ -7,15 +7,17 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Build\n### Hallowfall · Healer\nCreata da **Nyx**"
-        },
-        {
-          "type": 10,
-          "content": "**Oggetti**\n**Mano secondaria** Sacred \\*\\*Scepter\\*\\*\n**Arma** Blight Staff"
+          "content": "-# ⚔ Iron Wolves · Build\n## 🧩 Hallowfall\n### 💚 Healer\n📖 **Mano secondaria** Sacred \\*\\*Scepter\\*\\*\n🗡️ **Arma** Blight Staff\n-# Creata da Nyx"
         },
         {
           "type": 1,
           "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🖼️ Immagine",
+              "custom_id": "v1:comps:build-image:12"
+            },
             {
               "type": 2,
               "style": 5,

@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Kaelthar (kael) · <t:1793577600:d> – <t:1796169600:d>\nScontri **4** · vinti **3**, persi **1** · percentuale di vittorie **75%**\nUccisioni **30** · morti **4** · K/D **7,5** · fama uccisioni **9,1 M**\nIscrizioni **6** · presenza **86%** · silver perso **1.500.000** · vittorie di fila **2**"
+          "content": "-# ⚔ Iron Wolves · Intel\n## 📊 Kaelthar\n### 🕒 <t:1793577600:d> – <t:1796169600:d>\n⚔️ Scontri **4** · 🏆 **3** · 💀 **1** · **75%**\n🎯 K/D **7,5** · uccisioni 30 · morti 4 · fama **9,1 M**\n-# ✅ Iscrizioni 6 · presenza 86% · 💰 perso 1.500.000 · 🔥 2 di fila"
         },
         {
           "type": 14,
@@ -16,7 +16,32 @@
         },
         {
           "type": 10,
-          "content": "**Scontri recenti**\n🏆 <t:1796244000:d> · Nebbia · 42–6\n💀 <t:1796244000:d> · avversario sconosciuto · 42–6"
+          "content": "**Scontri recenti**\n🏆 <t:1796244000:d> · Nebbia · 42–6\n💀 <t:1796244000:d> · sconosciuto · 42–6"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:intel:period:41",
+              "placeholder": "Periodo…",
+              "options": [
+                {
+                  "label": "7 giorni",
+                  "value": "7"
+                },
+                {
+                  "label": "30 giorni",
+                  "value": "30",
+                  "default": true
+                },
+                {
+                  "label": "90 giorni",
+                  "value": "90"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": 1,
@@ -24,7 +49,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Apri la scheda",
+              "label": "Scheda",
               "url": "https://guild.example/intel/players/41"
             }
           ]

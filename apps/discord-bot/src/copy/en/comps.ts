@@ -1,26 +1,23 @@
-/** Copy of the comps module: `/build view` (public, server language) and `/comp view`. */
+/** Copy of the comps module: `/build` (public, server language), `/comp` and their selects. */
 export const comps = {
   build: {
     command: {
-      description: 'Builds',
-    },
-    view: {
-      description: 'Show a build with all its items in one image',
+      description: 'Post a build with all its items in one image',
       options: {
         name: 'Full name: Name Category Creator, without dashes',
       },
     },
     area: 'Builds',
-    title: '{name} · {role}',
-    meta: 'Category **{category}** · created by **{creator}**',
-    metaNoCategory: 'Created by **{creator}**',
+    title: '🧩 {name}',
+    createdBy: 'Created by {creator}',
     image: 'Items of {name}',
-    items: '**Items**',
-    item: '**{slot}** {item}',
     noItems: 'This build has no items yet.',
-    notFoundTitle: 'Build not found',
-    notFoundBody: 'Write the full name as `Name Category Creator`, without dashes, or pick it from the list.',
-    manyTitle: 'More than one build matches',
+    item: '{icon} **{slot}** {item}',
+    textVersion: '📋 Text version',
+    imageVersion: '🖼️ Image',
+    notFoundTitle: '🔎 Build not found',
+    manyTitle: { one: '🔎 {count} build matches', other: '🔎 {count} builds match' },
+    pick: 'Pick a build…',
     loadout: {
       main: 'Main',
       swap: 'Swap',
@@ -28,25 +25,26 @@ export const comps = {
   },
   comp: {
     command: {
-      description: 'Comps',
-    },
-    view: {
       description: 'Show a comp and its builds',
       options: {
         name: 'Comp name',
       },
     },
-    title: '{name} · {players}',
-    meta: 'Category **{category}** · created by **{creator}**',
-    metaNoCategory: 'Created by **{creator}**',
-    empty: 'This comp has no builds yet.',
-    notFoundTitle: 'Comp not found',
-    notFoundBody: 'Check the name, or pick the comp from the list.',
-    manyTitle: 'More than one comp matches',
-    players: { one: '{count} player', other: '{count} players' },
+    area: 'Comps',
+    title: '🧩 {name}',
+    players: { one: '👥 {count} player', other: '👥 {count} players' },
+    createdBy: 'Created by {creator}',
+    empty: 'No builds',
+    addOnSite: 'Add builds on the website',
+    openBuild: 'Open a build…',
+    notFoundTitle: '🔎 Comp not found',
+    manyTitle: { one: '🔎 {count} comp matches', other: '🔎 {count} comps match' },
+    pick: 'Pick a comp…',
   },
-  pick: 'Pick one from the list, or write its full name:',
-  more: '…and {count} more.',
+  suggest: 'Did you mean:',
+  choose: 'Pick the right one:',
+  retype: 'Write the full name, or pick it from the list while typing.',
+  more: '…and {count} more: write the full name to narrow it down.',
   slot: {
     head: 'Head',
     armor: 'Armor',
