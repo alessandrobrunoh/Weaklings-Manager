@@ -1,0 +1,18 @@
+{
+  "custom_id": "v1:me:vod-form",
+  "title": "🎬 Invia una VOD",
+  "components": [
+    {
+      "type": 18,
+      "label": "Link del video",
+      "component": {
+        "type": 4,
+        "custom_id": "url",
+        "style": 1,
+        "required": true,
+        "placeholder": "https://…",
+        "max_length": 500
+      }
+    }
+  ]
+}

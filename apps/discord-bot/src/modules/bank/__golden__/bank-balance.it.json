@@ -7,22 +7,33 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Banca\n### Il tuo saldo\n## 12.450.000 silver disponibili\nIn attesa di approvazione **2.000.000** · ultimo movimento <t:1796155200:R>"
+          "content": "-# ⚔ Iron Wolves · Banca\n## 💰 12.450.000 silver\n### disponibili da prelevare\n⏳ In attesa **2.000.000** · ultimo movimento <t:1796155200:R>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
-              "style": 1,
-              "label": "Preleva",
+              "style": 3,
+              "label": "💸 Preleva",
               "custom_id": "v1:bank:withdraw:0"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "Movimenti",
-              "custom_id": "v1:bank:history:0:100000000000000001:1"
+              "label": "📜 Movimenti",
+              "custom_id": "v1:bank:moves:0:100000000000000001:all:1"
+            },
+            {
+              "type": 2,
+              "style": 1,
+              "label": "⏳ Da approvare · 14",
+              "custom_id": "v1:bank:pending:1"
             }
           ]
         }

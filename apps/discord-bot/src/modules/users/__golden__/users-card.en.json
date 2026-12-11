@@ -7,7 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "### <@222222222222222222>\nCharacter **RekAO** · role **Member**\nActive warns **2 of 3** · level 9 · balance 340,000"
+          "content": "-# ⚔ Iron Wolves · Member\n## 🧑 <@222222222222222222>\n### RekAO · Member\n⚠️ Warns **2/3** · 📈 level 9 · 💰 340,000"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -15,32 +20,33 @@
             {
               "type": 2,
               "style": 2,
-              "label": "Roles",
+              "label": "🎭 Roles",
               "custom_id": "v1:member:roles:41:222222222222222222"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "Weapons",
+              "label": "🗡️ Weapons",
               "custom_id": "v1:member:weapons:41:222222222222222222"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Block",
+              "label": "🔒 Block",
               "custom_id": "v1:member:block:41:222222222222222222"
-            },
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Open on the website",
-              "url": "https://guild.example/users/41"
             }
           ]
         },
         {
-          "type": 10,
-          "content": "-# Warns: `/warn list user:`"
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Website",
+              "url": "https://guild.example/users/41"
+            }
+          ]
         }
       ]
     }

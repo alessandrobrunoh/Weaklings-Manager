@@ -45,6 +45,8 @@ test('no Italian string is left in English by mistake', () => {
   const it = leaves(DICTIONARIES.it);
   // Words that read the same in both languages.
   const same = new Set(['warn.menu.name', 'help.detailTitle', 'common.modules.albion_link', 'common.modules.intel', 'common.modules.discord', 'common.modules.regears', 'common.modules.splits', 'common.modules.giveaways', 'progression.rankView.rewardKind.buff', 'progression.achievement.tier', 'split.forum.hideout']);
+  // "silver" is the game's currency and "VOD" its own word in both languages.
+  for (const key of ['bank.panel.figure', 'bank.review.amount', 'bank.dm.amount', 'users.me.bank', 'users.me.vodButton', 'users.vod.area', 'users.vod.urlHint']) same.add(key);
   for (const [key, text] of en) {
     if (same.has(key)) continue;
     // Only placeholders and punctuation: nothing to translate.

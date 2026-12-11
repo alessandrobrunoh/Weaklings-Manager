@@ -7,11 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Banca\n### Prelievo approvato\nLa tua richiesta di **2.000.000** silver è stata approvata da <@100000000000000001>."
+          "content": "-# ⚔ Iron Wolves · Banca\n## ✅ Prelievo approvato\n### 💰 2.000.000 silver\nApprovato da <@100000000000000001>."
         },
         {
-          "type": 10,
-          "content": "-# Il tuo saldo è sempre in /bank balance."
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "💰 Saldo",
+              "url": "https://guild.example/bank"
+            }
+          ]
         }
       ]
     }

@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Request sent\n**1,470,000** silver. The bank staff see it in the transactions channel, and we will message you privately once they decide.\nCredits are requested whole: the closest total within 2,000,000 is 1,470,000."
+          "content": "-# ⚔ Bank\n### ✅ Request sent · 1,470,000\n✉️ We will message you privately when the staff decides.\n-# Credits are withdrawn whole: 1,470,000 is the closest total to 2,000,000."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "📜 Movements",
+              "custom_id": "v1:bank:moves:0:100000000000000001:all:1"
+            }
+          ]
         }
       ]
     }

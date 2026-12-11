@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Armi di <@222222222222222222>\n**2** dichiarate · **1** certificate\nScegli l'arma, poi la certificazione."
+          "content": "-# ⚔ Membro · Armi\n### 🗡️ Armi di <@222222222222222222>\n📋 **2** dichiarate · ✅ **1** certificate"
         },
         {
           "type": 1,
@@ -18,38 +18,23 @@
               "placeholder": "Arma…",
               "options": [
                 {
-                  "label": "Hallowfall",
+                  "label": "✅ Hallowfall",
                   "value": "weapon:2H_HOLYSTAFF_HELL",
                   "description": "Livello Base · certificata"
                 },
                 {
-                  "label": "Polehammer",
+                  "label": "📋 Polehammer",
                   "value": "weapon:2H_POLEHAMMER",
                   "description": "Livello Main"
                 },
                 {
-                  "label": "Cursed Staff",
+                  "label": "🔒 Cursed Staff",
                   "value": "weapon:MAIN_CURSEDSTAFF",
                   "description": "Non dichiarata · bloccata da un officer"
                 }
               ]
             }
           ]
-        },
-        {
-          "type": 1,
-          "components": [
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/users/41"
-            }
-          ]
-        },
-        {
-          "type": 10,
-          "content": "-# Le armi mai dichiarate si certificano dal sito."
         }
       ]
     }

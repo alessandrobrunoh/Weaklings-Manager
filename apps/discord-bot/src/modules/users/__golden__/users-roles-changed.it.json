@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Ruoli di <@222222222222222222>\n✅ Aggiunti: **Officer**.\n✅ Tolti: **Bank**.\nOra: **Staff** (staff, automatico), **Member**\nSeleziona i ruoli da assegnare."
+          "content": "-# ⚔ Membro · Ruoli\n### 🎭 Ruoli di <@222222222222222222>\n➕ **Officer** · ➖ **Bank**\n🔒 **Staff** · automatico"
         },
         {
           "type": 1,
@@ -15,12 +15,13 @@
             {
               "type": 3,
               "custom_id": "v1:member:roles-pick:41:222222222222222222:set",
-              "placeholder": "Ruoli",
+              "placeholder": "Ruoli…",
               "options": [
                 {
                   "label": "Officer",
                   "value": "officer",
-                  "description": "Ruolo Discord collegato"
+                  "description": "Ruolo Discord collegato",
+                  "default": true
                 },
                 {
                   "label": "Bank",
@@ -38,10 +39,6 @@
               "max_values": 3
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Cambiare un ruolo del sito aggiorna anche il ruolo Discord collegato."
         }
       ]
     }

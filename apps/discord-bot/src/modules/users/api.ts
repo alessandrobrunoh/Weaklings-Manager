@@ -111,6 +111,28 @@ export function myVods(api: ActorApi): Promise<VodSummary[] | PaginatedData<VodS
   return api.get<VodSummary[] | PaginatedData<VodSummary>>('api/vods/me');
 }
 
+/**
+ * Submits a VOD from the member's own post in the VOD forum. Needs `vod.submit`; the backend
+ * checks with Discord that the thread is in that forum and that the member owns it.
+ */
+export async function submitVod(
+  api: ActorApi,
+  body: { url: string; discord_thread_id: string; discord_message_id: string; forum_channel_id: string; thread_owner_discord_id: string },
+): Promise<void> {
+  await api.post('api/vods', body);
+}
+
+/** The VOD forum channel, to point the member at it; `null` when unset or unreadable. Never throws. */
+export async function vodForumChannel(api: ActorApi): Promise<string | null> {
+  try {
+    const settings = await api.get<{ vod_forum_channel_id?: string | null }>('api/progression/settings');
+    const id = settings.vod_forum_channel_id;
+    return typeof id === 'string' && /^\d{17,20}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Active warns of a member: one page of one row, reading only the total. Needs `warns.view`. */
 export async function activeWarnCount(api: ActorApi, userId: number): Promise<number> {
   const data = await api.get<PaginatedData<unknown> | unknown[]>('api/warns', { user_id: userId, revoked: false, page: 1, limit: 1 });
