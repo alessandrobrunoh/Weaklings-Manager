@@ -18,7 +18,7 @@
         },
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Evento organizzato\n<@&700000000000000001>\n## ⚔️ [Castle Fight](https://discord.com/channels/1/2)\n### 🕒 <t:1893528000:D> · <t:1893528000:t>\n⏳ <t:1893528000:R> · 👥 **3** segnati\n-# Mass alle <t:1893526200:t> · Comp **Main ZvZ** · Organizza Officer"
+          "content": "-# ⚔ Iron Wolves · Evento organizzato\n<@&700000000000000001>\n## ⚔️ [Castle Fight](https://discord.com/channels/1/2)\n### 🕒 <t:1893528000:F>\n⏳ <t:1893528000:R> · 👥 **3**/3 iscritti · 🔊 <#900000000000000001>\n-# Mass alle <t:1893526200:t> · Comp **Main ZvZ** · Organizza Officer"
         },
         {
           "type": 14,
@@ -30,15 +30,27 @@
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "✅ Segnati sul sito",
-              "url": "https://guild.example/events/42"
+              "style": 3,
+              "label": "✅ Iscriviti",
+              "custom_id": "v1:ev:signup:42"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "❌ Lascia",
+              "custom_id": "v1:ev:leave:42"
             },
             {
               "type": 2,
               "style": 5,
-              "label": "Roster nel thread",
+              "label": "🧵 Thread",
               "url": "https://discord.com/channels/1/2"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Sito",
+              "url": "https://guild.example/events/42"
             }
           ]
         }

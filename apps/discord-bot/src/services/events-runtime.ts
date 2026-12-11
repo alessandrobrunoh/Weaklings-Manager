@@ -20,6 +20,10 @@ export const eventsRuntimeAdapter: EventsRuntime = {
     return getPoller(guildId)?.findEventIdForThread(threadId) ?? null;
   },
 
+  threadFor(guildId, eventId) {
+    return getPoller(guildId)?.eventThreadIdFor(eventId) ?? null;
+  },
+
   async postInThread(guildId, eventId, message, fallbackThreadId) {
     return (await getPoller(guildId)?.postInEventThread(eventId, message, fallbackThreadId ?? null)) ?? false;
   },

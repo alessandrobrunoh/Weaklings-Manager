@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Call to Arms\n<@&700000000000000001>\n## 📣 [Castle Fight](https://guild.example/events/42)\n### 🕒 <t:1893528000:D> · <t:1893528000:t>\n⏳ <t:1893528000:R> · 👥 **1** signed up\n-# Mass at <t:1893526200:t> · Composition **Main ZvZ** · Organized by Officer"
+          "content": "-# ⚔ Iron Wolves · Call to Arms\n<@&700000000000000001>\n## 📣 [Castle Fight](https://guild.example/events/42)\n### 🕒 <t:1893528000:F>\n⏳ <t:1893528000:R> · 👥 **1** signed up\n-# Mass at <t:1893526200:t> · Composition **Main ZvZ** · Organized by Officer"
         },
         {
           "type": 14,
@@ -19,8 +19,20 @@
           "components": [
             {
               "type": 2,
+              "style": 3,
+              "label": "✅ Join",
+              "custom_id": "v1:ev:signup:42"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "❌ Leave",
+              "custom_id": "v1:ev:leave:42"
+            },
+            {
+              "type": 2,
               "style": 5,
-              "label": "✅ Sign up on the website",
+              "label": "Website",
               "url": "https://guild.example/events/42"
             }
           ]

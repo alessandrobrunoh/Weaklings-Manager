@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import type { Interaction } from 'discord.js';
+import { memberCapabilities } from '../../framework/capabilities.js';
 import { FrameworkRegistry } from '../../framework/registry.js';
+import { fakeCapabilitiesDoc } from '../../testing/fake-caps.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
 import { fakeButton, fakeCommand, fakeModal, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { testRouter } from '../../testing/harness.js';
 import type { UiMessage } from '../../ui/index.js';
 import {
   eventsModule,
+  evAction,
+  evAdd,
   evBuild,
+  evCalendar,
+  evChange,
   evGuild,
   evJoin,
   evLeave,
+  evManage,
+  evOpen,
   evPage,
   evRemind,
+  evRemove,
   evRole,
+  evRoleBack,
+  evSignup,
   flashForm,
   flashUndo,
 } from './index.js';
@@ -33,6 +44,9 @@ const SETTINGS = {
 function text(payload: unknown): string {
   return JSON.stringify(payload);
 }
+
+const OFFICER = { user_id: 5, username: 'officer', discord_id: '100000000000000001', primary_build_id: 10, primary_build_name: 'Main Tank' };
+const REK = { user_id: 6, username: 'rek', discord_id: '222222222222222222', primary_build_id: null, primary_build_name: 'Fill' };
 
 function event(extra: Record<string, unknown> = {}) {
   return {
@@ -57,12 +71,26 @@ function event(extra: Record<string, unknown> = {}) {
     discord_voice_channel_id: null,
     active_comp_id: 7,
     active_comp_name: 'Main ZvZ',
-    active_comp_capacity: 2,
-    comp_builds: [{ build_id: 10, name: 'Main Tank', quantity: 1 }],
+    active_comp_capacity: 3,
+    comp_builds: [
+      { build_id: 10, name: 'Main Tank', quantity: 1 },
+      { build_id: 11, name: 'Holy Healer', quantity: 2 },
+    ],
     participants: [],
     ...extra,
   };
 }
+
+const flashEvent = (extra: Record<string, unknown> = {}) => event({ event_kind: 'flash', comp_id: null, comp_builds: [], ...extra });
+
+const SIGNUP_OPTIONS = {
+  is_already_registered: false,
+  builds: [
+    { build_id: 10, name: 'Main Tank', role: 'tank', quantity: 1, availability: 'allowed' },
+    { build_id: 11, name: 'Holy Healer', role: 'healer', quantity: 2, availability: 'allowed' },
+    { build_id: 12, name: 'Locked', role: 'healer', quantity: 1, availability: 'locked' },
+  ],
+};
 
 /** Records what the module asked of the poller. */
 function fakeRuntime(overrides: Partial<EventsRuntime> = {}) {
@@ -72,6 +100,7 @@ function fakeRuntime(overrides: Partial<EventsRuntime> = {}) {
     refresh: async () => void calls.push('refresh'),
     addToThread: async (_g, id, user) => void calls.push(`addToThread:${id}:${user}`),
     eventForThread: () => null,
+    threadFor: () => null,
     postInThread: async (_g, id, message, fallback) => {
       calls.push(`postInThread:${id}:${fallback ?? ''}`);
       posted.push(message);
@@ -85,6 +114,21 @@ function fakeRuntime(overrides: Partial<EventsRuntime> = {}) {
   setEventsRuntime(runtime);
   return { calls, posted };
 }
+
+/** Members Discord's picker can return; anyone else is not in the server. */
+function withMembers(interaction: Fake, members: Record<string, { username: string; bot?: boolean }>): Fake {
+  const guild = (interaction as unknown as { guild: Record<string, unknown> }).guild;
+  guild.members = {
+    fetch: async (id: string) => {
+      const found = members[id];
+      if (!found) throw new Error('Unknown Member');
+      return { user: { id, username: found.username, bot: found.bot ?? false } };
+    },
+  };
+  return interaction;
+}
+
+const confirmIdOf = (payload: unknown): string => text(payload).match(/v1:fw:confirm:[0-9a-f]{16}/)![0];
 
 afterEach(() => setEventsRuntime(null));
 
@@ -115,50 +159,134 @@ test('buttons and menus on cards posted before the migration reach the new compo
 test('a legacy Join button runs the new signup, with the same checks', async () => {
   fakeRuntime();
   const api = new FakeActorApi()
-    .on('GET', 'api/events/42', event({ event_kind: 'flash', comp_id: null, comp_builds: [] }))
-    .on('POST', 'api/events/42/participate', event());
+    .on('GET', 'api/events/42', flashEvent())
+    .on('POST', 'api/events/42/participate', flashEvent());
   const { router } = testRouter({ api });
   const click = fakeButton('event:join:42') as Fake;
   assert.equal(await router.dispatch(click), true);
   assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [
     ['api/events/42/participate', { primary_build_id: null, secondary_build_id: null }],
   ]);
-  assert.match(text(click.last()), /You are signed up for Castle Fight/);
+  assert.match(text(click.last()), /You are in/);
 });
 
 // ── Signup ──────────────────────────────────────────────────────────────────
 
-test('Join on an organized event answers with the website link and signs nobody up', async () => {
+test('Join on an organized event asks for the role, with the free seats in each option', async () => {
   fakeRuntime();
-  const api = new FakeActorApi().on('GET', 'api/events/42', event());
+  const api = new FakeActorApi()
+    .on('GET', 'api/events/42', event({ participants: [OFFICER] }))
+    .on('GET', 'api/events/42/signup-options', SIGNUP_OPTIONS);
   const { router } = testRouter({ api });
   const click = fakeButton(evJoin.encode({ event: 42 })) as Fake;
   await router.dispatch(click);
   const reply = text(click.last());
-  assert.match(reply, /Sign up for Castle Fight on the website/);
-  assert.match(reply, /https:\/\/guild\.example\/events\/42/);
-  assert.equal(api.writes().length, 0);
+  assert.match(reply, /Castle Fight · Signup 1\/2/);
+  assert.match(reply, /Pick your role/);
+  assert.match(reply, /🛡️ Tank · full/);
+  assert.match(reply, /💚 Healer · 2 free/);
+  assert.match(reply, /v1:ev:role:42:/);
+  assert.equal(api.writes().length, 0, 'nothing is signed up before the build is picked');
 });
 
-test('a build select still open from before website-only signups signs nobody up', async () => {
-  const { calls } = fakeRuntime();
+test('Join on the announcement or the reminder runs the same signup', async () => {
+  fakeRuntime();
   const api = new FakeActorApi()
     .on('GET', 'api/events/42', event())
-    .on('GET', 'api/events/42/signup-options', {
-      is_already_registered: false,
-      builds: [{ build_id: 10, name: 'Main Tank', role: 'tank', availability: 'allowed' }],
-    });
+    .on('GET', 'api/events/42/signup-options', SIGNUP_OPTIONS);
   const { router } = testRouter({ api });
-  const pick = fakeSelect(evBuild.encode({ event: 42, guild: '' }), ['10']) as Fake;
-  await router.dispatch(pick);
-  assert.equal(api.writes().length, 0);
-  assert.match(text(pick.last()), /on the website/);
-  assert.ok(!calls.includes('refresh'));
+  const click = fakeButton(evSignup.encode({ event: 42 })) as Fake;
+  await router.dispatch(click);
+  assert.match(text(click.last()), /Pick your role/);
 });
 
-test('a closed flash mass takes no signups', async () => {
+test('picking a role shows step 2: its builds with free seats and a way back', async () => {
   fakeRuntime();
-  const api = new FakeActorApi().on('GET', 'api/events/42', event({ event_kind: 'flash', comp_id: null, comp_builds: [], status: 'stopped' }));
+  const api = new FakeActorApi()
+    .on('GET', 'api/events/42', event())
+    .on('GET', 'api/events/42/signup-options', SIGNUP_OPTIONS);
+  const { router } = testRouter({ api });
+  const pick = fakeSelect(evRole.encode({ event: 42, guild: '' }), ['healer']) as Fake;
+  await router.dispatch(pick);
+  const reply = text(pick.of('editReply')[0]);
+  assert.match(reply, /Signup 2\/2/);
+  assert.match(reply, /💚 Pick your Healer build/);
+  assert.match(reply, /Holy Healer · 2 free/);
+  assert.doesNotMatch(reply, /Locked/, 'builds the member cannot pick are not offered');
+  assert.match(reply, /v1:ev:build:42:/);
+  assert.match(reply, new RegExp(evRoleBack.encode({ event: 42, guild: '' })));
+
+  const back = fakeButton(evRoleBack.encode({ event: 42, guild: '' })) as Fake;
+  await router.dispatch(back);
+  assert.match(text(back.of('editReply')[0]), /Pick your role/);
+  assert.equal(api.writes().length, 0);
+});
+
+test('picking a build signs up, invites to the thread and refreshes the card', async () => {
+  const { calls } = fakeRuntime({ threadFor: () => '800000000000000001' });
+  const api = new FakeActorApi()
+    .on('GET', 'api/events/42', event())
+    .on('GET', 'api/events/42/signup-options', SIGNUP_OPTIONS)
+    .on('POST', 'api/events/42/participate', event());
+  const { router } = testRouter({ api });
+  const pick = fakeSelect(evBuild.encode({ event: 42, guild: '' }), ['11']) as Fake;
+  await router.dispatch(pick);
+  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [['api/events/42/participate', { primary_build_id: 11 }]]);
+  const reply = text(pick.last());
+  assert.match(reply, /You are signed up/);
+  assert.match(reply, /💚 Playing \*\*Holy Healer\*\*/);
+  assert.match(reply, new RegExp(evChange.encode({ event: 42 })));
+  assert.match(reply, new RegExp(evLeave.encode({ event: 42 })));
+  assert.match(reply, /discord\.com\/channels\/300000000000000001\/800000000000000001/);
+  assert.ok(calls.includes('addToThread:42:100000000000000001'));
+  assert.ok(calls.includes('refresh'));
+});
+
+test('Fill signs up at once, without a build', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi()
+    .on('GET', 'api/events/42', event())
+    .on('POST', 'api/events/42/participate', event());
+  const { router } = testRouter({ api });
+  const pick = fakeSelect(evRole.encode({ event: 42, guild: '' }), ['fill']) as Fake;
+  await router.dispatch(pick);
+  assert.deepEqual(api.writes().map((c) => c.body), [{ primary_build_id: null }]);
+  assert.match(text(pick.last()), /🎲 Playing \*\*Fill\*\*/);
+});
+
+test('Change build reopens the role step for someone already signed up', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi()
+    .on('GET', 'api/events/42', event({ participants: [OFFICER] }))
+    .on('GET', 'api/events/42/signup-options', { ...SIGNUP_OPTIONS, is_already_registered: true });
+  const { router } = testRouter({ api });
+  const click = fakeButton(evChange.encode({ event: 42 })) as Fake;
+  await router.dispatch(click);
+  assert.match(text(click.last()), /already signed up: pick a role to change build/);
+  assert.equal(api.writes().length, 0);
+});
+
+test('an alliance event asks for the guild first', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi()
+    .on('GET', 'api/events/42', event())
+    .on('GET', 'api/events/42/participation-guilds', [
+      { tenant_id: 'g1', name: 'Iron Wolves' },
+      { tenant_id: 'g2', name: 'Night Owls' },
+    ]);
+  const doc = fakeCapabilitiesDoc();
+  const caps = memberCapabilities({ ...doc, tenant: { ...doc.tenant!, kind: 'alliance' } });
+  const { router } = testRouter({ api, caps });
+  const click = fakeButton(evJoin.encode({ event: 42 })) as Fake;
+  await router.dispatch(click);
+  const reply = text(click.last());
+  assert.match(reply, /Which guild are you joining with/);
+  assert.match(reply, /v1:ev:guild:42:0/);
+});
+
+test('a closed event takes no signups', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi().on('GET', 'api/events/42', event({ status: 'stopped' }));
   const { router } = testRouter({ api });
   const click = fakeButton(evJoin.encode({ event: 42 })) as Fake;
   await router.dispatch(click);
@@ -166,40 +294,92 @@ test('a closed flash mass takes no signups', async () => {
   assert.equal(api.writes().length, 0);
 });
 
-test('/join outside an event thread says where to use it', async () => {
+test('Leave takes a member off the roster; someone not on it gets a short notice', async () => {
   fakeRuntime();
-  const api = new FakeActorApi();
-  const { router } = testRouter({ api });
-  const command = fakeCommand({ name: 'join' }) as Fake;
-  await router.dispatch(command);
-  assert.match(text(command.last()), /Use it in an event thread/);
-  assert.equal(api.calls.length, 0);
-});
-
-test('/event leave typed in an event thread acts on that flash mass', async () => {
-  fakeRuntime({ eventForThread: (_g, thread) => (thread === '800000000000000001' ? 42 : null) });
   const api = new FakeActorApi()
-    .on('GET', 'api/events/42', event({ event_kind: 'flash', comp_id: null, comp_builds: [], participants: [{ user_id: 5, username: 'officer', discord_id: '100000000000000001', primary_build_id: null, primary_build_name: 'Fill' }] }))
+    .on('GET', 'api/events/42', event({ participants: [OFFICER] }))
     .on('DELETE', 'api/events/42/participate', null);
   const { router } = testRouter({ api });
-  const command = fakeCommand({ name: 'event', sub: 'leave', channel: { id: '800000000000000001', thread: true } }) as Fake;
-  await router.dispatch(command);
+  const click = fakeButton(evLeave.encode({ event: 42 })) as Fake;
+  await router.dispatch(click);
   assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [['DELETE', 'api/events/42/participate']]);
-  assert.match(text(command.last()), /You left Castle Fight/);
+  assert.match(text(click.last()), /You left Castle Fight/);
+
+  const notSigned = new FakeActorApi().on('GET', 'api/events/42', event({ participants: [REK] }));
+  const second = testRouter({ api: notSigned });
+  const again = fakeButton(evLeave.encode({ event: 42 })) as Fake;
+  await second.router.dispatch(again);
+  assert.match(text(again.last()), /You are not signed up/);
+  assert.equal(notSigned.writes().length, 0);
 });
 
-test('/leave on an organized event links to the website instead of leaving', async () => {
-  fakeRuntime({ eventForThread: (_g, thread) => (thread === '800000000000000001' ? 42 : null) });
-  const api = new FakeActorApi().on('GET', 'api/events/42', event());
+// ── /event view ─────────────────────────────────────────────────────────────
+
+test('/event view without an event opens the list: Join per row, an Open select and pages', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi()
+    .on('GET', 'api/events', { items: [event(), flashEvent({ id: 43, title: 'Castle dive' })], total_pages: 2, current_page: 1 })
+    .on('GET', 'api/events/42', event({ participants: [OFFICER, REK] }))
+    .on('GET', 'api/events/43', flashEvent({ id: 43, title: 'Castle dive' }));
   const { router } = testRouter({ api });
-  const command = fakeCommand({ name: 'leave', channel: { id: '800000000000000001', thread: true } }) as Fake;
+  const command = fakeCommand({ name: 'event', sub: 'view' }) as Fake;
   await router.dispatch(command);
+  const reply = text(command.last());
+  assert.match(reply, /Upcoming events/);
+  assert.match(reply, /👥 2\/3/);
+  assert.match(reply, new RegExp(evJoin.encode({ event: 42 })));
+  assert.match(reply, new RegExp(evJoin.encode({ event: 43 })));
+  assert.match(reply, /✅ Coming/);
+  assert.match(reply, new RegExp(evOpen.encode({})));
+  assert.match(reply, /v1:ev:page:2/);
+  assert.doesNotMatch(reply, new RegExp(evCalendar.encode({})), 'no calendar refresh without events.edit');
   assert.equal(api.writes().length, 0);
-  assert.match(text(command.last()), /Leave Castle Fight on the website/);
-  assert.match(text(command.last()), /Manage your signup on the website/);
+});
+
+test('the list offers Refresh calendars to members with events.edit', async () => {
+  fakeRuntime({
+    refreshCalendars: async () => ({ eventCount: 4, configuredChannels: 1, updatedChannels: ['600000000000000001'], failedChannels: [] }),
+  });
+  const api = new FakeActorApi().on('GET', 'api/events', { items: [], total_pages: 1, current_page: 1 });
+  const { router } = testRouter({ api, caps: { permissions: ['events.edit'] } });
+  const command = fakeCommand({ name: 'event', sub: 'view' }) as Fake;
+  await router.dispatch(command);
+  assert.match(text(command.last()), new RegExp(evCalendar.encode({})));
+
+  const click = fakeButton(evCalendar.encode({})) as Fake;
+  await router.dispatch(click);
+  assert.match(text(click.last()), /Calendars refreshed/);
+});
+
+test('Refresh calendars is refused without events.edit', async () => {
+  const { router, api } = testRouter({ api: new FakeActorApi() });
+  const click = fakeButton(evCalendar.encode({})) as Fake;
+  await router.dispatch(click);
+  assert.match(text(click.last()), /events\.edit/);
+  assert.equal(api.writes().length, 0);
+});
+
+test('/event view with an event opens its card privately, and so does the Open select', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi().on('GET', 'api/events/42', event({ participants: [OFFICER] }));
+  const { router } = testRouter({ api });
+  const command = fakeCommand({ name: 'event', sub: 'view', options: { event: 42 } }) as Fake;
+  await router.dispatch(command);
+  const card = text(command.last());
+  assert.match(card, /## ⚔️ Castle Fight/);
+  assert.match(card, new RegExp(evJoin.encode({ event: 42 })));
+  assert.match(card, new RegExp(evManage.encode({ event: 42 })));
+  assert.equal((command.of('deferReply')[0] as { flags?: number }).flags, 64);
+
+  const pick = fakeSelect(evOpen.encode({}), ['42']) as Fake;
+  await router.dispatch(pick);
+  assert.match(text(pick.last()), /## ⚔️ Castle Fight/);
 });
 
 // ── Management ──────────────────────────────────────────────────────────────
+
+const manager = () =>
+  new FakeActorApi().on('GET', 'api/events/42/management-authority', { can_manage: true });
 
 test('Ping on a card is refused to members who neither organize nor manage events', async () => {
   fakeRuntime();
@@ -213,45 +393,117 @@ test('Ping on a card is refused to members who neither organize nor manage event
 
 test('Ping records the reminder, then posts it in the thread in the server language', async () => {
   const { calls, posted } = fakeRuntime();
-  const api = new FakeActorApi()
-    .on('GET', 'api/events/42/management-authority', { can_manage: true })
-    .on('GET', 'api/events/42', event())
-    .on('POST', 'api/events/42/remind', event());
+  const api = manager().on('GET', 'api/events/42', event()).on('POST', 'api/events/42/remind', event());
   const { router } = testRouter({ api, caps: { permissions: ['events.manage'] }, publicLocale: 'it' });
   const click = fakeButton(evRemind.encode({ event: 42 }), { channel: { id: '800000000000000001', thread: true } }) as Fake;
   await router.dispatch(click);
   assert.deepEqual(api.writes().map((c) => c.path), ['api/events/42/remind']);
   assert.deepEqual(calls, ['postInThread:42:800000000000000001']);
-  assert.match(text(posted[0]), /Promemoria: Castle Fight/);
+  assert.match(text(posted[0]), /Castle Fight · Promemoria/);
+  assert.match(text(posted[0]), /✅ Iscriviti/);
+  assert.match(text(posted[0]), new RegExp(evSignup.encode({ event: 42 })), 'the reminder is never mistaken for the card');
   assert.deepEqual(posted[0].allowedMentions.roles, ['700000000000000001']);
   assert.match(text(click.last()), /Reminder sent/);
 });
 
-test('/event stop stops the event, then hands the Discord side to the poller', async () => {
-  const { calls } = fakeRuntime();
-  const api = new FakeActorApi()
-    .on('GET', 'api/events/42/management-authority', { can_manage: true })
-    .on('GET', 'api/events/42', event({ status: 'live' }))
-    .on('POST', 'api/events/42/stop', event({ status: 'stopped' }));
+test('Manage opens one panel: the status actions, the member picker, removal and cancel', async () => {
+  fakeRuntime();
+  const api = manager().on('GET', 'api/events/42', event({ participants: [OFFICER, REK] }));
   const { router } = testRouter({ api, caps: { permissions: ['events.manage'] } });
-  const command = fakeCommand({ name: 'event', sub: 'stop', options: { id: 42 } }) as Fake;
-  await router.dispatch(command);
+  const click = fakeButton(evManage.encode({ event: 42 })) as Fake;
+  await router.dispatch(click);
+  const reply = text(click.last());
+  assert.match(reply, /Manage Castle Fight/);
+  assert.match(reply, new RegExp(evAction.encode({ event: 42 })));
+  assert.match(reply, /✏️ Edit.*🔔 Ping signups.*▶️ Start/);
+  assert.match(reply, new RegExp(`"type":5,"custom_id":"${evAdd.encode({ event: 42 })}"`));
+  assert.match(reply, new RegExp(`"custom_id":"${evRemove.encode({ event: 42 })}"`));
+  assert.match(reply, /"max_values":2/);
+  assert.match(reply, /v1:ev:cancel:42/);
+  assert.doesNotMatch(reply, /v1:ev:archive:42/, 'a scheduled event cannot be archived');
+  assert.doesNotMatch(reply, new RegExp(evCalendar.encode({})));
+});
+
+test('the action select stops a live event, then hands the Discord side to the poller', async () => {
+  const { calls } = fakeRuntime();
+  const api = manager().on('GET', 'api/events/42', event({ status: 'live' })).on('POST', 'api/events/42/stop', event({ status: 'stopped' }));
+  const { router } = testRouter({ api, caps: { permissions: ['events.manage'] } });
+  const pick = fakeSelect(evAction.encode({ event: 42 }), ['stop']) as Fake;
+  await router.dispatch(pick);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(api.writes().map((c) => c.path), ['api/events/42/stop']);
   assert.deepEqual(calls, ['stopped:42']);
-  assert.match(text(command.last()), /Stopped Castle Fight/);
+  assert.match(text(pick.of('reply')[0]), /Stopped Castle Fight/);
 });
 
-test('/event start on a running event says it is not possible now', async () => {
+test('the action select refuses Start on a running event', async () => {
   fakeRuntime();
-  const api = new FakeActorApi()
-    .on('GET', 'api/events/42/management-authority', { can_manage: true })
-    .on('GET', 'api/events/42', event({ status: 'live' }));
+  const api = manager().on('GET', 'api/events/42', event({ status: 'live' }));
   const { router } = testRouter({ api, caps: { permissions: ['events.manage'] } });
-  const command = fakeCommand({ name: 'event', sub: 'start', options: { id: 42 } }) as Fake;
-  await router.dispatch(command);
-  assert.match(text(command.last()), /Not possible right now/);
+  const pick = fakeSelect(evAction.encode({ event: 42 }), ['start']) as Fake;
+  await router.dispatch(pick);
+  assert.match(text(pick.last()), /Not possible right now/);
   assert.equal(api.writes().length, 0);
+});
+
+test('Edit in the action select opens the form prefilled', async () => {
+  fakeRuntime();
+  const api = manager().on('GET', 'api/events/42', event());
+  const { router } = testRouter({ api, caps: { permissions: ['events.manage'] }, settings: SETTINGS });
+  const pick = fakeSelect(evAction.encode({ event: 42 }), ['edit']) as Fake;
+  await router.dispatch(pick);
+  const modal = text(pick.of('showModal')[0]);
+  assert.match(modal, /v1:ev:edit-form:42/);
+  assert.match(modal, /2030-01-01 21:00/);
+});
+
+test('the action select is refused to members who neither organize nor manage events', async () => {
+  fakeRuntime();
+  const api = new FakeActorApi().on('GET', 'api/events/42/management-authority', { can_manage: false });
+  const { router } = testRouter({ api });
+  const pick = fakeSelect(evAction.encode({ event: 42 }), ['start']) as Fake;
+  await router.dispatch(pick);
+  assert.match(text(pick.last()), /events\.manage/);
+  assert.equal(api.writes().length, 0);
+});
+
+test('the member picker adds members as Fill and skips who is on the roster or not in the server', async () => {
+  const { calls } = fakeRuntime();
+  const api = manager()
+    .on('GET', 'api/events/42', event({ participants: [OFFICER] }))
+    .on('POST', 'api/members/ensure', { user_id: 9, created: false, active: true })
+    .on('POST', 'api/events/42/participants', event());
+  const { router } = testRouter({ api, caps: { permissions: ['events.manage'] } });
+  const pick = withMembers(
+    fakeSelect(evAdd.encode({ event: 42 }), ['222222222222222222', '100000000000000001', '333333333333333333']) as Fake,
+    { '222222222222222222': { username: 'rek' } },
+  );
+  await router.dispatch(pick);
+  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [
+    ['api/members/ensure', { discord_id: '222222222222222222', username: 'rek' }],
+    ['api/events/42/participants', { user_id: 9, primary_build_id: null, secondary_build_id: null }],
+  ]);
+  const reply = text(pick.last());
+  assert.match(reply, /Added: <@222222222222222222>/);
+  assert.match(reply, /Already on the roster: <@100000000000000001>/);
+  assert.match(reply, /skipped: <@333333333333333333>/);
+  assert.ok(calls.includes('addToThread:42:222222222222222222'));
+});
+
+test('removing participants asks first, then removes every one picked', async () => {
+  fakeRuntime();
+  const api = manager()
+    .on('GET', 'api/events/42', event({ participants: [OFFICER, REK] }))
+    .on('DELETE', 'api/events/42/participants/{id}', null);
+  const { router } = testRouter({ api, caps: { permissions: ['events.manage'] } });
+  const pick = fakeSelect(evRemove.encode({ event: 42 }), ['5', '6']) as Fake;
+  await router.dispatch(pick);
+  assert.match(text(pick.of('reply')[0]), /Remove officer, rek from Castle Fight\?/);
+  assert.equal(api.writes().length, 0);
+  const confirm = fakeButton(confirmIdOf(pick.of('reply')[0])) as Fake;
+  await router.dispatch(confirm);
+  assert.deepEqual(api.writes().map((c) => c.path), ['api/events/42/participants/5', 'api/events/42/participants/6']);
+  assert.match(text(confirm.last()), /Removed from Castle Fight: officer, rek/);
 });
 
 // ── Flash masses ────────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@
         "components": [
           {
             "type": 10,
-            "content": "-# ⚔ Iron Wolves · Calendar\n### Upcoming events"
+            "content": "-# ⚔ Iron Wolves · Calendar\n## 🗓️ Upcoming events\n-# Days in server time · Europe/Rome"
           },
           {
             "type": 14,
@@ -17,7 +17,7 @@
           },
           {
             "type": 10,
-            "content": "**Tuesday 1 January**\n<t:1893528000:t> ⚔ **Castle Fight** · <#800000000000000001>\n<t:1893528000:t> ⚡ **Castle dive** · 🟢 live · thread coming soon"
+            "content": "### Tuesday 1 January\n`21:00` ⚔️ **Castle Fight** · <#800000000000000001>\n`21:00` ⚡ **Castle dive** · 🟢 live"
           },
           {
             "type": 14,
@@ -25,8 +25,30 @@
             "spacing": 1
           },
           {
-            "type": 10,
-            "content": "-# Page 1 of 1 · days in server time, Europe/Rome"
+            "type": 1,
+            "components": [
+              {
+                "type": 3,
+                "custom_id": "v1:ev:open",
+                "placeholder": "Open an event…",
+                "options": [
+                  {
+                    "label": "Castle Fight · Tue 1 Jan, 21:00",
+                    "value": "42",
+                    "emoji": {
+                      "name": "⚔️"
+                    }
+                  },
+                  {
+                    "label": "Castle dive · Tue 1 Jan, 21:00",
+                    "value": "43",
+                    "emoji": {
+                      "name": "⚡"
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ]
       }

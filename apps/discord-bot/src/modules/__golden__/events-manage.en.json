@@ -7,28 +7,70 @@
       "components": [
         {
           "type": 10,
-          "content": "### Manage Castle Fight\nYou only see the actions you can take on this event."
+          "content": "-# ⚔ Manage · Castle Fight\n### ⋯ Manage Castle Fight\n-# You only see the actions you can take on this event."
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 2,
-              "label": "Edit",
-              "custom_id": "v1:ev:edit:42"
-            },
+              "type": 3,
+              "custom_id": "v1:ev:action:42",
+              "placeholder": "Action…",
+              "options": [
+                {
+                  "label": "✏️ Edit",
+                  "value": "edit"
+                },
+                {
+                  "label": "🔔 Ping signups",
+                  "value": "remind"
+                },
+                {
+                  "label": "▶️ Start",
+                  "value": "start"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
             {
-              "type": 2,
-              "style": 2,
-              "label": "Ping signups",
-              "custom_id": "v1:ev:remind:42"
-            },
+              "type": 5,
+              "custom_id": "v1:ev:add:42",
+              "placeholder": "➕ Add participants…",
+              "min_values": 1,
+              "max_values": 25
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
             {
-              "type": 2,
-              "style": 3,
-              "label": "Start",
-              "custom_id": "v1:ev:start:42"
+              "type": 3,
+              "custom_id": "v1:ev:remove:42",
+              "placeholder": "➖ Remove participants…",
+              "options": [
+                {
+                  "label": "Officer",
+                  "value": "1",
+                  "description": "Main Tank"
+                },
+                {
+                  "label": "rek",
+                  "value": "2",
+                  "description": "Holy Healer"
+                },
+                {
+                  "label": "nyx",
+                  "value": "3",
+                  "description": "Fill"
+                }
+              ],
+              "min_values": 1,
+              "max_values": 3
             }
           ]
         },
@@ -38,37 +80,22 @@
             {
               "type": 2,
               "style": 2,
-              "label": "Participants",
-              "custom_id": "v1:ev:participants:42"
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "Link battles",
+              "label": "⚔️ Link battles",
               "custom_id": "v1:ev:battles:42"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Cancel event",
+              "label": "✖ Cancel event",
               "custom_id": "v1:ev:cancel:42"
-            }
-          ]
-        },
-        {
-          "type": 1,
-          "components": [
+            },
             {
               "type": 2,
               "style": 5,
-              "label": "Open roster editor",
+              "label": "Roster editor",
               "url": "https://guild.example/events/42"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Parties and the detailed roster are edited on the website."
         }
       ]
     }

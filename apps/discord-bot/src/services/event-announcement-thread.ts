@@ -198,8 +198,8 @@ export async function deleteEventAnnouncement(
  * Posts the signup card (`eventCard` of the events module) inside an event thread.
  *
  * The parent announcement pings and links to the thread and the website. The card keeps the
- * roster of who signed up current; organized events are signed up for on the website only (the
- * card links there), while flash masses keep their Join/Leave and Ping buttons here.
+ * roster of who signed up current and carries Join, Change build, Leave and Manage (Coming, Not
+ * coming, Ping and Manage on flash masses).
  */
 export async function sendEventSignupMessage(
   thread: EventAnnouncementThread,
@@ -223,8 +223,9 @@ export async function sendEventSignupMessage(
 }
 
 /**
- * The signup card: a message with the event's Join button (flash and older cards) or its Roster
- * button (organized events, signed up for on the website).
+ * The signup card: a message with the card's own Join button (`ev:join`; reminders and start
+ * notices in the thread use `ev:signup`) or its Roster button (final cards, and cards posted while
+ * signups were website-only).
  */
 function isEventSignupMessage(message: Message, eventId: number): boolean {
   return carriesSignupButton(message.components, eventId, [EVENT_IDS.join(eventId), EVENT_IDS.roster(eventId)]);

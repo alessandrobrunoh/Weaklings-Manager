@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⏰ Castle Fight tra 1 ora\n<@&700000000000000001> La mass è alle <t:1893526200:t>. Controlla build, ripari e cibo."
+          "content": "-# ⚔ Castle Fight · Promemoria\n<@&700000000000000001>\n## ⏰ Tra 1 ora\n### 🕒 Mass alle <t:1893526200:t>\n🧰 Controlla build, riparazioni e cibo."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "✅ Iscriviti",
+              "custom_id": "v1:ev:signup:42"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "❌ Lascia",
+              "custom_id": "v1:ev:leave:42"
+            }
+          ]
         }
       ]
     }

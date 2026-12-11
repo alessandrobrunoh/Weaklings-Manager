@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ Flash mass pronta\nIl ping parte <t:1893434430:R>. Puoi ancora annullarla."
+          "content": "-# ⚔ Flash mass\n### ⚡ Flash pronta\n⏳ Il ping parte <t:1893434430:R>. Puoi ancora annullarla."
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 2,
               "style": 4,
-              "label": "Annulla flash",
+              "label": "✖ Annulla flash",
               "custom_id": "v1:flash:undo:43"
             }
           ]
