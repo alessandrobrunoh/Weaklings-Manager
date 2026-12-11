@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ Quel valore non va bene\nIl moltiplicatore va da 0 a 5."
+          "content": "-# ⚔ XP\n### ⚠️ Moltiplicatore fuori range\nVa da **0** a **5**."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "✏️ Correggi",
+              "custom_id": "v1:progression:fix:333333333333333333:rek:1:multiplier"
+            }
+          ]
         }
       ]
     }

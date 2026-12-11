@@ -7,7 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "### Warn di <@222222222222222222> · 1 attivo\n**#57** avvertimento · <t:1796157000:d> · «absent at the ZvZ»\n~~#41~~ nota · <t:1796157000:d> · revocato"
+          "content": "-# ⚔ Iron Wolves · Moderazione\n## ⚠️ Warn di <@222222222222222222>\n### 1 attivo su 3"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "`#57` 🟡 avvertimento · <t:1796157000:d> · «absent at the ZvZ»\n~~`#41` ⚪ nota · <t:1796157000:d>~~ · revocato"
         },
         {
           "type": 1,
@@ -15,7 +24,7 @@
             {
               "type": 3,
               "custom_id": "v1:warn:revoke-pick",
-              "placeholder": "Revoca un warn…",
+              "placeholder": "↩ Revoca un warn…",
               "options": [
                 {
                   "label": "#57 · avvertimento",
@@ -29,6 +38,12 @@
         {
           "type": 1,
           "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "⚠️ Nuovo warn",
+              "custom_id": "v1:warn:new:222222222222222222:rek"
+            },
             {
               "type": 2,
               "style": 2,
@@ -48,17 +63,6 @@
               "style": 2,
               "label": "▶",
               "custom_id": "v1:warn:page:41:222222222222222222:2"
-            }
-          ]
-        },
-        {
-          "type": 1,
-          "components": [
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/users/41"
             }
           ]
         }

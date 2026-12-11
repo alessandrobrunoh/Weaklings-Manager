@@ -16,7 +16,7 @@ export function isSeverity(value: unknown): value is WarnSeverity {
   return typeof value === 'string' && (SEVERITIES as readonly string[]).includes(value);
 }
 
-/** How many warns `/warn list` shows per page. */
+/** How many warns a member's panel shows per page. */
 export const PAGE_SIZE = 10;
 
 export function issueWarn(api: ActorApi, body: IssueWarnRequest): Promise<WarnView> {
@@ -53,14 +53,21 @@ export async function recentWarns(api: ActorApi): Promise<WarnView[]> {
   return asListItems(await api.get<PaginatedData<WarnView> | WarnView[]>('api/warns', { page: 1, limit: 5 }));
 }
 
-export async function openEscalations(api: ActorApi): Promise<WarnEscalationView[]> {
-  return asListItems(
-    await api.get<PaginatedData<WarnEscalationView> | WarnEscalationView[]>('api/warns/escalations', {
-      open_only: true,
-      page: 1,
-      limit: 25,
-    }),
-  );
+/** Escalations per page of the `/warn` panel (each one is a line with its own button). */
+export const ESCALATIONS_PAGE_SIZE = 5;
+
+export async function openEscalations(
+  api: ActorApi,
+  page: number,
+): Promise<{ items: WarnEscalationView[]; total: number; pages: number }> {
+  const data = await api.get<PaginatedData<WarnEscalationView> | WarnEscalationView[]>('api/warns/escalations', {
+    open_only: true,
+    page,
+    limit: ESCALATIONS_PAGE_SIZE,
+  });
+  const items = asListItems(data);
+  if (Array.isArray(data)) return { items, total: items.length, pages: 1 };
+  return { items, total: data.total_items ?? items.length, pages: Math.max(1, data.total_pages ?? 1) };
 }
 
 /**

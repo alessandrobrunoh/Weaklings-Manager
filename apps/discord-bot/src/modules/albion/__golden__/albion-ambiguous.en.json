@@ -7,7 +7,31 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ Several characters are called “Rek”\nUse `/albion link` and pick yours from the list."
+          "content": "-# ⚔ Albion\n### 🔎 Several characters are named “Rek”\nPick yours:"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:albion:pick:0:0",
+              "placeholder": "Character…",
+              "options": [
+                {
+                  "label": "Rek · Iron Wolves",
+                  "value": "aaaaaaaaaaaaaaaaaaaaaa:Rek"
+                },
+                {
+                  "label": "Rek · Nebbia",
+                  "value": "bbbbbbbbbbbbbbbbbbbbbb:Rek"
+                },
+                {
+                  "label": "Rek · no guild",
+                  "value": "cccccccccccccccccccccc:Rek"
+                }
+              ]
+            }
+          ]
         }
       ]
     }

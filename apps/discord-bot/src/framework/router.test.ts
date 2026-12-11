@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Interaction } from 'discord.js';
 import { FakeActorApi } from '../testing/fake-api.js';
-import { fakeButton, fakeCommand, fakeSelect, type FakeRecord } from '../testing/fake-interaction.js';
+import { fakeButton, fakeCommand, fakeSelect, fakeUserMenu, type FakeRecord } from '../testing/fake-interaction.js';
 import { testRouter } from '../testing/harness.js';
 import { defineCommand } from './command.js';
 import { defineComponent } from './component.js';
@@ -42,7 +42,7 @@ test('interactions the framework does not own go to the legacy handlers', async 
 
 test('an unregistered server is answered before anything else', async () => {
   const { router, api, actorRequests } = testRouter({ tenant: 'unregistered' });
-  const interaction = fakeCommand({ name: 'warn', sub: 'list' }) as Fake;
+  const interaction = fakeCommand({ name: 'warn' }) as Fake;
   assert.equal(await router.dispatch(interaction), true);
   assert.deepEqual(interaction.of('reply'), [{ content: 'unregistered' }]);
   assert.equal(api.calls.length, 0);
@@ -51,7 +51,7 @@ test('an unregistered server is answered before anything else', async () => {
 
 test('a switched-off module answers "not active" with a link to the features page', async () => {
   const { router, api } = testRouter({ caps: { permissions: ['warns.view'], disabled: ['warns'] } });
-  const interaction = fakeCommand({ name: 'warn', sub: 'list' }) as Fake;
+  const interaction = fakeCommand({ name: 'warn' }) as Fake;
   await router.dispatch(interaction);
   const [reply] = interaction.of('reply');
   assert.match(textOf(reply), /The Moderation module is not active/);
@@ -62,7 +62,7 @@ test('a switched-off module answers "not active" with a link to the features pag
 
 test('a member who cannot see the module is told which access is missing', async () => {
   const { router, api } = testRouter({ caps: { permissions: ['warns.view'], hidden: ['warns'] } });
-  const interaction = fakeCommand({ name: 'warn', sub: 'list' }) as Fake;
+  const interaction = fakeCommand({ name: 'warn' }) as Fake;
   await router.dispatch(interaction);
   assert.match(textOf(interaction.of('reply')[0]), /You need access to Moderation first/);
   assert.equal(api.calls.length, 0);
@@ -89,7 +89,7 @@ test('withoutModuleView lets a member who cannot see the module use that one com
 
 test('a missing permission is refused before any call, naming the permission', async () => {
   const { router, api } = testRouter({ caps: { permissions: ['warns.view'] } });
-  const interaction = fakeCommand({ name: 'warn', sub: 'issue', options: { user: { id: '5', username: 'rek' }, reason: 'x' }, members: ['5'] }) as Fake;
+  const interaction = fakeUserMenu({ name: 'Warn', target: { id: '5', username: 'rek' } }) as Fake;
   await router.dispatch(interaction);
   const [reply] = interaction.of('reply');
   assert.match(textOf(reply), /🔒 You can't do this/);
@@ -100,9 +100,9 @@ test('a missing permission is refused before any call, naming the permission', a
 
 test('the denied notice is in the member\'s language', async () => {
   const { router } = testRouter({ caps: { permissions: [] } });
-  const interaction = fakeCommand({ name: 'warn', sub: 'list', locale: 'it' }) as Fake;
+  const interaction = fakeCommand({ name: 'warn', locale: 'it' }) as Fake;
   await router.dispatch(interaction);
-  assert.match(textOf(interaction.of('reply')[0]), /Non puoi farlo[\s\S]*Serve il permesso `warns\.view`/);
+  assert.match(textOf(interaction.of('reply')[0]), /Non puoi farlo[\s\S]*Serve uno di questi permessi: `warns\.view`, `warns\.issue`/);
 });
 
 test('a stale framework button gets a notice instead of a silent failure', async () => {
@@ -208,7 +208,7 @@ test('ctx.channel tells a handler which thread it was used in', async () => {
 test('a destructive action waits for the confirm click, then re-checks and runs', async () => {
   const api = new FakeActorApi().on('POST', 'api/warns/{id}/revoke', { id: 57 });
   const { router, confirmations } = testRouter({ api, caps: { permissions: ['warns.issue'] } });
-  const command = fakeCommand({ name: 'warn', sub: 'revoke', options: { id: 57 } }) as Fake;
+  const command = fakeButton('v1:warn:revoke:57') as Fake;
   await router.dispatch(command);
 
   const [prompt] = command.of('reply');
@@ -234,7 +234,7 @@ test('a confirmation clicked after 60 seconds does nothing', async () => {
   let now = 0;
   const api = new FakeActorApi().on('POST', 'api/warns/{id}/revoke', { id: 57 });
   const { router } = testRouter({ api, caps: { permissions: ['warns.issue'] }, now: () => now });
-  const command = fakeCommand({ name: 'warn', sub: 'revoke', options: { id: 57 } }) as Fake;
+  const command = fakeButton('v1:warn:revoke:57') as Fake;
   await router.dispatch(command);
   const confirmId = JSON.stringify(command.of('reply')[0]).match(/v1:fw:confirm:[0-9a-f]{16}/)![0];
   now = 60_000;

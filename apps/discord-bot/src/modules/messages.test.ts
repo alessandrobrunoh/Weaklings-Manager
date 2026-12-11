@@ -71,27 +71,32 @@ for (const locale of LOCALES) {
     const ui = kit(locale);
     const name = (n: string) => `warn-${n}.${locale}`;
     assertGolden(import.meta.url, name('issued'), issuedView(ui, {
-      warnId: 57, targetDiscordId: '222222222222222222', severity: 'warn', active: 2, threshold: 3,
-      multiplier: 0.5, multiplierUntil: '2026-12-31T00:00:00Z', dmSent: true,
+      warnId: 57, targetDiscordId: '222222222222222222', userId: 41, severity: 'warn', active: 2, threshold: 3,
+      multiplier: 0.5, multiplierUntil: '2026-12-31T00:00:00Z', dmSent: true, revokeId: 'v1:warn:revoke:57',
     }));
-    assertGolden(import.meta.url, name('dm'), warnDmView(ui, { reason: 'absent at the **ZvZ**', severity: 'warn', active: 2, threshold: 3 }));
-    assertGolden(import.meta.url, name('dm-reached'), warnDmView(ui, { reason: 'spam', severity: 'strike', active: 3, threshold: 3 }));
+    const ticketUrl = 'https://discord.com/channels/300000000000000001/500000000000000009';
+    assertGolden(import.meta.url, name('dm'), warnDmView(ui, { reason: 'absent at the **ZvZ**', severity: 'warn', active: 2, threshold: 3, ticketUrl }));
+    assertGolden(import.meta.url, name('dm-reached'), warnDmView(ui, { reason: 'spam', severity: 'strike', active: 3, threshold: 3, ticketUrl }));
     assertGolden(import.meta.url, name('member'), memberWarnsView(ui, {
-      discordId: '222222222222222222', userId: 41, active: 1, page: 1, pages: 2,
+      discordId: '222222222222222222', userId: 41, active: 1, threshold: 3, page: 1, pages: 2,
       warns: [WARN, { ...WARN, id: 41, severity: 'note', revoked_at: '2026-12-02T00:00:00Z' }],
       pageId: (p) => `v1:warn:page:41:222222222222222222:${p}`, revokeId: 'v1:warn:revoke-pick',
+      newId: 'v1:warn:new:222222222222222222:rek',
     }));
     assertGolden(import.meta.url, name('member-clean'), memberWarnsView(ui, {
-      discordId: '222222222222222222', userId: 41, active: 0, page: 1, pages: 1, warns: [],
-      pageId: (p) => `v1:warn:page:41:222222222222222222:${p}`, revokeId: null,
+      discordId: '222222222222222222', userId: 41, active: 0, threshold: 3, page: 1, pages: 1, warns: [],
+      pageId: (p) => `v1:warn:page:41:222222222222222222:${p}`, revokeId: null, newId: 'v1:warn:new:222222222222222222:rek',
     }));
     assertGolden(import.meta.url, name('escalations'), escalationsView(ui, {
       escalations: [{ id: 9, user_id: 41, username: 'rek', threshold_at_time: 3, warn_count_at_time: 3, opened_at: '2026-12-01T00:00:00Z' }],
-      recent: [WARN],
-      ackId: (id) => `v1:warn:ack:${id}`,
+      total: 1, threshold: 3, recent: [WARN], page: 1, pages: 1, pageId: (p) => `v1:warn:esc-page:${p}`,
+      ackId: (id) => `v1:warn:ack:${id}`, revokeId: 'v1:warn:revoke-pick', pickId: 'v1:warn:open',
     }));
-    assertGolden(import.meta.url, name('escalations-none'), escalationsView(ui, { escalations: [], recent: [], ackId: null }));
-    assertGolden(import.meta.url, name('revoked'), revokedView(ui, 57));
+    assertGolden(import.meta.url, name('escalations-none'), escalationsView(ui, {
+      escalations: [], total: 0, threshold: 3, recent: [], page: 1, pages: 1, pageId: (p) => `v1:warn:esc-page:${p}`,
+      ackId: null, revokeId: null, pickId: 'v1:warn:open',
+    }));
+    assertGolden(import.meta.url, name('revoked'), revokedView(ui, 57, 41));
     assertGolden(import.meta.url, name('acked'), ackedView(ui, { username: 'rek', user_id: 41 }));
     assertGolden(import.meta.url, name('form'), warnFormView(ui, { customId: 'v1:warn:form:222222222222222222:rek', displayName: 'Rek' }));
   });

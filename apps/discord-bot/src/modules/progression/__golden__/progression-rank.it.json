@@ -7,11 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Stagione Winter\n### <@100000000000000001> · livello 14\n`██████████░░` 8420 / 10.000 XP\nPosizione **#6** su 84 · moltiplicatore ×1,2"
+          "content": "-# ⚔ Iron Wolves · Stagione Winter\n## 📈 <@100000000000000001>\n### Livello 14 · #6 su 84\n`██████████░░` 8420 / 10.000 XP\n-# Moltiplicatore ×1,2 · 1580 XP al livello 15"
         },
         {
-          "type": 10,
-          "content": "-# 1580 XP al livello 15"
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🏆 Classifica",
+              "custom_id": "v1:progression:board-page:1"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "🧑 Profilo",
+              "url": "https://guild.example/users/7"
+            }
+          ]
         }
       ]
     }

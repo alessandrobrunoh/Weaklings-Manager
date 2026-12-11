@@ -2,7 +2,7 @@ import test from 'node:test';
 import { LOCALES, translator } from '../../copy/index.js';
 import { assertGolden } from '../../testing/golden.js';
 import { createKit } from '../../ui/kit.js';
-import { achievementAnnouncement, adjustedView, invalidView, leaderboardView, rankView } from './view.js';
+import { achievementAnnouncement, adjustedView, invalidView, leaderboardView, rankView, undoneView } from './view.js';
 
 /** Golden snapshots of the progression module's messages, in both languages. */
 
@@ -22,14 +22,15 @@ const pageId = (p: number) => `v1:progression:board-page:${p}`;
 for (const locale of LOCALES) {
   const name = (n: string) => `progression-${n}.${locale}`;
 
-  test(`golden: /rank (${locale})`, () => {
+  test(`golden: XP card (${locale})`, () => {
     const ui = kit(locale);
-    assertGolden(import.meta.url, name('rank'), rankView(ui, { discordId: '100000000000000001', view: NYX, total: 84 }));
+    const card = { discordId: '100000000000000001', boardId: pageId(1), userId: 7 };
+    assertGolden(import.meta.url, name('rank'), rankView(ui, { ...card, view: NYX, total: 84 }));
     assertGolden(import.meta.url, name('rank-top'), rankView(ui, {
-      discordId: '100000000000000001', view: { ...NYX, level: 30, xp: 120000, next_level_at: 0, xp_to_next: 0, multiplier: '1.0', rank: 1 }, total: null,
+      ...card, view: { ...NYX, level: 30, xp: 120000, next_level_at: 0, xp_to_next: 0, multiplier: '1.0', rank: 1 }, total: null,
     }));
     assertGolden(import.meta.url, name('rank-ahead'), rankView(ui, {
-      discordId: '100000000000000001',
+      ...card,
       view: {
         ...NYX,
         next_guild_rank: { name: 'Veteran', min_level: 16, min_xp: 12000 },
@@ -37,18 +38,16 @@ for (const locale of LOCALES) {
       },
       total: 84,
     }));
-    assertGolden(import.meta.url, name('rank-no-season'),rankView(ui, { discordId: '100000000000000001', view: { ...NYX, season: null }, total: null }));
+    assertGolden(import.meta.url, name('rank-no-season'), rankView(ui, { ...card, view: { ...NYX, season: null }, total: null }));
   });
 
   test(`golden: /leaderboard (${locale})`, () => {
     const ui = kit(locale);
+    const ids = { pageId, myPositionId: 'v1:progression:board-mine', pickId: null };
     assertGolden(import.meta.url, name('board'), leaderboardView(ui, {
-      entries: BOARD, page: 1, pages: 9, userId: 7, me: { rank: 6, level: 14, xp: 8420 }, season: 'Winter', pageId,
+      entries: BOARD, page: 1, pages: 9, userId: 7, me: { rank: 6, level: 14, xp: 8420 }, season: 'Winter', ...ids,
     }));
-    assertGolden(import.meta.url, name('board-on-page'), leaderboardView(ui, {
-      entries: BOARD, page: 1, pages: 1, userId: 4, me: { rank: 4, level: 15, xp: 10300 }, season: null, pageId,
-    }));
-    assertGolden(import.meta.url, name('board-empty'), leaderboardView(ui, { entries: [], page: 1, pages: 1, userId: 7, me: null, season: 'Winter', pageId }));
+    assertGolden(import.meta.url, name('board-empty'), leaderboardView(ui, { entries: [], page: 1, pages: 1, userId: 7, me: null, season: 'Winter', ...ids }));
   });
 
   test(`golden: achievement announcement (${locale})`, () => {
@@ -84,13 +83,19 @@ for (const locale of LOCALES) {
   test(`golden: /xp adjust (${locale})`, () => {
     const ui = kit(locale);
     const result = { ...NYX, level: 11, xp: 5200 };
-    assertGolden(import.meta.url, name('adjusted-add'), adjustedView(ui, { discordId: '333333333333333333', mode: 'add', value: 500, until: null, reason: 'ZvZ organisation', result }));
-    assertGolden(import.meta.url, name('adjusted-remove'), adjustedView(ui, { discordId: '333333333333333333', mode: 'add', value: -1200, until: null, reason: 'double count', result }));
-    assertGolden(import.meta.url, name('adjusted-set'), adjustedView(ui, { discordId: '333333333333333333', mode: 'set', value: 5200, until: null, reason: 'fix', result }));
-    assertGolden(import.meta.url, name('adjusted-level'), adjustedView(ui, { discordId: '333333333333333333', mode: 'level', value: 11, until: null, reason: 'fix', result }));
+    const ids = {
+      discordId: '333333333333333333',
+      undoId: 'v1:progression:undo:41:333333333333333333:xp:8420',
+      cardId: 'v1:progression:card:41:333333333333333333',
+    };
+    assertGolden(import.meta.url, name('adjusted-add'), adjustedView(ui, { ...ids, mode: 'add', value: 500, until: null, reason: 'ZvZ organisation', result }));
+    assertGolden(import.meta.url, name('adjusted-remove'), adjustedView(ui, { ...ids, mode: 'add', value: -1200, until: null, reason: 'double count', result }));
+    assertGolden(import.meta.url, name('adjusted-set'), adjustedView(ui, { ...ids, mode: 'set', value: 5200, until: null, reason: 'fix', result }));
+    assertGolden(import.meta.url, name('adjusted-level'), adjustedView(ui, { ...ids, mode: 'level', value: 11, until: null, reason: 'fix', result }));
     assertGolden(import.meta.url, name('adjusted-multiplier'), adjustedView(ui, {
-      discordId: '333333333333333333', mode: 'multiplier', value: 1.5, until: '2026-12-31T00:00:00Z', reason: 'event bonus', result,
+      ...ids, mode: 'multiplier', value: 1.5, until: '2026-12-31T00:00:00Z', reason: 'event bonus', result,
     }));
-    assertGolden(import.meta.url, name('invalid'), invalidView(ui, 'multiplier'));
+    assertGolden(import.meta.url, name('undone'), undoneView(ui, { discordId: ids.discordId, result: NYX, cardId: ids.cardId }));
+    assertGolden(import.meta.url, name('invalid'), invalidView(ui, 'multiplier', 'v1:progression:fix:333333333333333333:rek:1:multiplier'));
   });
 }

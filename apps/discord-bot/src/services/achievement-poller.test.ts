@@ -113,7 +113,7 @@ test("each pending unlock is posted once in the configured channel, then acked",
 
     const first = JSON.stringify(h.sent[0]);
     assert.match(first, /🏅 Podium/);
-    assert.match(first, /<@222222222222222207> earned this achievement\./);
+    assert.match(first, /### <@222222222222222207> earned it/);
     assert.match(first, /Finished a season in the top 3/);
     assert.match(first, /Tier 2 · held by 4\.2% of members/);
     // Only the member who earned it is pinged.
@@ -121,7 +121,7 @@ test("each pending unlock is posted once in the configured channel, then acked",
 
     const second = JSON.stringify(h.sent[1]);
     assert.match(second, /🦊 Podium/);
-    assert.match(second, /\*\*Foxy\*\* earned this achievement\./);
+    assert.match(second, /### \*\*Foxy\*\* earned it/);
     assert.doesNotMatch(second, /Tier/);
     assert.deepEqual((h.sent[1] as { allowedMentions: { users: string[] } }).allowedMentions.users, []);
 

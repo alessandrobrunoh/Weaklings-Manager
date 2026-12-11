@@ -7,11 +7,23 @@
       "components": [
         {
           "type": 10,
-          "content": "### KillerFox\nSenza gilda\nAlbion non ha mandato le statistiche di questo giocatore."
+          "content": "-# ⚔ Iron Wolves · Albion\n## 🧑 KillerFox\n### Senza gilda\n-# Albion non ha mandato le statistiche · la ricerca non risponde, cercato solo nel roster"
         },
         {
-          "type": 10,
-          "content": "-# Altri risultati: KillerFox2 · La ricerca di Albion non risponde: abbiamo cercato solo nel roster della gilda."
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:albion:player-pick:KillerFox",
+              "placeholder": "Altri risultati…",
+              "options": [
+                {
+                  "label": "KillerFox2",
+                  "value": "xxxxxxxxxxxxxxxxxxxxxx"
+                }
+              ]
+            }
+          ]
         }
       ]
     }
