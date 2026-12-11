@@ -8,8 +8,12 @@ import type { Locale, Translator } from '../copy/index.js';
 import {
   button,
   capOptions,
+  channelSelect,
   container,
+  gallery,
   linkButton,
+  roleSelect,
+  userSelect,
   modal,
   row,
   section,
@@ -35,6 +39,11 @@ export interface CardInput {
   area?: string;
   /** Extra header parts after the area (`Organized event · Scheduled`). */
   headerExtra?: readonly string[];
+  /**
+   * Header without the brand, `-# ⚔ {area}[ · extra…]`: private replies and follow-ups that
+   * belong to something named in the area (`Castle Fight · Signup 1/2`).
+   */
+  compact?: boolean;
   /** Mentions placed on their own line under the header (the ping of an announcement). */
   ping?: string;
   title?: string;
@@ -97,6 +106,8 @@ export interface Kit {
   readonly brand: string;
   /** `-# ⚔ {brand} · {area}[ · extra…]` */
   header(area: string, ...extra: string[]): string;
+  /** `-# ⚔ {area}[ · extra…]`, the header of a card with `compact`. */
+  miniHeader(area: string, ...extra: string[]): string;
   card(input: CardInput): UiMessage;
   notice(kind: NoticeKind, input: NoticeInput): UiMessage;
   confirm(input: ConfirmInput): UiMessage;
@@ -123,6 +134,11 @@ export interface Kit {
   /** Text beside a button or thumbnail (a list item with its own action). */
   section: typeof section;
   thumbnail: typeof thumbnail;
+  gallery: typeof gallery;
+  /** Discord's member picker (participants, targets); no 25-option cap. */
+  userSelect: typeof userSelect;
+  roleSelect: typeof roleSelect;
+  channelSelect: typeof channelSelect;
   /** A string select; throws past 25 options (cut the list with {@link capOptions}). */
   select: typeof stringSelect;
   /** A string select alone in an action row. */
@@ -143,10 +159,12 @@ export function createKit(options: KitOptions): Kit {
 
   const header = (area: string, ...extra: string[]): string =>
     `-# ${HEADER_GLYPH} ${[brand, area, ...extra].join(' · ')}`;
+  const miniHeader = (area: string, ...extra: string[]): string =>
+    `-# ${HEADER_GLYPH} ${[area, ...extra].join(' · ')}`;
 
   const card = (input: CardInput): UiMessage => {
     const head: string[] = [];
-    if (input.area) head.push(header(input.area, ...(input.headerExtra ?? [])));
+    if (input.area) head.push((input.compact ? miniHeader : header)(input.area, ...(input.headerExtra ?? [])));
     if (input.ping) head.push(input.ping);
     if (input.title) head.push(`${input.titleLevel === 2 ? '##' : '###'} ${input.title}`);
     if (input.body) head.push(input.body);
@@ -210,6 +228,7 @@ export function createKit(options: KitOptions): Kit {
     t,
     brand,
     header,
+    miniHeader,
     card,
     notice,
     confirm,
@@ -232,6 +251,10 @@ export function createKit(options: KitOptions): Kit {
     linkButton,
     section,
     thumbnail,
+    gallery,
+    userSelect,
+    roleSelect,
+    channelSelect,
     select: stringSelect,
     selectRow,
     capOptions,

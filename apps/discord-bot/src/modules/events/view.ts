@@ -13,8 +13,8 @@ import {
   type EventView,
   type ParticipationGuild,
 } from './api.js';
-import { rosterLines } from './posts.js';
-import { formatWhen, type WhenError } from './time.js';
+import { eventIcon, rosterLines, type EventIds } from './posts.js';
+import { formatWhen, shortDateTime, type WhenError } from './time.js';
 
 /** Private replies of the events module, in the member's language (`ctx.ui`). */
 
@@ -31,19 +31,23 @@ export const FIELDS = {
 /** The value of the Fill option in the role select. */
 export const FILL_VALUE = 'fill';
 
-/** Albion role names: game terms, the same in both languages. */
-const ROLE_LABELS: Record<BuildRole, string> = {
-  tank: '🪓 Tank',
-  healer: '🛡️ Healer',
-  dps: '⚔️ DPS',
-  support: '✨ Support',
-  battle_mount: '🐴 Battle Mount',
-  brawler: '🥊 Brawler',
+/** Albion role names and icons: game terms, the same in both languages. */
+const ROLES: Record<BuildRole, { icon: string; name: string }> = {
+  tank: { icon: '🛡️', name: 'Tank' },
+  healer: { icon: '💚', name: 'Healer' },
+  dps: { icon: '⚔️', name: 'DPS' },
+  support: { icon: '✨', name: 'Support' },
+  battle_mount: { icon: '🐴', name: 'Battle Mount' },
+  brawler: { icon: '🥊', name: 'Brawler' },
 };
-const FILL_LABEL = '🎲 Fill';
+const FILL = { icon: '🎲', name: 'Fill' };
 
-export function roleLabel(role: BuildRole): string {
-  return ROLE_LABELS[role] ?? role;
+export function roleIcon(role: BuildRole | null | undefined): string {
+  return role ? (ROLES[role]?.icon ?? '🎯') : FILL.icon;
+}
+
+export function roleName(role: BuildRole): string {
+  return ROLES[role]?.name ?? role;
 }
 
 /** A one-off notice from copy keys. */
@@ -51,38 +55,71 @@ export function note(ui: Kit, kind: NoticeKind, title: CopyKey, vars: Vars = {},
   return ui.notice(kind, { title: ui.t(title, vars), body: body ? ui.t(body, vars) : undefined });
 }
 
-// ── /event list ─────────────────────────────────────────────────────────────
+// ── /event view (the list) ──────────────────────────────────────────────────
+
+export interface ListEntry {
+  event: EventView;
+  /** Signed up and capacity, when the detail could be read. */
+  filled?: number;
+  capacity?: number | null;
+}
 
 export function listView(
   ui: Kit,
   input: {
-    events: readonly EventView[];
+    entries: readonly ListEntry[];
     page: number;
     pages: number;
+    ids: Pick<EventIds, 'join' | 'open'>;
+    /** Server time zone, for the dates in the select. */
+    timezone: string;
     pageId: (page: number) => string;
-    openId: (event: number) => string;
+    /** The "Refresh calendars" button, for members who may use it. */
+    calendarId?: string | null;
   },
 ): UiMessage {
-  const blocks = input.events.map((event) => {
-    const head = [`**${ui.plain(event.title, 120)}**`];
-    if (event.call_to_arms && !isFlash(event)) head.push('CTA');
-    head.push(ui.ts(startTime(event), 'f'));
-    const detail = isFlash(event)
+  const blocks = input.entries.map(({ event, filled, capacity }) => {
+    const facts = [`🕒 ${ui.ts(startTime(event), 'f')}`];
+    if (filled !== undefined) facts.push(capacity && capacity > 0 ? `👥 ${filled}/${capacity}` : `👥 ${filled}`);
+    const kind = isFlash(event)
       ? ui.t('events.area.flash')
       : event.comp_name
         ? ui.t('events.card.comp', { comp: ui.plain(event.comp_name, 80) })
         : ui.t('events.listView.noComp');
+    const title = `${eventIcon(event)} **${ui.plain(event.title, 120)}**${event.call_to_arms && !isFlash(event) ? ' · CTA' : ''}`;
     return ui.section(
-      `${head.join(' · ')}\n${detail} · ${ui.t('events.card.organizer', { name: ui.plain(event.created_by_username, 60) })}`,
-      ui.button({ label: ui.t('events.listView.open'), customId: input.openId(event.id) }),
+      `${title}\n${facts.join(' · ')}\n-# ${kind} · ${ui.t('events.card.organizer', { name: ui.plain(event.created_by_username, 60) })}`,
+      ui.button({
+        label: ui.t(isFlash(event) ? 'events.flashCard.join' : 'events.card.join'),
+        customId: input.ids.join(event.id),
+        tone: 'success',
+      }),
     );
   });
+  const actions = [];
+  if (input.entries.length > 0) {
+    actions.push(
+      ui.selectRow({
+        customId: input.ids.open(),
+        placeholder: ui.t('events.listView.pick'),
+        options: input.entries.map(({ event }) => ({
+          label: ui.plain(event.title, 90),
+          value: String(event.id),
+          emoji: eventIcon(event),
+          description: shortDateTime(startTime(event), input.timezone, ui.locale),
+        })),
+      }),
+    );
+  }
+  if (input.pages > 1) actions.push(ui.paginator({ page: input.page, pages: input.pages, customId: input.pageId }));
+  if (input.calendarId) actions.push(ui.row(ui.button({ label: ui.t('events.manage.calendar'), customId: input.calendarId })));
   return ui.card({
     area: ui.t('events.area.events'),
     title: ui.t('events.listView.title'),
-    body: input.events.length === 0 ? ui.t('events.listView.empty') : undefined,
-    blocks: blocks.length > 0 ? [...blocks, ui.separator()] : undefined,
-    actions: input.pages > 1 ? [ui.paginator({ page: input.page, pages: input.pages, customId: input.pageId })] : undefined,
+    titleLevel: 2,
+    body: input.entries.length === 0 ? ui.t('events.listView.empty') : undefined,
+    blocks: blocks.length > 0 ? [ui.separator(), ...blocks, ui.separator()] : undefined,
+    actions,
   });
 }
 
@@ -94,6 +131,8 @@ export function rosterView(ui: Kit, event: EventDetail): UiMessage {
     : rosterLines(ui, event);
   const text = lines.length > 0 ? lines.join('\n') : ui.t('events.card.emptyRoster');
   return ui.card({
+    area: ui.plain(event.title, 100),
+    compact: true,
     title: ui.t('events.rosterView.title', { title: ui.plain(event.title, 200) }),
     blocks: [ui.separator(), ui.text(text.length > 3500 ? `${text.slice(0, 3499)}…` : text)],
     actions: [ui.row(ui.openOnSite(`/events/${event.id}`))],
@@ -102,48 +141,99 @@ export function rosterView(ui: Kit, event: EventDetail): UiMessage {
 
 // ── Manage ──────────────────────────────────────────────────────────────────
 
+/** The actions of the Manage panel's select; each needs its status. */
+export const MANAGE_ACTIONS = ['edit', 'remind', 'start', 'stop', 'uncancel'] as const;
+export type ManageAction = (typeof MANAGE_ACTIONS)[number];
+
 export interface ManageIds {
-  edit: string;
-  remind: string;
-  start: string;
-  stop: string;
-  participants: string;
+  /** The action select (edit, ping, start, stop, restore). */
+  action: string;
+  /** Discord's member picker that adds participants. */
+  add: string;
+  /** The multi select that removes participants. */
+  remove: string;
   battles: string;
   cancel: string;
-  uncancel: string;
   archive: string;
+  /** "Refresh calendars", for members with `events.edit`; `null` hides it. */
+  calendar?: string | null;
 }
 
-/** The Manage menu: only the actions the event's status allows, and the site's roster editor. */
-export function manageView(ui: Kit, event: EventDetail, ids: ManageIds): UiMessage {
-  const b = (label: CopyKey, customId: string, tone?: 'success' | 'danger') =>
-    ui.button({ label: ui.t(label), customId, tone });
-  const first = [];
-  const second = [];
+const ACTION_LABEL: Record<ManageAction, CopyKey> = {
+  edit: 'events.manage.edit',
+  remind: 'events.manage.remind',
+  start: 'events.manage.start',
+  stop: 'events.manage.stop',
+  uncancel: 'events.manage.uncancel',
+};
+
+/** What the select offers for the event's status. */
+export function manageActions(event: Pick<EventView, 'status'>): ManageAction[] {
   switch (event.status) {
     case 'scheduled':
-      first.push(b('events.manage.edit', ids.edit), b('events.manage.remind', ids.remind), b('events.manage.start', ids.start, 'success'));
-      second.push(b('events.manage.participants', ids.participants), b('events.manage.battles', ids.battles), b('events.manage.cancel', ids.cancel, 'danger'));
-      break;
+      return ['edit', 'remind', 'start'];
     case 'live':
-      first.push(b('events.manage.edit', ids.edit), b('events.manage.stop', ids.stop));
-      second.push(b('events.manage.participants', ids.participants), b('events.manage.battles', ids.battles));
-      break;
-    case 'stopped':
-    case 'auto_stopped':
-      first.push(b('events.manage.participants', ids.participants), b('events.manage.battles', ids.battles));
-      second.push(b('events.manage.archive', ids.archive, 'danger'));
-      break;
+      return ['edit', 'stop'];
     case 'cancelled':
-      first.push(b('events.manage.uncancel', ids.uncancel, 'success'), b('events.manage.archive', ids.archive, 'danger'));
-      break;
+      return ['uncancel'];
+    default:
+      return [];
   }
-  const rows = [first, second].filter((r) => r.length > 0).map((r) => ui.row(...r));
+}
+
+function participantOptions(ui: Kit, event: EventDetail): { options: SelectOption[]; hidden: number } {
+  const { shown, hidden } = ui.capOptions(event.participants ?? []);
+  return {
+    options: shown.map((p) => ({
+      label: ui.plain(p.username, 80),
+      value: String(p.user_id),
+      description: p.assigned_build_name ?? p.primary_build_name ?? undefined,
+    })),
+    hidden,
+  };
+}
+
+/**
+ * The Manage panel: one select for what the status allows, Discord's member picker to add
+ * participants, a multi select to remove them, then battles, cancel or archive and the website's
+ * roster editor. Cancel, archive and removals ask for confirmation.
+ */
+export function manageView(ui: Kit, event: EventDetail, ids: ManageIds): UiMessage {
+  const title = ui.plain(event.title, 200);
+  const actions = manageActions(event);
+  const rows = [];
+  if (actions.length > 0) {
+    rows.push(
+      ui.selectRow({
+        customId: ids.action,
+        placeholder: ui.t('events.manage.action'),
+        options: actions.map((action) => ({ label: ui.t(ACTION_LABEL[action]), value: action })),
+      }),
+    );
+  }
+  const open = event.status === 'scheduled' || event.status === 'live';
+  if (event.status !== 'cancelled') {
+    rows.push(ui.row(ui.userSelect({ customId: ids.add, placeholder: ui.t('events.manage.add'), minValues: 1, maxValues: 25 })));
+  }
+  const { options, hidden } = participantOptions(ui, event);
+  if (options.length > 0) {
+    rows.push(ui.selectRow({ customId: ids.remove, placeholder: ui.t('events.manage.remove'), options, minValues: 1, maxValues: options.length }));
+  }
+  const buttons = [];
+  if (event.status !== 'cancelled') buttons.push(ui.button({ label: ui.t('events.manage.battles'), customId: ids.battles }));
+  if (event.status === 'scheduled') buttons.push(ui.button({ label: ui.t('events.manage.cancel'), customId: ids.cancel, tone: 'danger' }));
+  if (!open) buttons.push(ui.button({ label: ui.t('events.manage.archive'), customId: ids.archive, tone: 'danger' }));
+  if (ids.calendar) buttons.push(ui.button({ label: ui.t('events.manage.calendar'), customId: ids.calendar }));
+  buttons.push(ui.openOnSite(`/events/${event.id}`, ui.t('events.manage.editor')));
+  rows.push(ui.row(...buttons));
   return ui.card({
-    title: ui.t('events.manage.title', { title: ui.plain(event.title, 200) }),
-    body: rows.length > 0 ? ui.t('events.manage.body') : ui.t('events.manage.nothing'),
-    actions: [...rows, ui.row(ui.openOnSite(`/events/${event.id}`, ui.t('events.manage.editor')))],
-    footer: ui.t('events.manage.footer'),
+    area: ui.t('events.area.manage'),
+    headerExtra: [ui.plain(event.title, 100)],
+    compact: true,
+    title: ui.t('events.manage.title', { title }),
+    body: `-# ${ui.t('events.manage.body')}`,
+    actions: rows,
+    footer: hidden > 0 ? ui.t('events.participants.more', { count: hidden }) : undefined,
   });
 }
 
@@ -172,10 +262,11 @@ export function freeSeats(event: EventDetail): Map<number, number> {
   return free;
 }
 
-function seatsLabel(ui: Kit, free: number): string {
-  return free > 0 ? ui.t.plural('events.signup.free', free) : ui.t('events.signup.full');
+function signupHeader(ui: Kit, event: EventView, step: 1 | 2): { area: string; headerExtra: string[]; compact: true } {
+  return { area: ui.plain(event.title, 100), headerExtra: [ui.t('events.area.signup', { step })], compact: true };
 }
 
+/** Step 1 of 2: Fill or a role, with the free seats in each option. */
 export function roleSelectView(
   ui: Kit,
   input: { event: EventDetail; builds: readonly EventSignupBuildOption[]; again: boolean; customId: string },
@@ -183,114 +274,113 @@ export function roleSelectView(
   const free = freeSeats(input.event);
   const roles = [...new Set(input.builds.map((b) => b.role))];
   const options: SelectOption[] = [
-    { label: FILL_LABEL, value: FILL_VALUE, description: ui.t('events.signup.fill') },
+    { label: `${FILL.icon} ${FILL.name}`, value: FILL_VALUE, description: ui.t('events.signup.fill') },
     ...roles.map((role) => {
       const seats = input.builds
         .filter((b) => b.role === role)
         .reduce((sum, b) => sum + (free.get(b.build_id) ?? b.quantity), 0);
-      return { label: roleLabel(role), value: role, description: seatsLabel(ui, seats) };
+      const state = seats > 0 ? ui.t.plural('events.signup.free', seats) : ui.t('events.signup.full');
+      return { label: `${roleIcon(role)} ${roleName(role)} · ${state}`, value: role };
     }),
   ];
-  const title = ui.plain(input.event.title, 150);
   return ui.card({
+    ...signupHeader(ui, input.event, 1),
     title: ui.t('events.signup.roleTitle'),
-    body: ui.t(input.again ? 'events.signup.roleBodyAgain' : 'events.signup.roleBody', { title }),
+    body: input.again ? `-# ${ui.t('events.signup.again')}` : undefined,
     actions: [ui.selectRow({ customId: input.customId, placeholder: ui.t('events.signup.rolePlaceholder'), options: ui.capOptions(options).shown })],
   });
 }
 
+/** Step 2 of 2: the builds of the role, free seats in each label, and a way back. */
 export function buildSelectView(
   ui: Kit,
-  input: { event: EventDetail; builds: readonly EventSignupBuildOption[]; customId: string },
+  input: { event: EventDetail; role: BuildRole; builds: readonly EventSignupBuildOption[]; customId: string; backId: string },
 ): UiMessage {
   const free = freeSeats(input.event);
   const { shown, hidden } = ui.capOptions(input.builds);
   const options: SelectOption[] = shown.map((build) => ({
-    label: build.name,
+    label: `${build.name} · ${ui.t.plural('events.signup.free', free.get(build.build_id) ?? build.quantity)}`,
     value: String(build.build_id),
-    description: seatsLabel(ui, free.get(build.build_id) ?? build.quantity),
   }));
   const footer = [ui.t('events.signup.buildFooter')];
   if (hidden > 0) footer.unshift(ui.t('events.signup.buildMore', { count: hidden }));
   return ui.card({
-    title: ui.t('events.signup.buildTitle'),
-    body: ui.t('events.signup.buildBody'),
-    actions: [ui.selectRow({ customId: input.customId, placeholder: ui.t('events.signup.buildPlaceholder'), options })],
+    ...signupHeader(ui, input.event, 2),
+    title: ui.t('events.signup.buildTitle', { icon: roleIcon(input.role), role: roleName(input.role) }),
+    actions: [
+      ui.selectRow({ customId: input.customId, placeholder: ui.t('events.signup.buildPlaceholder'), options }),
+      ui.row(ui.button({ label: ui.t('events.signup.back'), customId: input.backId })),
+    ],
     footer: footer.join(' '),
   });
 }
 
-export function guildSelectView(ui: Kit, input: { guilds: readonly ParticipationGuild[]; customId: string }): UiMessage {
+export function guildSelectView(ui: Kit, input: { event: EventView; guilds: readonly ParticipationGuild[]; customId: string }): UiMessage {
   const options = ui.capOptions(input.guilds).shown.map((guild) => ({ label: guild.name, value: guild.tenant_id }));
   return ui.card({
+    area: ui.plain(input.event.title, 100),
+    headerExtra: [ui.t('events.area.guild')],
+    compact: true,
     title: ui.t('events.signup.guildTitle'),
     body: ui.t('events.signup.guildBody'),
     actions: [ui.selectRow({ customId: input.customId, placeholder: ui.t('events.signup.guildPlaceholder'), options })],
   });
 }
 
-export function joinedView(ui: Kit, event: EventDetail | EventView, buildName: string | null): UiMessage {
-  const title = ui.plain(event.title, 200);
+/** After the signup: what was picked, with Change build and Leave right there. */
+export function joinedView(
+  ui: Kit,
+  input: {
+    event: EventDetail | EventView;
+    build: { name: string; role: BuildRole | null } | null;
+    ids: Pick<EventIds, 'change' | 'leave'>;
+    threadUrl?: string | null;
+  },
+): UiMessage {
+  const { event } = input;
+  const thread = input.threadUrl ? [ui.linkButton(ui.t('events.card.thread'), input.threadUrl)] : [];
+  const leave = ui.button({
+    label: ui.t(isFlash(event) ? 'events.flashCard.leave' : 'events.card.leave'),
+    customId: input.ids.leave(event.id),
+    tone: 'danger',
+  });
   if (isFlash(event)) {
-    return ui.notice('success', {
-      title: ui.t('events.signup.joinedTitle', { title }),
+    return ui.card({
+      tone: 'success',
+      area: ui.plain(event.title, 100),
+      compact: true,
+      title: ui.t('events.signup.joinedFlashTitle'),
       body: ui.t('events.signup.joinedFlash', { mass: ui.ts(massTime(event), 'R') }),
+      actions: [ui.row(leave, ...thread)],
     });
   }
-  return ui.notice('success', {
-    title: ui.t('events.signup.joinedTitle', { title }),
-    body: ui.t('events.signup.joinedBody', { build: ui.plain(buildName ?? 'Fill', 60), mass: ui.ts(massTime(event), 'f') }),
+  return ui.card({
+    tone: 'success',
+    area: ui.plain(event.title, 100),
+    compact: true,
+    title: ui.t('events.signup.joinedTitle'),
+    body: ui.t('events.signup.joinedBody', {
+      icon: roleIcon(input.build?.role ?? null),
+      build: ui.plain(input.build?.name ?? FILL.name, 60),
+      mass: ui.ts(massTime(event), 'f'),
+    }),
+    actions: [ui.row(ui.button({ label: ui.t('events.card.change'), customId: input.ids.change(event.id) }), leave, ...thread)],
   });
-}
-
-/**
- * Organized events and calls to arms are signed up for, and left, on the website only: Join and
- * Leave (old card buttons, `/event join|leave`, `/join`, `/leave`) answer with the link instead.
- */
-export function siteSignupView(ui: Kit, event: EventDetail | EventView, action: 'join' | 'leave'): UiMessage {
-  const title = ui.plain(event.title, 200);
-  return ui.notice('info', {
-    title: ui.t(action === 'join' ? 'events.siteOnly.joinTitle' : 'events.siteOnly.leaveTitle', { title }),
-    body: ui.t(action === 'join' ? 'events.siteOnly.joinBody' : 'events.siteOnly.leaveBody'),
-    actions: [
-      ui.row(
-        ui.openOnSite(`/events/${event.id}`, action === 'join' ? `✅ ${ui.t('events.card.signupSite')}` : ui.t('events.siteOnly.leaveButton')),
-      ),
-    ],
-  });
-}
-
-export function buildMatchView(ui: Kit, query: string, kind: 'none' | 'ambiguous', names: readonly string[]): UiMessage {
-  const builds = names.slice(0, 25).map((n) => `**${ui.plain(n, 60)}**`).join(', ') || '—';
-  const vars = { query: ui.plain(query, 60), builds };
-  return kind === 'none'
-    ? note(ui, 'warning', 'events.signup.noMatchTitle', vars, 'events.signup.noMatchBody')
-    : note(ui, 'warning', 'events.signup.ambiguousTitle', vars, 'events.signup.ambiguousBody');
 }
 
 // ── Participants ────────────────────────────────────────────────────────────
 
+/** The participant list of an older Manage menu (its Participants button): a removal select. */
 export function participantsView(ui: Kit, event: EventDetail, customId: string): UiMessage {
   const title = ui.plain(event.title, 200);
-  const participants = event.participants ?? [];
-  if (participants.length === 0) {
+  const { options, hidden } = participantOptions(ui, event);
+  if (options.length === 0) {
     return ui.card({ title: ui.t('events.participants.title', { title }), body: ui.t('events.card.emptyRoster') });
   }
-  const { shown, hidden } = ui.capOptions(participants);
   return ui.card({
     title: ui.t('events.participants.title', { title }),
     body: ui.t('events.participants.body'),
-    actions: [
-      ui.selectRow({
-        customId,
-        placeholder: ui.t('events.participants.placeholder'),
-        options: shown.map((p) => ({
-          label: p.username,
-          value: String(p.user_id),
-          description: p.assigned_build_name ?? p.primary_build_name ?? undefined,
-        })),
-      }),
-    ],
+    actions: [ui.selectRow({ customId, placeholder: ui.t('events.manage.remove'), options, minValues: 1, maxValues: options.length })],
     footer: hidden > 0 ? ui.t('events.participants.more', { count: hidden }) : undefined,
   });
 }
@@ -342,7 +432,7 @@ export function createFormView(
   ]);
 }
 
-/** The Edit button and `/event edit`: prefilled with the event as it is. */
+/** Edit (Manage panel): prefilled with the event as it is. */
 export function editFormView(ui: Kit, input: { customId: string; timezone: string; event: EventView }): APIModalInteractionResponseCallbackData {
   const { event } = input;
   return ui.modal(input.customId, ui.t('events.form.editTitle'), [
@@ -462,7 +552,10 @@ export function createdView(ui: Kit, event: EventView): UiMessage {
 }
 
 export function flashReadyView(ui: Kit, input: { until: Date; undoId: string }): UiMessage {
-  return ui.notice('warning', {
+  return ui.card({
+    tone: 'warning',
+    area: ui.t('events.area.flash'),
+    compact: true,
     title: ui.t('events.flashFlow.readyTitle'),
     body: ui.t('events.flashFlow.readyBody', { until: ui.ts(input.until, 'R') }),
     actions: [ui.row(ui.button({ label: ui.t('events.flashFlow.undo'), customId: input.undoId, tone: 'danger' }))],

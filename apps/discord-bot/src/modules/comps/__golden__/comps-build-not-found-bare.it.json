@@ -3,11 +3,11 @@
   "components": [
     {
       "type": 17,
-      "accent_color": 5793266,
+      "accent_color": 15774258,
       "components": [
         {
           "type": 10,
-          "content": "### No role to add\n<@222222222222222222> already holds every role you can assign."
+          "content": "-# ⚔ Build\n### 🔎 Build non trovata\nScrivi il nome completo, oppure sceglilo dalla lista mentre scrivi."
         }
       ]
     }

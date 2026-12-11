@@ -1,0 +1,18 @@
+{
+  "custom_id": "v1:audit:find:all",
+  "title": "Cerca nel registro",
+  "components": [
+    {
+      "type": 18,
+      "label": "Testo nell'azione",
+      "component": {
+        "type": 4,
+        "custom_id": "search",
+        "style": 1,
+        "required": true,
+        "placeholder": "ad esempio WITHDRAW",
+        "max_length": 40
+      }
+    }
+  ]
+}

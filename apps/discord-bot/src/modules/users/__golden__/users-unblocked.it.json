@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ <@222222222222222222> è sbloccato\nPuò di nuovo usare il gestionale."
+          "content": "-# ⚔ Membro\n### 🔓 <@222222222222222222> è sbloccato\nPuò di nuovo usare il gestionale."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🧑 Scheda",
+              "custom_id": "v1:member:card:41:222222222222222222"
+            }
+          ]
         }
       ]
     }

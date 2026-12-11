@@ -7,22 +7,27 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Battaglia #1234567: 3 comp registrate\n**Nebbia ZvZ** · Nebbia · zvz · 20 giocatori — nuovo scout\n**Pact Clap** · Iron Pact · small · 1 giocatore — unita a uno scout esistente\n**Pact Clap** · Iron Pact · small · 1 giocatore — già registrata"
+          "content": "-# ⚔ Intel\n### ✅ Battaglia #1234567 · 3 comp\n🆕 **Nebbia ZvZ** · Nebbia · zvz · 👥 20\n🔗 **Pact Clap** · Iron Pact · small · unita a uno scout\n♻️ **Pact Clap** · già registrata"
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Nebbia ZvZ",
-              "url": "https://guild.example/intel/opponents/scouts/77"
-            },
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Pact Clap",
-              "url": "https://guild.example/intel/opponents/scouts/78"
+              "type": 3,
+              "custom_id": "v1:intel:scout",
+              "placeholder": "Apri una comp…",
+              "options": [
+                {
+                  "label": "Nebbia ZvZ",
+                  "value": "77",
+                  "description": "Nebbia"
+                },
+                {
+                  "label": "Pact Clap",
+                  "value": "78",
+                  "description": "Iron Pact"
+                }
+              ]
             }
           ]
         }

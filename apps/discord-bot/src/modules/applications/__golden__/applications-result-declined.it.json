@@ -7,11 +7,11 @@
       "components": [
         {
           "type": 10,
-          "content": "### Candidatura rifiutata\nHa deciso <@100000000000000001>."
+          "content": "-# ⚔ Iron Wolves · Candidatura · #8\n## ✖ Rifiutata\n🧑 <@222222222222222222>"
         },
         {
           "type": 10,
-          "content": "-# Il thread viene archiviato."
+          "content": "-# Ha deciso <@100000000000000001> · il thread viene archiviato"
         }
       ]
     }

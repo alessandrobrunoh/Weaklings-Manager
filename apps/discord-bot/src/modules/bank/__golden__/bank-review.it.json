@@ -7,7 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Banca · Richiesta #482\n### Prelievo di <@222222222222222222>\n**2.000.000** silver · richiesto <t:1796234400:R>"
+          "content": "-# ⚔ Iron Wolves · Banca · Richiesta #482\n## 💸 Prelievo di <@222222222222222222>\n### 💰 2.000.000 silver\n⏳ Richiesto <t:1796234400:R>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -15,13 +20,13 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Approva",
+              "label": "✅ Approva",
               "custom_id": "v1:bank:approve:482"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Rifiuta",
+              "label": "✖ Rifiuta",
               "custom_id": "v1:bank:reject:482"
             },
             {

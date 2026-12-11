@@ -28,7 +28,7 @@ export interface ParticipationGuild {
   name: string;
 }
 
-/** How many events `/event list` shows per page. */
+/** How many events the `/event view` list shows per page. */
 export const LIST_PAGE_SIZE = 5;
 
 export function getEvent(api: ActorApi, id: number): Promise<EventDetail> {
@@ -64,7 +64,7 @@ export async function upcomingEvents(
   return { items, pages: Math.max(1, data.total_pages ?? 1), page: Math.max(1, data.current_page ?? page) };
 }
 
-/** Events whose title matches, for the `id` autocomplete. */
+/** Events whose title matches, for the `event` autocomplete. */
 export async function searchEvents(api: ActorApi, search: string): Promise<EventView[]> {
   const data = await api.get<PaginatedData<EventView> | EventView[]>('api/events', {
     page: 1,
@@ -207,24 +207,6 @@ export function seatBuildName(participant: EventParticipant): string {
 /** Builds the member may pick themselves (the backend refuses the others). */
 export function selectableBuilds(builds: readonly EventSignupBuildOption[]): EventSignupBuildOption[] {
   return builds.filter((build) => build.availability === 'allowed');
-}
-
-export type BuildMatch =
-  | { kind: 'unique'; build: { build_id: number; name: string } }
-  | { kind: 'ambiguous'; matches: { name: string }[] }
-  | { kind: 'none' };
-
-/** Matches a typed build name: an exact name first, then a single partial match. */
-export function matchBuild<B extends { build_id: number; name: string }>(builds: readonly B[], query: string): BuildMatch {
-  const wanted = query.trim().toLowerCase();
-  if (!wanted) return { kind: 'none' };
-  const exact = builds.filter((build) => build.name.toLowerCase() === wanted);
-  if (exact.length === 1) return { kind: 'unique', build: exact[0] };
-  if (exact.length > 1) return { kind: 'ambiguous', matches: exact };
-  const partial = builds.filter((build) => build.name.toLowerCase().includes(wanted));
-  if (partial.length === 1) return { kind: 'unique', build: partial[0] };
-  if (partial.length > 1) return { kind: 'ambiguous', matches: partial };
-  return { kind: 'none' };
 }
 
 /** AlbionBB battle ids in a pasted text: bare ids or the last number of each link. */

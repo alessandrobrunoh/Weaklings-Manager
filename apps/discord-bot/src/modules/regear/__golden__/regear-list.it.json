@@ -7,11 +7,27 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Regear\n### Regear in attesa · 8"
+          "content": "-# ⚔ Iron Wolves · Regear · Da approvare\n## 🛡️ Regear in attesa · 8"
         },
         {
-          "type": 10,
-          "content": "**Foxy** · Fallen Keeper · **1.410.000**\nMorte <t:1796328900:R> in ZvZ Wednesday"
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "**Foxy** · Fallen Keeper · 💰 **1.410.000**\n💀 <t:1796328900:R> · ZvZ Wednesday"
+            }
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "Dettaglio",
+            "url": "https://guild.example/regears/31"
+          }
         },
         {
           "type": 1,
@@ -19,31 +35,36 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Approva",
+              "label": "✅ Approva",
               "custom_id": "v1:regear:approve:31"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Rifiuta",
+              "label": "✖ Rifiuta",
               "custom_id": "v1:regear:reject:31"
-            },
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Dettaglio",
-              "url": "https://guild.example/regears/31"
             }
           ]
         },
         {
           "type": 14,
-          "divider": false,
+          "divider": true,
           "spacing": 1
         },
         {
-          "type": 10,
-          "content": "**Ivy** · Morte · **1.410.000**\nMorte <t:1796328900:R> in ZvZ Wednesday"
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "**Ivy** · 💰 **1.410.000**\n💀 <t:1796328900:R> · ZvZ Wednesday"
+            }
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "Dettaglio",
+            "url": "https://guild.example/regears/32"
+          }
         },
         {
           "type": 1,
@@ -51,37 +72,46 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Approva",
+              "label": "✅ Approva",
               "custom_id": "v1:regear:approve:32"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Rifiuta",
+              "label": "✖ Rifiuta",
               "custom_id": "v1:regear:reject:32"
-            },
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Dettaglio",
-              "url": "https://guild.example/regears/32"
             }
           ]
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/regears"
+              "style": 2,
+              "label": "◀",
+              "custom_id": "v1:regear:queue:0",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Pagina 1 di 2",
+              "custom_id": "v1:regear:queue:1",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "▶",
+              "custom_id": "v1:regear:queue:2"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Altri 6 sul sito."
         }
       ]
     }

@@ -7,7 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Organized event · Concluded\n### Castle Fight\nLasted 1 h 42 min · 3 participants · 1 linked battle"
+          "content": "-# ⚔ Iron Wolves · Organized event · Concluded\n## ⚔️ Castle Fight\n### 🏁 Lasted 1 h 42 min\n👥 **3** participants · ⚔️ **1** linked battle"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -15,13 +20,13 @@
             {
               "type": 2,
               "style": 2,
-              "label": "View roster",
+              "label": "👥 Signups",
               "custom_id": "v1:ev:roster:42"
             },
             {
               "type": 2,
               "style": 5,
-              "label": "Report on the website",
+              "label": "📊 Results",
               "url": "https://guild.example/events/42"
             }
           ]

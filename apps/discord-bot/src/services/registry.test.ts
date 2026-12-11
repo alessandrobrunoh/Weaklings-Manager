@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ApiClient } from '../api/client.js';
 import { TenantCapabilityCache } from '../framework/capabilities.js';
+import { defineCommand, member, type CommandEntrySpec } from '../framework/index.js';
 import { frameworkCommands } from '../modules/index.js';
 import { fakeCapabilitiesDoc } from '../testing/fake-caps.js';
 import { commandPayload, frameworkCommandJson } from './registry.js';
@@ -16,7 +17,7 @@ test('framework commands of a switched-off module are not registered', () => {
   assert.deepEqual(on.map((c) => c.name).sort(), ['Warn', 'help', 'warn']);
   assert.deepEqual(
     on.find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
-    ['ack', 'issue', 'list', 'revoke'],
+    ['user'],
   );
 
   const off = frameworkCommandJson(helpAndWarn(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];
@@ -24,9 +25,20 @@ test('framework commands of a switched-off module are not registered', () => {
 });
 
 test('a subcommand of a switched-off module is dropped, the rest of the command stays', () => {
-  const json = frameworkCommandJson(frameworkCommands(), fakeCapabilitiesDoc({ disabled: ['bank'] })) as Json[];
-  const me = json.find((c) => c.name === 'me')!;
-  assert.deepEqual(me.options!.map((o) => o.name).sort(), ['events', 'profile', 'rank', 'vod']);
+  // A probe command with subcommands of two modules: no real command mixes modules any more.
+  const entry: CommandEntrySpec = { description: 'help.command.description', access: member(), run: async () => undefined };
+  const probe = defineCommand({ name: 'probe', module: 'users', description: 'help.command.description', subcommands: { profile: entry, balance: entry } });
+  const doc = fakeCapabilitiesDoc({ disabled: ['bank'] });
+  const sub = (name: string, module: string, enabled: boolean) => ({
+    name, module, enabled, accessible: enabled, rule: 'member', required_permissions: [], owner_permissions: [],
+  });
+  doc.commands.push({
+    name: 'probe', kind: 'slash', module: 'users', enabled: true, accessible: true, rule: 'member',
+    required_permissions: [], owner_permissions: [], required_permission: null,
+    subcommands: [sub('profile', 'users', true), sub('balance', 'bank', false)],
+  });
+  const [json] = frameworkCommandJson([probe], doc) as Json[];
+  assert.deepEqual(json.options!.map((o) => o.name), ['profile']);
 });
 
 test('without a capabilities document every framework command is registered', () => {

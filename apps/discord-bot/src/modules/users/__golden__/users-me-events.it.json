@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Eventi\n### I tuoi eventi\nIl tuo prossimo evento: **ZvZ Wednesday** <t:1796241600:R>\nPresenze **72%** · serie di **4** eventi"
+          "content": "-# ⚔ Iron Wolves · Eventi\n## 🗓️ I tuoi eventi\n### ⏳ Prossimo: **ZvZ Wednesday** <t:1796241600:R>\n✅ Presenze **72%** · 🔥 serie di **4**"
         },
         {
           "type": 14,
@@ -15,23 +15,38 @@
           "spacing": 1
         },
         {
-          "type": 10,
-          "content": "**In arrivo**\n**ZvZ Wednesday** · <t:1796241600:f> (<t:1796241600:R>)\n**Faction \\*\\*raid\\*\\*** · <t:1796410800:f> (<t:1796410800:R>)"
-        },
-        {
-          "type": 1,
+          "type": 9,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/events"
+              "type": 10,
+              "content": "⚔️ **ZvZ Wednesday** · <t:1796241600:f>"
             }
-          ]
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "Iscriviti",
+            "url": "https://guild.example/events/3"
+          }
+        },
+        {
+          "type": 9,
+          "components": [
+            {
+              "type": 10,
+              "content": "⚔️ **Faction \\*\\*raid\\*\\*** · <t:1796410800:f>"
+            }
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "Iscriviti",
+            "url": "https://guild.example/events/4"
+          }
         },
         {
           "type": 10,
-          "content": "-# Per iscriverti: `/event join`"
+          "content": "-# Iscrizioni e ritiri si fanno sul sito."
         }
       ]
     }

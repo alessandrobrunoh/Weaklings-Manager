@@ -7,7 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Commands\n### /warn\n`/warn issue` · Issue a warn to a member\n`/warn list` · Show a member's warns, or the members who reached the threshold\n`/warn revoke` · Revoke a warn by its id\n`/warn ack` · Take charge of a member who reached the threshold"
+          "content": "-# ⚔ Iron Wolves · Commands\n## ⚠️ /warn\n### `/warn user:` · `/warn`"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "📋 A member's warns, or the members who reached the threshold\n👤 **user:** Member whose warns to open (empty: who reached the threshold)\n🖱️ **Apps › Warn** · from the Apps menu on a member"
         },
         {
           "type": 10,

@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Regear rifiutato\nLa richiesta #31 di **Foxy** è chiusa."
+          "content": "-# ⚔ Regear\n### ✅ Regear #31 rifiutato\n**Foxy** riceve il motivo in privato."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "⏭️ Prossimo",
+              "custom_id": "v1:regear:queue:1"
+            }
+          ]
         }
       ]
     }

@@ -1,6 +1,6 @@
 {
   "custom_id": "v1:warn:form:222222222222222222:rek",
-  "title": "Warn a Rek",
+  "title": "⚠️ Warn a Rek",
   "components": [
     {
       "type": 18,
@@ -24,18 +24,51 @@
         "options": [
           {
             "label": "Nota",
-            "value": "note"
+            "value": "note",
+            "emoji": {
+              "name": "⚪"
+            }
           },
           {
             "label": "Avvertimento",
             "value": "warn",
+            "emoji": {
+              "name": "🟡"
+            },
             "default": true
           },
           {
             "label": "Grave",
-            "value": "strike"
+            "value": "strike",
+            "emoji": {
+              "name": "🔴"
+            }
           }
         ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "Moltiplicatore XP (facoltativo)",
+      "component": {
+        "type": 4,
+        "custom_id": "multiplier",
+        "style": 1,
+        "required": false,
+        "placeholder": "Da 0 a 5, es. 0,5",
+        "max_length": 5
+      }
+    },
+    {
+      "type": 18,
+      "label": "Durata del moltiplicatore in giorni (facolta…",
+      "component": {
+        "type": 4,
+        "custom_id": "days",
+        "style": 1,
+        "required": false,
+        "placeholder": "Vuoto: senza scadenza",
+        "max_length": 4
       }
     }
   ]

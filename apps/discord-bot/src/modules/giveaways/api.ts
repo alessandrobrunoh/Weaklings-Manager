@@ -5,13 +5,22 @@ import type { GiveawayDetailView, GiveawayView, PaginatedData } from '../../api/
 export type Giveaway = GiveawayView & { regear_request_bonus?: number | null };
 export type GiveawayDetail = GiveawayDetailView & { regear_request_bonus?: number | null };
 
-/** How many open giveaways `/giveaway list` shows. */
-export const LIST_SIZE = 10;
+/** How many open giveaways a page of the `/giveaway` panel shows. */
+export const LIST_SIZE = 5;
 
-export async function openGiveaways(api: ActorApi): Promise<{ items: Giveaway[]; total: number }> {
-  const page = await api.get<PaginatedData<Giveaway>>('api/giveaways', { status: 'open', page: 1, limit: LIST_SIZE });
-  const items = page.items ?? [];
-  return { items, total: Math.max(page.total_items ?? items.length, items.length) };
+export async function openGiveaways(
+  api: ActorApi,
+  page = 1,
+): Promise<{ items: Giveaway[]; total: number; page: number; pages: number }> {
+  const result = await api.get<PaginatedData<Giveaway>>('api/giveaways', { status: 'open', page, limit: LIST_SIZE });
+  const items = result.items ?? [];
+  const total = Math.max(result.total_items ?? items.length, items.length);
+  return {
+    items,
+    total,
+    page: result.current_page ?? page,
+    pages: Math.max(1, result.total_pages ?? Math.ceil(total / LIST_SIZE)),
+  };
 }
 
 export function giveaway(api: ActorApi, id: number): Promise<GiveawayDetail> {

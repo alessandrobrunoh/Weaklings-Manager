@@ -7,7 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "### <@222222222222222222>\nno character linked · role **Member**\n🔒 Blocked by Kaelthar <t:1793491200:R>\nReason: “spam in #loot”"
+          "content": "-# ⚔ Iron Wolves · Member · Blocked\n## 🔒 <@222222222222222222>\n### No character · Member\n🔒 By Kaelthar <t:1793491200:R> · «spam in #loot»"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -15,19 +20,19 @@
             {
               "type": 2,
               "style": 2,
-              "label": "Roles",
+              "label": "🎭 Roles",
               "custom_id": "v1:member:roles:41:222222222222222222"
             },
             {
               "type": 2,
-              "style": 2,
-              "label": "Unblock",
+              "style": 3,
+              "label": "🔓 Unblock",
               "custom_id": "v1:member:unblock:41:222222222222222222"
             },
             {
               "type": 2,
               "style": 5,
-              "label": "Open on the website",
+              "label": "Website",
               "url": "https://guild.example/users/41"
             }
           ]

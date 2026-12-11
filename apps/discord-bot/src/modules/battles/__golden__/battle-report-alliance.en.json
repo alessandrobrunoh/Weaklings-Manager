@@ -7,15 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Battle\n### ❔ Outcome unknown · <t:1796244000:f>\n64 players · 2 guilds"
+          "content": "-# ⚔ Iron Wolves · Battle · #1234567\n## ❔ Outcome unknown\n### 🕒 <t:1796244000:f>\n👥 **64** players · 🛡️ **2** guilds\n```\nNebbia         ████████████  17\nIron Pact of … ██████░░░░░░   9\n```\n⚔️ Fame **19.3 M** · kills **77**"
         },
         {
-          "type": 10,
-          "content": "```\nNebbia         ████████████  17 kills\nIron Pact of … ██████░░░░░░  9 kills\n```"
-        },
-        {
-          "type": 10,
-          "content": "Total kill fame **19.3 M** · kills **77**"
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -23,20 +20,16 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Details on the website",
+              "label": "📊 Details",
               "url": "https://guild.example/battles/1234567"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "Scout in Intel",
+              "label": "🔎 Scout",
               "custom_id": "v1:battle:scout:1234567"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Battle #1234567"
         }
       ]
     }

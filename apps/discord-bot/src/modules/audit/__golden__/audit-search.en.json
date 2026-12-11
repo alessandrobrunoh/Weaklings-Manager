@@ -1,0 +1,18 @@
+{
+  "custom_id": "v1:audit:find:all",
+  "title": "Search the audit log",
+  "components": [
+    {
+      "type": 18,
+      "label": "Text in the action",
+      "component": {
+        "type": 4,
+        "custom_id": "search",
+        "style": 1,
+        "required": true,
+        "placeholder": "e.g. WITHDRAW",
+        "max_length": 40
+      }
+    }
+  ]
+}

@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Prelievo #482 approvato\n**2.000.000** silver per <@222222222222222222>.\nNon siamo riusciti a scrivergli in privato: ha i messaggi diretti chiusi."
+          "content": "-# ⚔ Banca\n### ✅ Prelievo #482 approvato\n💰 2.000.000 per <@222222222222222222>\n-# ✉️ Ha i messaggi privati chiusi: non è stato avvisato."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "⏭️ Prossimo in coda",
+              "custom_id": "v1:bank:next:0"
+            }
+          ]
         }
       ]
     }

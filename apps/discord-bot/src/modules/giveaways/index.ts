@@ -1,12 +1,12 @@
-import type { SlashCommandSubcommandBuilder } from 'discord.js';
+import { randomBytes } from 'node:crypto';
 import {
   defineCommand,
   defineComponent,
   defineModule,
-  describe,
   int,
   member,
   perm,
+  str,
   type BaseCtx,
   type ComponentCtx,
 } from '../../framework/index.js';
@@ -25,6 +25,7 @@ import {
   joinedView,
   listView,
   managerMenuView,
+  type FormValues,
 } from './view.js';
 import { DEFAULT_ZONE, parseWhen } from './when.js';
 
@@ -132,6 +133,13 @@ export const giveawayCancel = defineComponent({
   run: async (ctx, { id }) => close(ctx, id, 'cancel'),
 });
 
+async function menuFor(ctx: BaseCtx, id: number): Promise<UiMessage> {
+  return managerMenuView(ctx.ui, await giveaway(ctx.api, id), {
+    draw: giveawayDraw.encode({ id }),
+    cancel: giveawayCancel.encode({ id }),
+  });
+}
+
 /** "⋯" on the card: the private manager menu. */
 export const giveawayMenu = defineComponent({
   id: 'giveaway:menu',
@@ -140,11 +148,7 @@ export const giveawayMenu = defineComponent({
   params: { id: int() },
   access: MANAGE,
   ackMode: 'reply',
-  run: async (ctx, { id }) =>
-    managerMenuView(ctx.ui, await giveaway(ctx.api, id), {
-      draw: giveawayDraw.encode({ id }),
-      cancel: giveawayCancel.encode({ id }),
-    }),
+  run: async (ctx, { id }) => menuFor(ctx, id),
 });
 
 // ── Creating ────────────────────────────────────────────────────────────────
@@ -172,6 +176,31 @@ export function parseAmount(raw: string): number | null {
   return /^\d{1,15}$/.test(compact) && Number.isSafeInteger(Number(compact)) ? Number(compact) : null;
 }
 
+/**
+ * What a member typed in a form the bot refused, so "Fix" can open it again filled in. Kept in
+ * memory for a quarter of an hour: after a restart "Fix" opens an empty form.
+ */
+const DRAFT_TTL_MS = 15 * 60_000;
+const drafts = new Map<string, { values: FormValues; expires: number }>();
+
+function saveDraft(values: FormValues): string {
+  const now = Date.now();
+  for (const [key, draft] of drafts) if (draft.expires <= now) drafts.delete(key);
+  const token = randomBytes(6).toString('hex');
+  drafts.set(token, { values, expires: now + DRAFT_TTL_MS });
+  return token;
+}
+
+function draft(token: string): FormValues {
+  const found = drafts.get(token);
+  return found && found.expires > Date.now() ? found.values : {};
+}
+
+async function showCreateForm(ctx: BaseCtx & { showModal: ComponentCtx['showModal'] }, values: FormValues = {}): Promise<void> {
+  const { zone } = await zoneAndChannel(ctx);
+  await ctx.showModal(createFormView(ctx.ui, giveawayForm.encode({}), zone, values));
+}
+
 export const giveawayForm = defineComponent({
   id: 'giveaway:form',
   module: 'giveaways',
@@ -179,7 +208,7 @@ export const giveawayForm = defineComponent({
   params: {},
   access: CREATE,
   ackMode: 'reply',
-  run: async (ctx) => {
+  run: async (ctx): Promise<UiMessage> => {
     const field = (id: string) => {
       try {
         return ctx.fields?.getTextInputValue(id).trim() ?? '';
@@ -187,18 +216,22 @@ export const giveawayForm = defineComponent({
         return '';
       }
     };
+    const values: FormValues = Object.fromEntries(Object.values(FORM_FIELDS).map((id) => [id, field(id)]));
+    const refuse = (reason: Parameters<typeof invalidView>[1], value = '') =>
+      invalidView(ctx.ui, reason, value, reason === 'zone' ? null : giveawayFix.encode({ token: saveDraft(values) }));
+
     const { zone, channelId } = await zoneAndChannel(ctx);
     const whenText = field(FORM_FIELDS.when);
     const when = parseWhen(whenText, new Date(), zone);
-    if ('error' in when) return invalidView(ctx.ui, when.error === 'unreadable' ? 'when' : when.error, whenText);
+    if ('error' in when) return refuse(when.error === 'unreadable' ? 'when' : when.error, whenText);
 
     const silverText = field(FORM_FIELDS.silver);
     const silver = silverText ? parseAmount(silverText) : 0;
-    if (silver === null) return invalidView(ctx.ui, 'number', silverText);
+    if (silver === null) return refuse('number', silverText);
     const regearText = field(FORM_FIELDS.regear);
     const regear = regearText ? parseAmount(regearText) : 0;
-    if (regear === null || regear > 1000) return invalidView(ctx.ui, 'number', regearText);
-    if (silver === 0 && regear === 0) return invalidView(ctx.ui, 'prize');
+    if (regear === null || regear > 1000) return refuse('number', regearText);
+    if (silver === 0 && regear === 0) return refuse('prize');
 
     const created = await createGiveaway(ctx.api, {
       title: field(FORM_FIELDS.prize),
@@ -212,45 +245,74 @@ export const giveawayForm = defineComponent({
   },
 });
 
+/** "Fix" under a refused form: the form again, with what the member typed. */
+export const giveawayFix = defineComponent({
+  id: 'giveaway:fix',
+  module: 'giveaways',
+  kind: 'button',
+  params: { token: str() },
+  access: CREATE,
+  ackMode: 'modal',
+  run: async (ctx, { token }) => showCreateForm(ctx, draft(token)),
+});
+
+/** "New giveaway" on the panel: the creation form. */
+export const giveawayNew = defineComponent({
+  id: 'giveaway:new',
+  module: 'giveaways',
+  kind: 'button',
+  params: {},
+  access: CREATE,
+  ackMode: 'modal',
+  run: async (ctx) => showCreateForm(ctx),
+});
+
 // ── /giveaway ───────────────────────────────────────────────────────────────
 
-const idOption = (b: SlashCommandSubcommandBuilder) =>
-  b.addIntegerOption((o) => describe(o.setName('id').setRequired(true).setMinValue(1), 'giveaways.options.id'));
+/** One page of the panel; what the member may do decides New and the manage select. */
+async function panel(ctx: BaseCtx, page: number): Promise<UiMessage> {
+  const list = await openGiveaways(ctx.api, page);
+  return listView(ctx.ui, {
+    ...list,
+    guildId: ctx.guildId,
+    canCreate: await ctx.can(CREATE),
+    canManage: await ctx.can(MANAGE),
+    ids: {
+      page: (n) => giveawayPage.encode({ page: n }),
+      create: giveawayNew.encode({}),
+      pick: giveawayPick.encode({}),
+    },
+  });
+}
+
+/** ◀ / ▶ on the panel. */
+export const giveawayPage = defineComponent({
+  id: 'giveaway:page',
+  module: 'giveaways',
+  kind: 'button',
+  params: { page: int() },
+  access: VIEW,
+  ackMode: 'update',
+  run: async (ctx, { page }): Promise<UiMessage> => panel(ctx, Math.max(1, page)),
+});
+
+/** "Manage a giveaway…" on the panel: the same private menu as ⋯ on the card. */
+export const giveawayPick = defineComponent({
+  id: 'giveaway:pick',
+  module: 'giveaways',
+  kind: 'select',
+  params: {},
+  access: MANAGE,
+  ackMode: 'reply',
+  run: async (ctx): Promise<UiMessage> => menuFor(ctx, Number(ctx.values[0])),
+});
 
 export const giveawayCommand = defineCommand({
   name: 'giveaway',
   module: 'giveaways',
   description: 'giveaways.command.description',
-  subcommands: {
-    create: {
-      description: 'giveaways.create.description',
-      access: CREATE,
-      ack: 'modal',
-      run: async (ctx) => {
-        const { zone } = await zoneAndChannel(ctx);
-        await ctx.showModal(createFormView(ctx.ui, giveawayForm.encode({}), zone));
-      },
-    },
-    list: {
-      description: 'giveaways.list.description',
-      access: VIEW,
-      run: async (ctx) => listView(ctx.ui, { ...(await openGiveaways(ctx.api)), guildId: ctx.guildId }),
-    },
-    draw: {
-      description: 'giveaways.draw.description',
-      access: MANAGE,
-      options: idOption,
-      confirm: { render: async (ctx) => drawConfirmCopy(ctx.t, await titleOf(ctx, ctx.options!.getInteger('id', true))) },
-      run: async (ctx) => close(ctx, ctx.options!.getInteger('id', true), 'draw'),
-    },
-    cancel: {
-      description: 'giveaways.cancel.description',
-      access: MANAGE,
-      options: idOption,
-      confirm: { render: async (ctx) => cancelConfirmCopy(ctx.t, await titleOf(ctx, ctx.options!.getInteger('id', true))) },
-      run: async (ctx) => close(ctx, ctx.options!.getInteger('id', true), 'cancel'),
-    },
-  },
+  access: VIEW,
+  run: async (ctx) => panel(ctx, 1),
 });
 
 // ── Public messages (also posted by the poller) ─────────────────────────────
@@ -277,5 +339,16 @@ export function giveawayWinnerMessage(ui: Kit, item: Giveaway): UiMessage {
 export const giveawaysModule = defineModule({
   key: 'giveaways',
   commands: [giveawayCommand],
-  components: [giveawayJoin, giveawayLeave, giveawayMenu, giveawayDraw, giveawayCancel, giveawayForm],
+  components: [
+    giveawayJoin,
+    giveawayLeave,
+    giveawayMenu,
+    giveawayDraw,
+    giveawayCancel,
+    giveawayForm,
+    giveawayFix,
+    giveawayNew,
+    giveawayPage,
+    giveawayPick,
+  ],
 });

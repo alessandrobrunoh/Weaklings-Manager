@@ -31,10 +31,13 @@ function hasJoinButton(payload: unknown, eventId: number): boolean {
   return JSON.stringify(payload).includes(`"v1:ev:join:${eventId}"`);
 }
 
-/** An organized event's card: no Join, the roster button and the website signup link. */
-function isWebsiteSignupCard(payload: unknown, eventId: number): boolean {
+/** An organized event's signup card: Join, Change build, Leave and Manage. */
+function isSignupCard(payload: unknown, eventId: number): boolean {
   const json = JSON.stringify(payload);
-  return !hasJoinButton(payload, eventId) && json.includes(`"v1:ev:roster:${eventId}"`) && json.includes(`/events/${eventId}"`);
+  return hasJoinButton(payload, eventId)
+    && json.includes(`"v1:ev:change:${eventId}"`)
+    && json.includes(`"v1:ev:leave:${eventId}"`)
+    && json.includes(`"v1:ev:manage:${eventId}"`);
 }
 
 function emptyPage() {
@@ -508,17 +511,20 @@ test("new events announce text-only in the parent channel and put signup control
     const poller = new Poller(client, api, settings, 60_000, directory);
     await poller.pollNow();
 
-    // The announcement pings, names the event and links to the website signup; the thread card
-    // keeps the roster with the website link, and neither carries Join/Leave.
+    // The announcement pings, names the event and carries its own Join (never the card's id, so
+    // the poller cannot mistake it for the card), Leave and the website link; the thread card
+    // carries the roster with Join, Change build, Leave and Manage.
     assert.equal(parentSends.length, 1);
     assert.match(textOf(parentSends[0]), /Castle Fight/);
     assert.match(textOf(parentSends[0]), /<@&111111111111111111>/);
     assert.deepEqual((parentSends[0]?.allowedMentions as { roles: string[] }).roles, ["111111111111111111"]);
     assert.equal(hasJoinButton(parentSends[0], 41), false);
+    assert.match(JSON.stringify(parentSends[0]), /"v1:ev:signup:41"/);
+    assert.match(JSON.stringify(parentSends[0]), /"v1:ev:leave:41"/);
     assert.match(JSON.stringify(parentSends[0]), /\/events\/41"/);
 
     assert.equal(threadSends.length, 1);
-    assert.equal(isWebsiteSignupCard(threadSends[0], 41), true);
+    assert.equal(isSignupCard(threadSends[0], 41), true);
     assert.deepEqual((threadSends[0]?.allowedMentions as { roles: string[] }).roles, [], "the card does not ping again");
 
     const saved = JSON.parse(
@@ -1098,8 +1104,8 @@ test("poller rewrites the event signup card when the website roster changes", as
 
     assert.equal(edits.length, 1);
     // The card groups the roster by the build each member was assigned, and keeps its buttons.
-    assert.match(textOf(edits[0]), /\*\*Holy Healer\*\* 1\/1 · Moved/);
-    assert.equal(isWebsiteSignupCard(edits[0], 41), true);
+    assert.match(textOf(edits[0]), /\*\*Holy Healer\*\* `1\/1` · Moved/);
+    assert.equal(isSignupCard(edits[0], 41), true);
     assert.equal(announcementEdits.length, 1, "content-only updated_at changes refresh the forum/channel announcement");
     assert.match(textOf(announcementEdits[0]), /Castle Fight/);
     assert.equal(thread.name, "Event: Castle Fight", "a message thread keeps its `Event:` name");
@@ -2439,7 +2445,7 @@ test("battle announcements do not skip a higher id that is sorted onto a later p
     assert.equal(report.content, undefined);
     const text = JSON.stringify(report);
     assert.match(text, / · Battaglia/);
-    assert.match(text, /Dettaglio sul sito/);
+    assert.match(text, /📊 Dettaglio/);
     assert.match(text, /\/battles\/2"/);
     assert.match(text, /"custom_id":"v1:battle:scout:2"/);
     const saved = JSON.parse(
@@ -2614,7 +2620,7 @@ test("forum delivery opens the post with the signup card and retries a failed ca
     assert.equal(creates, 1);
     assert.equal(cardAttempts, 0);
     assert.match(created[0]!.name, /^Forum event · /);
-    assert.equal(isWebsiteSignupCard(created[0]!.message, 99), true);
+    assert.equal(isSignupCard(created[0]!.message, 99), true);
     assert.deepEqual((created[0]!.message as { allowedMentions: { roles: string[] } }).allowedMentions.roles, ["111111111111111111"]);
 
     // A post that already exists (an earlier attempt, or one opened before the migration) is
@@ -2623,7 +2629,7 @@ test("forum delivery opens the post with the signup card and retries a failed ca
     assert.equal(await post(), true);
     assert.equal(creates, 1);
     assert.equal(cardAttempts, 2);
-    assert.ok(cardPayloads.every((payload) => isWebsiteSignupCard(payload, 99)));
+    assert.ok(cardPayloads.every((payload) => isSignupCard(payload, 99)));
     assert.equal((cardPayloads[1] as { content: unknown }).content, null, "the old text is cleared");
     const saved = JSON.parse(
       readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),
@@ -3395,7 +3401,7 @@ test("an applications open/close change updates the panel in place and announces
     const [edit] = panelMessage.edits as Array<Record<string, unknown>>;
     assert.equal(edit.content, null, "a legacy embed panel becomes the new card");
     assert.deepEqual(edit.embeds, []);
-    assert.match(JSON.stringify(edit), /Applications 🟢/);
+    assert.match(JSON.stringify(edit), /🟢 Applications open/);
     assert.equal(status.sent.length, 1);
     const announcement = status.sent[0] as { allowedMentions: { parse: string[] } };
     assert.match(JSON.stringify(announcement), /@everyone[\s\S]*Applications open/);
@@ -3448,7 +3454,7 @@ test("a drawn giveaway gets its card updated in place and one winner message", a
     const edit = cardMessage.edits[0] as Record<string, unknown>;
     assert.equal(edit.content, null);
     assert.deepEqual(edit.embeds, []);
-    assert.match(JSON.stringify(edit), /"disabled":true/, "Join and Withdraw are disabled");
+    assert.doesNotMatch(JSON.stringify(edit), /giveaway:(join|leave)/, "a drawn card drops Join and Withdraw");
     assert.equal(giveaways.sent.length, 1, "the winner is announced once");
     const winner = giveaways.sent[0] as { allowedMentions: { users: string[] } };
     assert.match(JSON.stringify(winner), /<@222222222222222222> wins/);

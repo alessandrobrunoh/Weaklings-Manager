@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Giveaway\n<@&600000000000000009>\n### 🎁 Set T8 da ZvZ\nPer chi c’era a tutte le ZvZ di novembre."
+          "content": "-# ⚔ Iron Wolves · Giveaway\n<@&600000000000000009>\n## 🎁 Set T8 da ZvZ\n### 🕒 Estrazione <t:1796587200:F>\n⏳ <t:1796587200:R> · 👥 **4** partecipanti\n-# Per chi c’era a tutte le ZvZ di novembre."
         },
         {
           "type": 14,
@@ -16,7 +16,12 @@
         },
         {
           "type": 10,
-          "content": "Estrazione <t:1796587200:F> · <t:1796587200:R>\n**4** partecipanti\n\n**Premi**\n• Elder’s Bag — T8 · Eccellente · ×1\n• 2.000.000 di argento, accreditato in banca di gilda\n• 3 richieste di regear"
+          "content": "**Premi**\n🎒 Elder’s Bag — T8 · Eccellente ×1\n💰 2.000.000 silver in banca\n🛡️ 3 richieste di regear"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -24,15 +29,12 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Partecipa",
-              "custom_id": "v1:giveaway:join:12",
-              "emoji": {
-                "name": "🎉"
-              }
+              "label": "🎉 Partecipa",
+              "custom_id": "v1:giveaway:join:12"
             },
             {
               "type": 2,
-              "style": 2,
+              "style": 4,
               "label": "Ritirati",
               "custom_id": "v1:giveaway:leave:12"
             },
@@ -46,7 +48,7 @@
         },
         {
           "type": 10,
-          "content": "-# Organizza Officer · id del giveaway 12"
+          "content": "-# Organizza Officer · giveaway #12"
         }
       ]
     }

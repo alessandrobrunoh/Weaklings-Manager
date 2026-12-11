@@ -7,11 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Loot split #118 · Lost\n### No event\nTotal **48,300,000** · guild fee 15% · market tax 6%\nTo share **38,591,700** · 2 participants\nLoot in **Wolf Den** · tab **Loot** (Martlock)"
+          "content": "-# ⚔ Iron Wolves · Loot split #118 · ❌ Lost\n## 🧾 No event\n### 💰 Total **48,300,000**\n👥 **2** · 🏝️ Wolf Den · Loot (Martlock)"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 10,
-          "content": "**Participants**\n<@222222222222222222> **nyx**"
+          "content": "**👥 Participants**\n<@222222222222222222> **nyx**"
         },
         {
           "type": 1,
@@ -19,7 +24,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open on the website",
+              "label": "Website",
               "url": "https://guild.example/splits/118"
             }
           ]

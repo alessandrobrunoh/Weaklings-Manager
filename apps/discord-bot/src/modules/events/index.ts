@@ -12,8 +12,6 @@ import {
   str,
   type AutocompleteCtx,
   type BaseCtx,
-  type CommandCtx,
-  type CommandEntrySpec,
   type OwnerAnswer,
 } from '../../framework/index.js';
 import type { UiMessage } from '../../ui/index.js';
@@ -27,7 +25,6 @@ import {
   leave,
   listComps,
   massTime,
-  matchBuild,
   participate,
   participationGuilds,
   removeParticipant,
@@ -59,8 +56,8 @@ import {
 import {
   FIELDS,
   FILL_VALUE,
+  MANAGE_ACTIONS,
   battlesFormView,
-  buildMatchView,
   buildSelectView,
   createFormView,
   createdView,
@@ -69,7 +66,6 @@ import {
   flashReadyView,
   guildSelectView,
   joinedView,
-  siteSignupView,
   linkedView,
   listView,
   manageView,
@@ -80,6 +76,8 @@ import {
   rosterView,
   whenErrorView,
   wrongStatusView,
+  type ListEntry,
+  type ManageAction,
 } from './view.js';
 
 /** How long the author of a flash mass may call it off before the role is pinged. */
@@ -103,11 +101,6 @@ async function authority(api: BaseCtx['api'], id: number | null | undefined): Pr
 }
 
 /** Organizer or `events.manage`, as the backend decides it (`management-authority`). */
-const MANAGE = ownerOr(
-  'events.manage',
-  async ({ api, options }) => authority(api, options?.getInteger('id')),
-  { ownerHint: ['events.create'] },
-);
 const MANAGE_EVENT = ownerOr<{ event: number }>(
   'events.manage',
   async ({ api, params }) => authority(api, params.event),
@@ -116,8 +109,8 @@ const MANAGE_EVENT = ownerOr<{ event: number }>(
 
 // ── Shared steps ────────────────────────────────────────────────────────────
 
-function publicContext(kit: BaseCtx['uiPublic'] | BaseCtx['ui'], timezone = DEFAULT_TIMEZONE): PostContext {
-  return { kit, timezone, ids: EVENT_IDS };
+function publicContext(ctx: BaseCtx, kit: BaseCtx['uiPublic'] | BaseCtx['ui'], timezone = DEFAULT_TIMEZONE): PostContext {
+  return { kit, timezone, ids: EVENT_IDS, guildId: ctx.guildId };
 }
 
 /** Starts the poller's re-render without making the member wait for it. */
@@ -131,6 +124,17 @@ function open(event: EventView): boolean {
   return event.status === 'scheduled' || event.status === 'live';
 }
 
+function closed(ctx: BaseCtx): UiMessage {
+  return note(ctx.ui, 'info', 'events.signup.closedTitle', {}, 'events.signup.closedBody');
+}
+
+/** A link to the event's thread, unless the member is already in it. */
+function threadUrl(ctx: BaseCtx, eventId: number): string | null {
+  const thread = eventsRuntime().threadFor(ctx.guildId, eventId);
+  if (!thread || ctx.channel?.id === thread) return null;
+  return `https://discord.com/channels/${ctx.guildId}/${thread}`;
+}
+
 type GuildChoice = { kind: 'fixed' } | { kind: 'none' } | { kind: 'one'; id: string } | { kind: 'choice'; guilds: ParticipationGuild[] };
 
 /** Which guild an alliance signup counts for; a guild server needs no choice. */
@@ -142,59 +146,57 @@ async function guildChoice(ctx: BaseCtx, eventId: number): Promise<GuildChoice> 
   return { kind: 'choice', guilds };
 }
 
-async function finishJoin(
-  ctx: BaseCtx,
-  event: EventDetail,
-  build: { build_id: number; name: string } | null,
-  guild: string,
-): Promise<UiMessage> {
-  // A role/build select still open from before the website-only signup must not sign up either.
-  if (!isFlash(event)) return siteSignupView(ctx.ui, event, 'join');
+type PickedBuild = { build_id: number; name: string; role: BuildRole | null };
+
+async function finishJoin(ctx: BaseCtx, event: EventDetail, build: PickedBuild | null, guild: string): Promise<UiMessage> {
   await participate(ctx.api, event.id, build?.build_id ?? null, guild, isFlash(event));
   await eventsRuntime()
     .addToThread(ctx.guildId, event.id, ctx.user.id)
     .catch((error: unknown) => console.warn(`[Events] Could not add ${ctx.user.id} to the thread of #${event.id}:`, error));
   refreshSoon(ctx);
-  return joinedView(ctx.ui, event, build?.name ?? null);
-}
-
-/**
- * Join (button, `/event join`, `/join`): a flash mass signs up at once; an organized event or call
- * to arms is signed up for on the website only, so the member gets the link.
- */
-async function startJoin(ctx: BaseCtx, eventId: number, buildQuery: string | null): Promise<UiMessage> {
-  const event = await getEvent(ctx.api, eventId);
-  if (!isFlash(event)) return siteSignupView(ctx.ui, event, 'join');
-  if (!open(event)) return note(ctx.ui, 'info', 'events.signup.closedTitle', {}, 'events.signup.closedBody');
-  const choice = await guildChoice(ctx, eventId);
-  if (choice.kind === 'none') return note(ctx.ui, 'warning', 'events.signup.noGuildTitle', {}, 'events.signup.noGuildBody');
-  const guild = choice.kind === 'one' ? choice.id : '';
-  const askGuild = (build: number): UiMessage =>
-    guildSelectView(ctx.ui, { guilds: choice.kind === 'choice' ? choice.guilds : [], customId: evGuild.encode({ event: eventId, build }) });
-
-  if (isFlash(event)) {
-    return choice.kind === 'choice' ? askGuild(PENDING_FLASH) : finishJoin(ctx, event, null, guild);
-  }
-  const options = await signupOptions(ctx.api, eventId);
-  const builds = selectableBuilds(options.builds);
-  if (buildQuery) {
-    const match = matchBuild(builds, buildQuery);
-    if (match.kind === 'none') return buildMatchView(ctx.ui, buildQuery, 'none', builds.map((b) => b.name));
-    if (match.kind === 'ambiguous') return buildMatchView(ctx.ui, buildQuery, 'ambiguous', match.matches.map((b) => b.name));
-    return choice.kind === 'choice' ? askGuild(match.build.build_id) : finishJoin(ctx, event, match.build, guild);
-  }
-  if (choice.kind === 'choice') return askGuild(PENDING_ROLE_MENU);
-  return roleSelectView(ctx.ui, {
+  return joinedView(ctx.ui, {
     event,
-    builds,
-    again: options.is_already_registered,
-    customId: evRole.encode({ event: eventId, guild }),
+    build: build ? { name: build.name, role: build.role } : null,
+    ids: EVENT_IDS,
+    threadUrl: threadUrl(ctx, event.id),
   });
 }
 
+async function roleStep(ctx: BaseCtx, event: EventDetail, guild: string): Promise<UiMessage> {
+  const options = await signupOptions(ctx.api, event.id);
+  return roleSelectView(ctx.ui, {
+    event,
+    builds: selectableBuilds(options.builds),
+    again: options.is_already_registered,
+    customId: evRole.encode({ event: event.id, guild }),
+  });
+}
+
+/**
+ * Join and Change build (card, announcement, reminder, list): a flash mass signs up at once; an
+ * organized event or call to arms asks the role, then the build. An alliance event first asks
+ * which guild the member counts for.
+ */
+async function startJoin(ctx: BaseCtx, eventId: number): Promise<UiMessage> {
+  const event = await getEvent(ctx.api, eventId);
+  if (!open(event)) return closed(ctx);
+  const choice = await guildChoice(ctx, eventId);
+  if (choice.kind === 'none') return note(ctx.ui, 'warning', 'events.signup.noGuildTitle', {}, 'events.signup.noGuildBody');
+  const guild = choice.kind === 'one' ? choice.id : '';
+  if (choice.kind === 'choice') {
+    return guildSelectView(ctx.ui, {
+      event,
+      guilds: choice.guilds,
+      customId: evGuild.encode({ event: eventId, build: isFlash(event) ? PENDING_FLASH : PENDING_ROLE_MENU }),
+    });
+  }
+  if (isFlash(event)) return finishJoin(ctx, event, null, guild);
+  return roleStep(ctx, event, guild);
+}
+
+/** Leave: always offered; someone not on the roster gets a short private notice. */
 async function doLeave(ctx: BaseCtx, eventId: number): Promise<UiMessage> {
   const event = await getEvent(ctx.api, eventId);
-  if (!isFlash(event)) return siteSignupView(ctx.ui, event, 'leave');
   const title = ctx.ui.plain(event.title, 200);
   if (!(event.participants ?? []).some((p) => p.discord_id === ctx.user.id)) {
     return note(ctx.ui, 'info', 'events.signup.notSignedTitle', { title }, 'events.signup.notSignedBody');
@@ -202,22 +204,6 @@ async function doLeave(ctx: BaseCtx, eventId: number): Promise<UiMessage> {
   await leave(ctx.api, eventId);
   refreshSoon(ctx);
   return note(ctx.ui, 'success', 'events.signup.leftTitle', { title });
-}
-
-/** The event a member command acts on: the `id` option, else the thread it was typed in. */
-function eventFrom(ctx: CommandCtx): number | null {
-  const id = ctx.options?.getInteger('id');
-  if (id) return id;
-  if (!ctx.channel) return null;
-  return eventsRuntime().eventForThread(ctx.guildId, ctx.channel.id);
-}
-
-function whichEvent(ctx: BaseCtx): UiMessage {
-  return note(ctx.ui, 'info', 'events.thread.whichTitle', {}, 'events.thread.whichBody');
-}
-
-function threadOnly(ctx: BaseCtx): UiMessage {
-  return note(ctx.ui, 'info', 'events.thread.wrongPlaceTitle', {}, 'events.thread.wrongPlaceBody');
 }
 
 const TRANSITION_STATUS: Partial<Record<Transition, readonly string[]>> = {
@@ -257,7 +243,7 @@ async function runTransition(ctx: BaseCtx, eventId: number, action: Transition):
       return note(ctx.ui, 'success', 'events.done.archivedTitle', { title }, 'events.done.archivedBody');
     case 'remind': {
       const fallback = ctx.channel?.isThread ? ctx.channel.id : null;
-      const posted = await runtime.postInThread(ctx.guildId, eventId, reminderPost(publicContext(ctx.uiPublic), updated, false), fallback);
+      const posted = await runtime.postInThread(ctx.guildId, eventId, reminderPost(publicContext(ctx, ctx.uiPublic), updated, false), fallback);
       return posted
         ? note(ctx.ui, 'success', 'events.done.remindedTitle', { title }, 'events.done.remindedBody')
         : note(ctx.ui, 'warning', 'events.done.remindedTitle', { title }, 'events.done.remindedNoThread');
@@ -287,40 +273,111 @@ async function openBattlesForm(ctx: BaseCtx, eventId: number): Promise<UiMessage
   await ctx.showModal(battlesFormView(ctx.ui, { customId: evBattlesForm.encode({ event: eventId }), current }));
 }
 
-async function saveBattles(ctx: BaseCtx, eventId: number, ids: readonly string[], merge: boolean): Promise<UiMessage> {
+async function saveBattles(ctx: BaseCtx, eventId: number, ids: readonly string[]): Promise<UiMessage> {
   const event = await getEvent(ctx.api, eventId);
   if (event.is_link) return linkedView(ctx.ui, event);
-  const current = (event.battles ?? []).map((b) => b.albionbb_battle_id);
-  const next = merge ? [...new Set([...current, ...ids])] : [...ids];
-  const saved = await replaceBattles(ctx.api, eventId, next);
-  const count = saved?.battles?.length ?? next.length;
+  const saved = await replaceBattles(ctx.api, eventId, ids);
+  const count = saved?.battles?.length ?? ids.length;
   return ctx.ui.notice('success', {
     title: ctx.t('events.done.battlesTitle', { title: ctx.ui.plain(event.title, 200) }),
     body: ctx.t.plural('events.final.battles', count),
   });
 }
 
-async function removeMember(ctx: BaseCtx, eventId: number, userId: number, label: string): Promise<UiMessage> {
+/** The names of the participants picked in a removal select, for the prompt and the answer. */
+function pickedNames(ctx: BaseCtx & { values: readonly string[] }, event: EventDetail): string {
+  return ctx.values
+    .map((value) => event.participants?.find((p) => p.user_id === Number(value))?.username ?? value)
+    .map((name) => ctx.ui.plain(name, 40))
+    .join(', ');
+}
+
+/** A member picked in Discord's member picker: their username, or `null` when not a member here. */
+async function pickedMember(ctx: BaseCtx, discordId: string): Promise<{ id: string; username: string } | null> {
+  try {
+    const found = await ctx.guild?.members.fetch(discordId);
+    if (!found || found.user.bot) return null;
+    return { id: discordId, username: found.user.username };
+  } catch {
+    return null;
+  }
+}
+
+async function addPicked(ctx: BaseCtx & { values: readonly string[] }, eventId: number): Promise<UiMessage> {
   const event = await getEvent(ctx.api, eventId);
   if (event.is_link) return linkedView(ctx.ui, event);
-  await removeParticipant(ctx.api, eventId, userId);
-  refreshSoon(ctx);
-  return note(ctx.ui, 'success', 'events.done.removedTitle', { user: label, title: ctx.ui.plain(event.title, 200) });
+  const onRoster = new Set((event.participants ?? []).flatMap((p) => (p.discord_id ? [p.discord_id] : [])));
+  const added: string[] = [];
+  const already: string[] = [];
+  const skipped: string[] = [];
+  for (const discordId of ctx.values) {
+    const label = ctx.ui.mention.user(discordId);
+    if (onRoster.has(discordId)) {
+      already.push(label);
+      continue;
+    }
+    const target = await pickedMember(ctx, discordId);
+    const userId = target ? await resolveInternalUserId(ctx.api, target, true) : null;
+    if (userId === null) {
+      skipped.push(label);
+      continue;
+    }
+    await addParticipant(ctx.api, eventId, userId, null);
+    await eventsRuntime().addToThread(ctx.guildId, eventId, discordId).catch(() => undefined);
+    added.push(label);
+  }
+  if (added.length > 0) refreshSoon(ctx);
+  const lines = [
+    added.length > 0 ? ctx.t('events.done.added', { users: added.join(', ') }) : ctx.t('events.done.nobodyAdded'),
+    ...(already.length > 0 ? [ctx.t('events.done.alreadyIn', { users: already.join(', ') })] : []),
+    ...(skipped.length > 0 ? [ctx.t('events.done.notMembers', { users: skipped.join(', ') })] : []),
+  ];
+  return ctx.ui.notice(added.length > 0 ? 'success' : 'warning', {
+    title: ctx.t('events.done.addedTitle', { title: ctx.ui.plain(event.title, 200) }),
+    body: lines.join('\n'),
+  });
 }
 
 async function eventCardView(ctx: BaseCtx, eventId: number): Promise<UiMessage> {
   const event = await getEvent(ctx.api, eventId);
-  return eventCard(publicContext(ctx.ui), event);
+  return eventCard(publicContext(ctx, ctx.ui), event);
 }
 
 async function listPage(ctx: BaseCtx, page: number): Promise<UiMessage> {
   const result = await upcomingEvents(ctx.api, Math.max(1, page));
+  // The list feed has no participants: the five details give the signup counts.
+  const [details, timezone] = await Promise.all([
+    Promise.all(result.items.map((event) => getEvent(ctx.api, event.id).catch(() => null))),
+    eventSettings(ctx).then((s) => s.timezone).catch(() => DEFAULT_TIMEZONE),
+  ]);
+  const entries: ListEntry[] = result.items.map((event, index) => {
+    const detail = details[index];
+    return detail ? { event, filled: detail.participants?.length ?? 0, capacity: detail.active_comp_capacity } : { event };
+  });
   return listView(ctx.ui, {
-    events: result.items,
+    entries,
     page: result.page,
     pages: result.pages,
-    pageId: (p) => evPage.encode({ page: Math.max(1, p) }),
-    openId: (event) => evView.encode({ event }),
+    ids: EVENT_IDS,
+    timezone,
+    pageId: (p) => evPage.encode({ page: p }),
+    calendarId: (await ctx.can(CALENDAR)) ? evCalendar.encode({}) : null,
+  });
+}
+
+async function refreshCalendars(ctx: BaseCtx): Promise<UiMessage> {
+  const result = await eventsRuntime().refreshCalendars(ctx.guildId, ctx.user.id);
+  if (!result) return note(ctx.ui, 'info', 'events.calendarFlow.offlineTitle', {}, 'events.calendarFlow.offlineBody');
+  if (result.configuredChannels === 0) {
+    return note(ctx.ui, 'warning', 'events.calendarFlow.noChannelTitle', {}, 'events.calendarFlow.noChannelBody');
+  }
+  if (result.failedChannels.length > 0) {
+    const channels = result.failedChannels.map((f) => `${ctx.ui.mention.channel(f.channelId)} (${f.reason})`).join('; ');
+    return note(ctx.ui, 'warning', 'events.calendarFlow.failedTitle', { channels }, 'events.calendarFlow.failedBody');
+  }
+  return ctx.ui.notice('success', {
+    title: ctx.t('events.calendarFlow.doneTitle'),
+    body: ctx.t.plural('events.calendarFlow.doneBody', result.updatedChannels.length, { events: result.eventCount }),
   });
 }
 
@@ -368,6 +425,7 @@ function legacyPage(customId: string): { page: number } | undefined {
 
 const EVENT = { event: int() };
 
+/** Join on the signup card (the poller finds the card in its thread by this id). */
 export const evJoin = defineComponent({
   id: 'ev:join',
   module: 'events',
@@ -376,7 +434,29 @@ export const evJoin = defineComponent({
   access: MEMBER,
   ackMode: 'reply',
   legacy: legacyEventId('event:join'),
-  run: (ctx, { event }) => startJoin(ctx, event, null),
+  run: (ctx, { event }) => startJoin(ctx, event),
+});
+
+/** Join on the announcement, the reminder and the start notice. */
+export const evSignup = defineComponent({
+  id: 'ev:signup',
+  module: 'events',
+  kind: 'button',
+  params: EVENT,
+  access: MEMBER,
+  ackMode: 'reply',
+  run: (ctx, { event }) => startJoin(ctx, event),
+});
+
+/** Change build: the role and build steps again, for someone already on the roster. */
+export const evChange = defineComponent({
+  id: 'ev:change',
+  module: 'events',
+  kind: 'button',
+  params: EVENT,
+  access: MEMBER,
+  ackMode: 'reply',
+  run: (ctx, { event }) => startJoin(ctx, event),
 });
 
 export const evLeave = defineComponent({
@@ -400,6 +480,7 @@ export const evRoster = defineComponent({
   run: async (ctx, { event }) => rosterView(ctx.ui, await getEvent(ctx.api, event)),
 });
 
+/** "Open" on lists posted before the redesign: the card, privately. */
 export const evView = defineComponent({
   id: 'ev:view',
   module: 'events',
@@ -408,6 +489,17 @@ export const evView = defineComponent({
   access: MEMBER,
   ackMode: 'reply',
   run: (ctx, { event }) => eventCardView(ctx, event),
+});
+
+/** "Open an event…" on the list and the calendar: the card, privately. */
+export const evOpen = defineComponent({
+  id: 'ev:open',
+  module: 'events',
+  kind: 'select',
+  params: {},
+  access: MEMBER,
+  ackMode: 'reply',
+  run: (ctx) => eventCardView(ctx, Number(ctx.values[0])),
 });
 
 export const evPage = defineComponent({
@@ -432,13 +524,34 @@ export const evRole = defineComponent({
   legacy: legacySignupStep('role'),
   run: async (ctx, { event: eventId, guild }) => {
     const event = await getEvent(ctx.api, eventId);
-    if (!open(event)) return note(ctx.ui, 'info', 'events.signup.closedTitle', {}, 'events.signup.closedBody');
+    if (!open(event)) return closed(ctx);
     const role = ctx.values[0];
     if (role === FILL_VALUE) return finishJoin(ctx, event, null, guild);
     const options = await signupOptions(ctx.api, eventId);
     const builds = selectableBuilds(options.builds).filter((b) => b.role === (role as BuildRole));
     if (builds.length === 0) return note(ctx.ui, 'warning', 'events.signup.noBuildTitle', {}, 'events.signup.noBuildBody');
-    return buildSelectView(ctx.ui, { event, builds, customId: evBuild.encode({ event: eventId, guild }) });
+    return buildSelectView(ctx.ui, {
+      event,
+      role: role as BuildRole,
+      builds,
+      customId: evBuild.encode({ event: eventId, guild }),
+      backId: evRoleBack.encode({ event: eventId, guild }),
+    });
+  },
+});
+
+/** "◀ Change role" on the build step: back to step 1. */
+export const evRoleBack = defineComponent({
+  id: 'ev:role-back',
+  module: 'events',
+  kind: 'button',
+  params: { event: int(), guild: str() },
+  access: MEMBER,
+  ackMode: 'update',
+  run: async (ctx, { event: eventId, guild }) => {
+    const event = await getEvent(ctx.api, eventId);
+    if (!open(event)) return closed(ctx);
+    return roleStep(ctx, event, guild);
   },
 });
 
@@ -452,17 +565,17 @@ export const evBuild = defineComponent({
   legacy: legacySignupStep('build'),
   run: async (ctx, { event: eventId, guild }) => {
     const event = await getEvent(ctx.api, eventId);
-    if (!open(event)) return note(ctx.ui, 'info', 'events.signup.closedTitle', {}, 'events.signup.closedBody');
+    if (!open(event)) return closed(ctx);
     const buildId = Number(ctx.values[0]);
     const options = await signupOptions(ctx.api, eventId);
     const build = options.builds.find((b) => b.build_id === buildId);
-    return finishJoin(ctx, event, { build_id: buildId, name: build?.name ?? String(buildId) }, guild);
+    return finishJoin(ctx, event, { build_id: buildId, name: build?.name ?? String(buildId), role: build?.role ?? null }, guild);
   },
 });
 
 /**
  * Guild step of an alliance signup. `build` is what waits for it: a flash mass (-1), the role
- * menu (0), or the build already picked (`/join build:`).
+ * menu (0), or a build picked on a menu posted before the redesign.
  */
 export const evGuild = defineComponent({
   id: 'ev:guild',
@@ -475,23 +588,18 @@ export const evGuild = defineComponent({
   run: async (ctx, { event: eventId, build }) => {
     const guild = ctx.values[0] ?? '';
     const event = await getEvent(ctx.api, eventId);
-    if (!open(event)) return note(ctx.ui, 'info', 'events.signup.closedTitle', {}, 'events.signup.closedBody');
+    if (!open(event)) return closed(ctx);
     if (build === PENDING_FLASH || isFlash(event)) return finishJoin(ctx, event, null, guild);
-    const options = await signupOptions(ctx.api, eventId);
     if (build > 0) {
+      const options = await signupOptions(ctx.api, eventId);
       const picked = options.builds.find((b) => b.build_id === build);
-      return finishJoin(ctx, event, { build_id: build, name: picked?.name ?? String(build) }, guild);
+      return finishJoin(ctx, event, { build_id: build, name: picked?.name ?? String(build), role: picked?.role ?? null }, guild);
     }
-    return roleSelectView(ctx.ui, {
-      event,
-      builds: selectableBuilds(options.builds),
-      again: options.is_already_registered,
-      customId: evRole.encode({ event: eventId, guild }),
-    });
+    return roleStep(ctx, event, guild);
   },
 });
 
-/** "⋯ Manage" on the card: a private menu of what this member may do now. */
+/** "⋯ Manage" on the card: a private panel of what this member may do now. */
 export const evManage = defineComponent({
   id: 'ev:manage',
   module: 'events',
@@ -504,17 +612,45 @@ export const evManage = defineComponent({
     if (event.is_link) return linkedView(ctx.ui, event);
     const e = { event: eventId };
     return manageView(ctx.ui, event, {
-      edit: evEdit.encode(e),
-      remind: evRemind.encode(e),
-      start: evStart.encode(e),
-      stop: evStop.encode(e),
-      participants: evParticipants.encode(e),
+      action: evAction.encode(e),
+      add: evAdd.encode(e),
+      remove: evRemove.encode(e),
       battles: evBattles.encode(e),
       cancel: evCancel.encode(e),
-      uncancel: evUncancel.encode(e),
       archive: evArchive.encode(e),
+      calendar: (await ctx.can(CALENDAR)) ? evCalendar.encode({}) : null,
     });
   },
+});
+
+/**
+ * The action select of the Manage panel: Edit opens the form, the others run at once. Cancel and
+ * archive are buttons beside it, so their confirmation stays the framework's.
+ */
+export const evAction = defineComponent({
+  id: 'ev:action',
+  module: 'events',
+  kind: 'select',
+  params: EVENT,
+  access: MANAGE_EVENT,
+  ackMode: 'modal',
+  run: async (ctx, { event }) => {
+    const action = ctx.values[0] as ManageAction;
+    if (!MANAGE_ACTIONS.includes(action)) return undefined;
+    if (action === 'edit') return openEditForm(ctx, event);
+    return runTransition(ctx, event, action);
+  },
+});
+
+/** Discord's member picker in the Manage panel: adds the picked members as Fill. */
+export const evAdd = defineComponent({
+  id: 'ev:add',
+  module: 'events',
+  kind: 'select',
+  params: EVENT,
+  access: MANAGE_EVENT,
+  ackMode: 'reply',
+  run: (ctx, { event }) => addPicked(ctx, event),
 });
 
 function transitionButton(id: string, action: Transition, legacyPrefix?: string) {
@@ -530,8 +666,9 @@ function transitionButton(id: string, action: Transition, legacyPrefix?: string)
   });
 }
 
-/** Ping: on the flash card, in the Manage menu, and the legacy `event:ping:{id}` button. */
+/** Ping: on the flash card, and the legacy `event:ping:{id}` button. */
 export const evRemind = transitionButton('ev:remind', 'remind', 'event:ping');
+/** Start, Stop and Restore of Manage menus opened before the redesign. */
 export const evStart = transitionButton('ev:start', 'start');
 export const evStop = transitionButton('ev:stop', 'stop');
 export const evUncancel = transitionButton('ev:uncancel', 'uncancel');
@@ -558,6 +695,7 @@ export const evArchive = defineComponent({
   run: (ctx, { event }) => runTransition(ctx, event, 'archive'),
 });
 
+/** Edit of Manage menus opened before the redesign. */
 export const evEdit = defineComponent({
   id: 'ev:edit',
   module: 'events',
@@ -603,6 +741,7 @@ export const evEditForm = defineComponent({
   },
 });
 
+/** Participants of Manage menus opened before the redesign: the removal select. */
 export const evParticipants = defineComponent({
   id: 'ev:participants',
   module: 'events',
@@ -617,6 +756,7 @@ export const evParticipants = defineComponent({
   },
 });
 
+/** Removes the picked participants (one or several), after a confirmation. */
 export const evRemove = defineComponent({
   id: 'ev:remove',
   module: 'events',
@@ -627,20 +767,20 @@ export const evRemove = defineComponent({
   confirm: {
     render: async (ctx, { event: eventId }) => {
       const event = await getEvent(ctx.api, eventId);
-      const userId = Number(ctx.values[0]);
-      const name = event.participants?.find((p) => p.user_id === userId)?.username ?? String(userId);
       return {
-        title: ctx.t('events.confirm.removeTitle', { user: ctx.ui.plain(name, 60), title: ctx.ui.plain(event.title, 150) }),
+        title: ctx.t('events.confirm.removeTitle', { users: pickedNames(ctx, event), title: ctx.ui.plain(event.title, 150) }),
         body: ctx.t('events.confirm.removeBody'),
         confirmLabel: ctx.t('events.confirm.removeButton'),
       };
     },
   },
   run: async (ctx, { event: eventId }) => {
-    const userId = Number(ctx.values[0]);
     const event = await getEvent(ctx.api, eventId);
-    const name = event.participants?.find((p) => p.user_id === userId)?.username ?? String(userId);
-    return removeMember(ctx, eventId, userId, ctx.ui.plain(name, 60));
+    if (event.is_link) return linkedView(ctx.ui, event);
+    const names = pickedNames(ctx, event);
+    for (const value of ctx.values) await removeParticipant(ctx.api, eventId, Number(value));
+    refreshSoon(ctx);
+    return note(ctx.ui, 'success', 'events.done.removedTitle', { users: names, title: ctx.ui.plain(event.title, 200) });
   },
 });
 
@@ -661,7 +801,18 @@ export const evBattlesForm = defineComponent({
   params: EVENT,
   access: MANAGE_EVENT,
   ackMode: 'reply',
-  run: (ctx, { event }) => saveBattles(ctx, event, battleIdsIn(ctx.fields?.getTextInputValue(FIELDS.battles) ?? ''), false),
+  run: (ctx, { event }) => saveBattles(ctx, event, battleIdsIn(ctx.fields?.getTextInputValue(FIELDS.battles) ?? '')),
+});
+
+/** "Refresh calendars" (list and Manage panel), for members with `events.edit`. */
+export const evCalendar = defineComponent({
+  id: 'ev:calendar',
+  module: 'events',
+  kind: 'button',
+  params: {},
+  access: CALENDAR,
+  ackMode: 'reply',
+  run: (ctx) => refreshCalendars(ctx),
 });
 
 export const evCreateForm = defineComponent({
@@ -754,10 +905,13 @@ export const flashUndo = defineComponent({
 /** The custom ids public cards carry; the poller renders cards with them. */
 export const EVENT_IDS: EventIds = {
   join: (event) => evJoin.encode({ event }),
+  signup: (event) => evSignup.encode({ event }),
+  change: (event) => evChange.encode({ event }),
   leave: (event) => evLeave.encode({ event }),
   roster: (event) => evRoster.encode({ event }),
   manage: (event) => evManage.encode({ event }),
   remind: (event) => evRemind.encode({ event }),
+  open: () => evOpen.encode({}),
 };
 
 // ── Commands ────────────────────────────────────────────────────────────────
@@ -771,82 +925,20 @@ async function autocompleteEvents(ctx: AutocompleteCtx) {
   }));
 }
 
-type Builder = Parameters<NonNullable<CommandEntrySpec['options']>>[0];
-
-const idOption = (required: boolean) => (b: Builder) =>
-  b.addIntegerOption((o) => describe(o.setName('id').setRequired(required).setMinValue(1).setAutocomplete(true), 'events.options.id'));
-
-function required(ctx: CommandCtx): number {
-  return ctx.options!.getInteger('id', true);
-}
-
-/** A management subcommand on `/event`: organizer or `events.manage`, the event id required. */
-function manageEntry(
-  description: CommandEntrySpec['description'],
-  run: (ctx: CommandCtx, eventId: number) => Promise<UiMessage | void>,
-  extra: Partial<CommandEntrySpec> = {},
-): CommandEntrySpec {
-  return {
-    description,
-    access: MANAGE,
-    options: idOption(true),
-    autocomplete: autocompleteEvents,
-    run: (ctx) => run(ctx, required(ctx)),
-    ...extra,
-  };
-}
-
 export const eventCommand = defineCommand({
   name: 'event',
   module: 'events',
   description: 'events.command.description',
-  groups: { participant: 'events.participant.description', battles: 'events.battles.description' },
   subcommands: {
-    list: {
-      description: 'events.list.description',
-      access: MEMBER,
-      options: (b) => b.addIntegerOption((o) => describe(o.setName('page').setMinValue(1), 'events.options.page')),
-      run: (ctx) => listPage(ctx, ctx.options!.getInteger('page') ?? 1),
-    },
     view: {
       description: 'events.view.description',
       access: MEMBER,
-      options: idOption(false),
-      autocomplete: autocompleteEvents,
-      run: async (ctx) => {
-        const id = eventFrom(ctx);
-        return id ? eventCardView(ctx, id) : whichEvent(ctx);
-      },
-    },
-    roster: {
-      description: 'events.roster.description',
-      access: MEMBER,
-      options: idOption(false),
-      autocomplete: autocompleteEvents,
-      run: async (ctx) => {
-        const id = eventFrom(ctx);
-        return id ? rosterView(ctx.ui, await getEvent(ctx.api, id)) : whichEvent(ctx);
-      },
-    },
-    join: {
-      description: 'events.join.description',
-      access: MEMBER,
       options: (b) =>
-        idOption(false)(b).addStringOption((o) => describe(o.setName('build').setMaxLength(100), 'events.options.build')),
+        b.addIntegerOption((o) => describe(o.setName('event').setMinValue(1).setAutocomplete(true), 'events.options.event')),
       autocomplete: autocompleteEvents,
       run: async (ctx) => {
-        const id = eventFrom(ctx);
-        return id ? startJoin(ctx, id, ctx.options!.getString('build')) : whichEvent(ctx);
-      },
-    },
-    leave: {
-      description: 'events.leave.description',
-      access: MEMBER,
-      options: idOption(false),
-      autocomplete: autocompleteEvents,
-      run: async (ctx) => {
-        const id = eventFrom(ctx);
-        return id ? doLeave(ctx, id) : whichEvent(ctx);
+        const id = ctx.options!.getInteger('event');
+        return id ? eventCardView(ctx, id) : listPage(ctx, 1);
       },
     },
     vod: {
@@ -899,106 +991,6 @@ export const eventCommand = defineCommand({
         );
       },
     },
-    edit: manageEntry('events.edit.description', (ctx, id) => openEditForm(ctx, id), { ack: 'modal' }),
-    cancel: manageEntry('events.cancel.description', (ctx, id) => runTransition(ctx, id, 'cancel'), {
-      confirm: { render: (ctx) => confirmCopy(ctx, required(ctx), 'cancel') },
-    }),
-    uncancel: manageEntry('events.uncancel.description', (ctx, id) => runTransition(ctx, id, 'uncancel')),
-    start: manageEntry('events.start.description', (ctx, id) => runTransition(ctx, id, 'start')),
-    stop: manageEntry('events.stop.description', (ctx, id) => runTransition(ctx, id, 'stop')),
-    archive: manageEntry('events.archive.description', (ctx, id) => runTransition(ctx, id, 'archive'), {
-      confirm: { render: (ctx) => confirmCopy(ctx, required(ctx), 'archive') },
-    }),
-    remind: manageEntry('events.remind.description', (ctx, id) => runTransition(ctx, id, 'remind')),
-    'participant add': manageEntry(
-      'events.participant.add.description',
-      async (ctx, eventId) => {
-        const options = ctx.options!;
-        const target = options.getUser('user', true);
-        const event = await getEvent(ctx.api, eventId);
-        if (event.is_link) return linkedView(ctx.ui, event);
-        const query = options.getString('build');
-        let build: { build_id: number; name: string } | null = null;
-        if (query && !isFlash(event)) {
-          const builds = event.comp_builds ?? [];
-          const match = matchBuild(builds, query);
-          if (match.kind === 'none') return buildMatchView(ctx.ui, query, 'none', builds.map((b) => b.name));
-          if (match.kind === 'ambiguous') return buildMatchView(ctx.ui, query, 'ambiguous', match.matches.map((b) => b.name));
-          build = match.build;
-        }
-        const label = ctx.ui.mention.user(target.id);
-        const userId = await resolveInternalUserId(ctx.api, target, options.getMember('user') !== null && !target.bot);
-        if (userId === null) return note(ctx.ui, 'warning', 'events.done.notMemberTitle', { user: label }, 'events.done.notMemberBody');
-        await addParticipant(ctx.api, eventId, userId, build?.build_id ?? null);
-        await eventsRuntime().addToThread(ctx.guildId, eventId, target.id).catch(() => undefined);
-        refreshSoon(ctx);
-        return note(ctx.ui, 'success', 'events.done.addedTitle', { user: label, title: ctx.ui.plain(event.title, 200) });
-      },
-      {
-        options: (b) =>
-          idOption(true)(b)
-            .addUserOption((o) => describe(o.setName('user').setRequired(true), 'events.options.user'))
-            .addStringOption((o) => describe(o.setName('build').setMaxLength(100), 'events.options.build')),
-      },
-    ),
-    'participant remove': manageEntry(
-      'events.participant.remove.description',
-      async (ctx, eventId) => {
-        const target = ctx.options!.getUser('user', true);
-        const event = await getEvent(ctx.api, eventId);
-        const label = ctx.ui.mention.user(target.id);
-        const participant = event.participants?.find((p) => p.discord_id === target.id);
-        if (!participant) {
-          return note(ctx.ui, 'info', 'events.done.notParticipantTitle', { user: label, title: ctx.ui.plain(event.title, 200) });
-        }
-        return removeMember(ctx, eventId, participant.user_id, label);
-      },
-      {
-        options: (b) => idOption(true)(b).addUserOption((o) => describe(o.setName('user').setRequired(true), 'events.options.user')),
-        confirm: {
-          render: async (ctx) => {
-            const event = await getEvent(ctx.api, required(ctx));
-            const target = ctx.options!.getUser('user', true);
-            return {
-              title: ctx.t('events.confirm.removeTitle', { user: target.username, title: ctx.ui.plain(event.title, 150) }),
-              body: ctx.t('events.confirm.removeBody'),
-              confirmLabel: ctx.t('events.confirm.removeButton'),
-            };
-          },
-        },
-      },
-    ),
-    'battles link': manageEntry(
-      'events.battles.link.description',
-      async (ctx, eventId) => {
-        const ids = battleIdsIn(ctx.options!.getString('battles', true));
-        if (ids.length === 0) return note(ctx.ui, 'warning', 'events.done.noBattleIdsTitle', {}, 'events.done.noBattleIdsBody');
-        return saveBattles(ctx, eventId, ids, true);
-      },
-      {
-        options: (b) =>
-          idOption(true)(b).addStringOption((o) => describe(o.setName('battles').setRequired(true).setMaxLength(1000), 'events.options.battles')),
-      },
-    ),
-    'calendar-refresh': {
-      description: 'events.calendarRefresh.description',
-      access: CALENDAR,
-      run: async (ctx) => {
-        const result = await eventsRuntime().refreshCalendars(ctx.guildId, ctx.user.id);
-        if (!result) return note(ctx.ui, 'info', 'events.calendarFlow.offlineTitle', {}, 'events.calendarFlow.offlineBody');
-        if (result.configuredChannels === 0) {
-          return note(ctx.ui, 'warning', 'events.calendarFlow.noChannelTitle', {}, 'events.calendarFlow.noChannelBody');
-        }
-        if (result.failedChannels.length > 0) {
-          const channels = result.failedChannels.map((f) => `${ctx.ui.mention.channel(f.channelId)} (${f.reason})`).join('; ');
-          return note(ctx.ui, 'warning', 'events.calendarFlow.failedTitle', { channels }, 'events.calendarFlow.failedBody');
-        }
-        return ctx.ui.notice('success', {
-          title: ctx.t('events.calendarFlow.doneTitle'),
-          body: ctx.t.plural('events.calendarFlow.doneBody', result.updatedChannels.length, { events: result.eventCount }),
-        });
-      },
-    },
   },
 });
 
@@ -1030,44 +1022,25 @@ export const flashMenu = defineMessageMenu({
   },
 });
 
-/** `/join` typed inside an event thread. */
-export const joinCommand = defineCommand({
-  name: 'join',
-  module: 'events',
-  description: 'events.threadJoin.description',
-  access: MEMBER,
-  options: (b) => b.addStringOption((o) => describe(o.setName('build').setMaxLength(100), 'events.options.build')),
-  run: async (ctx) => {
-    const id = ctx.channel ? eventsRuntime().eventForThread(ctx.guildId, ctx.channel.id) : null;
-    return id ? startJoin(ctx, id, ctx.options!.getString('build')) : threadOnly(ctx);
-  },
-});
-
-/** `/leave` typed inside an event thread. */
-export const leaveCommand = defineCommand({
-  name: 'leave',
-  module: 'events',
-  description: 'events.threadLeave.description',
-  access: MEMBER,
-  run: async (ctx) => {
-    const id = ctx.channel ? eventsRuntime().eventForThread(ctx.guildId, ctx.channel.id) : null;
-    return id ? doLeave(ctx, id) : threadOnly(ctx);
-  },
-});
-
 export const eventsModule = defineModule({
   key: 'events',
-  commands: [eventCommand, flashCommand, flashMenu, joinCommand, leaveCommand],
+  commands: [eventCommand, flashCommand, flashMenu],
   components: [
     evJoin,
+    evSignup,
+    evChange,
     evLeave,
     evRoster,
     evView,
+    evOpen,
     evPage,
     evRole,
+    evRoleBack,
     evBuild,
     evGuild,
     evManage,
+    evAction,
+    evAdd,
     evRemind,
     evStart,
     evStop,
@@ -1080,6 +1053,7 @@ export const eventsModule = defineModule({
     evRemove,
     evBattles,
     evBattlesForm,
+    evCalendar,
     evCreateForm,
     flashForm,
     flashUndo,

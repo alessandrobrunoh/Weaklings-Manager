@@ -5,6 +5,7 @@ import {
   TextInputStyle,
   type APIActionRowComponent,
   type APIButtonComponent,
+  type APIChannelSelectComponent,
   type APIComponentInContainer,
   type APIComponentInMessageActionRow,
   type APIContainerComponent,
@@ -12,6 +13,7 @@ import {
   type APIMediaGalleryComponent,
   type APIMessageTopLevelComponent,
   type APIModalInteractionResponseCallbackData,
+  type APIRoleSelectComponent,
   type APISectionComponent,
   type APISelectMenuOption,
   type APISeparatorComponent,
@@ -19,6 +21,9 @@ import {
   type APITextDisplayComponent,
   type APITextInputComponent,
   type APIThumbnailComponent,
+  type APIUserSelectComponent,
+  ChannelType,
+  SelectMenuDefaultValueType,
 } from 'discord.js';
 
 /**
@@ -192,6 +197,60 @@ export function stringSelect(input: SelectInput): APIStringSelectComponent {
     ...(input.maxValues !== undefined ? { max_values: input.maxValues } : {}),
     ...(input.disabled ? { disabled: true } : {}),
     ...(input.required !== undefined ? { required: input.required } : {}),
+  };
+}
+
+export interface EntitySelectInput {
+  customId: string;
+  placeholder: string;
+  minValues?: number;
+  maxValues?: number;
+  disabled?: boolean;
+  /** Ids shown as already picked. */
+  defaults?: readonly string[];
+}
+
+function entityBase(input: EntitySelectInput) {
+  return {
+    custom_id: checkCustomId(input.customId),
+    placeholder: cut(input.placeholder, LIMITS.placeholder),
+    ...(input.minValues !== undefined ? { min_values: input.minValues } : {}),
+    ...(input.maxValues !== undefined ? { max_values: input.maxValues } : {}),
+    ...(input.disabled ? { disabled: true } : {}),
+  };
+}
+
+/** Discord's own member picker; `ctx.values` holds the picked user ids. */
+export function userSelect(input: EntitySelectInput): APIUserSelectComponent {
+  return {
+    type: ComponentType.UserSelect,
+    ...entityBase(input),
+    ...(input.defaults?.length
+      ? { default_values: input.defaults.map((id) => ({ id, type: SelectMenuDefaultValueType.User as const })) }
+      : {}),
+  };
+}
+
+/** Discord's own role picker; `ctx.values` holds the picked role ids. */
+export function roleSelect(input: EntitySelectInput): APIRoleSelectComponent {
+  return {
+    type: ComponentType.RoleSelect,
+    ...entityBase(input),
+    ...(input.defaults?.length
+      ? { default_values: input.defaults.map((id) => ({ id, type: SelectMenuDefaultValueType.Role as const })) }
+      : {}),
+  };
+}
+
+/** Discord's own channel picker, text channels unless `types` says otherwise. */
+export function channelSelect(input: EntitySelectInput & { types?: readonly ChannelType[] }): APIChannelSelectComponent {
+  return {
+    type: ComponentType.ChannelSelect,
+    ...entityBase(input),
+    channel_types: [...(input.types ?? [ChannelType.GuildText])],
+    ...(input.defaults?.length
+      ? { default_values: input.defaults.map((id) => ({ id, type: SelectMenuDefaultValueType.Channel as const })) }
+      : {}),
   };
 }
 

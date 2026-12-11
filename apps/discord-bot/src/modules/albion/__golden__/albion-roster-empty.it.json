@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### Nessuno trovato\nNessun membro della gilda corrisponde alla ricerca."
+          "content": "-# ⚔ Roster\n### 🔎 Nessuno trovato\nNessun membro della gilda corrisponde alla ricerca."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🔁 Nuova ricerca",
+              "custom_id": "v1:albion:roster-search"
+            }
+          ]
         }
       ]
     }

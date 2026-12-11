@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Candidatura #8\nScegli l’esito: il candidato lo legge nel thread, poi il thread viene archiviato.\n-# Inviata <t:1796148000:R>"
+          "content": "-# ⚔ Candidatura #8\n### ⚖️ Decidi l’esito\nIl candidato lo legge nel thread, poi il thread si archivia.\n-# Inviata <t:1796148000:R>"
         },
         {
           "type": 1,
@@ -15,19 +15,19 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Accetta",
+              "label": "✅ Accetta",
               "custom_id": "v1:application:accept:8:0"
             },
             {
               "type": 2,
               "style": 1,
-              "label": "Accetta in prova",
+              "label": "🟡 In prova",
               "custom_id": "v1:application:accept:8:1"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Rifiuta",
+              "label": "✖ Rifiuta",
               "custom_id": "v1:application:decline:8"
             }
           ]

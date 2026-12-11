@@ -7,16 +7,32 @@
       "components": [
         {
           "type": 10,
-          "content": "### kael · <t:1793577600:d> – <t:1796169600:d>\nFights **4** · won **3**, lost **1** · win rate **75%**\nKills **30** · deaths **4** · K/D **7.5** · kill fame **9.1 M**\nEvents signed **6** · fill rate **86%** · silver lost **1,500,000** · win streak **2**"
+          "content": "-# ⚔ Iron Wolves · Intel\n## 📊 kael\n### 🕒 <t:1793577600:d> – <t:1796169600:d>\n⚔️ Fights **4** · 🏆 **3** · 💀 **1** · **75%**\n-# ⚠️ No character linked: fights are not counted"
         },
         {
-          "type": 14,
-          "divider": true,
-          "spacing": 1
-        },
-        {
-          "type": 10,
-          "content": "**Recent fights**\nNo fights in this period."
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:intel:period:41",
+              "placeholder": "Period…",
+              "options": [
+                {
+                  "label": "7 days",
+                  "value": "7"
+                },
+                {
+                  "label": "30 days",
+                  "value": "30",
+                  "default": true
+                },
+                {
+                  "label": "90 days",
+                  "value": "90"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": 1,
@@ -24,14 +40,10 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open the profile",
+              "label": "Profile",
               "url": "https://guild.example/intel/players/41"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# No Albion character linked: fights cannot be counted for this member."
         }
       ]
     }

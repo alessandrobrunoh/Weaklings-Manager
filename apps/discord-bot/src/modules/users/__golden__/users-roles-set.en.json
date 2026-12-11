@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Roles of <@222222222222222222>\nNow: **Staff** (staff, automatic), **Member**\nPick the roles to assign."
+          "content": "-# ⚔ Member · Roles\n### 🎭 Roles of <@222222222222222222>\n🔒 **Staff** · automatic"
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 3,
               "custom_id": "v1:member:roles-pick:41:222222222222222222:set",
-              "placeholder": "Roles",
+              "placeholder": "Roles…",
               "options": [
                 {
                   "label": "Officer",
@@ -25,7 +25,7 @@
                 {
                   "label": "Bank",
                   "value": "bank",
-                  "description": "No Discord role linked"
+                  "description": "No linked Discord role"
                 },
                 {
                   "label": "Member",
@@ -41,7 +41,7 @@
         },
         {
           "type": 10,
-          "content": "-# Changing a site role also changes the linked Discord role."
+          "content": "-# Also changes the linked Discord role."
         }
       ]
     }

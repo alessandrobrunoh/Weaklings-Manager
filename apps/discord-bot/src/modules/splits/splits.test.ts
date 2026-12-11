@@ -1,20 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Interaction } from 'discord.js';
+import type { AutocompleteCtx } from '../../framework/index.js';
 import { translator } from '../../copy/index.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
 import { fakeButton, fakeCommand, fakeModal, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { testRouter } from '../../testing/harness.js';
 import { createKit } from '../../ui/kit.js';
-import { buffNote, cityName, namesLine } from './forum.js';
+import type { SplitDetail } from './api.js';
+import { buffNote, cityName, forumIds, namesLine, splitForumPost } from './forum.js';
 import { equalShare } from './money.js';
-import { splitCreateForm, splitOpen, splitParticipants, splitStatus } from './index.js';
+import {
+  pickedSplitId,
+  splitAdd,
+  splitCommand,
+  splitCreateForm,
+  splitFilter,
+  splitMembersPage,
+  splitNew,
+  splitOpen,
+  splitParticipants,
+  splitRemove,
+  splitRoster,
+  splitShow,
+  splitStatus,
+  splitStatusPick,
+  splitWeightForm,
+  splitWeightPick,
+} from './index.js';
 
 type Fake = Interaction & FakeRecord;
 
 const EPHEMERAL = 1 << 6;
 const AUTHOR = 7; // the fake member's user id
 const FOXY = '222222222222222222';
+const NYX = '222222222222222229';
 
 const textOf = (payload: unknown): string => JSON.stringify(payload);
 const flagsOf = (payload: unknown): number => (payload as { flags?: number }).flags ?? 0;
@@ -60,105 +80,129 @@ function splitApi(extra: Record<string, unknown> = {}): FakeActorApi {
     .on('POST', 'api/splits/{id}/not-completed', split({ ...extra, status: 'not_completed' }));
 }
 
-// ── Owner-or ────────────────────────────────────────────────────────────────
+const viewSplit = (options: Record<string, string> = { split: '118' }) => fakeCommand({ name: 'split', sub: 'view', options }) as Fake;
 
-test('/split view: the author sees the status buttons without splits.edit', async () => {
+// ── Detail ──────────────────────────────────────────────────────────────────
+
+test('/split view split: the author gets the status select and the participant picker without splits.edit', async () => {
   const { router } = testRouter({ api: splitApi({ created_by_id: AUTHOR }), caps: { permissions: ['splits.view'] } });
-  const interaction = fakeCommand({ name: 'split', sub: 'view', options: { id: 118 } }) as Fake;
+  const interaction = viewSplit();
   await router.dispatch(interaction);
   const text = textOf(interaction.of('editReply')[0]);
-  assert.match(text, /v1:split:status:118:completed/);
-  assert.match(text, /v1:split:status:118:lost/);
+  assert.match(text, new RegExp(splitStatusPick.encode({ id: 118 })));
+  assert.match(text, /"value":"completed"/);
+  assert.match(text, /"value":"lost"/);
+  assert.match(text, new RegExp(splitAdd.encode({ id: 118, view: 'detail' })));
+  assert.match(text, /"type":5/, 'Discord user picker');
   assert.match(text, new RegExp(splitParticipants.encode({ id: 118 })));
-  assert.match(text, /Total \*\*48,300,000\*\* · guild fee 15% · market tax 6%/);
+  assert.match(text, /💰 Total \*\*48,300,000\*\* · 👥 \*\*2\*\*/);
   // (48.3m − 6% market tax) − 15% guild fee, between two.
-  assert.match(text, /Each \*\*19,295,850\*\* · 2 participants/);
+  assert.match(text, /### 💰 Each \*\*19,295,850\*\*/);
+  assert.match(text, /guild fee 15% · market tax 6%/);
 });
 
-test('/split view: someone else sees no status buttons, splits.edit does', async () => {
+test('/split view: a typed #118 opens the same detail', async () => {
+  const { router, api } = testRouter({ api: splitApi(), caps: { permissions: ['splits.view'] } });
+  const interaction = viewSplit({ split: '#118' });
+  await router.dispatch(interaction);
+  assert.deepEqual(api.calls.map((c) => c.path), ['api/splits/118']);
+  assert.match(textOf(interaction.of('editReply')[0]), /🧾 ZvZ Wednesday/);
+});
+
+test('/split view: someone else sees no controls, splits.edit does', async () => {
   const viewer = testRouter({ api: splitApi(), caps: { permissions: ['splits.view'] } });
-  const plain = fakeCommand({ name: 'split', sub: 'view', options: { id: 118 } }) as Fake;
+  const plain = viewSplit();
   await viewer.router.dispatch(plain);
-  assert.doesNotMatch(textOf(plain.of('editReply')[0]), /v1:split:status/);
+  assert.doesNotMatch(textOf(plain.of('editReply')[0]), /v1:split:status-pick|v1:split:add/);
 
   const editor = testRouter({ api: splitApi(), caps: { permissions: ['splits.view', 'splits.edit'] } });
-  const officer = fakeCommand({ name: 'split', sub: 'view', options: { id: 118 } }) as Fake;
+  const officer = viewSplit();
   await editor.router.dispatch(officer);
-  assert.match(textOf(officer.of('editReply')[0]), /v1:split:status:118:completed/);
+  assert.match(textOf(officer.of('editReply')[0]), /v1:split:status-pick:118/);
 });
 
-test('a closed split offers no status buttons, even to its author', async () => {
+test('a closed split offers no status select and no picker, even to its author', async () => {
   const { router } = testRouter({ api: splitApi({ created_by_id: AUTHOR, status: 'completed' }), caps: { permissions: ['splits.view'] } });
-  const interaction = fakeCommand({ name: 'split', sub: 'view', options: { id: 118 } }) as Fake;
+  const interaction = viewSplit();
   await router.dispatch(interaction);
-  assert.doesNotMatch(textOf(interaction.of('editReply')[0]), /v1:split:status/);
+  assert.doesNotMatch(textOf(interaction.of('editReply')[0]), /v1:split:status-pick|v1:split:add/);
 });
 
-test('/split status: neither author nor splits.edit is refused after reading only the author', async () => {
+// ── Status ──────────────────────────────────────────────────────────────────
+
+test('the status select: neither author nor splits.edit is refused after reading only the author', async () => {
   const api = splitApi();
   const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.create'] } });
-  const interaction = fakeCommand({ name: 'split', sub: 'status', options: { id: 118, status: 'completed' } }) as Fake;
-  await router.dispatch(interaction);
+  const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['completed']) as Fake;
+  await router.dispatch(pick);
   assert.deepEqual(api.calls.map((c) => [c.method, c.path]), [['GET', 'api/splits/118']]);
-  const reply = interaction.of('reply')[0];
+  const reply = pick.of('reply')[0];
   assert.ok(flagsOf(reply) & EPHEMERAL);
   assert.match(textOf(reply), /You can't change this split/);
   assert.match(textOf(reply), /splits\.edit/);
   assert.match(textOf(reply), /kaelthar/, 'names the author');
 });
 
-test('/split status: the author confirms, then the split is completed', async () => {
+test('the status select: the author confirms, then the split is completed', async () => {
   const api = splitApi({ created_by_id: AUTHOR });
   const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
-  const interaction = fakeCommand({ name: 'split', sub: 'status', options: { id: 118, status: 'completed' } }) as Fake;
-  await router.dispatch(interaction);
+  const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['completed']) as Fake;
+  await router.dispatch(pick);
   assert.equal(api.writes().length, 0, 'nothing before the confirmation');
-  const prompt = interaction.of('reply')[0];
+  const prompt = pick.of('reply')[0];
   assert.match(textOf(prompt), /Mark split #118 as completed\?/);
   assert.match(textOf(prompt), /credited their share/);
 
   const click = fakeButton(confirmIdOf(prompt)) as Fake;
   await router.dispatch(click);
   assert.deepEqual(api.writes().map((c) => c.path), ['api/splits/118/complete']);
-  assert.match(textOf(click.of('editReply')[0]), /Loot split #118: Completed/);
+  assert.match(textOf(click.of('editReply')[0]), /✅ Split #118 completed/);
 });
 
-test('splits.edit closes someone else\'s split', async () => {
+test('splits.edit closes someone else\'s split from the select', async () => {
   const api = splitApi();
   const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
-  const interaction = fakeCommand({ name: 'split', sub: 'status', options: { id: 118, status: 'not_completed' } }) as Fake;
-  await router.dispatch(interaction);
-  await router.dispatch(fakeButton(confirmIdOf(interaction.of('reply')[0])) as Fake);
+  const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['not_completed']) as Fake;
+  await router.dispatch(pick);
+  await router.dispatch(fakeButton(confirmIdOf(pick.of('reply')[0])) as Fake);
   assert.deepEqual(api.writes().map((c) => c.path), ['api/splits/118/not-completed']);
 });
 
-test('the status button checks the author again for whoever clicks it', async () => {
-  const api = splitApi();
-  const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
-  const click = fakeButton(splitStatus.encode({ id: 118, status: 'lost' })) as Fake;
-  await router.dispatch(click);
-  assert.equal(api.writes().length, 0);
-  assert.deepEqual(click.responses.map((r) => r.kind), ['reply']);
-  assert.match(textOf(click.of('reply')[0]), /🔒/);
-});
-
-test('the author marks the split lost from the button, after confirming', async () => {
+test('picking the current status changes nothing', async () => {
   const api = splitApi({ created_by_id: AUTHOR });
   const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
-  const click = fakeButton(splitStatus.encode({ id: 118, status: 'lost' })) as Fake;
+  const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['current']) as Fake;
+  await router.dispatch(pick);
+  assert.match(textOf(pick.of('reply')[0]), /Split #118 keeps its status/);
+  const click = fakeButton(confirmIdOf(pick.of('reply')[0])) as Fake;
   await router.dispatch(click);
-  assert.match(textOf(click.of('reply')[0]), /Mark split #118 as lost\?/);
-  const confirm = fakeButton(confirmIdOf(click.of('reply')[0])) as Fake;
-  await router.dispatch(confirm);
+  assert.equal(api.writes().length, 0);
+  assert.match(textOf(click.of('editReply')[0]), /🧾 ZvZ Wednesday/);
+});
+
+test('the status buttons of older detail cards still check the author and confirm', async () => {
+  const denied = splitApi();
+  const viewer = testRouter({ api: denied, caps: { permissions: ['splits.view'] } });
+  const click = fakeButton(splitStatus.encode({ id: 118, status: 'lost' })) as Fake;
+  await viewer.router.dispatch(click);
+  assert.equal(denied.writes().length, 0);
+  assert.match(textOf(click.of('reply')[0]), /🔒/);
+
+  const api = splitApi({ created_by_id: AUTHOR });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
+  const own = fakeButton(splitStatus.encode({ id: 118, status: 'lost' })) as Fake;
+  await router.dispatch(own);
+  assert.match(textOf(own.of('reply')[0]), /Mark split #118 as lost\?/);
+  await router.dispatch(fakeButton(confirmIdOf(own.of('reply')[0])) as Fake);
   assert.deepEqual(api.writes().map((c) => c.path), ['api/splits/118/lost']);
 });
 
 test('a split that is already closed is not sent to the backend again', async () => {
   const api = splitApi({ created_by_id: AUTHOR, status: 'lost' });
   const { router } = testRouter({ api, caps: { permissions: [] } });
-  const interaction = fakeCommand({ name: 'split', sub: 'status', options: { id: 118, status: 'completed' } }) as Fake;
-  await router.dispatch(interaction);
-  const click = fakeButton(confirmIdOf(interaction.of('reply')[0])) as Fake;
+  const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['completed']) as Fake;
+  await router.dispatch(pick);
+  const click = fakeButton(confirmIdOf(pick.of('reply')[0])) as Fake;
   await router.dispatch(click);
   assert.equal(api.writes().length, 0);
   assert.match(textOf(click.of('editReply')[0]), /Split #118 is already closed/);
@@ -166,89 +210,238 @@ test('a split that is already closed is not sent to the backend again', async ()
 
 // ── Participants ────────────────────────────────────────────────────────────
 
-test('/split participant: the author adds a member with a weight, or removes them', async () => {
+test('the participant picker adds new members at weight 1, skips those already in, and redraws in place', async () => {
   const api = splitApi({ created_by_id: AUTHOR })
-    .on('POST', 'api/members/ensure', { user_id: 41, created: false, active: true })
-    .on('POST', 'api/splits/{id}/participants', split({ created_by_id: AUTHOR }))
-    .on('DELETE', 'api/splits/{id}/participants/{user_id}', split({ created_by_id: AUTHOR, participants: [] }));
+    .on('POST', 'api/members/ensure', { user_id: 52, created: true, active: true })
+    .on('POST', 'api/splits/{id}/participants', split({
+      created_by_id: AUTHOR,
+      participants: [...split().participants, { user_id: 52, username: 'nyx', discord_id: NYX, weight: '1', share_amount: null }],
+    }));
   const { router } = testRouter({ api, caps: { permissions: [] } });
-  const add = fakeCommand({
-    name: 'split', sub: 'participant', options: { id: 118, user: { id: FOXY, username: 'foxy' }, weight: 1.5 }, members: [FOXY],
-  }) as Fake;
-  await router.dispatch(add);
-  assert.deepEqual(api.writes().map((c) => [c.method, c.path, c.body]).slice(1), [
-    ['POST', 'api/splits/118/participants', { user_id: 41, weight: '1.5' }],
+  const pick = fakeSelect(splitAdd.encode({ id: 118, view: 'detail' }), [FOXY, NYX]) as Fake;
+  await router.dispatch(pick);
+  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [
+    ['api/members/ensure', { discord_id: NYX }],
+    ['api/splits/118/participants', { user_id: 52, weight: '1' }],
   ]);
-  assert.match(textOf(add.of('editReply')[0]), new RegExp(`<@${FOXY}> added to split #118`));
-
-  const remove = fakeCommand({
-    name: 'split', sub: 'participant', options: { id: 118, user: { id: FOXY, username: 'foxy' }, action: 'remove' }, members: [FOXY],
-  }) as Fake;
-  await router.dispatch(remove);
-  assert.deepEqual(api.writes().at(-1)?.path, 'api/splits/118/participants/41');
-  assert.match(textOf(remove.of('editReply')[0]), /removed from split #118[\s\S]*0 participants/);
+  assert.deepEqual(pick.responses.map((r) => r.kind), ['deferUpdate', 'editReply']);
+  const text = textOf(pick.of('editReply')[0]);
+  assert.match(text, /🧾 ZvZ Wednesday/, 'the detail again');
+  assert.match(text, new RegExp(`✅ Added <@${NYX}> · already in: <@${FOXY}>`));
+  assert.match(text, /👥 \*\*3\*\*/);
 });
 
-test('/split participant: someone else\'s split needs splits.edit', async () => {
+test('from the participants card the picker redraws the card', async () => {
+  const api = splitApi({ created_by_id: AUTHOR })
+    .on('POST', 'api/members/ensure', { user_id: 52, created: false, active: true })
+    .on('POST', 'api/splits/{id}/participants', split({ created_by_id: AUTHOR }));
+  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const pick = fakeSelect(splitAdd.encode({ id: 118, view: 'members' }), [NYX]) as Fake;
+  await router.dispatch(pick);
+  assert.match(textOf(pick.of('editReply')[0]), /👥 Participants · 2/);
+});
+
+test('someone else\'s split needs splits.edit to change its roster', async () => {
   const api = splitApi();
-  const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
-  const interaction = fakeCommand({
-    name: 'split', sub: 'participant', options: { id: 118, user: { id: FOXY, username: 'foxy' } }, members: [FOXY],
-  }) as Fake;
-  await router.dispatch(interaction);
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.create'] } });
+  for (const interaction of [
+    fakeSelect(splitAdd.encode({ id: 118, view: 'detail' }), [NYX]),
+    fakeSelect(splitRemove.encode({ id: 118, page: 1 }), ['41']),
+    fakeSelect(splitWeightPick.encode({ id: 118 }), ['41:1']),
+    fakeButton(splitRoster.encode({ id: 118 })),
+  ] as Fake[]) {
+    await router.dispatch(interaction);
+    assert.match(textOf(interaction.of('reply')[0]), /splits\.edit/);
+  }
   assert.equal(api.writes().length, 0);
-  assert.match(textOf(interaction.of('reply')[0]), /splits\.edit/);
 });
 
-test('Participants lists weights and shares privately', async () => {
-  const api = splitApi({ participants: [{ user_id: 41, username: 'foxy', discord_id: FOXY, weight: '2', share_amount: '1540000.00' }] });
+test('the remove select takes the picked participants out and redraws the card', async () => {
+  const api = splitApi({ created_by_id: AUTHOR }).on('DELETE', 'api/splits/{id}/participants/{user_id}', null);
+  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const pick = fakeSelect(splitRemove.encode({ id: 118, page: 1 }), ['41', '99']) as Fake;
+  await router.dispatch(pick);
+  assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [
+    ['DELETE', 'api/splits/118/participants/41'],
+    ['DELETE', 'api/splits/118/participants/99'],
+  ]);
+  assert.match(textOf(pick.of('editReply')[0]), new RegExp(`✅ Removed <@${FOXY}> <@333333333333333333>`));
+});
+
+test('a weight is changed from the select and its form', async () => {
+  const api = splitApi({ created_by_id: AUTHOR }).on(
+    'POST',
+    'api/splits/{id}/participants',
+    split({ created_by_id: AUTHOR, participants: [{ user_id: 41, username: 'foxy', discord_id: FOXY, weight: '1.5', share_amount: null }] }),
+  );
+  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const pick = fakeSelect(splitWeightPick.encode({ id: 118 }), ['41:1']) as Fake;
+  await router.dispatch(pick);
+  const [form] = pick.of('showModal') as Array<{ custom_id: string }>;
+  assert.equal(form.custom_id, splitWeightForm.encode({ id: 118, user: 41 }));
+  assert.match(textOf(form), /"value":"1"/);
+
+  const bad = fakeModal(form.custom_id, { weight: 'lots' }) as Fake;
+  await router.dispatch(bad);
+  assert.equal(api.writes().length, 0);
+  assert.match(textOf(bad.of('editReply')[0]), /That weight is not valid/);
+
+  const submit = fakeModal(form.custom_id, { weight: '1,5' }) as Fake;
+  await router.dispatch(submit);
+  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [['api/splits/118/participants', { user_id: 41, weight: '1.5' }]]);
+  assert.match(textOf(submit.of('editReply')[0]), new RegExp(`<@${FOXY}> now has weight 1.5 in split #118`));
+});
+
+test('Participants lists weights, shares and buffs privately, without controls for a reader', async () => {
+  const api = splitApi({
+    participants: [
+      {
+        user_id: 41, username: 'foxy', discord_id: FOXY, weight: '2', share_amount: '1540000.00', buff_delta: '289437.75',
+        buffs: [{ name: "Caller's Cut", percent: '3' }],
+      },
+    ],
+  });
   const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
   const click = fakeButton(splitParticipants.encode({ id: 118 })) as Fake;
   await router.dispatch(click);
   assert.ok(flagsOf(click.of('deferReply')[0]) & EPHEMERAL);
-  assert.match(textOf(click.of('editReply')[0]), new RegExp(`<@${FOXY}> · weight 2 · 1,540,000`));
+  const text = textOf(click.of('editReply')[0]);
+  assert.match(text, new RegExp(`<@${FOXY}> · ⚖️ 2 · 💰 1,540,000\\\\n-# ✨ Caller's Cut \\+3% · \\+289,438`));
+  assert.doesNotMatch(text, /v1:split:add|v1:split:remove|v1:split:weight-pick/);
+});
+
+test('the participants card pages through Discord instead of the website', async () => {
+  const many = Array.from({ length: 23 }, (_, i) => ({ user_id: 100 + i, username: `m${i}`, discord_id: null, weight: '1', share_amount: null }));
+  const api = splitApi({ created_by_id: AUTHOR, participants: many });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
+  const first = fakeButton(splitParticipants.encode({ id: 118 })) as Fake;
+  await router.dispatch(first);
+  const page1 = textOf(first.of('editReply')[0]);
+  assert.match(page1, /\*\*m19\*\*/);
+  assert.doesNotMatch(page1, /\*\*m20\*\*/);
+  assert.match(page1, new RegExp(splitMembersPage.encode({ id: 118, page: 2 })));
+
+  const next = fakeButton(splitMembersPage.encode({ id: 118, page: 2 })) as Fake;
+  await router.dispatch(next);
+  assert.deepEqual(next.responses.map((r) => r.kind), ['deferUpdate', 'editReply']);
+  const page2 = textOf(next.of('editReply')[0]);
+  assert.match(page2, /\*\*m22\*\*/);
+  assert.match(page2, new RegExp(splitRemove.encode({ id: 118, page: 2 })));
+});
+
+test('"Add participants" on an empty forum post opens the roster privately for the author', async () => {
+  const api = splitApi({ created_by_id: AUTHOR, participants: [] });
+  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const click = fakeButton(splitRoster.encode({ id: 118 })) as Fake;
+  await router.dispatch(click);
+  assert.ok(flagsOf(click.of('deferReply')[0]) & EPHEMERAL);
+  assert.match(textOf(click.of('editReply')[0]), new RegExp(splitAdd.encode({ id: 118, view: 'members' })));
 });
 
 // ── List ────────────────────────────────────────────────────────────────────
 
-test('/split list pages the splits and opens one from the select', async () => {
-  const api = splitApi().on('GET', 'api/splits', {
+function listApi(): FakeActorApi {
+  return splitApi().on('GET', 'api/splits', {
     items: [split(), split({ id: 117, event_title: null, status: 'completed', net_value: '1000000.00' })],
     total_items: 12,
     total_pages: 2,
     current_page: 1,
     limit: 10,
   });
+}
+
+test('/split view without a split pages the list, filters it and opens one from the select', async () => {
+  const api = listApi();
   const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
-  const list = fakeCommand({ name: 'split', sub: 'list', options: { status: 'pending' } }) as Fake;
+  const list = viewSplit({});
   await router.dispatch(list);
-  assert.deepEqual(api.calls[0].params, { page: 1, limit: 10, status: 'pending', archived: false, sort: 'created_at', order: 'desc' });
+  assert.deepEqual(api.calls[0].params, { page: 1, limit: 10, status: undefined, archived: false, sort: 'created_at', order: 'desc' });
   const text = textOf(list.of('editReply')[0]);
-  assert.match(text, /Loot splits · 12/);
-  assert.match(text, /\*\*#117\*\* No event · Completed · 1,000,000/);
-  assert.match(text, /v1:split:page:pending:2/);
+  assert.match(text, /🧾 Loot splits · 12/);
+  assert.match(text, /`#117` \*\*No event\*\* · ✅ · 💰 1,000,000 · 👥 2/);
+  assert.match(text, /v1:split:page:all:2/);
+  assert.match(text, new RegExp(splitFilter.encode({})));
+  assert.doesNotMatch(text, /v1:split:new/, 'no "New split" without splits.create');
+
+  const filter = fakeSelect(splitFilter.encode({}), ['lost']) as Fake;
+  await router.dispatch(filter);
+  assert.deepEqual(filter.responses.map((r) => r.kind), ['deferUpdate', 'editReply']);
+  assert.equal(api.calls.at(-1)?.params?.status, 'lost');
+  assert.match(textOf(filter.of('editReply')[0]), /v1:split:page:lost:2/);
 
   const open = fakeSelect(splitOpen.encode({}), ['118']) as Fake;
   await router.dispatch(open);
-  assert.match(textOf(open.of('editReply')[0]), /Loot split #118 · ZvZ Wednesday/);
+  assert.match(textOf(open.of('editReply')[0]), /🧾 ZvZ Wednesday/);
+});
+
+test('the list offers "New split" to splits.create, which opens the form', async () => {
+  const api = listApi().on('GET', 'api/splits/islands', ISLANDS).on('GET', 'api/events', { items: [], total_items: 0, total_pages: 1, current_page: 1, limit: 24 });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.create'] } });
+  const list = viewSplit({});
+  await router.dispatch(list);
+  assert.match(textOf(list.of('editReply')[0]), new RegExp(splitNew.encode({})));
+
+  const click = fakeButton(splitNew.encode({})) as Fake;
+  await router.dispatch(click);
+  assert.equal((click.of('showModal')[0] as { custom_id: string }).custom_id, splitCreateForm.encode({}));
+});
+
+test('the split option autocompletes by id, event and the backend search', async () => {
+  const api = new FakeActorApi().on('GET', 'api/splits', (call: { params?: Record<string, unknown> }) => ({
+    items: call.params?.search
+      ? [split({ id: 90, event_title: 'Boss run' })]
+      : [split(), split({ id: 117, event_title: 'Castle' })],
+    total_items: 2, total_pages: 1, current_page: 1, limit: 25,
+  }));
+  const entry = splitCommand.entries.get('view')!;
+  const ctx = (value: string) =>
+    ({ api, caps: {} as never, t: translator('en'), locale: 'en', focused: { name: 'split', value } }) as unknown as AutocompleteCtx;
+  const castle = await entry.autocomplete!(ctx('castle'));
+  assert.deepEqual(castle.map((c) => c.value), ['117', '90']);
+  assert.equal(castle[0].name, '#117 · Castle · Pending');
+  const all = await entry.autocomplete!(ctx(''));
+  assert.deepEqual(all.map((c) => c.value), ['118', '117']);
+});
+
+test('a picked or typed split id is read, anything else opens the list', () => {
+  assert.equal(pickedSplitId('118'), 118);
+  assert.equal(pickedSplitId('#118'), 118);
+  assert.equal(pickedSplitId('ZvZ'), null);
+  assert.equal(pickedSplitId(null), null);
 });
 
 // ── Create ──────────────────────────────────────────────────────────────────
 
 const ISLANDS = [{ id: 1, name: 'Wolf Den', city: 'martlock', tabs: [{ id: 5, name: 'Loot', sort_order: 0 }] }];
 
-test('/split create opens the minimal form with the island tabs', async () => {
-  const api = new FakeActorApi().on('GET', 'api/splits/islands', ISLANDS);
+test('/split create opens the form with the island tabs and the recent events', async () => {
+  const api = new FakeActorApi()
+    .on('GET', 'api/splits/islands', ISLANDS)
+    .on('GET', 'api/events', { items: [{ id: 7, title: 'ZvZ Wednesday', start_time_utc: new Date().toISOString() }], total_items: 1, total_pages: 1, current_page: 1, limit: 24 });
   const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
   const interaction = fakeCommand({ name: 'split', sub: 'create' }) as Fake;
   await router.dispatch(interaction);
   const [form] = interaction.of('showModal');
   assert.equal((form as { custom_id: string }).custom_id, splitCreateForm.encode({}));
-  assert.match(textOf(form), /Wolf Den · Loot/);
+  const text = textOf(form);
+  assert.match(text, /Wolf Den · Loot/);
+  assert.match(text, /⚔️ ZvZ Wednesday · today/);
+  assert.match(text, /"value":"none"/);
+  const events = api.calls.find((c) => c.path === 'api/events')!;
+  assert.equal(events.params?.order, 'desc');
+});
+
+test('without access to events the form has no event field', async () => {
+  const api = new FakeActorApi().on('GET', 'api/splits/islands', ISLANDS).fail('GET', 'api/events', 403, 'permission_denied');
+  const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
+  const interaction = fakeCommand({ name: 'split', sub: 'create' }) as Fake;
+  await router.dispatch(interaction);
+  const [form] = interaction.of('showModal');
+  assert.doesNotMatch(textOf(form), /"custom_id":"event"/);
 });
 
 test('/split create without islands points to the admin page', async () => {
-  const api = new FakeActorApi().on('GET', 'api/splits/islands', []);
+  const api = new FakeActorApi().on('GET', 'api/splits/islands', []).on('GET', 'api/events', []);
   const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
   const interaction = fakeCommand({ name: 'split', sub: 'create' }) as Fake;
   await router.dispatch(interaction);
@@ -256,10 +449,10 @@ test('/split create without islands points to the admin page', async () => {
   assert.match(textOf(interaction.last()), /\/admin\/islands/);
 });
 
-test('the creation form creates the split, the author alone or the event roster', async () => {
+test('the creation form creates the split, the author alone or the picked event\'s roster', async () => {
   const api = new FakeActorApi().on('POST', 'api/splits', split({ id: 120 }));
   const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
-  const solo = fakeModal(splitCreateForm.encode({}), { tab: ['5'], value: '48m', repairs: '1,2m', event: '', note: 'Boss' }) as Fake;
+  const solo = fakeModal(splitCreateForm.encode({}), { tab: ['5'], value: '48m', repairs: '1,2m', event: ['none'], note: 'Boss' }) as Fake;
   await router.dispatch(solo);
   assert.deepEqual(api.writes()[0].body, {
     island_tab_id: 5,
@@ -270,20 +463,49 @@ test('the creation form creates the split, the author alone or the event roster'
     note: 'Boss',
     participants: [{ user_id: AUTHOR, weight: '1' }],
   });
-  assert.match(textOf(solo.of('editReply')[0]), /Split #120 created/);
+  const created = textOf(solo.of('editReply')[0]);
+  assert.match(created, /✅ Split #120 created/);
+  assert.match(created, new RegExp(splitAdd.encode({ id: 120, view: 'members' })));
+  assert.match(created, new RegExp(splitShow.encode({ id: 120 })));
 
-  const fromEvent = fakeModal(splitCreateForm.encode({}), { tab: ['5'], value: '2m', repairs: '', event: '#7', note: '' }) as Fake;
+  const fromEvent = fakeModal(splitCreateForm.encode({}), { tab: ['5'], value: '2m', repairs: '', event: ['7'], note: '' }) as Fake;
   await router.dispatch(fromEvent);
-  assert.deepEqual((api.writes()[1].body as { participants: unknown[]; event_id: number }).participants, []);
+  assert.deepEqual((api.writes()[1].body as { participants: unknown[] }).participants, []);
   assert.equal((api.writes()[1].body as { event_id: number }).event_id, 7);
 
-  const bad = fakeModal(splitCreateForm.encode({}), { tab: ['5'], value: 'lots', repairs: '', event: '', note: '' }) as Fake;
+  const bad = fakeModal(splitCreateForm.encode({}), { tab: ['5'], value: 'lots', repairs: '', note: '' }) as Fake;
   await router.dispatch(bad);
   assert.equal(api.writes().length, 2);
   assert.match(textOf(bad.of('editReply')[0]), /Some values are not valid/);
 });
 
-// ── Forum post: participants cut at a whole name ────────────────────────────
+test('"Open the split" after the creation shows the detail in place', async () => {
+  const { router } = testRouter({ api: splitApi(), caps: { permissions: ['splits.view'] } });
+  const click = fakeButton(splitShow.encode({ id: 118 })) as Fake;
+  await router.dispatch(click);
+  assert.deepEqual(click.responses.map((r) => r.kind), ['deferUpdate', 'editReply']);
+  assert.match(textOf(click.of('editReply')[0]), /🧾 ZvZ Wednesday/);
+});
+
+// ── Forum post ──────────────────────────────────────────────────────────────
+
+const ui = createKit({ brand: 'Iron Wolves', t: translator('en'), frontendUrl: 'https://guild.example' });
+
+test('the forum post buttons use the components\' own ids', () => {
+  assert.equal(forumIds.shares(118), splitParticipants.encode({ id: 118 }));
+  assert.equal(forumIds.roster(118), splitRoster.encode({ id: 118 }));
+});
+
+test('a forum post without participants offers to add some; a lost one offers no shares', () => {
+  const empty = textOf(splitForumPost(ui, split({ participants: [] }) as unknown as SplitDetail));
+  assert.match(empty, /No participants yet/);
+  assert.match(empty, new RegExp(forumIds.roster(118)));
+  assert.doesNotMatch(empty, /v1:split:participants/);
+
+  const lost = textOf(splitForumPost(ui, split({ status: 'lost' }) as unknown as SplitDetail));
+  assert.match(lost, /### 💰 Total \*\*48,300,000\*\*/);
+  assert.doesNotMatch(lost, /v1:split:/);
+});
 
 test('the participant line is cut at a whole name, ending with "and N more"', () => {
   const t = translator('en');
@@ -298,15 +520,14 @@ test('the participant line is cut at a whole name, ending with "and N more"', ()
   assert.deepEqual(namesLine(t, names.slice(0, 3), 120), { line: names.slice(0, 3).join(' '), shown: 3 });
 });
 
-test('a buff note names the buffs with their percent and the silver delta when not zero', () => {
-  const ui = createKit({ brand: 'Iron Wolves', t: translator('en'), frontendUrl: 'https://guild.example' });
+test('a buff note names the buffs with their percent and the silver they move when not zero', () => {
   const base = { username: 'foxy', weight: '1' };
   assert.equal(buffNote(ui, base), '', 'nothing on payloads older than buffs');
   assert.equal(buffNote(ui, { ...base, buffs: [], buff_delta: '0.00' }), '');
-  assert.equal(buffNote(ui, { ...base, buffs: [], buff_delta: '-7880.40' }), '−7,880 from buffs');
+  assert.equal(buffNote(ui, { ...base, buffs: [], buff_delta: '-7880.40' }), '−7,880');
   assert.equal(
-    buffNote(ui, { ...base, buffs: [{ name: "Caller's Cut", percent: '3' }, { name: 'Late *arrival*', percent: '-5' }], buff_delta: '14229.00' }),
-    "Caller's Cut +3%, Late \\*arrival\\* −5% · +14,229 from buffs",
+    buffNote(ui, { ...base, buffs: [{ name: "Caller's Cut", percent: '3' }, { name: 'Late *arrival*', percent: '-5' }], buff_delta: '14229.00' }, true),
+    "Caller's Cut +3%, Late \\*arrival\\* −5% · **+14,229**",
   );
   const many = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, percent: '1' }));
   assert.equal(buffNote(ui, { ...base, buffs: many }), 'A +1%, B +1%, C +1%, +2 more');

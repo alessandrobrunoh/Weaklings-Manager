@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Giveaway creato\n**Set T8 da ZvZ** viene estratto <t:1796587200:F>. La scheda compare in <#500000000000000020> entro un minuto.\n-# Per mettere in palio oggetti, crea il giveaway dal sito."
+          "content": "-# ⚔ Giveaway\n### ✅ Giveaway creato\n🎁 **Set T8 da ZvZ** · estrazione <t:1796587200:F>\n-# La scheda compare in <#500000000000000020> entro un minuto."
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "🎒 Aggiungi oggetti sul sito",
               "url": "https://guild.example/admin/giveaways/12"
             }
           ]

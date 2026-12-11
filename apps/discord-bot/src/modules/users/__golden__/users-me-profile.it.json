@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Profilo\n### Nyx\nPersonaggio **NyxAO** · ruolo **Officer**"
+          "content": "-# ⚔ Iron Wolves · Profilo\n## 🧑 Nyx\n### NyxAO · Officer"
         },
         {
           "type": 14,
@@ -16,7 +16,41 @@
         },
         {
           "type": 10,
-          "content": "**Banca** 12.450.000 silver · 500.000 in attesa di pagamento\n**Stagione** livello 14 · #6\n**Prossimo evento** ZvZ Wednesday <t:1796241600:R>\n**Warn attivi** nessuno"
+          "content": "💰 **12.450.000** silver · ⏳ 500.000 in attesa\n📈 Livello **14** · #6\n🗓️ ZvZ Wednesday <t:1796241600:R>\n⚠️ Nessun warn"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "💰 Banca",
+              "custom_id": "v1:bank:open"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "📈 XP",
+              "custom_id": "v1:me:xp"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🗓️ Eventi",
+              "custom_id": "v1:me:events"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🎬 VOD",
+              "custom_id": "v1:me:vod"
+            }
+          ]
         },
         {
           "type": 1,
@@ -24,26 +58,10 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Banca",
-              "url": "https://guild.example/bank"
-            },
-            {
-              "type": 2,
-              "style": 5,
-              "label": "Eventi",
-              "url": "https://guild.example/events"
-            },
-            {
-              "type": 2,
-              "style": 5,
               "label": "Profilo sul sito",
               "url": "https://guild.example/profile"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Comandi rapidi: `/bank withdraw` · `/event list` · `/me rank`"
         }
       ]
     }

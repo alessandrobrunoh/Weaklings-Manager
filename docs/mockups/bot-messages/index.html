@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messaggi del bot · oggi e proposta</title>
+<style>
+  :root {
+    --bg: #1e1f22; --chat: #313338; --box: #2b2d31; --text: #dbdee1; --muted: #949ba4; --head: #f2f3f5;
+    --link: #00a8fc; --men-bg: rgba(88, 101, 242, .3); --men: #c9cdfb;
+    --p: #5865f2; --s: #4e5058; --ok: #248046; --no: #da373c; --line: #3f4147; --gold: #c5a059;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.375 "gg sans", "Noto Sans", Inter, system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
+  nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 20px 14px; background: #2b2d31; border-right: 1px solid #111214; }
+  nav h1 { font-size: 15px; color: var(--head); margin: 0 0 4px; }
+  nav p { color: var(--muted); font-size: 12px; margin: 0 0 16px; }
+  nav a { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 4px; color: var(--muted); text-decoration: none; font-size: 14px; }
+  nav a:hover { background: #35373c; color: var(--text); }
+  nav a span { font-size: 12px; opacity: .7; }
+  main { padding: 24px 32px 80px; max-width: 1500px; }
+  .toolbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); border-bottom: 1px solid #111214; margin-bottom: 20px; }
+  .seg { display: inline-flex; background: #2b2d31; border-radius: 6px; padding: 3px; }
+  .seg button { border: 0; background: none; color: var(--muted); padding: 6px 12px; border-radius: 4px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button.on { background: #404249; color: var(--head); }
+  .toolbar input { flex: 1; max-width: 340px; background: #111214; border: 0; border-radius: 4px; color: var(--text); padding: 8px 10px; font: inherit; font-size: 14px; }
+  .toolbar .count { color: var(--muted); font-size: 13px; }
+  h2.mod { color: var(--head); font-size: 22px; margin: 40px 0 6px; padding-top: 10px; }
+  .mod-intro { color: var(--muted); margin: 0 0 14px; max-width: 900px; }
+  .cmds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: #2b2d31; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; }
+  .cmds h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .cmds code { display: inline-block; margin: 2px 4px 2px 0; }
+  .cmds .gone code { text-decoration: line-through; opacity: .55; }
+  .cmds .note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  article { background: var(--chat); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
+  article > header { display: flex; gap: 10px; align-items: baseline; padding: 10px 16px; border-bottom: 1px solid #26282c; }
+  article > header code { color: var(--head); background: none; padding: 0; font-size: 13px; }
+  article > header .note { color: var(--muted); font-size: 13px; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 3px; background: var(--p); color: white; }
+  .badge.merge { background: #4e5058; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; }
+  .col { padding: 12px 16px 16px; min-width: 0; }
+  .col + .col { border-left: 1px solid #26282c; }
+  .col .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; }
+  .col.after .lbl { color: var(--gold); }
+  body.only-after .col.before, body.only-before .col.after { display: none; }
+  body.only-after .cols, body.only-before .cols { grid-template-columns: 1fr; }
+  body.only-after .col + .col { border-left: 0; }
+  .merged { color: var(--muted); font-size: 14px; padding: 8px 0; }
+  .merged b { color: var(--text); }
+
+  /* Discord message */
+  .msg { max-width: 560px; }
+  .who { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .who b { color: var(--head); font-weight: 600; }
+  .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: #1e1f22; display: grid; place-items: center; font-size: 12px; }
+  .tag { background: var(--p); color: #fff; font-size: 10px; font-weight: 600; border-radius: 3px; padding: 0 4px; }
+  .eph { color: var(--muted); font-size: 12px; }
+  .ephnote { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .box { background: var(--box); border: 1px solid #1f2023; border-left: 4px solid var(--acc); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .txt .ln, .txt .h1, .txt .h2, .txt .h3, .txt .sub, .txt .quote { word-wrap: break-word; }
+  .h1 { font-size: 24px; font-weight: 700; color: var(--head); line-height: 1.3; }
+  .h2 { font-size: 20px; font-weight: 700; color: var(--head); line-height: 1.3; }
+  .h3 { font-size: 16px; font-weight: 700; color: var(--head); line-height: 1.4; }
+  .sub { font-size: 12.5px; color: var(--muted); }
+  .quote { border-left: 4px solid #4e5058; padding-left: 10px; }
+  .gap { height: 8px; }
+  .txt b { color: var(--head); }
+  code { background: #1e1f22; border-radius: 3px; padding: 0 3px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+  pre { background: #1e1f22; border: 1px solid #1a1b1e; border-radius: 4px; padding: 8px; margin: 2px 0; font: 12.5px/1.4 ui-monospace, Menlo, monospace; overflow: auto; }
+  a { color: var(--link); cursor: pointer; }
+  .men { background: var(--men-bg); color: var(--men); border-radius: 3px; padding: 0 2px; font-weight: 500; }
+  .ts { background: rgba(255,255,255,.06); border-radius: 3px; padding: 0 2px; }
+  .sep { height: 1px; background: var(--line); margin: 2px 0; }
+  .sep.lg { margin: 8px 0; }
+  .sep.nodiv { background: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 14px; border-radius: 8px; font-size: 14px; font-weight: 500; color: #fff; white-space: nowrap; }
+  .btn.p { background: var(--p); } .btn.s { background: var(--s); } .btn.ok { background: var(--ok); } .btn.no { background: var(--no); }
+  .btn.off { opacity: .45; }
+  .btn .ext { opacity: .7; font-size: 12px; }
+  .select { flex: 1 1 100%; background: #1e1f22; border: 1px solid #1a1b1e; border-radius: 8px; }
+  .sel-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--muted); font-size: 14px; }
+  .sel-head span:first-child { flex: 1; }
+  .multi { font-size: 10px; text-transform: uppercase; background: #3f4147; color: var(--text); border-radius: 3px; padding: 1px 5px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+  .opt { font-size: 12px; background: #2b2d31; border-radius: 4px; padding: 2px 6px; color: var(--text); }
+  .opt.on { outline: 1px solid var(--p); }
+  .section { display: flex; gap: 12px; align-items: center; }
+  .section .txt-wrap { flex: 1; min-width: 0; }
+  .gallery .banner { height: 110px; border-radius: 6px; display: grid; place-items: center; color: #e8d5a8; font-size: 13px;
+    background: linear-gradient(120deg, #3a2f1c, #6b5428 45%, #2b2d31); }
+  .thumb { width: 64px; height: 64px; border-radius: 6px; background: #3f4147; }
+  .page-break { color: var(--muted); font-size: 12px; text-align: center; margin: 8px 0; }
+  .modal { max-width: 440px; background: #313338; border: 1px solid #1f2023; border-radius: 10px; padding: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .mtitle { font-size: 18px; font-weight: 700; color: var(--head); margin-bottom: 12px; }
+  .field { margin-bottom: 12px; }
+  .flabel { font-size: 13px; font-weight: 600; color: var(--head); margin-bottom: 4px; }
+  .opt-l { color: var(--muted); font-weight: 400; }
+  .fdesc { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .input { background: #1e1f22; border-radius: 6px; padding: 9px 10px; color: #6d6f78; font-size: 14px; min-height: 38px; }
+  .input.para { min-height: 72px; }
+  .mfoot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+  .rules { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; background: var(--chat); border-radius: 8px; padding: 18px; }
+  .rules ol { margin: 0; padding-left: 20px; }
+  .rules li { margin-bottom: 8px; }
+  .rules li b { color: var(--head); }
+  .summary { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; }
+  .stat { background: #2b2d31; border-radius: 8px; padding: 10px 14px; }
+  .stat b { display: block; font-size: 22px; color: var(--head); }
+  .stat span { color: var(--muted); font-size: 12px; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } nav { display: none; } .cols, .rules, .cmds { grid-template-columns: 1fr; } .col + .col { border-left: 0; border-top: 1px solid #26282c; } }
+</style>
+<script>
+  // Builders for the proposed messages: they produce the same Components V2 shape the bot sends,
+  // so "oggi" (the goldens) and "proposta" go through one renderer.
+  const COLORS = { brand: 0xc5a059, ok: 0x23a55a, info: 0x5865f2, warn: 0xf0b232, off: 0x80848e, err: 0xf23f43 };
+  const box = (color, ...kids) => ({ type: 17, accent_color: COLORS[color] ?? color, components: kids.flat().filter(Boolean) });
+  const T = (...lines) => ({ type: 10, content: lines.filter((l) => l !== null && l !== undefined && l !== false).join('\n') });
+  const SEP = { type: 14, divider: true, spacing: 1 };
+  const b = (label, tone = 's') => ({ type: 2, style: { p: 1, s: 2, ok: 3, no: 4 }[tone], label });
+  const L = (label) => ({ type: 2, style: 5, label, url: '#' });
+  const off = (button) => ({ ...button, disabled: true });
+  const ROW = (...items) => ({ type: 1, components: items });
+  const SEL = (placeholder, options, multi = false) =>
+    ROW({ type: 3, placeholder, options: options.map((o) => (typeof o === 'string' ? { label: o } : o)), max_values: multi ? options.length : 1 });
+  const on = (label) => ({ label, default: true });
+  const USEL = (placeholder, multi = true) => ROW({ type: 5, placeholder, max_values: multi ? 25 : 1 });
+  const CSEL = (placeholder) => ROW({ type: 8, placeholder });
+  const SEC = (text, accessory) => ({ type: 9, components: [T(text)], accessory });
+  const GAL = (description) => ({ type: 12, items: [{ media: { url: '#' }, description }] });
+  const PAGES = (page, total) => ROW(page > 1 ? b('◀') : off(b('◀')), off(b(`${page} / ${total}`)), page < total ? b('▶') : off(b('▶')));
+  const pub = (...components) => ({ components });
+  const eph = (...components) => ({ flags: 64, components });
+  const MODAL = (title, ...components) => ({ custom_id: 'proposal', title, components });
+  const F = (label, placeholder = '', opts = {}) =>
+    ({ type: 18, label, description: opts.desc, component: { type: 4, style: opts.para ? 2 : 1, placeholder, required: !opts.optional } });
+  const FS = (label, options, opts = {}) =>
+    ({ type: 18, label, description: opts.desc, component: { type: 3, placeholder: opts.ph ?? label, options: options.map((o) => (typeof o === 'string' ? { label: o } : o)), required: !opts.optional } });
+  const head = (area, state) => `-# ⚔ Iron Wolves · ${area}${state ? ` · ${state}` : ''}`;
+  const mini = (area) => `-# ⚔ ${area}`;
+  // Fixtures shared with the goldens.
+  const ROLE = '<@&700000000000000001>', OFFICER = '<@100000000000000001>', REK = '<@222222222222222222>', VOICE = '<#900000000000000001>';
+  const AT = 1893528000, MASS = 1893526200, DAY = 1796244000;
+  window.AFTER = {};
+  window.COMMANDS = {};
+  const A = (id, note, message) => { window.AFTER[id] = { note, message }; };
+  A.merge = (id, into, note) => { window.AFTER[id] = { note, merge: into }; };
+  A.add = (id, module, note, message) => { window.AFTER[id] = { note, message, module, isNew: true }; };
+</script>
+<script src="before.js"></script>
+<script src="after.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav id="nav"></nav>
+  <main>
+    <div class="toolbar">
+      <div class="seg" id="view">
+        <button data-v="both" class="on">Affiancati</button>
+        <button data-v="only-after">Solo proposta</button>
+        <button data-v="only-before">Solo oggi</button>
+      </div>
+      <input id="q" placeholder="Filtra per nome o testo…" autocomplete="off">
+      <span class="count" id="count"></span>
+    </div>
+    <div id="top"></div>
+    <div id="list"></div>
+  </main>
+</div>
+<script>
+  const NAMES = { '100000000000000001': 'Officer', '222222222222222222': 'rek', '222222222222222224': 'nyx', '333333333333333333': 'foxy' };
+  const ROLES = { '700000000000000001': 'ZvZ', '600000000000000001': 'Officer', '600000000000000002': 'Member', '600000000000000009': 'Giveaway' };
+  const CHANS = { '800000000000000001': 'castle-fight', '900000000000000001': 'zvz-voce', '500000000000000010': 'esiti', '500000000000000001': 'candidature', '500000000000000020': 'giveaway' };
+  const MODULES = [
+    ['events', 'Eventi'], ['splits', 'Split del bottino'], ['bank', 'Banca'], ['regear', 'Regear'], ['users', 'Membri e /me'],
+    ['progression', 'XP e traguardi'], ['giveaways', 'Giveaway'], ['battles', 'Battaglie'], ['intel', 'Intel'], ['comps', 'Build e comp'],
+    ['albion', 'Albion'], ['applications', 'Candidature e ticket'], ['warn', 'Warn'], ['audit', 'Registro'], ['notifications', 'Notifiche'], ['help', 'Help'],
+  ];
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const hex = (n) => (n == null ? '#4e5058' : `#${n.toString(16).padStart(6, '0')}`);
+  const rtf = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
+  function ts(sec, f) {
+    const d = new Date(sec * 1000);
+    const o = { timeZone: 'Europe/Rome' };
+    switch (f) {
+      case 't': return d.toLocaleTimeString('it-IT', { ...o, hour: '2-digit', minute: '2-digit' });
+      case 'T': return d.toLocaleTimeString('it-IT', o);
+      case 'd': return d.toLocaleDateString('it-IT', { ...o, day: '2-digit', month: '2-digit', year: 'numeric' });
+      case 'D': return d.toLocaleDateString('it-IT', { ...o, day: 'numeric', month: 'long', year: 'numeric' });
+      case 'F': return d.toLocaleString('it-IT', { ...o, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      case 'R': {
+        const diff = (sec * 1000 - Date.now()) / 1000;
+        const units = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]];
+        for (const [u, s] of units) if (Math.abs(diff) >= s) return rtf.format(Math.round(diff / s), u);
+        return rtf.format(Math.round(diff), 'second');
+      }
+      default: return d.toLocaleString('it-IT', { ...o, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+  }
+  function inline(src) {
+    const tok = [];
+    const put = (h) => `\u0000${tok.push(h) - 1}\u0000`;
+    let s = src;
+    s = s.replace(/\\([*_~`\\])/g, (m, c) => put(esc(c)));
+    s = s.replace(/`([^`]+)`/g, (m, c) => put(`<code>${esc(c)}</code>`));
+    s = s.replace(/<t:(\d+)(?::([tTdDfFR]))?>/g, (m, n, f) => put(`<span class="ts">${esc(ts(+n, f || 'f'))}</span>`));
+    s = s.replace(/<@&(\d+)>/g, (m, id) => put(`<span class="men">@${esc(ROLES[id] || 'ruolo')}</span>`));
+    s = s.replace(/<@!?(\d+)>/g, (m, id) => put(`<span class="men">@${esc(NAMES[id] || 'utente')}</span>`));
+    s = s.replace(/<#(\d+)>/g, (m, id) => put(`<span class="men">#${esc(CHANS[id] || 'canale')}</span>`));
+    s = s.replace(/@(everyone|here)\b/g, (m) => put(`<span class="men">${m}</span>`));
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t) => put(`<a>${inline(t)}</a>`));
+    s = s.replace(/<(https?:[^>]+)>/g, (m, u) => put(`<a>${esc(u)}</a>`));
+    s = esc(s)
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/__(.+?)__/g, '<u>$1</u>')
+      .replace(/\*(.+?)\*/g, '<i>$1</i>')
+      .replace(/~~(.+?)~~/g, '<s>$1</s>');
+    return s.replace(/\u0000(\d+)\u0000/g, (m, i) => tok[+i]);
+  }
+  function md(text) {
+    const lines = text.split('\n');
+    let out = '';
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (l.startsWith('```')) {
+        const buf = [];
+        for (i++; i < lines.length && !lines[i].startsWith('```'); i++) buf.push(lines[i]);
+        out += `<pre>${esc(buf.join('\n'))}</pre>`;
+        continue;
+      }
+      const h = l.match(/^(#{1,3}) (.*)/);
+      if (h) out += `<div class="h${h[1].length}">${inline(h[2])}</div>`;
+      else if (l.startsWith('-# ')) out += `<div class="sub">${inline(l.slice(3))}</div>`;
+      else if (l.startsWith('> ')) out += `<div class="quote">${inline(l.slice(2))}</div>`;
+      else if (l.trim() === '') out += '<div class="gap"></div>';
+      else out += `<div class="ln">${inline(l)}</div>`;
+    }
+    return out;
+  }
+  function item(c) {
+    if (c.type === 2) {
+      const tone = { 1: 'p', 2: 's', 3: 'ok', 4: 'no', 5: 's' }[c.style];
+      return `<span class="btn ${tone}${c.disabled ? ' off' : ''}">${c.emoji ? `${esc(c.emoji.name)} ` : ''}${esc(c.label ?? '')}${c.style === 5 ? ' <span class="ext">↗</span>' : ''}</span>`;
+    }
+    const ph = c.placeholder || { 5: 'Scegli utenti…', 6: 'Scegli ruoli…', 8: 'Scegli un canale…' }[c.type] || 'Scegli…';
+    const kind = { 5: '👤 ', 6: '🎭 ', 8: '# ' }[c.type] || '';
+    const opts = c.options ? `<div class="opts">${c.options.map((o) => `<span class="opt${o.default ? ' on' : ''}">${esc(o.label)}</span>`).join('')}</div>` : '';
+    return `<div class="select"><div class="sel-head"><span>${kind}${esc(ph)}</span>${(c.max_values || 1) > 1 ? '<span class="multi">multi</span>' : ''}<span>⌄</span></div>${opts}</div>`;
+  }
+  function comp(c) {
+    switch (c.type) {
+      case 17: return `<div class="box" style="--acc:${hex(c.accent_color)}">${c.components.map(comp).join('')}</div>`;
+      case 10: return `<div class="txt">${md(c.content)}</div>`;
+      case 14: return `<div class="sep${c.divider === false ? ' nodiv' : ''}${c.spacing === 2 ? ' lg' : ''}"></div>`;
+      case 1: return `<div class="row">${c.components.map(item).join('')}</div>`;
+      case 9: return `<div class="section"><div class="txt-wrap">${c.components.map(comp).join('')}</div><div>${c.accessory?.type === 11 ? '<div class="thumb"></div>' : item(c.accessory)}</div></div>`;
+      case 12: return `<div class="gallery">${c.items.map((it) => `<div class="banner">🖼️ ${esc(it.description || 'immagine')}</div>`).join('')}</div>`;
+      case 11: return '<div class="thumb"></div>';
+      default: return '';
+    }
+  }
+  function modal(v) {
+    const fields = v.components.map((f) => {
+      const c = f.component || {};
+      const ctl = c.type === 4 ? `<div class="input${c.style === 2 ? ' para' : ''}">${esc(c.placeholder || '')}</div>` : item(c);
+      return `<div class="field"><div class="flabel">${esc(f.label)}${c.required === false ? ' <span class="opt-l">· facoltativo</span>' : ''}</div>${f.description ? `<div class="fdesc">${esc(f.description)}</div>` : ''}${ctl}</div>`;
+    }).join('');
+    return `<div class="modal"><div class="mtitle">${esc(v.title)}</div>${fields}<div class="mfoot"><span class="btn s">Annulla</span><span class="btn p">Invia</span></div></div>`;
+  }
+  function message(v) {
+    if (Array.isArray(v)) return v.map(message).join('<div class="page-break">— pagina successiva —</div>');
+    if (v.data) return message(v.data);
+    if (v.custom_id && v.title) return modal(v);
+    const ephemeral = (v.flags ?? 0) & 64;
+    return `<div class="msg"><div class="who"><span class="avatar">⚔</span><b>Weaklings</b><span class="tag">APP</span></div>${v.content ? md(v.content) : ''}${(v.components || []).map(comp).join('')}${ephemeral ? '<div class="ephnote">👁 Solo tu puoi vedere questo messaggio</div>' : ''}</div>`;
+  }
+  const plain = (v) => JSON.stringify(v ?? '').toLowerCase();
+
+  // Top: rules and totals.
+  const before = window.BEFORE, after = window.AFTER;
+  const ids = Object.keys(before);
+  const merged = ids.filter((id) => after[id]?.merge).length;
+  const added = Object.values(after).filter((a) => a.isNew).length;
+  const cmdOld = Object.values(window.COMMANDS).reduce((n, c) => n + c.oggi.length, 0);
+  const cmdNew = Object.values(window.COMMANDS).reduce((n, c) => n + c.dopo.length, 0);
+  document.getElementById('top').innerHTML = `
+    <div class="summary">
+      <div class="stat"><b>${ids.length}</b><span>messaggi di oggi (golden IT)</span></div>
+      <div class="stat"><b>${ids.length - merged + added}</b><span>messaggi proposti (${merged} accorpati, ${added} nuovi)</span></div>
+      <div class="stat"><b>${cmdOld} → ${cmdNew}</b><span>comandi slash</span></div>
+    </div>
+    <div class="rules">
+      <div>
+        <ol>
+          <li><b>Una sola forma per tutto</b>: riga grigia <code>-# ⚔ Gilda · Area · Stato</code>, ping se serve, titolo <code>##</code> con icona, una riga <code>###</code> con il fatto principale (quando, quanto, chi), poi i fatti vivi con emoji e i dettagli in piccolo.</li>
+          <li><b>Le azioni stanno nel messaggio</b>: niente più «usa <code>/comando</code>» nei footer. Ogni conferma finisce con il prossimo passo come bottone (Annulla, Lascia, Prossimo, Preleva…).</li>
+          <li><b>Select invece di testo</b>: scelte da elenchi (evento, ruolo, build, partecipanti, stato, periodo, filtro) sono select; persone con il selettore utenti di Discord; id e nomi da digitare solo dove non c'è alternativa.</li>
+          <li><b>Liste navigabili</b>: ogni elenco ha la select «Apri…» e la paginazione; «altri 12 sul sito» diventa una pagina successiva.</li>
+          <li><b>Colori fissi</b>: oro = card della gilda, verde = fatto/ok, giallo = attenzione/in attesa, rosso = call to arms o distruttivo, grigio = chiuso.</li>
+          <li><b>Icone fisse</b>: ⚔️ evento · 📣 CTA/mass · ⚡ flash · 🕒 orario · ⏳ countdown · 👥 persone · 🔊 voce · 💰 silver · 🛡️ regear · 🧾 split · 🎁 giveaway · 📈 XP · 📊 intel.</li>
+          <li><b>Comandi a pannello</b>: un comando apre un pannello e il resto si fa con bottoni e select. I sottocomandi che oggi fanno solo un'azione su un oggetto già aperto spariscono.</li>
+        </ol>
+      </div>
+      <div>${message(pub(box('brand',
+        T(head('Area', 'Stato'), ROLE, '## ⚔️ Titolo', '### 🕒 Quando / il fatto principale', '⏳ countdown · 👥 **3**/20 · 🔊 canale', '-# Dettagli in piccolo · chi organizza · nota'),
+        SEP, T('Contenuto: roster, righe, premi…'), SEP,
+        ROW(b('✅ Azione principale', 'ok'), b('❌ Opposta', 'no'), b('⋯ Gestisci'), L('Sito')),
+        SEL('Apri / scegli…', ['Opzione 1', 'Opzione 2']),
+        T('-# footer: aggiornata · pagina')
+      )))}</div>
+    </div>`;
+
+  // Modules.
+  let nav = '<h1>Messaggi del bot</h1><p>Oggi (golden IT) e proposta nello stile degli annunci eventi.</p><a href="#top">Regole<span></span></a>';
+  let html = '';
+  for (const [mod, title] of MODULES) {
+    const mine = ids.filter((id) => before[id].module === mod);
+    const fresh = Object.keys(after).filter((id) => after[id].isNew && after[id].module === mod);
+    nav += `<a href="#m-${mod}">${title}<span>${mine.length}${fresh.length ? ` +${fresh.length}` : ''}</span></a>`;
+    const cmd = window.COMMANDS[mod];
+    html += `<h2 class="mod" id="m-${mod}">${title}</h2>`;
+    if (cmd) {
+      html += `<div class="cmds"><div class="gone"><h4>Comandi oggi · ${cmd.oggi.length}</h4>${cmd.oggi.map((c) => `<code>${esc(c)}</code>`).join('')}</div>
+        <div><h4>Proposta · ${cmd.dopo.length}</h4>${cmd.dopo.map((c) => `<code>${esc(c)}</code>`).join('')}</div>
+        ${cmd.note ? `<div class="note">${inline(cmd.note)}</div>` : ''}</div>`;
+    }
+    for (const id of [...mine, ...fresh]) {
+      const a = after[id];
+      const isNew = a?.isNew;
+      const badge = isNew ? '<span class="badge">nuovo</span>' : a?.merge ? '<span class="badge merge">accorpato</span>' : '';
+      const right = !a ? '<div class="merged">Nessuna proposta ancora.</div>'
+        : a.merge ? `<div class="merged">Diventa <b>${esc(a.merge)}</b>. ${a.note ? inline(a.note) : ''}</div>`
+        : message(a.message);
+      const left = isNew ? '<div class="merged">Non esiste oggi.</div>' : message(before[id].value);
+      const text = plain(before[id]?.value) + plain(a?.message) + id + (a?.note ?? '');
+      html += `<article data-text="${esc(text)}"><header><code>${esc(id)}</code>${badge}<span class="note">${a?.note && !a.merge ? inline(a.note) : ''}</span></header>
+        <div class="cols"><div class="col before"><div class="lbl">Oggi</div>${left}</div><div class="col after"><div class="lbl">Proposta</div>${right}</div></div></article>`;
+    }
+  }
+  document.getElementById('nav').innerHTML = nav;
+  document.getElementById('list').innerHTML = html;
+
+  const count = document.getElementById('count');
+  const articles = [...document.querySelectorAll('article')];
+  const refresh = () => {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    let shown = 0;
+    for (const a of articles) {
+      const hit = !q || a.dataset.text.includes(q);
+      a.style.display = hit ? '' : 'none';
+      if (hit) shown++;
+    }
+    count.textContent = `${shown} messaggi`;
+  };
+  document.getElementById('q').addEventListener('input', refresh);
+  document.getElementById('view').addEventListener('click', (e) => {
+    const v = e.target.dataset.v;
+    if (!v) return;
+    document.body.className = v === 'both' ? '' : v;
+    for (const btn of e.currentTarget.children) btn.classList.toggle('on', btn === e.target);
+  });
+  refresh();
+</script>
+</body>
+</html>

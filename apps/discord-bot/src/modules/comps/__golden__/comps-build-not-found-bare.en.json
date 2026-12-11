@@ -3,11 +3,11 @@
   "components": [
     {
       "type": 17,
-      "accent_color": 2336090,
+      "accent_color": 15774258,
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Notifica inviata\n«Hi» arriva a 1 membro nelle notifiche del sito."
+          "content": "-# ⚔ Builds\n### 🔎 Build not found\nWrite the full name, or pick it from the list while typing."
         }
       ]
     }

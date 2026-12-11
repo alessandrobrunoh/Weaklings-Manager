@@ -2,8 +2,8 @@ import test from 'node:test';
 import { LOCALES, translator } from '../../copy/index.js';
 import { assertGolden } from '../../testing/golden.js';
 import { createKit } from '../../ui/kit.js';
-import type { GuildReport, PlayerReport } from './api.js';
-import { guildReportView, notMemberView, playerReportView } from './view.js';
+import type { GuildReport, PlayerReport, ScoutDetail } from './api.js';
+import { guildReportView, notMemberView, playerReportView, scoutView } from './view.js';
 
 /** Golden snapshots of the intel messages in both languages (`UPDATE_GOLDEN=1 npm test`). */
 
@@ -49,14 +49,28 @@ function fakePlayerReport(overrides: Record<string, unknown> = {}): PlayerReport
   } as unknown as PlayerReport;
 }
 
+const SCOUT = {
+  id: 77, name: 'Nebbia ZvZ', opponent_guild_name: 'Nebbia', opponent_alliance_name: 'FOG', category: 'zvz', player_count: 20,
+  avg_ip: 1291.6, first_seen_at: '2026-11-20T20:00:00Z', saved_at: '2026-12-02T20:40:00Z', full_weapon_coverage: false,
+  is_archived: false, source_battle_count: 4, threat_score: 22, weapon_sample_size: 18,
+  roles: { Healer: 4, Tank: 3, DPS: 11 },
+  weapons: { 'Great Holy Staff': 4, Mace: 2, Incubus: 1, Bedrock: 1, Spirithunter: 6, 'Hand of Justice': 1, Realmbreaker: 3 },
+  fingerprint: 'x', matchup_coverage: {}, players: [], source_battle_ids: [1_234_567],
+  matchups: [{ battles: 3, wins: 2, losses: 1, our_comp_id: 8, our_comp_name: 'Brawl 20', scouted_comp_id: 77, win_rate: 66.7 }],
+  recommended_counter: { battles: 3, comp_id: 8, comp_name: 'Brawl 20', losses: 1, similarity: 80, tested: true, win_rate: 66.7, wins: 2 },
+} as unknown as ScoutDetail;
+
 for (const locale of LOCALES) {
   test(`golden: intel messages (${locale})`, () => {
     const ui = kit(locale);
     const name = (n: string) => `intel-${n}.${locale}`;
-    assertGolden(import.meta.url, name('report'), guildReportView(ui, fakeGuildReport()));
-    assertGolden(import.meta.url, name('report-empty'), guildReportView(ui, fakeGuildReport({ overview: { ...OVERVIEW, fights: 0 }, enemies: [] })));
-    assertGolden(import.meta.url, name('player'), playerReportView(ui, fakePlayerReport()));
-    assertGolden(import.meta.url, name('player-unlinked'), playerReportView(ui, fakePlayerReport({ albion_name: null, linked: false, recent_fights: [] })));
+    const guild = { days: 30, periodId: 'v1:intel:period:0', threatId: 'v1:intel:scout' };
+    const player = { days: 30, periodId: 'v1:intel:period:41' };
+    assertGolden(import.meta.url, name('report'), guildReportView(ui, fakeGuildReport(), guild));
+    assertGolden(import.meta.url, name('report-empty'), guildReportView(ui, fakeGuildReport({ overview: { ...OVERVIEW, fights: 0 }, enemies: [] }), guild));
+    assertGolden(import.meta.url, name('player'), playerReportView(ui, fakePlayerReport(), player));
+    assertGolden(import.meta.url, name('player-unlinked'), playerReportView(ui, fakePlayerReport({ albion_name: null, linked: false, recent_fights: [] }), player));
     assertGolden(import.meta.url, name('not-member'), notMemberView(ui, '222222222222222222'));
+    assertGolden(import.meta.url, name('scout'), scoutView(ui, SCOUT));
   });
 }

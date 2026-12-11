@@ -1,18 +1,40 @@
 {
   "custom_id": "v1:bank:withdraw-form",
-  "title": "Richiesta di prelievo",
+  "title": "💸 Prelievo",
   "components": [
     {
       "type": 18,
-      "label": "Importo",
-      "description": "Per esempio 2m, 500k o tutto",
+      "label": "Quanto",
+      "component": {
+        "type": 3,
+        "custom_id": "choice",
+        "placeholder": "Quanto",
+        "options": [
+          {
+            "label": "Tutto · 12.450.000",
+            "value": "all",
+            "default": true
+          },
+          {
+            "label": "Metà · 6.225.000",
+            "value": "half"
+          },
+          {
+            "label": "Un altro importo",
+            "value": "other"
+          }
+        ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "Altro importo",
       "component": {
         "type": 4,
         "custom_id": "amount",
         "style": 1,
-        "required": true,
-        "value": "2m",
-        "placeholder": "Per esempio 2m, 500k o tutto",
+        "required": false,
+        "placeholder": "Per esempio 2m, 500k",
         "max_length": 20
       }
     }

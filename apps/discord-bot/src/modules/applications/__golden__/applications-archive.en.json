@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Application #8 · accepted on trial\nApplicant <@222222222222222222> · decided by <@100000000000000001>"
+          "content": "-# ⚔ Iron Wolves · Applications · #8\n### 🟡 Accepted on trial\n🧑 <@222222222222222222> · decided by <@100000000000000001>"
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open the thread",
+              "label": "🧵 Thread",
               "url": "https://discord.com/channels/1/500000000000000010"
             }
           ]

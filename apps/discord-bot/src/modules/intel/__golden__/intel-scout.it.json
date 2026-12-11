@@ -1,0 +1,31 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Iron Wolves · Intel\n## 🕵️ Nebbia ZvZ\n### 🛡️ Nebbia (FOG) · zvz\n👥 **20** giocatori · 📈 IP **1292** · ⚔️ vista in **4** battaglie\n**Ruoli** DPS 11 · Healer 4 · Tank 3\n**Armi** Spirithunter 6 · Great Holy Staff 4 · Realmbreaker 3 · Mace 2 · Bedrock 1 · Hand of Justice 1\n🏆 Il nostro bilancio contro **2**–**1**\n💡 Counter consigliato **Brawl 20**\n-# Vista l’ultima volta <t:1796244000:d>"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "Scheda scout",
+              "url": "https://guild.example/intel/opponents/scouts/77"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

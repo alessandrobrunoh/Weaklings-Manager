@@ -7,23 +7,39 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Split #118 · In attesa\n### ZvZ Wednesday\nTotale **48.300.000** · tassa di gilda 15% · tassa di mercato 6%\nDa dividere **38.591.700** · 4 partecipanti\nBottino in **Wolf Den** · scheda **Loot** (Martlock)\n-# Nota: «Boss chest, T8 bags»"
+          "content": "-# ⚔ Iron Wolves · Split #118 · ⏳ In attesa\n## 🧾 ZvZ Wednesday\n### 💰 Da dividere **38.591.700**\n💰 Totale **48.300.000** · 👥 **4** · 🏝️ Wolf Den · Loot (Martlock)\n-# Tassa gilda 15% · mercato 6% · nota «Boss chest, T8 bags»"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 10,
-          "content": "**Partecipanti**\n<@222222222222222222> **nyx** <@222222222222222224> **rek**"
+          "content": "**👥 Partecipanti**\n<@222222222222222222> **nyx** <@222222222222222224> **rek**"
         },
         {
           "type": 10,
-          "content": "**Buff**\n<@222222222222222222> · Caller's Cut +3% · +289.438 dai buff\n**nyx** · Veteran +2%, Late arrival −5% · −289.438 dai buff"
+          "content": "**✨ Buff**\n<@222222222222222222> · Caller's Cut +3% · **+289.438**\n**nyx** · Veteran +2%, Late arrival −5% · **−289.438**"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
+              "style": 2,
+              "label": "👥 Quote",
+              "custom_id": "v1:split:participants:118"
+            },
+            {
+              "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "Sito",
               "url": "https://guild.example/splits/118"
             }
           ]

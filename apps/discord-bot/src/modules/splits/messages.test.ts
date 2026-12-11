@@ -90,25 +90,43 @@ for (const locale of LOCALES) {
     assertGolden(import.meta.url, name('forum-lost'), splitForumPost(ui, {
       ...SPLIT, status: 'lost', event_title: null, note: null, net_value: null, participants: SPLIT.participants.slice(0, 2).map((p, i) => ({ ...p, weight: String(i + 1), share_amount: null })),
     }));
-    assertGolden(import.meta.url, name('forum-empty'), splitForumPost(ui, { ...SPLIT, participants: [] }));
     assertGolden(import.meta.url, name('detail'), detailView(ui, {
       split: SPLIT,
-      statusIds: { completed: 'v1:split:status:118:completed', lost: 'v1:split:status:118:lost', not_completed: 'v1:split:status:118:not_completed' },
+      statuses: ['completed', 'lost', 'not_completed'],
+      statusPickId: 'v1:split:status-pick:118',
+      addId: 'v1:split:add:118:detail',
       participantsId: 'v1:split:participants:118',
     }));
-    assertGolden(import.meta.url, name('participants'), participantsView(ui, SPLIT, true));
+    assertGolden(import.meta.url, name('participants'), participantsView(ui, {
+      split: SPLIT,
+      page: 1,
+      pageId: (p) => `v1:split:members:118:${p}`,
+      addId: 'v1:split:add:118:members',
+      removeId: 'v1:split:remove:118:1',
+      weightId: 'v1:split:weight-pick:118',
+    }));
     assertGolden(import.meta.url, name('forum-buffs'), splitForumPost(ui, BUFFED));
-    assertGolden(import.meta.url, name('participants-buffs'), participantsView(ui, BUFFED, false));
     assertGolden(import.meta.url, name('list'), listView(ui, {
       items: [SPLIT as unknown as SplitSummary, { ...SPLIT, id: 117, status: 'completed', event_title: null, participant_count: 4 } as unknown as SplitSummary],
       total: 12,
       page: 1,
       pages: 2,
+      filter: 'all',
       pageId: (p) => `v1:split:page:all:${p}`,
       openId: 'v1:split:open',
+      filterId: 'v1:split:filter',
+      newId: 'v1:split:new',
     }));
     assertGolden(import.meta.url, name('status-done'), statusDoneView(ui, { id: 118, status: 'completed' }));
-    assertGolden(import.meta.url, name('create-form'), createFormView(ui, { customId: 'v1:split:create-form', islands: ISLANDS }));
-    assertGolden(import.meta.url, name('created'), createdView(ui, { id: 120, fromEvent: false }));
+    assertGolden(import.meta.url, name('create-form'), createFormView(ui, {
+      customId: 'v1:split:create-form',
+      islands: ISLANDS,
+      events: [
+        { id: 7, title: 'ZvZ Wednesday', start_time_utc: '2026-12-03T20:00:00Z' },
+        { id: 6, title: 'Castle Fight', start_time_utc: '2026-12-02T19:00:00Z' },
+      ],
+      now: new Date('2026-12-03T22:00:00Z'),
+    }));
+    assertGolden(import.meta.url, name('created'), createdView(ui, { id: 120, fromEvent: false, addId: 'v1:split:add:120:members', openId: 'v1:split:show:120' }));
   });
 }

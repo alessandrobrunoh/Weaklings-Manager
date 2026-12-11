@@ -567,7 +567,7 @@ export class Poller {
       t: translator(publicLocale(guild)),
       frontendUrl: config.FRONTEND_URL,
     });
-    return { kit, timezone, ids: EVENT_IDS };
+    return { kit, timezone, ids: EVENT_IDS, guildId: this.guildId };
   }
 
   /**
@@ -1024,7 +1024,7 @@ export class Poller {
       }
       const channel = await this.client.channels.fetch(channelId);
       if (!channel?.isTextBased() || channel.isDMBased()) return;
-      await channel.send(applicationsStatusMessage(this.publicKit(), settings));
+      await channel.send(applicationsStatusMessage(this.publicKit(), settings, this.guildId));
       this.save();
     } catch (error) {
       console.warn('[Poller] Could not announce application status:', error);
@@ -1767,6 +1767,11 @@ export class Poller {
       }
     }
     return null;
+  }
+
+  /** The thread (or forum post) of an event, if the bot opened one. */
+  eventThreadIdFor(eventId: number): string | null {
+    return this.state.eventThreadIds[String(eventId)] ?? null;
   }
 
   /** The signup-card message id remembered for an event thread, if any. */

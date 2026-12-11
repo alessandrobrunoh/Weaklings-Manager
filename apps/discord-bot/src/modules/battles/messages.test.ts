@@ -42,20 +42,26 @@ for (const locale of LOCALES) {
       battle: { ...BATTLE, outcome: null, end_time: BATTLE.start_time, guilds: GUILDS.slice(2) },
       scoutId: 'v1:battle:scout:1234567',
     }));
-    assertGolden(import.meta.url, name('list'), battleListView(ui, {
-      battles: [BATTLE, { ...BATTLE, battle_id: 1_234_500, outcome: 'draw', guilds: GUILDS.slice(2) }],
+    const list = {
       page: 1,
       pages: 6,
-      pageId: (p) => `v1:battle:page:${p}`,
-      openId: (id) => `v1:battle:open:${id}`,
+      filter: 'all' as const,
+      pageId: (p: number) => `v1:battle:list:all:${p}`,
+      filterId: 'v1:battle:filter',
+      openId: (id: number) => `v1:battle:open:${id}`,
+    };
+    assertGolden(import.meta.url, name('list'), battleListView(ui, {
+      ...list,
+      battles: [BATTLE, { ...BATTLE, battle_id: 1_234_500, outcome: 'draw', guilds: GUILDS.slice(2) }],
     }));
-    assertGolden(import.meta.url, name('list-empty'), battleListView(ui, { battles: [], page: 1, pages: 1, pageId: String, openId: String }));
+    assertGolden(import.meta.url, name('list-empty'), battleListView(ui, { ...list, battles: [], pages: 1 }));
+    assertGolden(import.meta.url, name('list-empty-filtered'), battleListView(ui, { ...list, battles: [], pages: 1, filter: 'defeat' }));
     assertGolden(import.meta.url, name('scouted'), scoutResultView(ui, 1_234_567, [
       { name: 'Nebbia ZvZ', opponent_guild_name: 'Nebbia', category: 'zvz', player_count: 20, weapon_sample_size: 18, merged: false, already_linked: false, scouted_comp_id: 77 },
       { name: 'Pact Clap', opponent_guild_name: 'Iron Pact', category: 'small', player_count: 1, weapon_sample_size: 1, merged: true, already_linked: false, scouted_comp_id: 78 },
       { name: 'Pact Clap', opponent_guild_name: 'Iron Pact', category: 'small', player_count: 1, weapon_sample_size: 1, merged: true, already_linked: true, scouted_comp_id: 78 },
-    ]));
+    ], { openId: 'v1:intel:scout' }));
     assertGolden(import.meta.url, name('scout-none'), scoutResultView(ui, 9, []));
-    assertGolden(import.meta.url, name('scout-missing'), scoutMissingView(ui, 9));
+    assertGolden(import.meta.url, name('scout-missing'), scoutMissingView(ui, 9, 'v1:battle:scout:9'));
   });
 }

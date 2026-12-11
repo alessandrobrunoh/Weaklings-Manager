@@ -7,15 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Battaglia\n### 🏆 Vittoria · <t:1796244000:f>\nDurata 18 min · 64 giocatori · 4 gilde"
+          "content": "-# ⚔ Iron Wolves · Battaglia · #1234567\n## 🏆 Vittoria\n### 🕒 <t:1796244000:f> · ⏱️ 18 min\n👥 **64** giocatori · 🛡️ **4** gilde\n```\nIron Wolves    ████████████  42\nNebbia         █████░░░░░░░  17\nIron Pact of … ███░░░░░░░░░   9\n```\n⚔️ Fama **12,4 M** · 💀 Morti **6**"
         },
         {
-          "type": 10,
-          "content": "```\nIron Wolves    ████████████  42 uccisioni\nNebbia         █████░░░░░░░  17 uccisioni\nIron Pact of … ███░░░░░░░░░  9 uccisioni\n```"
-        },
-        {
-          "type": 10,
-          "content": "Fama uccisioni **12,4 M** · morti **6**"
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -23,20 +20,16 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Dettaglio sul sito",
+              "label": "📊 Dettaglio",
               "url": "https://guild.example/battles/1234567"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "Scout in intel",
+              "label": "🔎 Scout",
               "custom_id": "v1:battle:scout:1234567"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Battaglia #1234567"
         }
       ]
     }

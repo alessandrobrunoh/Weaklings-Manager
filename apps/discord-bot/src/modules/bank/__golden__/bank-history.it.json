@@ -7,7 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Banca\n### I tuoi movimenti\n<t:1796155200:d> Quota split #118 **+2.000.000** · richiesto\n<t:1796155200:d> Storno **−200.000** · disponibile\n<t:1796155200:d> Rimborso regear **+620.000** · pagato"
+          "content": "-# ⚔ Iron Wolves · Banca\n## 📜 I tuoi movimenti"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "<t:1796155200:d> 🧾 Quota split #118 · **+2.000.000** · ⏳ richiesto\n<t:1796155200:d> ↩ Storno · **−200.000** · ✅ disponibile\n<t:1796155200:d> 🛡️ Rimborso regear · **+620.000** · 💸 pagato"
         },
         {
           "type": 14,
@@ -18,24 +27,36 @@
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 2,
-              "label": "◀",
-              "custom_id": "v1:bank:history:0:100000000000000001:0",
-              "disabled": true
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "Pagina 1 di 3",
-              "custom_id": "v1:bank:history:0:100000000000000001:1",
-              "disabled": true
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "▶",
-              "custom_id": "v1:bank:history:0:100000000000000001:2"
+              "type": 3,
+              "custom_id": "v1:bank:moves-filter:0:100000000000000001",
+              "placeholder": "Filtra…",
+              "options": [
+                {
+                  "label": "Tutti",
+                  "value": "all",
+                  "default": true
+                },
+                {
+                  "label": "✅ Disponibile",
+                  "value": "pending"
+                },
+                {
+                  "label": "⏳ Richiesto",
+                  "value": "requested"
+                },
+                {
+                  "label": "✖ Rifiutato",
+                  "value": "rejected"
+                },
+                {
+                  "label": "💸 Pagato",
+                  "value": "withdrawn"
+                },
+                {
+                  "label": "🎁 Donato",
+                  "value": "donated"
+                }
+              ]
             }
           ]
         },
@@ -44,9 +65,23 @@
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/bank"
+              "style": 2,
+              "label": "◀",
+              "custom_id": "v1:bank:moves:0:100000000000000001:all:0",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Pagina 1 di 3",
+              "custom_id": "v1:bank:moves:0:100000000000000001:all:1",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "▶",
+              "custom_id": "v1:bank:moves:0:100000000000000001:all:2"
             }
           ]
         }

@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ No credit fits within 100,000\nCredits are requested whole and the smallest one is 620,000. Ask for at least that much, or for `all`."
+          "content": "-# ⚔ Bank\n### ⚠️ No credit fits in 100,000\nThe smallest credit is worth **620,000**."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "💸 Withdraw 620,000",
+              "custom_id": "v1:bank:withdraw-quick:620000"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "💸 Withdraw all",
+              "custom_id": "v1:bank:withdraw-quick:0"
+            }
+          ]
         }
       ]
     }

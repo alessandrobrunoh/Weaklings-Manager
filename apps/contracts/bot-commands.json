@@ -16,107 +16,19 @@
       "owner_permissions": [],
       "required_permissions": [],
       "rule": "member",
-      "subcommands": [
-        {
-          "module": "users",
-          "name": "profile",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "bank",
-          "name": "balance",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "progression",
-          "name": "rank",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "events",
-          "name": "events",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "events",
-          "name": "vod",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        }
-      ]
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "users",
       "name": "member",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "users",
-          "name": "view",
-          "owner_permissions": [],
-          "required_permissions": [
-            "roles.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "users",
-          "name": "roles add",
-          "owner_permissions": [],
-          "required_permissions": [
-            "roles.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "users",
-          "name": "roles remove",
-          "owner_permissions": [],
-          "required_permissions": [
-            "roles.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "users",
-          "name": "block",
-          "owner_permissions": [],
-          "required_permissions": [
-            "roles.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "users",
-          "name": "unblock",
-          "owner_permissions": [],
-          "required_permissions": [
-            "roles.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "users",
-          "name": "weapons certify",
-          "owner_permissions": [],
-          "required_permissions": [
-            "users.weapons.certify"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "roles.manage",
+        "users.weapons.certify"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "user",
@@ -139,21 +51,7 @@
       "subcommands": [
         {
           "module": "albion_link",
-          "name": "register",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "albion_link",
           "name": "link",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "albion_link",
-          "name": "unlink",
           "owner_permissions": [],
           "required_permissions": [],
           "rule": "member"
@@ -179,38 +77,22 @@
       "module": "notifications",
       "name": "notify",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "notifications",
-          "name": "broadcast",
-          "owner_permissions": [],
-          "required_permissions": [
-            "notifications.broadcast"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "notifications.broadcast"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "audit",
       "name": "audit",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "audit",
-          "name": "recent",
-          "owner_permissions": [],
-          "required_permissions": [
-            "audit.view"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "audit.view"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
@@ -222,47 +104,10 @@
       "subcommands": [
         {
           "module": "events",
-          "name": "list",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "events",
           "name": "view",
           "owner_permissions": [],
           "required_permissions": [],
           "rule": "member"
-        },
-        {
-          "module": "events",
-          "name": "roster",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "events",
-          "name": "join",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "events",
-          "name": "leave",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "events",
-          "name": "vod",
-          "owner_permissions": [],
-          "required_permissions": [
-            "vod.submit"
-          ],
-          "rule": "permission"
         },
         {
           "module": "events",
@@ -275,120 +120,10 @@
         },
         {
           "module": "events",
-          "name": "edit",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "cancel",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "uncancel",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "start",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "stop",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "archive",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "remind",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "participant add",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "participant remove",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "battles link",
-          "owner_permissions": [
-            "events.create"
-          ],
-          "required_permissions": [
-            "events.manage"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "events",
-          "name": "calendar-refresh",
+          "name": "vod",
           "owner_permissions": [],
           "required_permissions": [
-            "events.edit"
+            "vod.submit"
           ],
           "rule": "permission"
         }
@@ -418,59 +153,25 @@
     },
     {
       "kind": "slash",
-      "module": "events",
-      "name": "join",
-      "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": []
-    },
-    {
-      "kind": "slash",
-      "module": "events",
-      "name": "leave",
-      "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": []
-    },
-    {
-      "kind": "slash",
       "module": "comps",
       "name": "build",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "comps",
-          "name": "view",
-          "owner_permissions": [],
-          "required_permissions": [
-            "comps.builds.view"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "comps.builds.view"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "comps",
       "name": "comp",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "comps",
-          "name": "view",
-          "owner_permissions": [],
-          "required_permissions": [
-            "comps.comps.view"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "comps.comps.view"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
@@ -482,43 +183,12 @@
       "subcommands": [
         {
           "module": "splits",
-          "name": "list",
-          "owner_permissions": [],
-          "required_permissions": [
-            "splits.view"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "splits",
           "name": "view",
           "owner_permissions": [],
           "required_permissions": [
             "splits.view"
           ],
           "rule": "permission"
-        },
-        {
-          "module": "splits",
-          "name": "status",
-          "owner_permissions": [
-            "splits.create"
-          ],
-          "required_permissions": [
-            "splits.edit"
-          ],
-          "rule": "owner_or"
-        },
-        {
-          "module": "splits",
-          "name": "participant",
-          "owner_permissions": [
-            "splits.create"
-          ],
-          "required_permissions": [
-            "splits.edit"
-          ],
-          "rule": "owner_or"
         },
         {
           "module": "splits",
@@ -538,176 +208,31 @@
       "owner_permissions": [],
       "required_permissions": [],
       "rule": "member",
-      "subcommands": [
-        {
-          "module": "bank",
-          "name": "balance",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "bank",
-          "name": "withdraw",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "bank",
-          "name": "history",
-          "owner_permissions": [],
-          "required_permissions": [],
-          "rule": "member"
-        },
-        {
-          "module": "bank",
-          "name": "pending",
-          "owner_permissions": [],
-          "required_permissions": [
-            "bank.withdraw.accept"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "bank",
-          "name": "approve",
-          "owner_permissions": [],
-          "required_permissions": [
-            "bank.withdraw.accept"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "bank",
-          "name": "reject",
-          "owner_permissions": [],
-          "required_permissions": [
-            "bank.withdraw.accept"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "bank",
-          "name": "tx add",
-          "owner_permissions": [],
-          "required_permissions": [
-            "bank.transactions.create"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "bank",
-          "name": "tx edit",
-          "owner_permissions": [],
-          "required_permissions": [
-            "bank.transactions.edit"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "bank",
-          "name": "tx delete",
-          "owner_permissions": [],
-          "required_permissions": [
-            "bank.transactions.delete"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "regears",
       "name": "regear",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "regears",
-          "name": "request",
-          "owner_permissions": [],
-          "required_permissions": [
-            "regear.request"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "regears",
-          "name": "list",
-          "owner_permissions": [],
-          "required_permissions": [
-            "regear.adjudicate"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "regears",
-          "name": "approve",
-          "owner_permissions": [],
-          "required_permissions": [
-            "regear.adjudicate"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "regears",
-          "name": "reject",
-          "owner_permissions": [],
-          "required_permissions": [
-            "regear.adjudicate"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "regear.request",
+        "regear.adjudicate"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "warns",
       "name": "warn",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "warns",
-          "name": "issue",
-          "owner_permissions": [],
-          "required_permissions": [
-            "warns.issue"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "warns",
-          "name": "list",
-          "owner_permissions": [],
-          "required_permissions": [
-            "warns.view"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "warns",
-          "name": "revoke",
-          "owner_permissions": [],
-          "required_permissions": [
-            "warns.issue"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "warns",
-          "name": "ack",
-          "owner_permissions": [],
-          "required_permissions": [
-            "warns.issue",
-            "progression.settings.manage"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "warns.view",
+        "warns.issue"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "user",
@@ -742,17 +267,6 @@
     {
       "kind": "slash",
       "module": "progression",
-      "name": "rank",
-      "owner_permissions": [],
-      "required_permissions": [
-        "progression.view"
-      ],
-      "rule": "permission",
-      "subcommands": []
-    },
-    {
-      "kind": "slash",
-      "module": "progression",
       "name": "leaderboard",
       "owner_permissions": [],
       "required_permissions": [
@@ -766,111 +280,33 @@
       "module": "battles",
       "name": "battle",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "battles",
-          "name": "list",
-          "owner_permissions": [],
-          "required_permissions": [
-            "fights.view"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "battles",
-          "name": "view",
-          "owner_permissions": [],
-          "required_permissions": [
-            "fights.view"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "intel",
-          "name": "scout",
-          "owner_permissions": [],
-          "required_permissions": [
-            "intel.create"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "fights.view"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "intel",
       "name": "intel",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "intel",
-          "name": "report",
-          "owner_permissions": [],
-          "required_permissions": [
-            "intel.report.view"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "intel",
-          "name": "player",
-          "owner_permissions": [],
-          "required_permissions": [
-            "intel.report.view"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "intel.report.view"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
       "module": "giveaways",
       "name": "giveaway",
       "owner_permissions": [],
-      "required_permissions": [],
-      "rule": "member",
-      "subcommands": [
-        {
-          "module": "giveaways",
-          "name": "create",
-          "owner_permissions": [],
-          "required_permissions": [
-            "giveaways.create"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "giveaways",
-          "name": "draw",
-          "owner_permissions": [],
-          "required_permissions": [
-            "giveaways.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "giveaways",
-          "name": "cancel",
-          "owner_permissions": [],
-          "required_permissions": [
-            "giveaways.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "giveaways",
-          "name": "list",
-          "owner_permissions": [],
-          "required_permissions": [
-            "giveaways.view"
-          ],
-          "rule": "permission"
-        }
-      ]
+      "required_permissions": [
+        "giveaways.view"
+      ],
+      "rule": "permission",
+      "subcommands": []
     },
     {
       "kind": "slash",
@@ -882,25 +318,7 @@
       "subcommands": [
         {
           "module": "applications",
-          "name": "applications panel",
-          "owner_permissions": [],
-          "required_permissions": [
-            "admin.settings.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "applications",
-          "name": "applications open",
-          "owner_permissions": [],
-          "required_permissions": [
-            "admin.settings.manage"
-          ],
-          "rule": "permission"
-        },
-        {
-          "module": "applications",
-          "name": "applications close",
+          "name": "applications",
           "owner_permissions": [],
           "required_permissions": [
             "admin.settings.manage"

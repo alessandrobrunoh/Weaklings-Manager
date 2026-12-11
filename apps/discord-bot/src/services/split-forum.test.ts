@@ -374,10 +374,12 @@ test("an old embed post is converted in place to the kit post, in the server's l
   assert.equal(payload.content, "", "the old mention line is removed");
   assert.equal(payload.flags, MessageFlags.IsComponentsV2);
   const text = JSON.stringify(payload);
-  assert.match(text, /⚔ Iron Wolves · Split #42 · In attesa/);
-  assert.match(text, /Totale \*\*48\.300\.000\*\* · tassa di gilda 15% · tassa di mercato 6%/);
-  assert.match(text, /A testa \*\*1\.540\.000\*\* · 2 partecipanti/);
+  assert.match(text, /⚔ Iron Wolves · Split #42 · ⏳ In attesa/);
+  assert.match(text, /### 💰 A testa \*\*1\.540\.000\*\*/);
+  assert.match(text, /💰 Totale \*\*48\.300\.000\*\* · 👥 \*\*2\*\*/);
+  assert.match(text, /-# Tassa gilda 15% · mercato 6%/);
   assert.match(text, /<@222222222222222222> \*\*nyx\*\*/);
+  assert.match(text, /v1:split:participants:42/, "the Shares button opens the participants privately");
   assert.deepEqual(names, ["Split #42 · ZvZ Mercoledì · 3 dic"]);
 });
 
@@ -450,7 +452,8 @@ test("the Forum post lists buffed participants with their buffs and the silver t
   await new SplitForumAdapter(client, api, "forum-channel", italianKit).sync({ ...syncItem(), detail: buffed });
 
   const text = JSON.stringify(edits[0]);
-  assert.match(text, /\*\*Buff\*\*\\n<@222222222222222222> · Caller's Cut \+3% · \+23\.251 dai buff/);
+  assert.match(text, /\*\*✨ Buff\*\*\\n<@222222222222222222> · Caller's Cut \+3% · \*\*\+23\.251\*\*/);
   assert.doesNotMatch(text, /\*\*nyx\*\* ·/, "a participant without buffs is not listed under Buff");
   assert.doesNotMatch(text, /A testa/, "buffed shares differ, so there is no single share");
+  assert.match(text, /### 💰 Da dividere/);
 });

@@ -371,7 +371,7 @@ pub fn build(tenant: &TenantFacts, actor: Option<&ActorFacts>) -> Capabilities {
 
     }
 
-    // Second pass: commands, whose subcommands may be gated by another module (`/me rank`).
+    // Second pass: commands, whose subcommands may be gated by another module.
     let gate = |key: &str| {
         gates.get(key).copied().unwrap_or(ModuleGate {
             enabled: false,
@@ -557,40 +557,43 @@ mod tests {
     }
 
     #[test]
-    fn warn_subcommands_follow_their_own_permission() {
-        let caps = build(
+    fn a_panel_command_is_offered_to_any_of_its_permissions() {
+        let reader = build(
             &tenant("guild", &["warns"]),
             Some(&member(&[Permission::WarnsView])),
         );
-        let warn = command(&caps, "warn");
+        let warn = command(&reader, "warn");
         assert_eq!(warn.kind, "slash");
-        assert_eq!(warn.rule, "member");
-        assert_eq!(warn.accessible, Some(true), "list is enough to list /warn");
-        let list = subcommand(warn, "list");
-        assert_eq!(list.accessible, Some(true));
-        assert_eq!(list.rule, "permission");
-        assert_eq!(list.required_permissions, vec!["warns.view".to_owned()]);
-        let issue = subcommand(warn, "issue");
-        assert_eq!(issue.accessible, Some(false));
-        assert_eq!(issue.reason_code.as_deref(), Some("permission_missing"));
-        let ack = subcommand(warn, "ack");
+        assert_eq!(warn.rule, "permission");
+        assert!(warn.subcommands.is_empty());
         assert_eq!(
-            ack.required_permissions,
-            vec!["warns.issue".to_owned(), "progression.settings.manage".to_owned()]
-        );
-
-        let officer = build(
-            &tenant("guild", &["warns"]),
-            Some(&member(&[
-                Permission::WarnsView,
-                Permission::ProgressionSettingsManage,
-            ])),
+            warn.required_permissions,
+            vec!["warns.view".to_owned(), "warns.issue".to_owned()]
         );
         assert_eq!(
-            subcommand(command(&officer, "warn"), "ack").accessible,
+            warn.accessible,
             Some(true),
-            "either permission acknowledges"
+            "reading is enough to list /warn"
         );
+    }
+
+    #[test]
+    fn subcommands_follow_their_own_permission() {
+        let caps = build(
+            &tenant("guild", &["events"]),
+            Some(&member(&[Permission::EventsView])),
+        );
+        let event = command(&caps, "event");
+        assert_eq!(event.rule, "member");
+        assert_eq!(
+            event.accessible,
+            Some(true),
+            "view is enough to list /event"
+        );
+        assert_eq!(subcommand(event, "view").accessible, Some(true));
+        let create = subcommand(event, "create");
+        assert_eq!(create.accessible, Some(false));
+        assert_eq!(create.reason_code.as_deref(), Some("permission_missing"));
     }
 
     #[test]
@@ -602,44 +605,21 @@ mod tests {
     }
 
     #[test]
-    fn subcommands_of_another_module_follow_that_module() {
+    fn panels_of_other_modules_stay_enabled_without_them() {
+        // `/me` reads bank, progression and events itself and hides their buttons when a
+        // module is off: the command no longer depends on them.
         let caps = build(&tenant("alliance", &[]), Some(&member(&[])));
         let me = command(&caps, "me");
         assert!(me.enabled);
-        assert!(subcommand(me, "profile").enabled);
-        let rank = subcommand(me, "rank");
-        assert!(!rank.enabled);
-        assert_eq!(rank.module, "progression");
-        assert_eq!(rank.reason_code.as_deref(), Some("kind_unsupported"));
+        assert!(me.subcommands.is_empty());
     }
 
     #[test]
-    fn owner_or_rules_are_offered_to_authors_and_managers() {
-        let creator = build(
-            &tenant("guild", &["events"]),
-            Some(&member(&[Permission::EventsView, Permission::EventsCreate])),
-        );
-        let cancel = subcommand(command(&creator, "event"), "cancel");
-        assert_eq!(cancel.rule, "owner_or");
-        assert_eq!(cancel.required_permissions, vec!["events.manage".to_owned()]);
-        assert_eq!(cancel.owner_permissions, vec!["events.create".to_owned()]);
-        assert_eq!(cancel.accessible, Some(true));
-
-        let viewer = build(
-            &tenant("guild", &["events"]),
-            Some(&member(&[Permission::EventsView])),
-        );
-        let event = command(&viewer, "event");
-        assert_eq!(subcommand(event, "cancel").accessible, Some(false));
-        assert_eq!(subcommand(event, "list").accessible, Some(true));
-    }
-
-    #[test]
-    fn a_subcommand_of_a_disabled_module_moves_the_commands_hash() {
+    fn a_disabled_module_moves_the_commands_hash() {
         let without_intel = build(&tenant("guild", &["battles"]), None);
         let with_intel = build(&tenant("guild", &["battles", "intel"]), None);
-        assert!(!subcommand(command(&without_intel, "battle"), "scout").enabled);
-        assert!(subcommand(command(&with_intel, "battle"), "scout").enabled);
+        assert!(!command(&without_intel, "intel").enabled);
+        assert!(command(&with_intel, "intel").enabled);
         assert_ne!(without_intel.commands_hash, with_intel.commands_hash);
         assert!(
             with_intel

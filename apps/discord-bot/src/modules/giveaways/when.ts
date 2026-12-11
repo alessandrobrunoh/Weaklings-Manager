@@ -1,5 +1,5 @@
 /**
- * The draw time typed in `/giveaway create`, read in the server's time zone. Accepted, in Italian
+ * The draw time typed in the giveaway creation form, read in the server's time zone. Accepted, in Italian
  * or English:
  *
  * - relative: `2d`, `2g`, `3h30m`, `45m`, `1d 12h`

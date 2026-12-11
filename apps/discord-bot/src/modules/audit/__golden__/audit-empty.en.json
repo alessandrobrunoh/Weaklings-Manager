@@ -7,16 +7,102 @@
       "components": [
         {
           "type": 10,
-          "content": "### No action matches “nothing”\nThe website records here what officers and the bot change."
+          "content": "-# ⚔ Audit log\n### 🔎 No action with “nothing”"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:audit:area",
+              "placeholder": "Choose an area…",
+              "options": [
+                {
+                  "label": "All",
+                  "value": "all",
+                  "emoji": {
+                    "name": "📜"
+                  },
+                  "default": true
+                },
+                {
+                  "label": "Bank",
+                  "value": "bank",
+                  "emoji": {
+                    "name": "💰"
+                  }
+                },
+                {
+                  "label": "Events",
+                  "value": "events",
+                  "emoji": {
+                    "name": "🗓️"
+                  }
+                },
+                {
+                  "label": "Splits",
+                  "value": "splits",
+                  "emoji": {
+                    "name": "🧾"
+                  }
+                },
+                {
+                  "label": "Regear",
+                  "value": "regears",
+                  "emoji": {
+                    "name": "🛡️"
+                  }
+                },
+                {
+                  "label": "Moderation",
+                  "value": "warns",
+                  "emoji": {
+                    "name": "⚠️"
+                  }
+                },
+                {
+                  "label": "Giveaways",
+                  "value": "giveaways",
+                  "emoji": {
+                    "name": "🎁"
+                  }
+                },
+                {
+                  "label": "Members",
+                  "value": "users",
+                  "emoji": {
+                    "name": "👥"
+                  }
+                },
+                {
+                  "label": "Roles",
+                  "value": "roles",
+                  "emoji": {
+                    "name": "🎭"
+                  }
+                },
+                {
+                  "label": "Settings",
+                  "value": "settings",
+                  "emoji": {
+                    "name": "⚙️"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "Open the audit log",
-              "url": "https://guild.example/audit"
+              "style": 2,
+              "label": "Search",
+              "custom_id": "v1:audit:search:all",
+              "emoji": {
+                "name": "🔎"
+              }
             }
           ]
         }

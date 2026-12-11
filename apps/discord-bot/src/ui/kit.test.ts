@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { translator } from '../copy/index.js';
 import { assertGolden } from '../testing/golden.js';
-import { LIMITS, capOptions, stringSelect, text } from './components.js';
+import { ChannelType, ComponentType } from 'discord.js';
+import { LIMITS, capOptions, channelSelect, roleSelect, stringSelect, text, userSelect } from './components.js';
 import { bar, plain, silver, ts } from './format.js';
 import { createKit } from './kit.js';
 import { message } from './message.js';
@@ -13,6 +14,17 @@ const kit = (locale: 'en' | 'it' = 'en') => createKit({ brand: 'Iron Wolves', t:
 test('header line carries the tenant brand and the area', () => {
   assert.equal(kit().header('Moderation'), '-# ⚔ Iron Wolves · Moderation');
   assert.equal(kit().header('Event', 'Scheduled'), '-# ⚔ Iron Wolves · Event · Scheduled');
+  assert.equal(kit().miniHeader('Castle Fight', 'Signup 1/2'), '-# ⚔ Castle Fight · Signup 1/2');
+  const compact = kit().card({ area: 'Castle Fight', compact: true, title: 'x' });
+  assert.equal((compact.components[0] as { components: Array<{ content: string }> }).components[0]!.content, '-# ⚔ Castle Fight\n### x');
+});
+
+test('entity selects carry their defaults and channel types', () => {
+  const users = userSelect({ customId: 'v1:a:b', placeholder: 'p', maxValues: 10, defaults: ['1'] });
+  assert.equal(users.type, ComponentType.UserSelect);
+  assert.deepEqual(users.default_values, [{ id: '1', type: 'user' }]);
+  assert.equal(roleSelect({ customId: 'v1:a:c', placeholder: 'p' }).type, ComponentType.RoleSelect);
+  assert.deepEqual(channelSelect({ customId: 'v1:a:d', placeholder: 'p' }).channel_types, [ChannelType.GuildText]);
 });
 
 test('every payload is Components V2 and pings nobody unless asked', () => {

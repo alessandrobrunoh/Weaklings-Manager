@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Weapons of <@222222222222222222>\n**2** declared · **1** certified\nPick the weapon, then the certification."
+          "content": "-# ⚔ Member · Weapons\n### 🗡️ Weapons of <@222222222222222222>\n📋 **2** declared · ✅ **1** certified"
         },
         {
           "type": 1,
@@ -18,17 +18,17 @@
               "placeholder": "Weapon…",
               "options": [
                 {
-                  "label": "Hallowfall",
+                  "label": "✅ Hallowfall",
                   "value": "weapon:2H_HOLYSTAFF_HELL",
-                  "description": "Level Base · certified"
+                  "description": "Base level · certified"
                 },
                 {
-                  "label": "Polehammer",
+                  "label": "📋 Polehammer",
                   "value": "weapon:2H_POLEHAMMER",
-                  "description": "Level Main"
+                  "description": "Main level"
                 },
                 {
-                  "label": "Cursed Staff",
+                  "label": "🔒 Cursed Staff",
                   "value": "weapon:MAIN_CURSEDSTAFF",
                   "description": "Not declared · locked by an officer",
                   "default": true
@@ -39,7 +39,7 @@
         },
         {
           "type": 10,
-          "content": "**Cursed Staff** · Not declared · locked: it cannot be certified"
+          "content": "🔒 **Cursed Staff** · locked: unlock and certify it on the website"
         },
         {
           "type": 1,
@@ -47,14 +47,10 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open on the website",
+              "label": "Certify on the website",
               "url": "https://guild.example/users/41"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Weapons they never declared are certified from the website."
         }
       ]
     }

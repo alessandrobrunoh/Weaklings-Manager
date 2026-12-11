@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⏰ Castle Fight in 1 hour\n<@&700000000000000001> Mass is at <t:1893526200:t>. Check your build, repairs and food."
+          "content": "-# ⚔ Castle Fight · Reminder\n<@&700000000000000001>\n## ⏰ In 1 hour\n### 🕒 Mass at <t:1893526200:t>\n🧰 Check your build, repairs and food."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "✅ Join",
+              "custom_id": "v1:ev:signup:42"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "❌ Leave",
+              "custom_id": "v1:ev:leave:42"
+            }
+          ]
         }
       ]
     }

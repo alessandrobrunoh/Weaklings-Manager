@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Organized event · Scheduled\n### Castle Fight\nMass <t:1893526200:f> · Starts <t:1893528000:t>\nComposition **Main ZvZ** · Organized by Officer\n> Bring \\*\\*sets\\*\\* and food"
+          "content": "-# ⚔ Iron Wolves · Organized event · Scheduled\n## ⚔️ Castle Fight\n### 🕒 <t:1893528000:F>\n⏳ <t:1893528000:R> · 👥 **3**/3 · 🔊 <#900000000000000001>\n-# Mass at <t:1893526200:t> · Composition **Main ZvZ** · Organized by Officer\n> Bring \\*\\*sets\\*\\* and food"
         },
         {
           "type": 14,
@@ -16,7 +16,7 @@
         },
         {
           "type": 10,
-          "content": "**Main Tank** 1/1 · Officer\n**Holy Healer** 1/2 · rek\n**Fill** 1 · nyx"
+          "content": "**Main Tank** `1/1` · Officer\n**Holy Healer** `1/2` · rek\n🎲 **Fill** `1` · nyx"
         },
         {
           "type": 14,
@@ -28,15 +28,21 @@
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "✅ Sign up on the website",
-              "url": "https://guild.example/events/42"
+              "style": 3,
+              "label": "✅ Join",
+              "custom_id": "v1:ev:join:42"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "View roster",
-              "custom_id": "v1:ev:roster:42"
+              "label": "🔁 Change build",
+              "custom_id": "v1:ev:change:42"
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "❌ Leave",
+              "custom_id": "v1:ev:leave:42"
             },
             {
               "type": 2,
@@ -48,7 +54,7 @@
         },
         {
           "type": 10,
-          "content": "-# 3 of 3 seats · updated <t:1893434400:t>"
+          "content": "-# 3 of 3 seats · updated <t:1893434400:R>"
         }
       ]
     }

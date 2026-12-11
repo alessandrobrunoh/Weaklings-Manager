@@ -171,7 +171,7 @@ pub struct SubcommandDef {
     pub name: &'static str,
     /// Who may use it.
     pub access: Access,
-    /// Module that gates it, when it is not the command's own (`/me rank` is `progression`).
+    /// Module that gates it, when it is not the command's own.
     pub module: Option<&'static str>,
 }
 
@@ -233,32 +233,11 @@ const fn sub(name: &'static str, access: Access) -> SubcommandDef {
     }
 }
 
-const fn sub_in(name: &'static str, module: &'static str, access: Access) -> SubcommandDef {
-    SubcommandDef {
-        name,
-        access,
-        module: Some(module),
-    }
-}
-
 const MEMBER: Access = Access::Member;
 
 const fn perm(any_of: &'static [Permission]) -> Access {
     Access::AnyOf(any_of)
 }
-
-/// Event author (`events.create` makes one) or `events.manage`, as
-/// `require_event_management_authority` in the events router.
-const EVENT_OWNER_OR_MANAGE: Access = Access::OwnerOr {
-    any_of: &[Permission::EventsManage],
-    owner_hint: &[Permission::EventsCreate],
-};
-
-/// Split author or `splits.edit`, as the frontend's `canActOnSplit`.
-const SPLIT_OWNER_OR_EDIT: Access = Access::OwnerOr {
-    any_of: &[Permission::SplitsEdit],
-    owner_hint: &[Permission::SplitsCreate],
-};
 
 /// One product module of the catalogue.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -326,27 +305,14 @@ pub const MODULES: &[ModuleDef] = &[
         feature: FeatureRule::None,
         view: None,
         api: &[api("/api/users", FeatureRule::None)],
+        // `/me` is a panel; its Bank, XP, Events and VOD buttons belong to those modules and
+        // the bot hides them when the module is off. `/member` is the member card: roles, block
+        // and unblock for `roles.manage`, weapons for `users.weapons.certify`.
         commands: &[
-            group(
-                "me",
-                &[
-                    sub("profile", MEMBER),
-                    sub_in("balance", "bank", MEMBER),
-                    sub_in("rank", "progression", MEMBER),
-                    sub_in("events", "events", MEMBER),
-                    sub_in("vod", "events", MEMBER),
-                ],
-            ),
-            group(
+            slash("me", MEMBER),
+            slash(
                 "member",
-                &[
-                    sub("view", perm(&[Permission::RolesManage])),
-                    sub("roles add", perm(&[Permission::RolesManage])),
-                    sub("roles remove", perm(&[Permission::RolesManage])),
-                    sub("block", perm(&[Permission::RolesManage])),
-                    sub("unblock", perm(&[Permission::RolesManage])),
-                    sub("weapons certify", perm(&[Permission::UsersWeaponsCertify])),
-                ],
+                perm(&[Permission::RolesManage, Permission::UsersWeaponsCertify]),
             ),
             user_menu("Profile", perm(&[Permission::RolesManage])),
         ],
@@ -364,10 +330,10 @@ pub const MODULES: &[ModuleDef] = &[
         // that option inside the subcommand, before the write.
         commands: &[group(
             "albion",
+            // `link` is also the panel that changes or removes the link (no more `register` and
+            // `unlink`).
             &[
-                sub("register", MEMBER),
                 sub("link", MEMBER),
-                sub("unlink", MEMBER),
                 sub("player", MEMBER),
                 sub("roster", MEMBER),
             ],
@@ -382,13 +348,7 @@ pub const MODULES: &[ModuleDef] = &[
         feature: FeatureRule::None,
         view: None,
         api: &[api("/api/notifications", FeatureRule::None)],
-        commands: &[group(
-            "notify",
-            &[sub(
-                "broadcast",
-                perm(&[Permission::NotificationsBroadcast]),
-            )],
-        )],
+        commands: &[slash("notify", perm(&[Permission::NotificationsBroadcast]))],
         grants: &[],
         nav_group: "administration",
     },
@@ -399,10 +359,7 @@ pub const MODULES: &[ModuleDef] = &[
         feature: FeatureRule::None,
         view: Some(Permission::AuditView),
         api: &[api("/api/audit", FeatureRule::None)],
-        commands: &[group(
-            "audit",
-            &[sub("recent", perm(&[Permission::AuditView]))],
-        )],
+        commands: &[slash("audit", perm(&[Permission::AuditView]))],
         grants: &[],
         nav_group: "administration",
     },
@@ -427,35 +384,21 @@ pub const MODULES: &[ModuleDef] = &[
             api("/api/events", FeatureRule::Required("events")),
             api("/api/vods", FeatureRule::None),
         ],
-        // Start and stop are `/event start|stop`: there never was a separate registered command.
+        // `/event view` is the list or one event's card. Signing up and leaving are the cards'
+        // buttons; edit, start, stop, cancel, archive, ping, participants and battles are the
+        // card's Manage panel (`EVENT_OWNER_OR_MANAGE`), and refreshing the calendars is a button
+        // for `events.edit`. The bot checks each control on click.
         commands: &[
             group(
                 "event",
                 &[
-                    sub("list", MEMBER),
                     sub("view", MEMBER),
-                    sub("roster", MEMBER),
-                    sub("join", MEMBER),
-                    sub("leave", MEMBER),
-                    sub("vod", perm(&[Permission::VodSubmit])),
                     sub("create", perm(&[Permission::EventsCreate])),
-                    sub("edit", EVENT_OWNER_OR_MANAGE),
-                    sub("cancel", EVENT_OWNER_OR_MANAGE),
-                    sub("uncancel", EVENT_OWNER_OR_MANAGE),
-                    sub("start", EVENT_OWNER_OR_MANAGE),
-                    sub("stop", EVENT_OWNER_OR_MANAGE),
-                    sub("archive", EVENT_OWNER_OR_MANAGE),
-                    sub("remind", EVENT_OWNER_OR_MANAGE),
-                    sub("participant add", EVENT_OWNER_OR_MANAGE),
-                    sub("participant remove", EVENT_OWNER_OR_MANAGE),
-                    sub("battles link", EVENT_OWNER_OR_MANAGE),
-                    sub("calendar-refresh", perm(&[Permission::EventsEdit])),
+                    sub("vod", perm(&[Permission::VodSubmit])),
                 ],
             ),
             slash("flash", perm(&[Permission::EventsCreate])),
             message_menu("Flash mass", perm(&[Permission::EventsCreate])),
-            slash("join", MEMBER),
-            slash("leave", MEMBER),
         ],
         grants: &[
             ("view", Permission::EventsView),
@@ -474,11 +417,8 @@ pub const MODULES: &[ModuleDef] = &[
         api: &[api("/api/comps", FeatureRule::Required("comps"))],
         // Editing builds and comps stays on the website; the bot links there.
         commands: &[
-            group(
-                "build",
-                &[sub("view", perm(&[Permission::CompsBuildsView]))],
-            ),
-            group("comp", &[sub("view", perm(&[Permission::CompsCompsView]))]),
+            slash("build", perm(&[Permission::CompsBuildsView])),
+            slash("comp", perm(&[Permission::CompsCompsView])),
         ],
         grants: &[
             ("view", Permission::CompsCompsView),
@@ -500,11 +440,9 @@ pub const MODULES: &[ModuleDef] = &[
         ],
         commands: &[group(
             "split",
+            // Status and participants change from the split's card (author or `splits.edit`).
             &[
-                sub("list", perm(&[Permission::SplitsView])),
                 sub("view", perm(&[Permission::SplitsView])),
-                sub("status", SPLIT_OWNER_OR_EDIT),
-                sub("participant", SPLIT_OWNER_OR_EDIT),
                 sub("create", perm(&[Permission::SplitsCreate])),
             ],
         )],
@@ -528,20 +466,10 @@ pub const MODULES: &[ModuleDef] = &[
             "/api/bank",
             FeatureRule::RequiredUnlessAlliance("bank"),
         )],
-        commands: &[group(
-            "bank",
-            &[
-                sub("balance", MEMBER),
-                sub("withdraw", MEMBER),
-                sub("history", MEMBER),
-                sub("pending", perm(&[Permission::BankWithdrawAccept])),
-                sub("approve", perm(&[Permission::BankWithdrawAccept])),
-                sub("reject", perm(&[Permission::BankWithdrawAccept])),
-                sub("tx add", perm(&[Permission::BankTransactionsCreate])),
-                sub("tx edit", perm(&[Permission::BankTransactionsEdit])),
-                sub("tx delete", perm(&[Permission::BankTransactionsDelete])),
-            ],
-        )],
+        // `/bank` is a panel: balance, withdraw and movements for every member; the queue
+        // (`bank.withdraw.accept`) and the ledger (`bank.transactions.*`) are its staff buttons,
+        // which the bot checks on click. `user:` needs `bank.view_others`.
+        commands: &[slash("bank", MEMBER)],
         grants: &[],
         nav_group: "finance",
     },
@@ -552,14 +480,11 @@ pub const MODULES: &[ModuleDef] = &[
         feature: FeatureRule::Required("regears"),
         view: Some(Permission::RegearView),
         api: &[api("/api/regear", FeatureRule::Required("regears"))],
-        commands: &[group(
+        // `/regear` is a panel: the request picker for `regear.request`, the queue (approve,
+        // reject) for `regear.adjudicate`.
+        commands: &[slash(
             "regear",
-            &[
-                sub("request", perm(&[Permission::RegearRequest])),
-                sub("list", perm(&[Permission::RegearAdjudicate])),
-                sub("approve", perm(&[Permission::RegearAdjudicate])),
-                sub("reject", perm(&[Permission::RegearAdjudicate])),
-            ],
+            perm(&[Permission::RegearRequest, Permission::RegearAdjudicate]),
         )],
         grants: &[
             ("view", Permission::RegearView),
@@ -576,21 +501,13 @@ pub const MODULES: &[ModuleDef] = &[
         view: Some(Permission::WarnsView),
         api: &[api("/api/warns", FeatureRule::Required("warns"))],
         // `ack` mirrors `ack_escalation`: either permission is enough.
+        // `/warn [user]` is one panel, as the warn router's `require` calls: reading needs
+        // `warns.view`; New warn and Revoke need `warns.issue`; Take charge needs `warns.issue`
+        // or `progression.settings.manage`. The bot checks each button on click.
         commands: &[
-            group(
+            slash(
                 "warn",
-                &[
-                    sub("issue", perm(&[Permission::WarnsIssue])),
-                    sub("list", perm(&[Permission::WarnsView])),
-                    sub("revoke", perm(&[Permission::WarnsIssue])),
-                    sub(
-                        "ack",
-                        perm(&[
-                            Permission::WarnsIssue,
-                            Permission::ProgressionSettingsManage,
-                        ]),
-                    ),
-                ],
+                perm(&[Permission::WarnsView, Permission::WarnsIssue]),
             ),
             user_menu("Warn", perm(&[Permission::WarnsIssue])),
         ],
@@ -618,7 +535,7 @@ pub const MODULES: &[ModuleDef] = &[
                 "xp",
                 &[sub("adjust", perm(&[Permission::ProgressionAdjust]))],
             ),
-            slash("rank", perm(&[Permission::ProgressionView])),
+            // The XP card (the old `/rank`) opens from `/me` and from the leaderboard.
             slash("leaderboard", perm(&[Permission::ProgressionView])),
         ],
         grants: &[
@@ -643,16 +560,9 @@ pub const MODULES: &[ModuleDef] = &[
             api("/api/economy", FeatureRule::Required("battles")),
             api("/api/fight-analytics", FeatureRule::Required("battles")),
         ],
-        // `scout` calls `POST /api/intel/scouts/from-battle/{id}`, which needs `intel.create`
-        // and the intel module.
-        commands: &[group(
-            "battle",
-            &[
-                sub("list", perm(&[Permission::FightsView])),
-                sub("view", perm(&[Permission::FightsView])),
-                sub_in("scout", "intel", perm(&[Permission::IntelCreate])),
-            ],
-        )],
+        // `/battle [id]` opens the list or a report. Scouting is the report's button, which the
+        // bot gates on `intel.create` and the intel module (`POST /api/intel/scouts/from-battle`).
+        commands: &[slash("battle", perm(&[Permission::FightsView]))],
         grants: &[],
         nav_group: "operations",
     },
@@ -668,13 +578,7 @@ pub const MODULES: &[ModuleDef] = &[
             api("/api/fingerprints", FeatureRule::Required("intel")),
             api("/api/attention", FeatureRule::Required("intel")),
         ],
-        commands: &[group(
-            "intel",
-            &[
-                sub("report", perm(&[Permission::IntelReportView])),
-                sub("player", perm(&[Permission::IntelReportView])),
-            ],
-        )],
+        commands: &[slash("intel", perm(&[Permission::IntelReportView]))],
         grants: &[],
         nav_group: "community",
     },
@@ -710,15 +614,9 @@ pub const MODULES: &[ModuleDef] = &[
         feature: FeatureRule::Required("giveaways"),
         view: Some(Permission::GiveawaysView),
         api: &[api("/api/giveaways", FeatureRule::Required("giveaways"))],
-        commands: &[group(
-            "giveaway",
-            &[
-                sub("create", perm(&[Permission::GiveawaysCreate])),
-                sub("draw", perm(&[Permission::GiveawaysManage])),
-                sub("cancel", perm(&[Permission::GiveawaysManage])),
-                sub("list", perm(&[Permission::GiveawaysView])),
-            ],
-        )],
+        // `/giveaway` is a panel: New (`giveaways.create`) and Draw/Cancel (`giveaways.manage`)
+        // are its buttons, which the bot checks on click.
+        commands: &[slash("giveaway", perm(&[Permission::GiveawaysView]))],
         grants: &[],
         nav_group: "community",
     },
@@ -735,22 +633,12 @@ pub const MODULES: &[ModuleDef] = &[
         ],
         commands: &[group(
             "admin",
-            &[
-                sub(
-                    "applications panel",
-                    perm(&[Permission::AdminSettingsManage]),
-                ),
-                // Opening and closing write `discord_applications_open` through
-                // `PUT /api/admin/settings`, which requires `admin.settings.manage`.
-                sub(
-                    "applications open",
-                    perm(&[Permission::AdminSettingsManage]),
-                ),
-                sub(
-                    "applications close",
-                    perm(&[Permission::AdminSettingsManage]),
-                ),
-            ],
+            // The admin panel posts the public panel and opens or closes applications through
+            // `PUT /api/admin/settings`, which requires `admin.settings.manage`.
+            &[sub(
+                "applications",
+                perm(&[Permission::AdminSettingsManage]),
+            )],
         )],
         grants: &[("manage", Permission::ApplicationsManage)],
         nav_group: "community",
@@ -1086,63 +974,51 @@ mod tests {
             .unwrap_or_else(|| panic!("/{command} {name} is in the catalogue"))
     }
 
-    /// The bot never registered `event-start` / `event-stop`; they are `/event start|stop`.
+    /// Signing up, leaving and managing an event are the card's buttons and its Manage panel;
+    /// `/event` keeps only what needs a command.
     #[test]
-    fn event_start_and_stop_are_owner_or_manage_subcommands() {
+    fn event_management_lives_on_the_card_not_in_subcommands() {
         let all: Vec<&str> = MODULES
             .iter()
             .flat_map(|m| m.commands)
             .map(|c| c.name)
             .collect();
-        assert!(!all.contains(&"event-start") && !all.contains(&"event-stop"));
-        for name in ["start", "stop", "cancel", "edit"] {
-            let sub = find_sub("event", name);
-            assert_eq!(sub.access.rule(), "owner_or");
-            assert_eq!(sub.access.any_of(), &[Permission::EventsManage]);
+        for gone in ["event-start", "event-stop", "join", "leave", "rank"] {
+            assert!(!all.contains(&gone), "/{gone} is not a command");
         }
+        let names: Vec<&str> = find_command("event")
+            .1
+            .subcommands
+            .iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(names, ["view", "create", "vod"]);
         assert_eq!(
             find_sub("event", "create").access,
             Access::AnyOf(&[Permission::EventsCreate])
         );
-        assert_eq!(find_sub("event", "list").access, Access::Member);
+        assert_eq!(find_sub("event", "view").access, Access::Member);
     }
 
-    /// The `/warn` rules are the warn router's `require` calls.
+    /// `/warn` is one panel: listed to members who may read or issue warns, as the warn
+    /// router's `require` calls.
     #[test]
-    fn warn_rules_match_the_warn_router() {
-        let (module, _) = find_command("warn");
+    fn warn_is_one_panel_for_readers_and_issuers() {
+        let (module, command) = find_command("warn");
         assert_eq!(module.key, "warns");
+        assert!(command.subcommands.is_empty());
         assert_eq!(
-            find_sub("warn", "issue").access.any_of(),
-            &[Permission::WarnsIssue]
+            command.access.any_of(),
+            &[Permission::WarnsView, Permission::WarnsIssue]
         );
-        assert_eq!(
-            find_sub("warn", "revoke").access.any_of(),
-            &[Permission::WarnsIssue]
-        );
-        assert_eq!(
-            find_sub("warn", "list").access.any_of(),
-            &[Permission::WarnsView]
-        );
-        assert_eq!(
-            find_sub("warn", "ack").access.any_of(),
-            &[
-                Permission::WarnsIssue,
-                Permission::ProgressionSettingsManage
-            ]
-        );
-    }
-
-    #[test]
-    fn subcommands_of_other_modules_follow_that_module() {
-        assert_eq!(find_sub("me", "rank").module, Some("progression"));
-        assert_eq!(find_sub("me", "balance").module, Some("bank"));
-        assert_eq!(find_sub("battle", "scout").module, Some("intel"));
     }
 
     #[test]
     fn owner_or_offers_the_command_to_plausible_authors_only() {
-        let rule = find_sub("event", "cancel").access;
+        let rule = Access::OwnerOr {
+            any_of: &[Permission::EventsManage],
+            owner_hint: &[Permission::EventsCreate],
+        };
         assert!(rule.offered(|p| p == Permission::EventsManage));
         assert!(rule.offered(|p| p == Permission::EventsCreate));
         assert!(!rule.offered(|_| false));

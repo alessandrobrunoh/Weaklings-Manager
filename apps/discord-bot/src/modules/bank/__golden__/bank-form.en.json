@@ -1,18 +1,40 @@
 {
   "custom_id": "v1:bank:withdraw-form",
-  "title": "Withdrawal request",
+  "title": "💸 Withdrawal",
   "components": [
     {
       "type": 18,
-      "label": "Amount",
-      "description": "For example 2m, 500k or all",
+      "label": "How much",
+      "component": {
+        "type": 3,
+        "custom_id": "choice",
+        "placeholder": "How much",
+        "options": [
+          {
+            "label": "All · 12,450,000",
+            "value": "all",
+            "default": true
+          },
+          {
+            "label": "Half · 6,225,000",
+            "value": "half"
+          },
+          {
+            "label": "Another amount",
+            "value": "other"
+          }
+        ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "Other amount",
       "component": {
         "type": 4,
         "custom_id": "amount",
         "style": 1,
-        "required": true,
-        "value": "2m",
-        "placeholder": "For example 2m, 500k or all",
+        "required": false,
+        "placeholder": "For example 2m, 500k",
         "max_length": 20
       }
     }

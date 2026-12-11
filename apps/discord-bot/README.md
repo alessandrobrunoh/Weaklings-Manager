@@ -6,31 +6,31 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 
 | Feature | Slash Command / Trigger |
 |---|---|
-| List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
-| Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
-| Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's View roster and Manage buttons and its "Sign up on the website" link. Organized events and calls to arms are signed up for on the website only: join/leave (commands, old card buttons, open signup menus) reply with the website link; flash masses keep Join/Leave on Discord |
+| List your commands | `/help`: one row per panel command your role can use, a details select, and a count of the hidden ones |
+| Warns | `/warn [user]` (`warns.view` or `warns.issue`): one panel. With a member their warns, New warn and the revoke select; without one the members at the threshold with Take charge (`warns.issue` or `progression.settings.manage`). New warn and Revoke need `warns.issue`; Revoke asks for confirmation. User `Apps → Warn` (`warns.issue`) |
+| Events | `/event view` (anyone): without `event` the paginated list (Join on each row, an "Open an event…" select), with `event` (autocomplete) that event's card, privately. Join, Change build and Leave on the card, the announcement, the reminder and the start notice: role, then build (free seats in the options, "◀ Change role" back), then the guild on alliance events; a flash mass signs up at once |
 | Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
-| Manage Event | `/event edit`, `start`, `stop`, `cancel`, `uncancel`, `archive`, `remind`, `participant add/remove`, `battles link`, or Manage on the card (the organizer or `events.manage`) |
+| Manage Event | "⋯ Manage" on the card (the organizer or `events.manage`): an action select (edit, ping, start, stop, restore), Discord's member picker to add participants, a multi select to remove them, link battles, cancel or archive (both confirmed) and the website's roster editor |
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
-| Refresh event calendars | `/event calendar-refresh` (`events.edit`) |
+| Refresh event calendars | "🔄 Refresh calendars" on the `/event view` list and the Manage panel (`events.edit`) |
 | Submit a VOD | `/event vod url` inside your VOD forum post (`vod.submit`) |
-| Your profile | `/me profile`, `/me balance`, `/me rank`, `/me events`, `/me vod`: always private |
-| Member card | `/member view` or user `Apps → Profile` (`roles.manage`), with Roles, Weapons and Block buttons |
-| Site roles, block | `/member roles add`, `/member roles remove`, `/member block`, `/member unblock` (`roles.manage`; block and unblock ask for confirmation) |
-| Weapon certification | `/member weapons certify` (`users.weapons.certify`) |
-| Albion character | `/albion register [ign]`, `/albion link [player]` (autocomplete; `user:` needs `roles.manage`), `/albion unlink` |
+| Your profile | `/me`: a private panel with Bank, XP, Events and VOD buttons (Submit a VOD from your VOD forum post) |
+| Member card | `/member user` (`roles.manage` or `users.weapons.certify`) or user `Apps → Profile`, "Membro" in Italian (`roles.manage`): the card with Roles, Weapons, Block and Unblock buttons |
+| Site roles, block | Roles on the card: one multi-select that adds and removes; Block (with an optional reason) and Unblock ask for confirmation (`roles.manage`) |
+| Weapon certification | Weapons on the card: pick a weapon, then Certified or Not certified (`users.weapons.certify`) |
+| Albion character | `/albion link [player]` (autocomplete; `user:` needs `roles.manage`): links a character, or without one opens the panel with Change character and Unlink |
 | Albion lookup | `/albion player [name]` (intel link with `intel.report.view`), `/albion roster [search]` |
-| Season XP | `/rank [member]` and `/leaderboard` (`progression.view`), `/xp adjust` (`progression.adjust`) |
-| Battles | `/battle list [page]` and `/battle view` (`fights.view`), `/battle scout` (`intel.create`): private replies; the report links to the site |
-| Intel | `/intel report` and `/intel player` (`intel.report.view`): a private summary with a link to the full report |
-| Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
-| Notify every member | `/notify broadcast` (`notifications.broadcast`): a form, then a site notification for every member |
-| Audit log | `/audit recent [action]` (`audit.view`) |
-| Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
-| Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
-| Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |
-| Applications and tickets | `/admin applications panel` (`admin.settings.manage`) posts the Apply / Open a ticket panel; `/admin applications open\|close` (`admin.settings.manage`). Accept, Accept on trial and Decline in the private thread (`applications.manage`); the applicant may close their own |
-| Giveaways | `/giveaway create` (`giveaways.create`), `/giveaway list` (`giveaways.view`), `/giveaway draw` and `/giveaway cancel` (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
+| Season XP | `/leaderboard` (`progression.view`) with your own position and, for officers, a member picker that opens their XP card; your XP card from `/me` → XP; `/xp adjust` (`progression.adjust`) with Undo |
+| Battles | `/battle [id]` (`fights.view`): without an id the list (outcome filter, pages, Open), with one the report; the report's Scout button needs `intel.create` |
+| Intel | `/intel [user]` (`intel.report.view`): the guild report, or a member's with a user; a period select (7, 30, 90 days) |
+| Builds and comps | `/build` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp` (`comps.comps.view`): private, edited on the site. An ambiguous or unknown name answers with a select of matches |
+| Notify every member | `/notify` (`notifications.broadcast`): a form, then a site notification for every member |
+| Audit log | `/audit` (`audit.view`): a private panel, paginated, with an area select and a text search |
+| Bank | `/bank [user]` (someone else's needs `bank.view_others`): the balance panel with Withdraw (All, Half or another amount such as `2m`, `500k`) and Movements (pages and a status filter); the staff see To approve (`bank.withdraw.accept`: the queue, Review, Approve, Reject, Next) and add, edit or delete movements (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
+| Loot splits | `/split view [split]` (`splits.view`): the list or one split; `/split create` (`splits.create`). Status, participants (Discord's member picker) and weights change from the split's card, for its author or `splits.edit`. Each split's forum post is kept up to date by the poller |
+| Regears | `/regear` (`regear.request` or `regear.adjudicate`): your deaths of the last 7 days to request; staff get the queue with Approve, Reject (a reason select, confirmed, sent by DM) and Next. Approve pays the estimate |
+| Applications and tickets | `/admin applications` (`admin.settings.manage`): a private panel to open or close applications, post or repost the Apply / Open a ticket panel and pick its channel. Accept, Accept on trial and Decline in the private thread (`applications.manage`); the applicant may close their own |
+| Giveaways | `/giveaway` (`giveaways.view`): the open giveaways, New (`giveaways.create`) and a manage select for Draw and Cancel (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
 | Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
 | Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
@@ -105,7 +105,7 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - Every member-triggered request carries the member (`X-Discord-Id`); a request without it reaches the backend as the superadmin `bot_system`. Framework modules can only use the member client.
 - Ephemeral replies of framework commands follow the member's Discord language; their public messages and DMs follow the server's. Only Italian and English are written.
 - `event_kind` decides event routing: flash masses go only to the flash-mass channel; every organized event goes to the Call-to-arms channel. `call_to_arms` changes urgency, not destination.
-- Organized events and calls to arms are signed up for, and left, on the website only. The bot still opens the signup thread and keeps its card current with the roster grouped by build; the announcement and the card link to `FRONTEND_URL/events/{id}` and carry no Join/Leave.
+- Organized events and calls to arms are signed up for on Discord (role, then build) or on the website. The bot opens the signup thread and keeps its card current with the roster grouped by build; the announcement, the reminder and the start notice carry Join under their own custom id (`ev:signup`), so the poller only ever recognises the card (`ev:join`) as the card.
 - Event announcements carry a banner drawn by the bot in the tenant's brand colours (`GET api/admin/branding`, website defaults when unset) with the Discord server icon (static PNG, also for animated icons); a call to arms adds a gold frame, corner ornaments and a ribbon.
 - Flash masses are binary Join/Leave events with no composition or build selection. The poller waits 30 seconds before the public ping; the creator gets a private Undo button during that window.
 
@@ -130,7 +130,7 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs every command and component: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/join`, `/leave`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
+- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/me`, `/member`, `/albion`, `/xp`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.

@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Pick your role\nCastle Fight · free seats per role"
+          "content": "-# ⚔ Castle Fight · Signup 1/2\n### 🎯 Pick your role"
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 3,
               "custom_id": "v1:ev:role:42:",
-              "placeholder": "Role",
+              "placeholder": "Role…",
               "options": [
                 {
                   "label": "🎲 Fill",
@@ -23,14 +23,12 @@
                   "description": "No limit · whatever the comp needs"
                 },
                 {
-                  "label": "🪓 Tank",
-                  "value": "tank",
-                  "description": "Full"
+                  "label": "🛡️ Tank · full",
+                  "value": "tank"
                 },
                 {
-                  "label": "🛡️ Healer",
-                  "value": "healer",
-                  "description": "1 free seat"
+                  "label": "💚 Healer · 3 free",
+                  "value": "healer"
                 }
               ]
             }

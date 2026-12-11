@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Armi di <@222222222222222222>\n✅ Hai certificato **Hallowfall**.\n**2** dichiarate · **1** certificate\nScegli l'arma, poi la certificazione."
+          "content": "-# ⚔ Membro · Armi\n### 🗡️ Armi di <@222222222222222222>\n✅ Hai certificato **Hallowfall**.\n📋 **2** dichiarate · ✅ **1** certificate"
         },
         {
           "type": 1,
@@ -18,18 +18,18 @@
               "placeholder": "Arma…",
               "options": [
                 {
-                  "label": "Hallowfall",
+                  "label": "✅ Hallowfall",
                   "value": "weapon:2H_HOLYSTAFF_HELL",
                   "description": "Livello Base · certificata",
                   "default": true
                 },
                 {
-                  "label": "Polehammer",
+                  "label": "📋 Polehammer",
                   "value": "weapon:2H_POLEHAMMER",
                   "description": "Livello Main"
                 },
                 {
-                  "label": "Cursed Staff",
+                  "label": "🔒 Cursed Staff",
                   "value": "weapon:MAIN_CURSEDSTAFF",
                   "description": "Non dichiarata · bloccata da un officer"
                 }
@@ -39,45 +39,25 @@
         },
         {
           "type": 10,
-          "content": "**Hallowfall** · Livello Base · certificata da Kaelthar"
-        },
-        {
-          "type": 1,
-          "components": [
-            {
-              "type": 3,
-              "custom_id": "v1:member:weapon-cert:41:222222222222222222",
-              "placeholder": "Certificazione…",
-              "options": [
-                {
-                  "label": "Certificata",
-                  "value": "1:weapon:2H_HOLYSTAFF_HELL",
-                  "description": "Garantisci che la sa giocare",
-                  "default": true
-                },
-                {
-                  "label": "Non certificata",
-                  "value": "0:weapon:2H_HOLYSTAFF_HELL",
-                  "description": "Ritira la certificazione"
-                }
-              ]
-            }
-          ]
+          "content": "**Hallowfall** · Livello Base · ✅ certificata da Kaelthar"
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/users/41"
+              "style": 3,
+              "label": "✅ Certificata",
+              "custom_id": "v1:member:weapon-set:41:222222222222222222:1:weapon%3A2H_HOLYSTAFF_HELL",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 4,
+              "label": "✖ Non certificata",
+              "custom_id": "v1:member:weapon-set:41:222222222222222222:0:weapon%3A2H_HOLYSTAFF_HELL"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Le armi mai dichiarate si certificano dal sito."
         }
       ]
     }

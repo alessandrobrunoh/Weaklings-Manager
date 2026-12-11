@@ -7,51 +7,70 @@
       "components": [
         {
           "type": 10,
-          "content": "### Split #118 · ZvZ Wednesday\nIn attesa · creato da **kaelthar** <t:1796328000:d>\nTotale **48.300.000** · tassa di gilda 15% · tassa di mercato 6%\nA testa **1.677.900** · 23 partecipanti"
+          "content": "-# ⚔ Iron Wolves · Split · #118\n## 🧾 ZvZ Wednesday\n### 💰 A testa **1.677.900**\n💰 Totale **48.300.000** · 👥 **23**\n-# ⏳ In attesa · creato da kaelthar <t:1796328000:d> · tassa gilda 15% · mercato 6%"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 3,
-              "label": "Segna completato",
-              "custom_id": "v1:split:status:118:completed"
-            },
-            {
-              "type": 2,
-              "style": 4,
-              "label": "Segna perso",
-              "custom_id": "v1:split:status:118:lost"
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "Non completato",
-              "custom_id": "v1:split:status:118:not_completed"
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "Partecipanti",
-              "custom_id": "v1:split:participants:118"
+              "type": 3,
+              "custom_id": "v1:split:status-pick:118",
+              "placeholder": "Cambia stato…",
+              "options": [
+                {
+                  "label": "⏳ In attesa",
+                  "value": "current",
+                  "default": true
+                },
+                {
+                  "label": "✅ Completato",
+                  "value": "completed"
+                },
+                {
+                  "label": "❌ Perso",
+                  "value": "lost"
+                },
+                {
+                  "label": "↩ Non completato",
+                  "value": "not_completed"
+                }
+              ]
             }
           ]
         },
         {
           "type": 1,
           "components": [
+            {
+              "type": 5,
+              "custom_id": "v1:split:add:118:detail",
+              "placeholder": "➕ Aggiungi partecipanti…",
+              "min_values": 1,
+              "max_values": 25
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "👥 Partecipanti e quote",
+              "custom_id": "v1:split:participants:118"
+            },
             {
               "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "Sito",
               "url": "https://guild.example/splits/118"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# OCR dello screenshot, borse e pesi si modificano sul sito."
         }
       ]
     }

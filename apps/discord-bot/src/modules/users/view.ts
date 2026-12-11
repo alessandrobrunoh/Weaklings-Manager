@@ -1,4 +1,4 @@
-import type { APIComponentInContainer } from 'discord.js';
+import type { APIComponentInContainer, APIModalInteractionResponseCallbackData } from 'discord.js';
 import type { Translator } from '../../copy/index.js';
 import type { ConfirmCopy } from '../../framework/index.js';
 import type { Kit, UiMessage } from '../../ui/index.js';
@@ -21,6 +21,14 @@ export interface SeasonFacts {
   rank?: number | null;
 }
 
+/** Field ids of the forms. */
+export const VOD_FIELDS = { url: 'url' } as const;
+export const BLOCK_FIELDS = { reason: 'reason' } as const;
+
+function characterName(ui: Kit, link: AlbionLinkStatus | null): string | null {
+  return link?.linked && link.albion_player_name ? ui.plain(link.albion_player_name, 40) : null;
+}
+
 // ── /me ─────────────────────────────────────────────────────────────────────
 
 export interface MeProfileInput {
@@ -32,153 +40,170 @@ export interface MeProfileInput {
   metrics: MyMetrics | null;
   /** Active warns, or `null` when the member cannot read warns. */
   warns: number | null;
-  /** Commands of other modules to suggest, already filtered to what the member can use. */
-  quick: readonly string[];
-  /** Website sections to link, already filtered to what the member can open. */
-  links: { bank: boolean; events: boolean };
+  /** Custom ids of the panel's buttons; `null` hides one (its module is off or out of reach). */
+  buttons: { bank: string | null; xp: string | null; events: string | null; vod: string | null };
 }
 
-/** `/me profile`: the private card with bank, season, next event and warns. */
+/** `/me`: the private panel; each line has its button (Bank · XP · Events · VOD). */
 export function meProfileView(ui: Kit, input: MeProfileInput): UiMessage {
   const { t } = ui;
-  const who = [
-    input.link?.linked && input.link.albion_player_name
-      ? t('users.me.profile.character', { name: ui.plain(input.link.albion_player_name, 40) })
-      : t('users.me.profile.noCharacter'),
-  ];
-  if (input.profile?.role) who.push(t('users.me.profile.role', { role: ui.plain(input.profile.role, 40) }));
+  const character = characterName(ui, input.link);
+  const who = [character ?? t('users.me.noCharacter')];
+  if (input.profile?.role) who.push(ui.plain(input.profile.role, 40));
 
   const facts: string[] = [];
   if (input.balance) {
     const amount = ui.silver(input.balance.pending_total);
     facts.push(
       input.balance.requested_total > 0
-        ? t('users.me.profile.bankRequested', { amount, requested: ui.silver(input.balance.requested_total) })
-        : t('users.me.profile.bank', { amount }),
+        ? t('users.me.bankRequested', { amount, requested: ui.silver(input.balance.requested_total) })
+        : t('users.me.bank', { amount }),
     );
   }
   if (input.season) {
-    if (!input.season.season) facts.push(t('users.me.profile.noSeason'));
+    if (!input.season.season) facts.push(t('users.me.noSeason'));
     else if (typeof input.season.rank === 'number' && input.season.rank > 0) {
-      facts.push(t('users.me.profile.season', { level: input.season.level, rank: input.season.rank }));
-    } else facts.push(t('users.me.profile.seasonNoRank', { level: input.season.level }));
+      facts.push(t('users.me.season', { level: input.season.level, rank: input.season.rank }));
+    } else facts.push(t('users.me.seasonNoRank', { level: input.season.level }));
   }
   if (input.metrics) {
     facts.push(
       input.metrics.next_event_title
-        ? t('users.me.profile.nextEvent', {
+        ? t('users.me.nextEvent', {
             title: ui.plain(input.metrics.next_event_title, 60),
             when: input.metrics.next_event_at ? ui.ts(input.metrics.next_event_at, 'R') : '',
           }).trimEnd()
-        : t('users.me.profile.noNextEvent'),
+        : t('users.me.noNextEvent'),
     );
   }
-  if (input.warns !== null) {
-    facts.push(input.warns === 0 ? t('users.me.profile.warnsNone') : t('users.me.profile.warns', { count: input.warns }));
-  }
+  if (input.warns !== null) facts.push(input.warns === 0 ? t('users.me.warnsNone') : t.plural('users.me.warns', input.warns));
 
-  const buttons = [];
-  if (input.links.bank) buttons.push(ui.openOnSite('/bank', t('users.me.profile.bankButton')));
-  if (input.links.events) buttons.push(ui.openOnSite('/events', t('users.me.profile.eventsButton')));
-  buttons.push(ui.openOnSite('/profile', t('users.me.profile.siteButton')));
+  const panel = [];
+  if (!character) panel.push(ui.openOnSite('/profile', t('users.me.linkButton')));
+  const { bank, xp, events, vod } = input.buttons;
+  if (bank) panel.push(ui.button({ label: t('users.me.bankButton'), customId: bank }));
+  if (xp) panel.push(ui.button({ label: t('users.me.xpButton'), customId: xp }));
+  if (events) panel.push(ui.button({ label: t('users.me.eventsButton'), customId: events }));
+  if (vod) panel.push(ui.button({ label: t('users.me.vodButton'), customId: vod }));
+  const actions = [];
+  if (panel.length > 0) actions.push(ui.row(...panel));
+  if (character) actions.push(ui.row(ui.openOnSite('/profile', t('users.me.siteButton'))));
 
+  const blocks: APIComponentInContainer[] = [ui.separator()];
+  if (facts.length > 0) blocks.push(ui.text(facts.join('\n')), ui.separator());
   return ui.card({
     tone: 'brand',
     area: t('users.me.area'),
-    title: ui.plain(input.displayName, 60),
-    body: who.join(' · '),
-    blocks: facts.length > 0 ? [ui.separator(), ui.text(facts.join('\n'))] : [],
-    actions: [ui.row(...buttons)],
-    footer: input.quick.length > 0 ? t('users.me.profile.quick', { commands: input.quick.map((c) => `\`${c}\``).join(' · ') }) : undefined,
-  });
-}
-
-/** `/me balance`: what the member can withdraw and what is already requested. */
-export function meBalanceView(ui: Kit, balance: BalanceSummary): UiMessage {
-  const { t } = ui;
-  const lines: string[] = [];
-  if (balance.pending_total > 0) lines.push(t.plural('users.me.balance.available', balance.pending_count));
-  else lines.push(t('users.me.balance.nothing'));
-  if (balance.requested_total > 0) {
-    lines.push(t.plural('users.me.balance.requested', balance.requested_count, { amount: ui.silver(balance.requested_total) }));
-  }
-  return ui.card({
-    tone: 'brand',
-    area: t('users.me.balance.area'),
-    title: t('users.me.balance.title', { amount: ui.silver(balance.pending_total) }),
+    title: t('users.me.title', { name: ui.plain(input.displayName, 60) }),
     titleLevel: 2,
-    body: lines.join('\n'),
-    actions: [ui.row(ui.openOnSite('/bank'))],
-    footer: balance.pending_total > 0 ? t('users.me.balance.hint') : undefined,
+    body: `### ${who.join(' · ')}`,
+    blocks,
+    actions,
   });
 }
 
 function eventWhen(ui: Kit, event: EventSummary): string {
   const at = event.start_time_utc ?? event.event_date_utc;
-  return at ? `${ui.ts(at, 'f')} (${ui.ts(at, 'R')})` : '—';
+  return at ? ui.ts(at, 'f') : '—';
 }
 
-/** `/me events`: the next event the member joined, attendance, and what is coming up. */
+/**
+ * `/me` → Events: the next event the member joined, attendance, and what is coming up. Each
+ * event links to its page: organized events and calls to arms are signed up for on the website.
+ */
 export function meEventsView(ui: Kit, input: { metrics: MyMetrics | null; upcoming: readonly EventSummary[] | null }): UiMessage {
   const { t } = ui;
   const lines: string[] = [];
   const metrics = input.metrics;
-  if (metrics) {
-    lines.push(
-      metrics.next_event_title
-        ? t('users.me.events.next', {
-            title: ui.plain(metrics.next_event_title, 60),
-            when: metrics.next_event_at ? ui.ts(metrics.next_event_at, 'R') : '',
-          }).trimEnd()
-        : t('users.me.events.noNext'),
-    );
-    if (typeof metrics.attendance_rate === 'number') {
-      lines.push(
-        t('users.me.events.attendance', {
-          rate: ui.num(metrics.attendance_rate, 0),
-          streak: metrics.attendance_streak ?? 0,
-        }),
-      );
-    }
+  lines.push(
+    metrics?.next_event_title
+      ? `### ${t('users.events.next', {
+          title: ui.plain(metrics.next_event_title, 60),
+          when: metrics.next_event_at ? ui.ts(metrics.next_event_at, 'R') : '',
+        }).trimEnd()}`
+      : `### ${t('users.events.none')}`,
+  );
+  if (metrics && typeof metrics.attendance_rate === 'number') {
+    lines.push(t('users.events.attendance', { rate: ui.num(metrics.attendance_rate, 0), streak: metrics.attendance_streak ?? 0 }));
   }
   const blocks: APIComponentInContainer[] = [];
   if (input.upcoming) {
-    const upcoming = input.upcoming.map((event) =>
-      t('users.me.events.upcomingLine', { title: ui.plain(event.title, 60), when: eventWhen(ui, event) }),
-    );
-    blocks.push(ui.separator(), ui.text(`${t('users.me.events.upcoming')}\n${ui.list(upcoming, t('users.me.events.upcomingEmpty'))}`));
+    blocks.push(ui.separator());
+    if (input.upcoming.length === 0) blocks.push(ui.text(t('users.events.empty')));
+    for (const event of input.upcoming) {
+      blocks.push(
+        ui.section(
+          t('users.events.line', { title: ui.plain(event.title, 60), when: eventWhen(ui, event) }),
+          ui.linkButton(t('users.events.open'), ui.deepLink(`/events/${event.id}`)),
+        ),
+      );
+    }
   }
   return ui.card({
     tone: 'brand',
-    area: t('users.me.events.area'),
-    title: t('users.me.events.title'),
-    body: lines.length > 0 ? lines.join('\n') : undefined,
+    area: t('users.events.area'),
+    title: t('users.events.title'),
+    titleLevel: 2,
+    body: lines.join('\n'),
     blocks,
-    actions: [ui.row(ui.openOnSite('/events'))],
-    footer: t('users.me.events.hint'),
+    footer: input.upcoming && input.upcoming.length > 0 ? t('users.events.note') : undefined,
   });
 }
 
-/** VODs listed by `/me vod`; the rest are on the website. */
+/** VODs listed by `/me` → VOD; the rest are on the website. */
 const MAX_VODS = 10;
 
-/** `/me vod`: the member's submitted VODs, newest first. */
-export function meVodsView(ui: Kit, vods: readonly VodSummary[]): UiMessage {
+/** `/me` → VOD: the member's submitted VODs, newest first, with "Submit a VOD". */
+export function meVodsView(ui: Kit, vods: readonly VodSummary[], submitId: string): UiMessage {
   const { t } = ui;
+  const submit = ui.row(ui.button({ label: t('users.vod.submit'), customId: submitId, tone: 'primary' }));
   if (vods.length === 0) {
-    return ui.notice('info', { title: t('users.me.vod.emptyTitle'), body: t('users.me.vod.emptyBody'), icon: false });
+    return ui.card({ tone: 'info', area: t('users.vod.area'), compact: true, title: t('users.vod.emptyTitle'), actions: [submit] });
   }
   const sorted = [...vods].sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? '') || b.id - a.id);
   const shown = sorted.slice(0, MAX_VODS);
   const lines = shown.map((vod) =>
-    t('users.me.vod.line', { date: vod.created_at ? ui.ts(vod.created_at, 'd') : '—', url: ui.truncate(vod.url.replace(/[<>\s]/g, ''), 200) }),
+    t('users.vod.line', { date: vod.created_at ? ui.ts(vod.created_at, 'd') : '—', url: ui.truncate(vod.url.replace(/[<>\s]/g, ''), 200) }),
   );
   return ui.card({
     tone: 'brand',
-    area: t('users.me.vod.area'),
-    title: t.plural('users.me.vod.title', vods.length),
-    body: lines.join('\n'),
-    footer: vods.length > shown.length ? t('users.me.vod.more', { shown: shown.length, total: vods.length }) : undefined,
+    area: t('users.vod.area'),
+    title: t.plural('users.vod.title', vods.length),
+    titleLevel: 2,
+    blocks: [ui.separator(), ui.text(lines.join('\n'))],
+    actions: [submit],
+    footer: vods.length > shown.length ? t('users.vod.more', { shown: shown.length, total: vods.length }) : undefined,
+  });
+}
+
+/** The VOD form: the video link, sent from the member's own post in the VOD forum. */
+export function vodFormView(ui: Kit, customId: string): APIModalInteractionResponseCallbackData {
+  const { t } = ui;
+  return ui.modal(customId, t('users.vod.formTitle'), [
+    ui.textField({ customId: VOD_FIELDS.url, label: t('users.vod.urlLabel'), placeholder: t('users.vod.urlHint'), maxLength: 500 }),
+  ]);
+}
+
+/** "Submit a VOD" outside the member's own post: where to go instead. */
+export function vodWrongPlaceView(ui: Kit, forumId: string | null): UiMessage {
+  const { t } = ui;
+  return ui.card({
+    tone: 'info',
+    area: t('users.vod.area'),
+    compact: true,
+    title: t('users.vod.wrongPlaceTitle'),
+    body: t('users.vod.wrongPlaceBody', { forum: forumId ? `<#${forumId}>` : t('users.vod.forumFallback') }),
+  });
+}
+
+export function vodDoneView(ui: Kit, url: string): UiMessage {
+  const { t } = ui;
+  return ui.card({
+    tone: 'success',
+    area: t('users.vod.area'),
+    compact: true,
+    title: t('users.vod.doneTitle'),
+    body: t('users.vod.doneBody', { url: ui.truncate(url.replace(/[<>\s]/g, ''), 200) }),
   });
 }
 
@@ -198,19 +223,14 @@ export interface MemberCardInput {
   weaponsId: string | null;
   blockId: string | null;
   unblockId: string | null;
-  /** Suggest `/warn list` (the officer holds `warns.view`). */
-  warnHint: boolean;
 }
 
-/** `/member view` and Apps → Profile: the member card, with the actions the officer may take. */
+/** `/member` and Apps → Member: the member card, with the actions the officer may take. */
 export function memberCardView(ui: Kit, input: MemberCardInput): UiMessage {
   const { t } = ui;
-  const who = [
-    input.link?.linked && input.link.albion_player_name
-      ? t('users.card.character', { name: ui.plain(input.link.albion_player_name, 40) })
-      : t('users.card.noCharacter'),
-    t('users.card.role', { role: ui.plain(input.profile.role, 40) }),
-  ];
+  const blocked = Boolean(input.profile.blocked);
+  const who = [characterName(ui, input.link) ?? t('users.card.noCharacter'), ui.plain(input.profile.role, 40)];
+  const lines = [`### ${who.join(' · ')}`];
   const facts: string[] = [];
   if (input.warns) {
     facts.push(
@@ -221,35 +241,39 @@ export function memberCardView(ui: Kit, input: MemberCardInput): UiMessage {
   }
   if (input.season?.season) facts.push(t('users.card.level', { level: input.season.level }));
   if (input.balance) facts.push(t('users.card.balance', { amount: ui.silver(input.balance.pending_total) }));
-
-  const lines = [who.join(' · ')];
   if (facts.length > 0) lines.push(facts.join(' · '));
-  if (input.profile.blocked) {
-    lines.push(
+  if (blocked) {
+    const parts = [
       t('users.card.blocked', {
         by: input.profile.blocked_by ? ui.plain(input.profile.blocked_by, 40) : '—',
         when: input.profile.blocked_at ? ui.ts(input.profile.blocked_at, 'R') : '',
       }).trimEnd(),
-    );
-    if (input.profile.blocked_reason) lines.push(t('users.card.blockedReason', { reason: ui.plain(input.profile.blocked_reason, 200) }));
+    ];
+    if (input.profile.blocked_reason) parts.push(t('users.card.blockedReason', { reason: ui.plain(input.profile.blocked_reason, 200) }));
+    lines.push(parts.join(' · '));
   }
 
   const buttons = [];
   if (input.rolesId) buttons.push(ui.button({ label: t('users.card.rolesButton'), customId: input.rolesId }));
   if (input.weaponsId) buttons.push(ui.button({ label: t('users.card.weaponsButton'), customId: input.weaponsId }));
-  if (input.profile.blocked) {
-    if (input.unblockId) buttons.push(ui.button({ label: t('users.card.unblockButton'), customId: input.unblockId }));
+  if (blocked) {
+    if (input.unblockId) buttons.push(ui.button({ label: t('users.card.unblockButton'), customId: input.unblockId, tone: 'success' }));
   } else if (input.blockId) {
     buttons.push(ui.button({ label: t('users.card.blockButton'), customId: input.blockId, tone: 'danger' }));
   }
-  buttons.push(ui.openOnSite(`/users/${input.userId}`));
+  const site = ui.openOnSite(`/users/${input.userId}`, t('users.card.siteButton'));
+  // A blocked card keeps everything on one row, as there are fewer buttons.
+  const actions = blocked || buttons.length === 0 ? [ui.row(...buttons, site)] : [ui.row(...buttons), ui.row(site)];
 
   return ui.card({
-    tone: input.profile.blocked ? 'denied' : 'brand',
-    title: ui.mention.user(input.discordId),
+    tone: blocked ? 'denied' : 'brand',
+    area: t('users.member.area'),
+    headerExtra: blocked ? [t('users.member.blockedHeader')] : undefined,
+    title: t(blocked ? 'users.card.titleBlocked' : 'users.card.title', { user: ui.mention.user(input.discordId) }),
+    titleLevel: 2,
     body: lines.join('\n'),
-    actions: [ui.row(...buttons)],
-    footer: input.warnHint ? t('users.card.warnHint') : undefined,
+    blocks: [ui.separator()],
+    actions,
   });
 }
 
@@ -260,94 +284,107 @@ export function notMemberView(ui: Kit, discordId: string): UiMessage {
   });
 }
 
-// ── Roles ───────────────────────────────────────────────────────────────────
+/** A private card under the member card: `-# ⚔ Member · {part}`. */
+function memberPart(ui: Kit, part: string | null, input: { tone?: 'brand' | 'success' | 'info' | 'warning'; title: string; body?: string; blocks?: APIComponentInContainer[]; actions?: Parameters<Kit['card']>[0]['actions']; footer?: string }): UiMessage {
+  return ui.card({
+    tone: input.tone ?? 'brand',
+    area: ui.t('users.member.area'),
+    compact: true,
+    headerExtra: part ? [part] : undefined,
+    title: input.title,
+    body: input.body,
+    blocks: input.blocks,
+    actions: input.actions,
+    footer: input.footer,
+  });
+}
 
-export type RolesMode = 'set' | 'add' | 'remove';
+// ── Roles ───────────────────────────────────────────────────────────────────
 
 export interface RolesInput {
   discordId: string;
   roles: MemberRoles;
-  mode: RolesMode;
   /** Custom id of the select. */
   customId: string;
   /** What the last pick changed, shown above the select. */
   changed?: { added: readonly string[]; removed: readonly string[] };
 }
 
-/** The roles the select offers in each mode. */
-export function selectableRoles(roles: MemberRoles, mode: RolesMode): RoleAssignment[] {
-  const assignable = [...roles.roles].filter((r) => r.assignable).sort((a, b) => b.priority - a.priority);
-  if (mode === 'add') return assignable.filter((r) => !r.held);
-  if (mode === 'remove') return assignable.filter((r) => r.held);
-  return assignable;
+/** The roles the select offers: every role the officer may assign, highest first. */
+export function selectableRoles(roles: MemberRoles): RoleAssignment[] {
+  return [...roles.roles].filter((r) => r.assignable).sort((a, b) => b.priority - a.priority);
 }
 
 function roleNames(ui: Kit, names: readonly string[]): string {
   return names.map((n) => `**${ui.plain(n, 40)}**`).join(', ');
 }
 
-/** The roles of a member and a select of the site's roles, as the officer may change them. */
+/**
+ * The roles of a member as one multi-select: checking a role adds it, unchecking removes it.
+ * Staff roles are automatic and listed above it.
+ */
 export function rolesView(ui: Kit, input: RolesInput): UiMessage {
   const { t } = ui;
   const user = ui.mention.user(input.discordId);
+  const part = t('users.roles.header');
   if (!input.roles.discord_id) {
-    return ui.notice('info', { title: t('users.roles.noDiscordTitle'), body: t('users.roles.noDiscordBody') });
+    return memberPart(ui, part, { tone: 'info', title: t('users.roles.noDiscordTitle'), body: t('users.roles.noDiscordBody') });
   }
-  const options = selectableRoles(input.roles, input.mode);
-  const status: string[] = [];
+  const lines: string[] = [];
   if (input.changed) {
+    const status: string[] = [];
     if (input.changed.added.length > 0) status.push(t('users.roles.added', { roles: roleNames(ui, input.changed.added) }));
     if (input.changed.removed.length > 0) status.push(t('users.roles.removed', { roles: roleNames(ui, input.changed.removed) }));
-    if (status.length === 0) status.push(t('users.roles.unchanged'));
+    lines.push(status.length > 0 ? status.join(' · ') : t('users.roles.unchanged'));
   }
-  if (options.length === 0 && input.mode !== 'set') {
-    const key = input.mode === 'add' ? 'noneToAdd' : 'noneToRemove';
-    return ui.notice('info', {
-      title: t(`users.roles.${key}Title`),
-      body: [...status.map((s) => `✅ ${s}`), t(`users.roles.${key}Body`, { user })].join('\n'),
-      icon: false,
-    });
-  }
-
-  const held = [...input.roles.roles]
-    .filter((r) => r.held)
+  const automatic = [...input.roles.roles]
+    .filter((r) => r.held && !r.assignable)
     .sort((a, b) => b.priority - a.priority)
-    .map((r) => (r.is_staff ? `**${ui.plain(r.role_name, 40)}** (${t('users.roles.staffAuto')})` : `**${ui.plain(r.role_name, 40)}**`));
-  const pick = { set: 'pickSet', add: 'pickAdd', remove: 'pickRemove' } as const;
-  const placeholder = { set: 'placeholderSet', add: 'placeholderAdd', remove: 'placeholderRemove' } as const;
-  const lines = [
-    held.length > 0 ? t('users.roles.held', { roles: held.join(', ') }) : t('users.roles.heldNone'),
-    t(`users.roles.${pick[input.mode]}`),
-  ];
-  if (status.length > 0) lines.unshift(...status.map((s) => `✅ ${s}`));
+    .map((r) => t('users.roles.staffAuto', { role: ui.plain(r.role_name, 40) }));
+  lines.push(...automatic);
 
-  const actions = [];
-  if (options.length > 0) {
-    const { shown } = ui.capOptions(options);
-    actions.push(
+  const options = selectableRoles(input.roles);
+  if (options.length === 0) {
+    return memberPart(ui, part, { title: t('users.roles.title', { user }), body: [...lines, t('users.roles.noneBody')].join('\n') });
+  }
+  const { shown } = ui.capOptions(options);
+  return memberPart(ui, part, {
+    title: t('users.roles.title', { user }),
+    body: lines.length > 0 ? lines.join('\n') : undefined,
+    blocks: [
       ui.selectRow({
         customId: input.customId,
-        placeholder: t(`users.roles.${placeholder[input.mode]}`),
+        placeholder: t('users.roles.placeholder'),
         options: shown.map((role) => ({
           label: ui.truncate(role.role_name, 100),
           value: role.role_id,
           description: t(role.discord_role_id ? 'users.roles.linked' : 'users.roles.unlinked'),
-          default: input.mode === 'set' && role.held ? true : undefined,
+          default: role.held || undefined,
         })),
-        ...(input.mode === 'set' ? { minValues: 0, maxValues: shown.length } : {}),
+        minValues: 0,
+        maxValues: shown.length,
       }),
-    );
-  }
-  return ui.card({
-    tone: 'brand',
-    title: t('users.roles.title', { user }),
-    body: lines.join('\n'),
-    actions,
-    footer: t('users.roles.note'),
+    ],
+    footer: input.changed ? undefined : t('users.roles.note'),
   });
 }
 
 // ── Block ───────────────────────────────────────────────────────────────────
+
+/** The block form: an optional reason; the confirmation follows it. */
+export function blockFormView(ui: Kit, customId: string): APIModalInteractionResponseCallbackData {
+  const { t } = ui;
+  return ui.modal(customId, t('users.block.formTitle'), [
+    ui.textField({
+      customId: BLOCK_FIELDS.reason,
+      label: t('users.block.reasonLabel'),
+      placeholder: t('users.block.reasonHint'),
+      required: false,
+      paragraph: true,
+      maxLength: 500,
+    }),
+  ]);
+}
 
 export function blockConfirmCopy(t: Translator, discordId: string): ConfirmCopy {
   const user = `<@${discordId}>`;
@@ -359,17 +396,30 @@ export function unblockConfirmCopy(t: Translator, discordId: string): ConfirmCop
   return { title: t('users.unblock.confirmTitle', { user }), body: t('users.unblock.confirmBody'), confirmLabel: t('users.unblock.confirmButton') };
 }
 
-export function blockedView(ui: Kit, discordId: string): UiMessage {
-  return ui.notice('success', { title: ui.t('users.block.doneTitle', { user: ui.mention.user(discordId) }), body: ui.t('users.block.doneBody') });
+/** After a block: "↩ Undo" right away (it asks for confirmation like any unblock). */
+export function blockedView(ui: Kit, discordId: string, undoId: string): UiMessage {
+  const { t } = ui;
+  return memberPart(ui, null, {
+    tone: 'success',
+    title: t('users.block.doneTitle', { user: ui.mention.user(discordId) }),
+    actions: [ui.row(ui.button({ label: t('users.block.undo'), customId: undoId }))],
+  });
 }
 
-export function unblockedView(ui: Kit, discordId: string): UiMessage {
-  return ui.notice('success', { title: ui.t('users.unblock.doneTitle', { user: ui.mention.user(discordId) }), body: ui.t('users.unblock.doneBody') });
+/** After an unblock: back to the card. */
+export function unblockedView(ui: Kit, discordId: string, cardId: string): UiMessage {
+  const { t } = ui;
+  return memberPart(ui, null, {
+    tone: 'success',
+    title: t('users.unblock.doneTitle', { user: ui.mention.user(discordId) }),
+    body: t('users.unblock.doneBody'),
+    actions: [ui.row(ui.button({ label: t('users.unblock.card'), customId: cardId }))],
+  });
 }
 
 // ── Weapons ─────────────────────────────────────────────────────────────────
 
-/** A select value of the certification step: `1:{weapon_key}` certifies, `0:{weapon_key}` withdraws. */
+/** A select value of the old certification step: `1:{weapon_key}` certifies, `0:{weapon_key}` withdraws. */
 export function certValue(certified: boolean, weaponKey: string): string {
   return `${certified ? '1' : '0'}:${weaponKey}`;
 }
@@ -383,37 +433,46 @@ function levelLabel(t: Translator, weapon: MemberWeapon): string {
   return t(weapon.proficiency === 'main' ? 'users.weapons.level.main' : weapon.proficiency === 'basic' ? 'users.weapons.level.basic' : 'users.weapons.level.none');
 }
 
+/** The state of a weapon as the icon of its option: certified, locked, declared. */
+function weaponIcon(weapon: MemberWeapon): string {
+  if (weapon.locked) return '🔒';
+  return weapon.certified ? '✅' : '📋';
+}
+
 export interface WeaponsInput {
   discordId: string;
   userId: number;
   weapons: readonly MemberWeapon[];
-  /** The weapon picked in the first select. */
+  /** The weapon picked in the select. */
   picked: string | null;
   pickId: string;
-  certId: string;
+  /** Custom id of "Certified" (`true`) and "Not certified" (`false`) for the picked weapon. */
+  certId: (weaponKey: string, certified: boolean) => string;
   /** What the last certification did. */
   done?: { weapon: string; certified: boolean };
 }
 
-/** The certification view: pick one of the member's weapons, then certify it or withdraw it. */
+/** The certification view: pick one of the member's weapons, then Certified or Not certified. */
 export function weaponsView(ui: Kit, input: WeaponsInput): UiMessage {
   const { t } = ui;
   const user = ui.mention.user(input.discordId);
+  const part = t('users.weapons.header');
+  const site = ui.openOnSite(`/users/${input.userId}`, t('users.weapons.siteButton'));
   if (input.weapons.length === 0) {
-    return ui.notice('info', {
+    return memberPart(ui, part, {
+      tone: 'info',
       title: t('users.weapons.emptyTitle', { user }),
       body: t('users.weapons.emptyBody'),
-      icon: false,
-      actions: [ui.row(ui.openOnSite(`/users/${input.userId}`))],
+      actions: [ui.row(site)],
     });
   }
   const declared = input.weapons.filter((w) => w.proficiency).length;
   const certified = input.weapons.filter((w) => w.certified).length;
   const lines: string[] = [];
   if (input.done) {
-    lines.push(`✅ ${t(input.done.certified ? 'users.weapons.doneOn' : 'users.weapons.doneOff', { weapon: ui.plain(input.done.weapon, 40) })}`);
+    lines.push(t(input.done.certified ? 'users.weapons.doneOn' : 'users.weapons.doneOff', { weapon: ui.plain(input.done.weapon, 40) }));
   }
-  lines.push(t('users.weapons.summary', { declared, certified }), t('users.weapons.intro'));
+  lines.push(t('users.weapons.summary', { declared, certified }));
 
   const { shown, hidden } = ui.capOptions(input.weapons);
   const blocks: APIComponentInContainer[] = [
@@ -421,7 +480,7 @@ export function weaponsView(ui: Kit, input: WeaponsInput): UiMessage {
       customId: input.pickId,
       placeholder: t('users.weapons.placeholder'),
       options: shown.map((w) => ({
-        label: ui.truncate(w.weapon_name, 100),
+        label: ui.truncate(`${weaponIcon(w)} ${w.weapon_name}`, 100),
         value: w.weapon_key,
         description: [levelLabel(t, w), w.certified ? t('users.weapons.certified') : null, w.locked ? t('users.weapons.locked') : null]
           .filter(Boolean)
@@ -430,38 +489,31 @@ export function weaponsView(ui: Kit, input: WeaponsInput): UiMessage {
       })),
     }),
   ];
+  const actions = [];
   const picked = input.weapons.find((w) => w.weapon_key === input.picked);
-  if (picked) {
-    const status = picked.locked
-      ? t('users.weapons.statusLocked')
-      : picked.certified
-        ? picked.certified_by_name
-          ? t('users.weapons.statusCertifiedBy', { name: ui.plain(picked.certified_by_name, 40) })
-          : t('users.weapons.statusCertified')
-        : t('users.weapons.statusNot');
+  if (picked?.locked) {
+    blocks.push(ui.text(t('users.weapons.lockedLine', { weapon: ui.plain(picked.weapon_name, 40) })));
+    actions.push(ui.row(site));
+  } else if (picked) {
+    const status = picked.certified
+      ? picked.certified_by_name
+        ? t('users.weapons.statusCertifiedBy', { name: ui.plain(picked.certified_by_name, 40) })
+        : t('users.weapons.statusCertified')
+      : t('users.weapons.statusNot');
     blocks.push(ui.text(t('users.weapons.picked', { weapon: ui.plain(picked.weapon_name, 40), level: levelLabel(t, picked), status })));
-    if (!picked.locked) {
-      blocks.push(
-        ui.selectRow({
-          customId: input.certId,
-          placeholder: t('users.weapons.certPlaceholder'),
-          options: [
-            { label: t('users.weapons.certOn'), description: t('users.weapons.certOnHint'), value: certValue(true, picked.weapon_key), default: picked.certified || undefined },
-            { label: t('users.weapons.certOff'), description: t('users.weapons.certOffHint'), value: certValue(false, picked.weapon_key), default: !picked.certified || undefined },
-          ],
-        }),
-      );
-    }
+    actions.push(
+      ui.row(
+        ui.button({ label: t('users.weapons.certOn'), customId: input.certId(picked.weapon_key, true), tone: 'success', disabled: picked.certified }),
+        ui.button({ label: t('users.weapons.certOff'), customId: input.certId(picked.weapon_key, false), tone: 'danger', disabled: !picked.certified }),
+      ),
+    );
   }
-  const footer = [t('users.weapons.siteHint')];
-  if (hidden > 0) footer.unshift(t('users.weapons.more', { count: hidden }));
-  return ui.card({
-    tone: 'brand',
+  return memberPart(ui, part, {
     title: t('users.weapons.title', { user }),
     body: lines.join('\n'),
     blocks,
-    actions: [ui.row(ui.openOnSite(`/users/${input.userId}`))],
-    footer: footer.join(' '),
+    actions,
+    footer: hidden > 0 ? t('users.weapons.more', { count: hidden }) : undefined,
   });
 }
 
