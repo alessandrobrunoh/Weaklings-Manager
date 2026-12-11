@@ -7,11 +7,11 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Candidatura accettata in prova\n<@222222222222222222> entra come <@&600000000000000002> in prova fino a <t:1797292800:D>. Ha deciso <@100000000000000001>."
+          "content": "-# ⚔ Iron Wolves · Candidatura · #8\n## 🟡 Accettata in prova\n🧑 <@222222222222222222> entra come <@&600000000000000002> fino a <t:1797292800:D>"
         },
         {
           "type": 10,
-          "content": "-# Il thread viene archiviato."
+          "content": "-# Ha deciso <@100000000000000001> · il thread viene archiviato"
         }
       ]
     }

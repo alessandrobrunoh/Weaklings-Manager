@@ -4,7 +4,7 @@ import type { Interaction } from 'discord.js';
 import { LOCALES, translator } from '../../copy/index.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
 import { fakeGuild } from '../../testing/fake-guild.js';
-import { fakeButton, fakeCommand, fakeModal, type FakeRecord } from '../../testing/fake-interaction.js';
+import { fakeButton, fakeCommand, fakeModal, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { assertGolden } from '../../testing/golden.js';
 import { testRouter } from '../../testing/harness.js';
 import { createKit } from '../../ui/kit.js';
@@ -13,10 +13,14 @@ import {
   giveawayCancel,
   giveawayCardMessage,
   giveawayDraw,
+  giveawayFix,
   giveawayForm,
   giveawayJoin,
   giveawayLeave,
   giveawayMenu,
+  giveawayNew,
+  giveawayPage,
+  giveawayPick,
   giveawayWinnerMessage,
   parseAmount,
 } from './index.js';
@@ -132,52 +136,133 @@ test('Draw asks for confirmation, then draws and refreshes the card; the winner 
   assert.deepEqual(api.writes().map((c) => c.path), ['api/giveaways/12/draw']);
   const [edit] = guild.message(CARD)!.edits as Array<Record<string, unknown>>;
   assert.equal(edit.content, null);
-  assert.match(text(edit), /Winner <@222222222222222222>/);
-  assert.match(text(confirm.last()), /Winner drawn/);
+  assert.match(text(edit), /### 🎉 <@222222222222222222> wins/);
+  assert.doesNotMatch(text(edit), /giveaway:join/, 'a drawn card has no buttons');
+  assert.match(text(confirm.last()), /🎉 <@222222222222222222> wins[\s\S]*announcement goes out/);
   assert.equal(guild.channel(CHANNEL)!.sent.length, 0, 'no winner message from the handler');
 });
 
-test('Cancel asks for confirmation first, from the menu and from /giveaway cancel', async () => {
-  for (const make of [
-    () => fakeButton(giveawayCancel.encode({ id: 12 }), { user: OFFICER }) as Fake,
-    () => fakeCommand({ name: 'giveaway', sub: 'cancel', options: { id: 12 }, user: OFFICER }) as Fake,
-  ]) {
-    const guild = server();
-    const api = new FakeActorApi()
-      .on('GET', 'api/giveaways/12', detail())
-      .on('POST', 'api/giveaways/12/cancel', detail({ status: 'cancelled' }));
-    const { router } = testRouter({ api, caps: { permissions: ['giveaways.manage'] } });
-    const first = Object.assign(make(), { guild: guild.guild });
-    await router.dispatch(first);
-    assert.equal(api.writes().length, 0);
-    assert.match(text(first.of('reply')[0]), /Cancel Set T8 da ZvZ\?/);
-    const confirm = Object.assign(fakeButton(confirmIdOf(first), { user: OFFICER }) as Fake, { guild: guild.guild });
-    await router.dispatch(confirm);
-    assert.deepEqual(api.writes().map((c) => c.path), ['api/giveaways/12/cancel']);
-    assert.match(text(guild.message(CARD)!.edits[0]), /Cancelled/);
+test('Cancel asks for confirmation first, then cancels and closes the card without buttons', async () => {
+  const guild = server();
+  const api = new FakeActorApi()
+    .on('GET', 'api/giveaways/12', detail())
+    .on('POST', 'api/giveaways/12/cancel', detail({ status: 'cancelled' }));
+  const { router } = testRouter({ api, caps: { permissions: ['giveaways.manage'] } });
+  const first = Object.assign(fakeButton(giveawayCancel.encode({ id: 12 }), { user: OFFICER }) as Fake, { guild: guild.guild });
+  await router.dispatch(first);
+  assert.equal(api.writes().length, 0);
+  assert.match(text(first.of('reply')[0]), /Cancel Set T8 da ZvZ\?/);
+  const confirm = Object.assign(fakeButton(confirmIdOf(first), { user: OFFICER }) as Fake, { guild: guild.guild });
+  await router.dispatch(confirm);
+  assert.deepEqual(api.writes().map((c) => c.path), ['api/giveaways/12/cancel']);
+  const card = text(guild.message(CARD)!.edits[0]);
+  assert.match(card, /Cancelled/);
+  assert.doesNotMatch(card, /"type":2/, 'no buttons left');
+});
+
+test('Draw and Cancel are refused without giveaways.manage, before anything is read', async () => {
+  for (const id of [giveawayDraw.encode({ id: 12 }), giveawayCancel.encode({ id: 12 })]) {
+    const api = new FakeActorApi();
+    const { router } = testRouter({ api, caps: { permissions: ['giveaways.view', 'giveaways.create'] } });
+    const click = fakeButton(id, { user: MEMBER, roles: [] }) as Fake;
+    await router.dispatch(click);
+    assert.match(text(click.last()), /🔒[\s\S]*giveaways\.manage/, id);
+    assert.equal(api.calls.length, 0, id);
   }
 });
 
-test('/giveaway draw is refused without giveaways.manage', async () => {
+// ── The /giveaway panel ─────────────────────────────────────────────────────
+
+function page(items: GiveawayDetail[], extra: Record<string, number> = {}) {
+  return { items, total_items: items.length, total_pages: 1, current_page: 1, limit: 5, ...extra };
+}
+
+test('/giveaway is refused without giveaways.view, before reading anything', async () => {
   const api = new FakeActorApi();
   const { router } = testRouter({ api, caps: { permissions: ['giveaways.create'] } });
-  const command = fakeCommand({ name: 'giveaway', sub: 'draw', options: { id: 12 } }) as Fake;
+  const command = fakeCommand({ name: 'giveaway' }) as Fake;
   await router.dispatch(command);
-  assert.match(text(command.last()), /🔒[\s\S]*giveaways\.manage/);
+  assert.match(text(command.last()), /🔒[\s\S]*giveaways\.view/);
   assert.equal(api.calls.length, 0);
 });
 
-// ── Create and list ─────────────────────────────────────────────────────────
-
-test('/giveaway create opens the form with the server time zone', async () => {
-  const { router, api } = testRouter({ caps: { permissions: ['giveaways.create'] }, settings: { discord_event_timezone: 'Europe/London' } });
-  const command = fakeCommand({ name: 'giveaway', sub: 'create' }) as Fake;
+test('/giveaway lists the open giveaways with a link to each card; viewers get neither New nor the select', async () => {
+  const api = new FakeActorApi().on('GET', 'api/giveaways', page([detail()]));
+  const { router } = testRouter({ api, caps: { permissions: ['giveaways.view'] } });
+  const command = fakeCommand({ name: 'giveaway' }) as Fake;
   await router.dispatch(command);
-  const [modal] = command.of('showModal');
-  assert.match(text(modal), /Europe\/London/);
-  assert.ok(text(modal).includes(giveawayForm.encode({})));
-  assert.equal(api.calls.length, 0);
+  assert.deepEqual(api.calls[0].params, { status: 'open', page: 1, limit: 5 });
+  const reply = text(command.of('editReply')[0]);
+  assert.match(reply, /1 open giveaway/);
+  assert.match(reply, /\*\*Set T8 da ZvZ\*\*/);
+  assert.ok(reply.includes(`https://discord.com/channels/300000000000000001/${CHANNEL}/${CARD}`));
+  assert.ok(!reply.includes(giveawayNew.encode({})), 'no New without giveaways.create');
+  assert.ok(!reply.includes(giveawayPick.encode({})), 'no select without giveaways.manage');
 });
+
+test('/giveaway shows New to creators and the manage select to managers, with pages', async () => {
+  const api = new FakeActorApi().on('GET', 'api/giveaways', page([detail(), detail({ id: 14, title: 'Mount' })], { total_items: 12, total_pages: 3 }));
+  const { router } = testRouter({ api, caps: { permissions: ['giveaways.view', 'giveaways.create', 'giveaways.manage'] } });
+  const command = fakeCommand({ name: 'giveaway' }) as Fake;
+  await router.dispatch(command);
+  const reply = text(command.of('editReply')[0]);
+  assert.match(reply, /12 open giveaways/);
+  assert.ok(reply.includes(giveawayNew.encode({})));
+  assert.ok(reply.includes(giveawayPick.encode({})));
+  assert.ok(reply.includes(giveawayPage.encode({ page: 2 })), 'next page');
+  assert.match(reply, /"value":"14"/);
+});
+
+test('a page button shows that page in place', async () => {
+  const api = new FakeActorApi().on('GET', 'api/giveaways', page([detail({ id: 20, title: 'Later' })], { total_items: 6, total_pages: 2, current_page: 2 }));
+  const { router } = testRouter({ api, caps: { permissions: ['giveaways.view'] } });
+  const click = fakeButton(giveawayPage.encode({ page: 2 })) as Fake;
+  await router.dispatch(click);
+  assert.deepEqual(api.calls[0].params, { status: 'open', page: 2, limit: 5 });
+  assert.equal(click.of('deferUpdate').length, 1);
+  assert.match(text(click.last()), /Later/);
+});
+
+test('picking a giveaway in the panel opens its manager menu, only for giveaways.manage', async () => {
+  {
+    const api = new FakeActorApi().on('GET', 'api/giveaways/12', detail());
+    const { router } = testRouter({ api, caps: { permissions: ['giveaways.view', 'giveaways.manage'] } });
+    const pick = fakeSelect(giveawayPick.encode({}), ['12'], { user: OFFICER }) as Fake;
+    await router.dispatch(pick);
+    assert.deepEqual(pick.of('deferReply'), [{ flags: 1 << 6 }]);
+    const menu = text(pick.of('editReply')[0]);
+    assert.ok(menu.includes(giveawayDraw.encode({ id: 12 })) && menu.includes(giveawayCancel.encode({ id: 12 })));
+  }
+  {
+    const api = new FakeActorApi();
+    const { router } = testRouter({ api, caps: { permissions: ['giveaways.view'] } });
+    const pick = fakeSelect(giveawayPick.encode({}), ['12'], { user: MEMBER, roles: [] }) as Fake;
+    await router.dispatch(pick);
+    assert.match(text(pick.last()), /🔒[\s\S]*giveaways\.manage/);
+    assert.equal(api.calls.length, 0);
+  }
+});
+
+test('New on the panel opens the form with the server time zone, only for giveaways.create', async () => {
+  {
+    const { router, api } = testRouter({ caps: { permissions: ['giveaways.view', 'giveaways.create'] }, settings: { discord_event_timezone: 'Europe/London' } });
+    const click = fakeButton(giveawayNew.encode({})) as Fake;
+    await router.dispatch(click);
+    const [modal] = click.of('showModal');
+    assert.match(text(modal), /Europe\/London/);
+    assert.ok(text(modal).includes(giveawayForm.encode({})));
+    assert.equal(api.calls.length, 0);
+  }
+  {
+    const { router } = testRouter({ caps: { permissions: ['giveaways.view'] }, settings: {} });
+    const click = fakeButton(giveawayNew.encode({}), { user: MEMBER, roles: [] }) as Fake;
+    await router.dispatch(click);
+    assert.equal(click.of('showModal').length, 0);
+    assert.match(text(click.last()), /🔒[\s\S]*giveaways\.create/);
+  }
+});
+
+// ── Creating ────────────────────────────────────────────────────────────────
 
 test('the giveaway form creates a silver and regear giveaway', async () => {
   const api = new FakeActorApi().on('POST', 'api/giveaways', (call) => ({ ...detail(), ...(call.body as object), id: 13 }));
@@ -199,7 +284,7 @@ test('the giveaway form creates a silver and regear giveaway', async () => {
 test('the giveaway form refuses a giveaway with no prize, an unreadable time or a bad number, without writing', async () => {
   for (const [fields, expected] of [
     [{ title: 'x', ends_at: '3d', silver: '', regear: '' }, /Add a prize/],
-    [{ title: 'x', ends_at: 'presto', silver: '5', regear: '' }, /could not read the draw time/],
+    [{ title: 'x', ends_at: 'presto', silver: '5', regear: '' }, /I don’t understand “presto”/],
     [{ title: 'x', ends_at: '3d', silver: 'tanti', regear: '' }, /is not a whole number/],
   ] as const) {
     const api = new FakeActorApi();
@@ -207,19 +292,30 @@ test('the giveaway form refuses a giveaway with no prize, an unreadable time or 
     const submit = fakeModal(giveawayForm.encode({}), { description: '', ...fields }) as Fake;
     await router.dispatch(submit);
     assert.match(text(submit.last()), expected);
+    assert.match(text(submit.last()), /Fix/);
     assert.equal(api.writes().length, 0);
   }
 });
 
-test('/giveaway list shows the open giveaways with a link to each card', async () => {
-  const api = new FakeActorApi().on('GET', 'api/giveaways', { items: [detail()], total_items: 1, total_pages: 1, current_page: 1, limit: 10 });
-  const { router } = testRouter({ api, caps: { permissions: ['giveaways.view'] } });
-  const command = fakeCommand({ name: 'giveaway', sub: 'list' }) as Fake;
-  await router.dispatch(command);
-  assert.deepEqual(api.calls[0].params, { status: 'open', page: 1, limit: 10 });
-  const reply = text(command.of('editReply')[0]);
-  assert.match(reply, /1 open giveaway/);
-  assert.ok(reply.includes(`https://discord.com/channels/300000000000000001/${CHANNEL}/${CARD}`));
+test('Fix opens the refused form again with what the member typed', async () => {
+  const { router } = testRouter({ caps: { permissions: ['giveaways.create'] }, settings: {} });
+  const submit = fakeModal(giveawayForm.encode({}), { title: 'Set T8', ends_at: 'presto', silver: '2m', regear: '', description: 'Per tutti' }) as Fake;
+  await router.dispatch(submit);
+  const fixId = text(submit.last()).match(/v1:giveaway:fix:[0-9a-f]+/)?.[0];
+  assert.ok(fixId, 'a Fix button');
+  const fix = fakeButton(fixId) as Fake;
+  await router.dispatch(fix);
+  const [modal] = fix.of('showModal');
+  const form = text(modal);
+  assert.match(form, /"value":"Set T8"/);
+  assert.match(form, /"value":"presto"/);
+  assert.match(form, /"value":"2m"/);
+  assert.match(form, /"value":"Per tutti"/);
+
+  // An unknown or expired draft opens an empty form rather than failing.
+  const stale = fakeButton(giveawayFix.encode({ token: 'gone' })) as Fake;
+  await router.dispatch(stale);
+  assert.doesNotMatch(text(stale.of('showModal')[0]), /"value"/);
 });
 
 // ── Parsing ─────────────────────────────────────────────────────────────────
@@ -281,10 +377,14 @@ for (const locale of LOCALES) {
     assertGolden(import.meta.url, name('winner'), giveawayWinnerMessage(ui, drawn));
     assertGolden(import.meta.url, name('menu'), managerMenuView(ui, detail(), { draw: giveawayDraw.encode({ id: 12 }), cancel: giveawayCancel.encode({ id: 12 }) }));
     assertGolden(import.meta.url, name('drawn'), closedView(ui, drawn));
-    assertGolden(import.meta.url, name('list'), listView(ui, { items: [detail(), detail({ id: 14, title: 'Mount', discord_message_id: null, entry_count: 1 })], total: 12, guildId: '1' }));
-    assertGolden(import.meta.url, name('list-empty'), listView(ui, { items: [], total: 0, guildId: '1' }));
+    const ids = { page: (n: number) => giveawayPage.encode({ page: n }), create: giveawayNew.encode({}), pick: giveawayPick.encode({}) };
+    assertGolden(import.meta.url, name('list'), listView(ui, {
+      items: [detail(), detail({ id: 14, title: 'Mount', discord_message_id: null, entry_count: 1 })],
+      total: 12, page: 1, pages: 3, guildId: '1', canCreate: true, canManage: true, ids,
+    }));
+    assertGolden(import.meta.url, name('list-empty'), listView(ui, { items: [], total: 0, page: 1, pages: 1, guildId: '1', canCreate: true, canManage: true, ids }));
     assertGolden(import.meta.url, name('form'), createFormView(ui, giveawayForm.encode({}), 'Europe/Rome'));
     assertGolden(import.meta.url, name('created'), createdView(ui, detail(), CHANNEL));
-    assertGolden(import.meta.url, name('invalid-when'), invalidView(ui, 'when', 'presto'));
+    assertGolden(import.meta.url, name('invalid-when'), invalidView(ui, 'when', 'presto', giveawayFix.encode({ token: '0123456789ab' })));
   });
 }

@@ -1,4 +1,4 @@
-import type { Guild, Message } from 'discord.js';
+import type { Guild, GuildBasedChannel, Message } from 'discord.js';
 import {
   bool,
   defineCommand,
@@ -8,6 +8,7 @@ import {
   member,
   ownerOr,
   perm,
+  snowflake,
   type BaseCtx,
   type ComponentCtx,
 } from '../../framework/index.js';
@@ -44,20 +45,19 @@ import {
 } from './discord.js';
 import {
   CHARACTER_FIELD,
+  adminPanelView,
   alreadyOpenView,
   applicationArchiveView,
   applicationFormView,
-  badPanelChannelView,
   closedNoticeView,
   createdView,
   decidedView,
   declineConfirmCopy,
   manageMenuView,
-  noPanelChannelView,
   notSetUpView,
-  panelPostedView,
   panelView,
   resultView,
+  rolesFixedView,
   statusAnnouncementView,
   ticketAlreadyOpenView,
   ticketArchiveView,
@@ -65,8 +65,6 @@ import {
   ticketCreatedView,
   ticketDoneView,
   ticketWelcomeView,
-  toggledView,
-  unchangedView,
   welcomeView,
   type AnnouncementMessage,
   type Outcome,
@@ -77,7 +75,7 @@ import {
  * someone else's application or ticket. The Discord staff role and Manage Server grant nothing.
  */
 const MANAGE = perm('applications.manage');
-/** Posting the panel and opening or closing applications write the server settings. */
+/** The admin panel (posting the panel, opening or closing applications) writes the server settings. */
 const ADMIN = perm('admin.settings.manage');
 
 /** The legacy id `{prefix}:{id}` (`application:manage:73`) as params. */
@@ -106,6 +104,9 @@ async function staffRole(guild: Guild, roleId: string | null | undefined): Promi
   return role ? role.id : null;
 }
 
+/** `0` in a role param means "no role". */
+const NO_ROLE = '0';
+
 // ── Applications ────────────────────────────────────────────────────────────
 
 /** The application form (legacy form id `application:create`). */
@@ -133,6 +134,38 @@ export const applicationOpen = defineComponent({
     const settings = await ctx.settings.read();
     if (settings.discord_applications_open !== true) return closedNoticeView(ctx.ui, settings);
     await ctx.showModal(applicationFormView(ctx.ui, applicationForm.encode({})));
+  },
+});
+
+/**
+ * "Retry" after Discord refused the roles of an accepted applicant: gives them again. The decision
+ * is already saved, so nothing is asked of the backend; the member role and the trial role ride in
+ * the custom id (`0` for none).
+ */
+export const applicationRoles = defineComponent({
+  id: 'application:roles',
+  module: 'applications',
+  kind: 'button',
+  params: { id: int(), user: snowflake(), role: snowflake(), trial: snowflake() },
+  access: MANAGE,
+  ackMode: 'update',
+  run: async (ctx, { id, user, role, trial }): Promise<UiMessage> => {
+    const guild = ctx.guild;
+    if (!guild) return serverOnly(ctx.ui);
+    const settings = await settingsOrEmpty(ctx);
+    const ok = await applyAcceptRoles(guild, user, {
+      remove: settings.discord_auto_role_id ?? null,
+      add: [role, trial].filter((roleId) => roleId !== NO_ROLE),
+    });
+    if (ok) return rolesFixedView(ctx.ui, id, user);
+    return decidedView(ctx.ui, {
+      applicationId: id,
+      outcome: trial !== NO_ROLE ? 'trial' : 'accepted',
+      channelId: '',
+      applicantId: user,
+      rolesFailed: true,
+      retryId: applicationRoles.encode({ id, user, role, trial }),
+    });
   },
 });
 
@@ -298,6 +331,7 @@ async function finish(ctx: ComponentCtx, application: ApplicationView, outcome: 
       await channel
         .send(
           resultView(ctx.uiPublic, {
+            applicationId: application.id,
             outcome,
             applicantId: application.user_discord_id,
             deciderId: ctx.user.id,
@@ -333,7 +367,22 @@ async function finish(ctx: ComponentCtx, application: ApplicationView, outcome: 
       }),
     );
   }
-  return decidedView(ctx.ui, { outcome, channelId: application.channel_id, applicantId: application.user_discord_id, rolesFailed });
+  return decidedView(ctx.ui, {
+    applicationId: application.id,
+    outcome,
+    channelId: application.channel_id,
+    applicantId: application.user_discord_id,
+    rolesFailed,
+    threadUrl: guild ? channelUrl(guild.id, application.channel_id) : null,
+    retryId: rolesFailed
+      ? applicationRoles.encode({
+          id: application.id,
+          user: application.user_discord_id,
+          role: application.default_role_discord_id || NO_ROLE,
+          trial: application.trial_role_discord_id || NO_ROLE,
+        })
+      : null,
+  });
 }
 
 // ── Tickets ─────────────────────────────────────────────────────────────────
@@ -435,9 +484,15 @@ export function applicationsPanelMessage(ui: Kit, settings: Partial<GuildSetting
   return panelView(ui, settings, { apply: applicationOpen.encode({}), ticket: ticketOpen.encode({}) });
 }
 
-/** The "applications open / closed" announcement for these settings. */
-export function applicationsStatusMessage(ui: Kit, settings: Partial<GuildSettingsView>): AnnouncementMessage {
-  return statusAnnouncementView(ui, settings);
+/**
+ * The "applications open / closed" announcement for these settings. With the server id the open
+ * announcement carries an Apply link to the panel.
+ */
+export function applicationsStatusMessage(ui: Kit, settings: Partial<GuildSettingsView>, guildId: string | null = null): AnnouncementMessage {
+  const channelId = settings.discord_applications_channel_id;
+  const messageId = settings.discord_applications_panel_message_id;
+  const panelUrl = guildId && channelId ? channelUrl(guildId, messageId ? `${channelId}/${messageId}` : channelId) : null;
+  return statusAnnouncementView(ui, settings, panelUrl);
 }
 
 // ── /admin applications ─────────────────────────────────────────────────────
@@ -458,56 +513,150 @@ async function refreshPanel(ctx: BaseCtx, settings: GuildSettingsView): Promise<
   }
 }
 
-async function setOpen(ctx: BaseCtx, open: boolean): Promise<UiMessage> {
-  const current = await settingsAsMember(ctx.api);
-  if (current.discord_applications_open === open) return unchangedView(ctx.ui, open);
-  const updated = await updateSettingsAsMember(ctx.api, { discord_applications_open: open });
-  ctx.settings.forget();
-  const settings: GuildSettingsView = { ...current, ...updated, discord_applications_open: open };
-  // The poller announces the change; the panel is updated now so the admin sees it at once.
-  const panelUpdated = await refreshPanel(ctx, settings);
-  return toggledView(ctx.ui, { open, panelUpdated, statusChannelId: settings.discord_applications_status_channel_id ?? null });
+/** Deletes an earlier panel. Best effort: a panel deleted by hand is already gone. */
+async function deletePanel(guild: Guild, channelId: string | null | undefined, messageId: string | null | undefined): Promise<void> {
+  if (!messageId) return;
+  const channel = await fetchChannel(guild, channelId);
+  if (!channel || !channel.isTextBased() || !('messages' in channel)) return;
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  await message?.delete().catch(() => undefined);
 }
+
+/** A text channel of the server the bot can post the panel in; `null` otherwise. */
+function postable(channel: GuildBasedChannel | null): (GuildBasedChannel & { send: (message: UiMessage) => Promise<Message> }) | null {
+  if (!channel || isThread(channel) || !channel.isTextBased() || !('send' in channel)) return null;
+  return channel as GuildBasedChannel & { send: (message: UiMessage) => Promise<Message> };
+}
+
+/** The admin panel for these settings, with what the last action did. */
+function adminPanel(ui: Kit, settings: Partial<GuildSettingsView>, note: string | null = null): UiMessage {
+  const open = settings.discord_applications_open === true;
+  return adminPanelView(ui, {
+    open,
+    channelId: settings.discord_applications_channel_id ?? null,
+    posted: Boolean(settings.discord_applications_panel_message_id),
+    note,
+    ids: {
+      toggle: applicationAdminToggle.encode({ open: !open }),
+      post: applicationAdminPost.encode({}),
+      channel: applicationAdminChannel.encode({}),
+    },
+  });
+}
+
+/**
+ * Posts the panel in `channelId` and saves where it is, as the member: nothing stays posted unless
+ * the backend lets them change the settings. The panel posted before goes away.
+ */
+async function postPanel(
+  ctx: ComponentCtx,
+  current: GuildSettingsView,
+  channelId: string,
+): Promise<{ refused: UiMessage } | { settings: GuildSettingsView }> {
+  const guild = ctx.guild;
+  if (!guild) return { refused: serverOnly(ctx.ui) };
+  const channel = postable(await fetchChannel(guild, channelId));
+  if (!channel) {
+    return { refused: adminPanel(ctx.ui, current, ctx.t('applications.admin.badChannel', { channel: ctx.ui.mention.channel(channelId) })) };
+  }
+  const draft: GuildSettingsView = { ...current, discord_applications_channel_id: channelId };
+  const posted = await channel.send(applicationsPanelMessage(ctx.uiPublic, draft));
+  const moved = channelId !== current.discord_applications_channel_id;
+  let saved: GuildSettingsView;
+  try {
+    saved = await updateSettingsAsMember(ctx.api, {
+      ...(moved ? { discord_applications_channel_id: channelId } : {}),
+      discord_applications_panel_message_id: posted.id,
+    });
+  } catch (error) {
+    // A panel the bot cannot find again would never update: take it back down.
+    await posted.delete().catch(() => undefined);
+    throw error;
+  }
+  ctx.settings.forget();
+  if (current.discord_applications_panel_message_id !== posted.id) {
+    await deletePanel(guild, current.discord_applications_channel_id, current.discord_applications_panel_message_id);
+  }
+  return { settings: { ...current, ...saved, discord_applications_channel_id: channelId, discord_applications_panel_message_id: posted.id } };
+}
+
+/** "Open applications" / "Close applications" on the admin panel. */
+export const applicationAdminToggle = defineComponent({
+  id: 'application:admin-toggle',
+  module: 'applications',
+  kind: 'button',
+  params: { open: bool() },
+  access: ADMIN,
+  ackMode: 'update',
+  run: async (ctx, { open }) => {
+    const { t } = ctx;
+    const current = await settingsAsMember(ctx.api);
+    if (current.discord_applications_open === open) {
+      return adminPanel(ctx.ui, current, t(open ? 'applications.admin.alreadyOpen' : 'applications.admin.alreadyClosed'));
+    }
+    const updated = await updateSettingsAsMember(ctx.api, { discord_applications_open: open });
+    ctx.settings.forget();
+    const settings: GuildSettingsView = { ...current, ...updated, discord_applications_open: open };
+    // The poller announces the change; the panel is updated now so the admin sees it at once.
+    const panelUpdated = await refreshPanel(ctx, settings);
+    const statusChannel = settings.discord_applications_status_channel_id;
+    const note = [
+      t(open ? 'applications.admin.opened' : 'applications.admin.closedNow'),
+      ...(panelUpdated ? [t('applications.admin.panelUpdated')] : []),
+      statusChannel ? t('applications.admin.announced', { channel: ctx.ui.mention.channel(statusChannel) }) : t('applications.admin.noAnnouncement'),
+    ].join(' ');
+    return adminPanel(ctx.ui, settings, note);
+  },
+});
+
+/** "Post panel" / "Repost panel": a fresh panel in the configured channel. */
+export const applicationAdminPost = defineComponent({
+  id: 'application:admin-post',
+  module: 'applications',
+  kind: 'button',
+  params: {},
+  access: ADMIN,
+  ackMode: 'update',
+  run: async (ctx) => {
+    const current = await settingsAsMember(ctx.api);
+    const channelId = current.discord_applications_channel_id;
+    if (!channelId) return adminPanel(ctx.ui, current, ctx.t('applications.admin.choose'));
+    const result = await postPanel(ctx, current, channelId);
+    if ('refused' in result) return result.refused;
+    return adminPanel(ctx.ui, result.settings, ctx.t('applications.admin.posted', { channel: ctx.ui.mention.channel(channelId) }));
+  },
+});
+
+/** The channel picker on the admin panel: the panel, and new application threads, move there. */
+export const applicationAdminChannel = defineComponent({
+  id: 'application:admin-channel',
+  module: 'applications',
+  kind: 'select',
+  params: {},
+  access: ADMIN,
+  ackMode: 'update',
+  run: async (ctx) => {
+    const current = await settingsAsMember(ctx.api);
+    const channelId = ctx.values[0];
+    if (!channelId) return adminPanel(ctx.ui, current, ctx.t('applications.admin.choose'));
+    const moved = channelId !== current.discord_applications_channel_id;
+    const result = await postPanel(ctx, current, channelId);
+    if ('refused' in result) return result.refused;
+    const channel = ctx.ui.mention.channel(channelId);
+    return adminPanel(ctx.ui, result.settings, ctx.t(moved ? 'applications.admin.moved' : 'applications.admin.posted', { channel }));
+  },
+});
 
 export const adminCommand = defineCommand({
   name: 'admin',
   module: 'applications',
   description: 'applications.command.description',
-  groups: { applications: 'applications.command.group' },
   subcommands: {
-    'applications panel': {
-      description: 'applications.panelCommand.description',
+    applications: {
+      description: 'applications.command.applications',
       access: ADMIN,
-      run: async (ctx) => {
-        // Read as the member: nothing is posted unless the backend lets them change the settings.
-        const settings = await settingsAsMember(ctx.api);
-        const channelId = settings.discord_applications_channel_id;
-        if (!channelId) return noPanelChannelView(ctx.ui);
-        const guild = ctx.guild;
-        if (!guild) return serverOnly(ctx.ui);
-        const channel = await fetchChannel(guild, channelId);
-        if (!channel || isThread(channel) || !channel.isTextBased() || !('send' in channel)) return badPanelChannelView(ctx.ui);
-        const posted = await channel.send(applicationsPanelMessage(ctx.uiPublic, settings));
-        try {
-          await updateSettingsAsMember(ctx.api, { discord_applications_panel_message_id: posted.id });
-        } catch (error) {
-          // A panel the bot cannot find again would never update: take it back down.
-          await posted.delete().catch(() => undefined);
-          throw error;
-        }
-        ctx.settings.forget();
-        return panelPostedView(ctx.ui, channelId);
-      },
-    },
-    'applications open': {
-      description: 'applications.openCommand.description',
-      access: ADMIN,
-      run: (ctx) => setOpen(ctx, true),
-    },
-    'applications close': {
-      description: 'applications.closeCommand.description',
-      access: ADMIN,
-      run: (ctx) => setOpen(ctx, false),
+      // Read as the member: the backend answers 403 without admin.settings.manage.
+      run: async (ctx) => adminPanel(ctx.ui, await settingsAsMember(ctx.api)),
     },
   },
 });
@@ -522,6 +671,10 @@ export const applicationsModule = defineModule({
     applicationAccept,
     applicationDecline,
     applicationClose,
+    applicationRoles,
+    applicationAdminToggle,
+    applicationAdminPost,
+    applicationAdminChannel,
     ticketOpen,
     ticketClose,
   ],

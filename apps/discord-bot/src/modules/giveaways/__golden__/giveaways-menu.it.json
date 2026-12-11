@@ -3,36 +3,31 @@
   "components": [
     {
       "type": 17,
-      "accent_color": 5793266,
+      "accent_color": 12951641,
       "components": [
         {
           "type": 10,
-          "content": "### Gestisci Set T8 da ZvZ\nEstraendo scegli subito il vincitore. Annullando chiudi il giveaway senza vincitori."
+          "content": "-# ⚔ Giveaway\n### ⋯ Gestisci Set T8 da ZvZ\n-# Estrai sceglie subito il vincitore; Annulla chiude senza vincitori."
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
-              "style": 1,
-              "label": "Estrai ora",
+              "style": 3,
+              "label": "🎲 Estrai ora",
               "custom_id": "v1:giveaway:draw:12"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Annulla giveaway",
+              "label": "✖ Annulla giveaway",
               "custom_id": "v1:giveaway:cancel:12"
-            }
-          ]
-        },
-        {
-          "type": 1,
-          "components": [
+            },
             {
               "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "Sito",
               "url": "https://guild.example/admin/giveaways/12"
             }
           ]

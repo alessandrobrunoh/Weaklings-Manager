@@ -1,0 +1,52 @@
+{
+  "flags": 32768,
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 12951641,
+      "components": [
+        {
+          "type": 10,
+          "content": "-# ⚔ Reclutamento · Admin\n### 🛡️ Candidature\n🟢 **Aperte** · pannello in <#500000000000000001>"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 4,
+              "label": "🔴 Chiudi candidature",
+              "custom_id": "v1:application:admin-toggle:0"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "📌 Ripubblica pannello",
+              "custom_id": "v1:application:admin-post"
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 8,
+              "custom_id": "v1:application:admin-channel",
+              "placeholder": "Sposta il pannello in…",
+              "min_values": 1,
+              "max_values": 1,
+              "channel_types": [
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "allowedMentions": {
+    "parse": [],
+    "users": [],
+    "roles": []
+  }
+}

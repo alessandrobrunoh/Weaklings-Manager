@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Support ticket #3 closed\nOpened by <@222222222222222222> · closed by <@100000000000000001> · open for 26 hours"
+          "content": "-# ⚔ Iron Wolves · Support ticket · #3\n### 🗂️ Ticket closed\n🧑 <@222222222222222222> · closed by <@100000000000000001> · ⏱️ 26 h"
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open the thread",
+              "label": "🧵 Thread",
               "url": "https://discord.com/channels/1/500000000000000010"
             }
           ]

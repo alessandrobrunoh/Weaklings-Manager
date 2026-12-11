@@ -7,7 +7,11 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Giveaways\n### 🎉 <@222222222222222222> wins\n**Set T8 da ZvZ** · drawn among 4 participants. Ask Officer for the prize."
+          "content": "-# ⚔ Iron Wolves · Giveaways\n<@222222222222222222>\n## 🎉 <@222222222222222222> wins\n### 🎁 Set T8 da ZvZ\n👥 Drawn among 4 participants"
+        },
+        {
+          "type": 10,
+          "content": "-# Ask Officer for the prize"
         }
       ]
     }
