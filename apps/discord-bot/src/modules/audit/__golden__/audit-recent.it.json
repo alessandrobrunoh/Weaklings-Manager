@@ -7,15 +7,141 @@
       "components": [
         {
           "type": 10,
-          "content": "### Ultime azioni\n<t:1796237520:R> · `bank.withdraw.accept` · withdrawal #482 · dall'utente #12\n<t:1796236800:R> · `settings.update` · settings\n<t:1796236200:R> · `bot'sync'`"
+          "content": "-# ⚔ Iron Wolves · Registro\n## 📜 Ultime azioni"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "`bank.withdraw.accept` · withdrawal #482 · utente #12 · <t:1796237520:R>\n`settings.update` · settings · <t:1796236800:R>\n`bot'sync'` · <t:1796236200:R>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:audit:area",
+              "placeholder": "Area…",
+              "options": [
+                {
+                  "label": "Tutte",
+                  "value": "all",
+                  "emoji": {
+                    "name": "📜"
+                  },
+                  "default": true
+                },
+                {
+                  "label": "Banca",
+                  "value": "bank",
+                  "emoji": {
+                    "name": "💰"
+                  }
+                },
+                {
+                  "label": "Eventi",
+                  "value": "events",
+                  "emoji": {
+                    "name": "🗓️"
+                  }
+                },
+                {
+                  "label": "Split",
+                  "value": "splits",
+                  "emoji": {
+                    "name": "🧾"
+                  }
+                },
+                {
+                  "label": "Regear",
+                  "value": "regears",
+                  "emoji": {
+                    "name": "🛡️"
+                  }
+                },
+                {
+                  "label": "Moderazione",
+                  "value": "warns",
+                  "emoji": {
+                    "name": "⚠️"
+                  }
+                },
+                {
+                  "label": "Giveaway",
+                  "value": "giveaways",
+                  "emoji": {
+                    "name": "🎁"
+                  }
+                },
+                {
+                  "label": "Membri",
+                  "value": "users",
+                  "emoji": {
+                    "name": "👥"
+                  }
+                },
+                {
+                  "label": "Ruoli",
+                  "value": "roles",
+                  "emoji": {
+                    "name": "🎭"
+                  }
+                },
+                {
+                  "label": "Impostazioni",
+                  "value": "settings",
+                  "emoji": {
+                    "name": "⚙️"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
+              "style": 2,
+              "label": "◀",
+              "custom_id": "v1:audit:page:all:0:",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Pagina 1 di 4",
+              "custom_id": "v1:audit:page:all:1:",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "▶",
+              "custom_id": "v1:audit:page:all:2:"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Cerca",
+              "custom_id": "v1:audit:search:all",
+              "emoji": {
+                "name": "🔎"
+              }
+            },
+            {
+              "type": 2,
               "style": 5,
-              "label": "Apri il registro",
+              "label": "Registro",
               "url": "https://guild.example/audit"
             }
           ]

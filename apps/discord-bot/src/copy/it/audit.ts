@@ -2,20 +2,30 @@ import type { Copy } from '../schema.js';
 
 export const audit: Copy['audit'] = {
   command: {
-    description: 'Registro delle azioni',
+    description: 'Le ultime azioni salvate nel registro',
+  },
+  area: 'Registro',
+  areas: {
+    all: 'Tutte',
+    roles: 'Ruoli',
+    settings: 'Impostazioni',
   },
   recent: {
-    description: 'Le ultime azioni salvate nel registro',
-    options: {
-      action: 'Solo le azioni il cui nome contiene questo testo, ad esempio bank',
-    },
     title: 'Ultime azioni',
-    titleFiltered: 'Ultime azioni che contengono «{action}»',
+    searching: '🔎 Azioni che contengono «{search}»',
     entity: '{type} #{id}',
-    user: "dall'utente #{id}",
+    user: 'utente #{id}',
+    areaPlaceholder: 'Area…',
+    searchButton: 'Cerca',
     emptyTitle: 'Ancora nessuna azione registrata',
-    emptyFilteredTitle: 'Nessuna azione contiene «{action}»',
+    emptyAreaTitle: 'Nessuna azione in {area}',
+    emptySearchTitle: 'Nessuna azione con «{search}»',
     emptyBody: 'Il sito registra qui quello che cambiano gli officer e il bot.',
-    button: 'Apri il registro',
+    button: 'Registro',
+  },
+  search: {
+    formTitle: 'Cerca nel registro',
+    label: "Testo nell'azione",
+    placeholder: 'ad esempio WITHDRAW',
   },
 };

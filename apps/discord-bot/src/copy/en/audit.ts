@@ -1,20 +1,30 @@
-/** Copy of the audit module: `/audit recent`. */
+/** Copy of the audit module: `/audit`, its area select, pager and search form. */
 export const audit = {
   command: {
-    description: 'Audit log',
+    description: 'The latest actions recorded in the audit log',
+  },
+  area: 'Audit log',
+  areas: {
+    all: 'All',
+    roles: 'Roles',
+    settings: 'Settings',
   },
   recent: {
-    description: 'The latest actions recorded in the audit log',
-    options: {
-      action: 'Only actions whose name contains this text, e.g. bank',
-    },
     title: 'Latest actions',
-    titleFiltered: 'Latest actions matching “{action}”',
+    searching: '🔎 Actions containing “{search}”',
     entity: '{type} #{id}',
-    user: 'by user #{id}',
+    user: 'user #{id}',
+    areaPlaceholder: 'Choose an area…',
+    searchButton: 'Search',
     emptyTitle: 'No actions recorded yet',
-    emptyFilteredTitle: 'No action matches “{action}”',
+    emptyAreaTitle: 'No actions in {area}',
+    emptySearchTitle: 'No action with “{search}”',
     emptyBody: 'The website records here what officers and the bot change.',
-    button: 'Open the audit log',
+    button: 'Audit log',
+  },
+  search: {
+    formTitle: 'Search the audit log',
+    label: 'Text in the action',
+    placeholder: 'e.g. WITHDRAW',
   },
 } as const;
