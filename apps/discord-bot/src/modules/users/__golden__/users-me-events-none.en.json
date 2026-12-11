@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Events\n### Your events\nYou are not signed up for any upcoming event.\nAttendance **0%** · streak of **0** events"
+          "content": "-# ⚔ Iron Wolves · Events\n## 🗓️ Your events\n### You have not signed up for anything\n✅ Attendance **0%** · 🔥 streak of **0**"
         },
         {
           "type": 14,
@@ -15,23 +15,23 @@
           "spacing": 1
         },
         {
-          "type": 10,
-          "content": "**Coming up**\nNo events scheduled."
-        },
-        {
-          "type": 1,
+          "type": 9,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Open on the website",
-              "url": "https://guild.example/events"
+              "type": 10,
+              "content": "⚔️ **Castle Fight** · <t:1796414400:f>"
             }
-          ]
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "Sign up",
+            "url": "https://guild.example/events/5"
+          }
         },
         {
           "type": 10,
-          "content": "-# To sign up: `/event join`"
+          "content": "-# Signing up and leaving happen on the website."
         }
       ]
     }

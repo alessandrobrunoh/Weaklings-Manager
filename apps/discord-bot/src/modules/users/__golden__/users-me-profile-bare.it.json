@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Profilo\n### Nyx\nNessun personaggio collegato"
+          "content": "-# ⚔ Iron Wolves · Profilo\n## 🧑 Nyx\n### Nessun personaggio collegato"
         },
         {
           "type": 14,
@@ -16,7 +16,12 @@
         },
         {
           "type": 10,
-          "content": "**Stagione** nessuna stagione attiva\n**Prossimo evento** nessuno a cui sei iscritto"
+          "content": "📈 Nessuna stagione attiva\n🗓️ Nessun evento a cui sei iscritto"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -24,8 +29,14 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Profilo sul sito",
+              "label": "🔗 Collega personaggio",
               "url": "https://guild.example/profile"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🗓️ Eventi",
+              "custom_id": "v1:me:events"
             }
           ]
         }

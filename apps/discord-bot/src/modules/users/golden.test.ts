@@ -2,15 +2,16 @@ import test from 'node:test';
 import { LOCALES, translator } from '../../copy/index.js';
 import { assertGolden } from '../../testing/golden.js';
 import { createKit } from '../../ui/kit.js';
+import { balanceView } from '../bank/view.js';
 import {
   blockedView,
-  meBalanceView,
   meEventsView,
   meProfileView,
   meVodsView,
   memberCardView,
   rolesView,
   unblockedView,
+  vodFormView,
   weaponsView,
 } from './view.js';
 
@@ -19,6 +20,7 @@ import {
 const kit = (locale: 'en' | 'it') => createKit({ brand: 'Iron Wolves', t: translator(locale), frontendUrl: 'https://guild.example' });
 
 const REK = '222222222222222222';
+const NYX = '100000000000000001';
 const ROLES = {
   discord_id: REK,
   highest_role: 'Member',
@@ -34,6 +36,7 @@ const WEAPONS = [
   { weapon_key: 'weapon:2H_POLEHAMMER', weapon_name: 'Polehammer', proficiency: 'main' as const, locked: false, certified: false },
   { weapon_key: 'weapon:MAIN_CURSEDSTAFF', weapon_name: 'Cursed Staff', proficiency: null, locked: true, certified: false },
 ];
+const ME_BUTTONS = { bank: 'v1:bank:open', xp: 'v1:me:xp', events: 'v1:me:events', vod: 'v1:me:vod' };
 
 for (const locale of LOCALES) {
   const name = (n: string) => `users-${n}.${locale}`;
@@ -48,25 +51,37 @@ for (const locale of LOCALES) {
       season: { season: { name: 'Winter' }, level: 14, rank: 6 },
       metrics: { next_event_title: 'ZvZ Wednesday', next_event_at: '2026-12-02T20:00:00Z' },
       warns: 0,
-      quick: ['/bank withdraw', '/event list', '/me rank'],
-      links: { bank: true, events: true },
+      buttons: ME_BUTTONS,
     }));
     assertGolden(import.meta.url, name('me-profile-bare'), meProfileView(ui, {
       displayName: 'Nyx', profile: null, link: { linked: false }, balance: null,
-      season: { season: null, level: 1, rank: null }, metrics: { next_event_title: null }, warns: null, quick: [], links: { bank: false, events: false },
+      season: { season: null, level: 1, rank: null }, metrics: { next_event_title: null }, warns: null,
+      buttons: { bank: null, xp: null, events: 'v1:me:events', vod: null },
     }));
-    assertGolden(import.meta.url, name('me-balance'), meBalanceView(ui, { user_id: 7, pending_total: 12_450_000, pending_count: 3, requested_total: 500_000, requested_count: 1 }));
-    assertGolden(import.meta.url, name('me-balance-empty'), meBalanceView(ui, { user_id: 7, pending_total: 0, pending_count: 0, requested_total: 0, requested_count: 0 }));
+    // `/me` → Bank is the `/bank` panel itself; this is its empty state.
+    assertGolden(import.meta.url, name('me-balance-empty'), balanceView(ui, {
+      balance: { user_id: 7, pending_total: '0', pending_count: 0, requested_total: '0', requested_count: 0 } as never,
+      lastMovementAt: null,
+      otherDiscordId: null,
+      withdrawId: 'v1:bank:withdraw:0',
+      historyId: `v1:bank:moves:0:${NYX}:all:1`,
+      queue: null,
+      addId: null,
+    }));
     assertGolden(import.meta.url, name('me-events'), meEventsView(ui, {
       metrics: { next_event_title: 'ZvZ Wednesday', next_event_at: '2026-12-02T20:00:00Z', attendance_rate: 72.4, attendance_streak: 4 },
       upcoming: [{ id: 3, title: 'ZvZ Wednesday', start_time_utc: '2026-12-02T20:00:00Z' }, { id: 4, title: 'Faction **raid**', start_time_utc: '2026-12-04T19:00:00Z' }],
     }));
-    assertGolden(import.meta.url, name('me-events-none'), meEventsView(ui, { metrics: { next_event_title: null, attendance_rate: 0, attendance_streak: 0 }, upcoming: [] }));
+    assertGolden(import.meta.url, name('me-events-none'), meEventsView(ui, {
+      metrics: { next_event_title: null, attendance_rate: 0, attendance_streak: 0 },
+      upcoming: [{ id: 5, title: 'Castle Fight', start_time_utc: '2026-12-04T20:00:00Z' }],
+    }));
     assertGolden(import.meta.url, name('me-vod'), meVodsView(ui, [
       { id: 2, url: 'https://youtu.be/abc', created_at: '2026-11-20T10:00:00Z' },
       { id: 3, url: 'https://twitch.tv/videos/1', created_at: '2026-11-25T10:00:00Z' },
-    ]));
-    assertGolden(import.meta.url, name('me-vod-empty'), meVodsView(ui, []));
+    ], 'v1:me:vod-submit'));
+    assertGolden(import.meta.url, name('me-vod-empty'), meVodsView(ui, [], 'v1:me:vod-submit'));
+    assertGolden(import.meta.url, name('vod-form'), vodFormView(ui, 'v1:me:vod-form'));
   });
 
   test(`golden: /member (${locale})`, () => {
@@ -80,7 +95,6 @@ for (const locale of LOCALES) {
       balance: { user_id: 41, pending_total: 340_000, pending_count: 1, requested_total: 0, requested_count: 0 },
       rolesId: 'v1:member:roles:41:222222222222222222', weaponsId: 'v1:member:weapons:41:222222222222222222',
       blockId: 'v1:member:block:41:222222222222222222', unblockId: 'v1:member:unblock:41:222222222222222222',
-      warnHint: true,
     }));
     assertGolden(import.meta.url, name('card-blocked'), memberCardView(ui, {
       discordId: REK, userId: 41,
@@ -88,20 +102,21 @@ for (const locale of LOCALES) {
       link: { linked: false }, season: null, warns: null, balance: null,
       rolesId: 'v1:member:roles:41:222222222222222222', weaponsId: null,
       blockId: 'v1:member:block:41:222222222222222222', unblockId: 'v1:member:unblock:41:222222222222222222',
-      warnHint: false,
     }));
-    for (const mode of ['set', 'add', 'remove'] as const) {
-      assertGolden(import.meta.url, name(`roles-${mode}`), rolesView(ui, { discordId: REK, roles: ROLES, mode, customId: `v1:member:roles-pick:41:${REK}:${mode}` }));
-    }
+    const rolesId = `v1:member:roles-pick:41:${REK}:set`;
+    assertGolden(import.meta.url, name('roles-set'), rolesView(ui, { discordId: REK, roles: ROLES, customId: rolesId }));
     assertGolden(import.meta.url, name('roles-changed'), rolesView(ui, {
-      discordId: REK, roles: ROLES, mode: 'set', customId: `v1:member:roles-pick:41:${REK}:set`, changed: { added: ['Officer'], removed: ['Bank'] },
+      discordId: REK,
+      roles: { ...ROLES, roles: ROLES.roles.map((r) => (r.role_id === 'officer' ? { ...r, held: true } : r)) },
+      customId: rolesId,
+      changed: { added: ['Officer'], removed: ['Bank'] },
     }));
-    assertGolden(import.meta.url, name('roles-nothing-to-add'), rolesView(ui, {
-      discordId: REK, roles: { ...ROLES, roles: ROLES.roles.map((r) => ({ ...r, held: true })) }, mode: 'add', customId: `v1:member:roles-pick:41:${REK}:add`,
-    }));
-    assertGolden(import.meta.url, name('blocked'), blockedView(ui, REK));
-    assertGolden(import.meta.url, name('unblocked'), unblockedView(ui, REK));
-    const ids = { pickId: `v1:member:weapon-pick:41:${REK}`, certId: `v1:member:weapon-cert:41:${REK}` };
+    assertGolden(import.meta.url, name('blocked'), blockedView(ui, REK, `v1:member:unblock:41:${REK}`));
+    assertGolden(import.meta.url, name('unblocked'), unblockedView(ui, REK, `v1:member:card:41:${REK}`));
+    const ids = {
+      pickId: `v1:member:weapon-pick:41:${REK}`,
+      certId: (weapon: string, certified: boolean) => `v1:member:weapon-set:41:${REK}:${certified ? 1 : 0}:${weapon.replace(/:/g, '%3A')}`,
+    };
     assertGolden(import.meta.url, name('weapons'), weaponsView(ui, { discordId: REK, userId: 41, weapons: WEAPONS, picked: null, ...ids }));
     assertGolden(import.meta.url, name('weapons-picked'), weaponsView(ui, {
       discordId: REK, userId: 41, weapons: WEAPONS, picked: 'weapon:2H_HOLYSTAFF_HELL', ...ids, done: { weapon: 'Hallowfall', certified: true },

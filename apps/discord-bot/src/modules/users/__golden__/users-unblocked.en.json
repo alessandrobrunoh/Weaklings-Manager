@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ <@222222222222222222> is unblocked\nThey can use the manager again."
+          "content": "-# ⚔ Member\n### 🔓 <@222222222222222222> is unblocked\nThey can use the manager again."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🧑 Card",
+              "custom_id": "v1:member:card:41:222222222222222222"
+            }
+          ]
         }
       ]
     }

@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### ⚠️ Nessun credito sta in 100.000\nI crediti si richiedono interi e il più piccolo vale 620.000. Chiedi almeno quella cifra, oppure `tutto`."
+          "content": "-# ⚔ Banca\n### ⚠️ Nessun credito sta in 100.000\nIl credito più piccolo vale **620.000**."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "💸 Preleva 620.000",
+              "custom_id": "v1:bank:withdraw-quick:620000"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "💸 Preleva tutto",
+              "custom_id": "v1:bank:withdraw-quick:0"
+            }
+          ]
         }
       ]
     }

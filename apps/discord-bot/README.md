@@ -14,10 +14,10 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
 | Refresh event calendars | "🔄 Refresh calendars" on the `/event view` list and the Manage panel (`events.edit`) |
 | Submit a VOD | `/event vod url` inside your VOD forum post (`vod.submit`) |
-| Your profile | `/me profile`, `/me balance`, `/me rank`, `/me events`, `/me vod`: always private |
-| Member card | `/member view` or user `Apps → Profile` (`roles.manage`), with Roles, Weapons and Block buttons |
-| Site roles, block | `/member roles add`, `/member roles remove`, `/member block`, `/member unblock` (`roles.manage`; block and unblock ask for confirmation) |
-| Weapon certification | `/member weapons certify` (`users.weapons.certify`) |
+| Your profile | `/me`: a private panel with Bank, XP, Events and VOD buttons (Submit a VOD from your VOD forum post) |
+| Member card | `/member user` (`roles.manage` or `users.weapons.certify`) or user `Apps → Profile`, "Membro" in Italian (`roles.manage`): the card with Roles, Weapons, Block and Unblock buttons |
+| Site roles, block | Roles on the card: one multi-select that adds and removes; Block (with an optional reason) and Unblock ask for confirmation (`roles.manage`) |
+| Weapon certification | Weapons on the card: pick a weapon, then Certified or Not certified (`users.weapons.certify`) |
 | Albion character | `/albion register [ign]`, `/albion link [player]` (autocomplete; `user:` needs `roles.manage`), `/albion unlink` |
 | Albion lookup | `/albion player [name]` (intel link with `intel.report.view`), `/albion roster [search]` |
 | Season XP | `/rank [member]` and `/leaderboard` (`progression.view`), `/xp adjust` (`progression.adjust`) |
@@ -26,7 +26,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
 | Notify every member | `/notify` (`notifications.broadcast`): a form, then a site notification for every member |
 | Audit log | `/audit` (`audit.view`): a private panel, paginated, with an area select and a text search |
-| Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
+| Bank | `/bank [user]` (someone else's needs `bank.view_others`): the balance panel with Withdraw (All, Half or another amount such as `2m`, `500k`) and Movements (pages and a status filter); the staff see To approve (`bank.withdraw.accept`: the queue, Review, Approve, Reject, Next) and add, edit or delete movements (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
 | Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
 | Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |
 | Applications and tickets | `/admin applications panel` (`admin.settings.manage`) posts the Apply / Open a ticket panel; `/admin applications open\|close` (`admin.settings.manage`). Accept, Accept on trial and Decline in the private thread (`applications.manage`); the applicant may close their own |

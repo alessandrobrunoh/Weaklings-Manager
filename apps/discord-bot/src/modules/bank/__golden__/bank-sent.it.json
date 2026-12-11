@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Richiesta inviata\n**1.470.000** silver. Lo staff della banca la vede nel canale delle transazioni e ti scriviamo in privato quando decide.\nI crediti si richiedono interi: il totale più vicino a 2.000.000 senza superarlo è 1.470.000."
+          "content": "-# ⚔ Banca\n### ✅ Richiesta inviata · 1.470.000\n✉️ Ti scriviamo in privato quando lo staff decide.\n-# I crediti si prelevano interi: 1.470.000 è il totale più vicino a 2.000.000."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "📜 Movimenti",
+              "custom_id": "v1:bank:moves:0:100000000000000001:all:1"
+            }
+          ]
         }
       ]
     }

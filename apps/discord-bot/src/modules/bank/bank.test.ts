@@ -2,10 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Interaction } from 'discord.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
-import { fakeButton, fakeCommand, fakeModal, type FakeRecord } from '../../testing/fake-interaction.js';
+import { fakeButton, fakeCommand, fakeModal, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { testRouter } from '../../testing/harness.js';
 import { TONES } from '../../ui/tones.js';
-import { bankApprove, bankHistory, bankReject, bankReview, bankWithdraw, bankWithdrawForm } from './index.js';
+import {
+  bankApprove,
+  bankDecide,
+  bankHistory,
+  bankMoves,
+  bankMovesFilter,
+  bankNext,
+  bankOpen,
+  bankPending,
+  bankReject,
+  bankReview,
+  bankTxAdd,
+  bankTxAddForm,
+  bankTxDelete,
+  bankTxEdit,
+  bankTxEditForm,
+  bankTxPick,
+  bankWithdraw,
+  bankWithdrawForm,
+  bankWithdrawQuick,
+} from './index.js';
 
 type Fake = Interaction & FakeRecord;
 
@@ -13,6 +33,7 @@ const FOXY = '222222222222222222';
 const OFFICER_ID = '100000000000000001';
 const EPHEMERAL = 1 << 6;
 const STAFF = ['bank.withdraw.accept'];
+const ME = { user: 0, discord: OFFICER_ID };
 
 const textOf = (payload: unknown): string => JSON.stringify(payload);
 const flagsOf = (payload: unknown): number => (payload as { flags?: number }).flags ?? 0;
@@ -70,16 +91,19 @@ test('Approve updates the card in place with who decided and when, then DMs the 
   assert.equal(flagsOf(card) & EPHEMERAL, 0);
   assert.equal(accentOf(card), TONES.success.color);
   const text = textOf(card);
-  assert.match(text, /⚔ Iron Wolves · Banca · Richiesta #482/, 'a channel card is in the server language');
-  assert.match(text, new RegExp(`Prelievo di <@${FOXY}> · approvato`));
-  assert.match(text, new RegExp(`approvato da <@${OFFICER_ID}> <t:\\d+:t>`));
+  assert.match(text, /⚔ Iron Wolves · Banca · Richiesta #482 · Approvata/, 'a channel card is in the server language');
+  assert.match(text, new RegExp(`## 💸 Prelievo di <@${FOXY}>`));
+  assert.match(text, /### 💰 2\.000\.000 silver/);
+  assert.match(text, new RegExp(`✅ <@${OFFICER_ID}> · <t:\\d+:t>`));
   assert.doesNotMatch(text, /v1:bank:/, 'the decided card has no buttons left');
   assert.deepEqual((card as unknown as { allowedMentions: unknown }).allowedMentions, { parse: [], users: [], roles: [] });
 
   assert.equal(click.dms.length, 1);
   assert.equal(click.dms[0].userId, FOXY);
-  assert.match(textOf(click.dms[0].payload), /Prelievo approvato/);
-  assert.match(textOf(click.dms[0].payload), /2\.000\.000/);
+  const dm = textOf(click.dms[0].payload);
+  assert.match(dm, /Prelievo approvato/);
+  assert.match(dm, /2\.000\.000/);
+  assert.match(dm, /guild\.example\/bank/, 'the DM button opens the website: a DM has no server to check a click against');
 });
 
 test('Reject uses the denied tone, not the error tone', async () => {
@@ -91,9 +115,11 @@ test('Reject uses the denied tone, not the error tone', async () => {
   const card = click.of('editReply')[0];
   assert.equal(accentOf(card), TONES.denied.color);
   assert.notEqual(accentOf(card), TONES.error.color);
-  assert.match(textOf(card), /Withdrawal by <@222222222222222222> · rejected/);
+  assert.match(textOf(card), /Request #482 · Rejected/);
+  assert.match(textOf(card), new RegExp(`✖ <@${OFFICER_ID}>`));
   assert.match(textOf(click.dms[0].payload), /Withdrawal rejected/);
-  assert.match(textOf(click.dms[0].payload), /back in your balance/);
+  assert.match(textOf(click.dms[0].payload), /goes back to your balance/);
+  assert.match(textOf(click.dms[0].payload), /Request again/);
 });
 
 test('closed DMs never undo or hide the decision', async () => {
@@ -103,7 +129,7 @@ test('closed DMs never undo or hide the decision', async () => {
   await router.dispatch(click);
   assert.equal(api.writes().length, 1);
   assert.equal(click.dms.length, 0);
-  assert.match(textOf(click.of('editReply')[0]), /approved by/);
+  assert.match(textOf(click.of('editReply')[0]), /Request #482 · Approved/);
   assert.equal(click.of('followUp').length, 0, 'no error is shown for a closed inbox');
 });
 
@@ -112,7 +138,7 @@ test('an unknown Discord id still decides the card, naming the member by usernam
   const { router } = testRouter({ api, caps: { permissions: STAFF } });
   const click = fakeButton(bankApprove.encode({ txId: 482 })) as Fake;
   await router.dispatch(click);
-  assert.match(textOf(click.of('editReply')[0]), /Withdrawal by \*\*foxy\*\* · approved/);
+  assert.match(textOf(click.of('editReply')[0]), /Withdrawal by \*\*foxy\*\*/);
   assert.equal(click.dms.length, 0);
 });
 
@@ -145,7 +171,7 @@ test('legacy bank:accept and bank:reject run the new handlers, behind the same g
   const legacyAccept = fakeButton('bank:accept:482') as Fake;
   assert.equal(await staff.router.dispatch(legacyAccept), true);
   assert.deepEqual(accept.writes().map((c) => [c.path, c.body]), [['api/bank/transactions/withdraw/accept', { transaction_ids: [482] }]]);
-  assert.match(textOf(legacyAccept.of('editReply')[0]), /approved by/);
+  assert.match(textOf(legacyAccept.of('editReply')[0]), /Approved/);
 
   const reject = decidingApi();
   const other = testRouter({ api: reject, caps: { permissions: STAFF } });
@@ -160,14 +186,19 @@ test('legacy bank:accept and bank:reject run the new handlers, behind the same g
   assert.match(textOf(refused.of('reply')[0]), /🔒/);
 });
 
-test('legacy bank:request_all opens the withdrawal form with "all" filled in', async () => {
-  const { router, api } = testRouter({ caps: { permissions: [] } });
+test('legacy bank:request_all opens the withdrawal form with "All" picked', async () => {
+  const api = new FakeActorApi().on('GET', 'api/bank/balance', { user_id: 7, pending_total: '3010000.00', pending_count: 3, requested_total: '0', requested_count: 0 });
+  const { router } = testRouter({ api, caps: { permissions: [] } });
   const click = fakeButton('bank:request_all', { locale: 'it' }) as Fake;
   assert.equal(await router.dispatch(click), true);
-  const [form] = click.of('showModal') as Array<{ custom_id: string; components: Array<{ component: { value?: string } }> }>;
+  const [form] = click.of('showModal') as Array<{ custom_id: string; components: Array<{ component: { options?: Array<{ value: string; label: string; default?: boolean }> } }> }>;
   assert.equal(form.custom_id, bankWithdrawForm.encode({}));
-  assert.equal(form.components[0].component.value, 'tutto');
-  assert.equal(api.calls.length, 0, 'nothing is withdrawn until the member submits');
+  const options = form.components[0].component.options!;
+  assert.deepEqual(options.map((o) => o.value), ['all', 'half', 'other']);
+  assert.equal(options[0].default, true);
+  assert.equal(options[0].label, 'Tutto · 3.010.000');
+  assert.equal(options[1].label, 'Metà · 1.505.000');
+  assert.equal(api.writes().length, 0, 'nothing is withdrawn until the member submits');
 });
 
 test('unrelated legacy ids are still left to the old handlers', async () => {
@@ -176,41 +207,74 @@ test('unrelated legacy ids are still left to the old handlers', async () => {
   assert.equal(await router.dispatch(fakeButton('unknown:join:42') as Fake), false);
 });
 
-// ── Balance and withdrawal ──────────────────────────────────────────────────
+// ── The panel ───────────────────────────────────────────────────────────────
 
-test('/bank balance is private and offers Withdraw and Movements', async () => {
-  const api = new FakeActorApi()
+function panelApi(): FakeActorApi {
+  return new FakeActorApi()
     .on('GET', 'api/bank/balance', { user_id: 7, pending_total: '12450000.00', pending_count: 3, requested_total: '2000000.00', requested_count: 1 })
-    .on('GET', 'api/bank/transactions', page([tx(9, '1540000.00', { status: 'pending' })], { limit: 1 }));
+    .on('GET', 'api/bank/transactions', (call) =>
+      call.params?.global ? page([tx(482, '2000000.00')], { total_items: 14, limit: 1 }) : page([tx(9, '1540000.00', { status: 'pending' })], { limit: 1 }),
+    );
+}
+
+test('/bank is a private panel with Withdraw and Movements, and no staff buttons for a member', async () => {
+  const api = panelApi();
   const { router } = testRouter({ api });
-  const interaction = fakeCommand({ name: 'bank', sub: 'balance' }) as Fake;
+  const interaction = fakeCommand({ name: 'bank' }) as Fake;
   await router.dispatch(interaction);
   assert.ok(flagsOf(interaction.of('deferReply')[0]) & EPHEMERAL);
   const text = textOf(interaction.of('editReply')[0]);
-  assert.match(text, /## 12,450,000 silver available/);
-  assert.match(text, /Awaiting approval \*\*2,000,000\*\*/);
+  assert.match(text, /## 💰 12,450,000 silver/);
+  assert.match(text, /### available to withdraw/);
+  assert.match(text, /⏳ Awaiting \*\*2,000,000\*\* · last movement <t:\d+:R>/);
   assert.match(text, new RegExp(bankWithdraw.encode({ all: false })));
-  assert.match(text, new RegExp(bankHistory.encode({ user: 0, discord: OFFICER_ID, page: 1 })));
+  assert.match(text, new RegExp(bankMoves.encode({ ...ME, filter: 'all', page: 1 })));
+  assert.doesNotMatch(text, /v1:bank:pending|v1:bank:tx-add/);
+  assert.ok(!api.calls.some((c) => c.params?.global), 'the queue is not read for a member');
   assert.equal(api.writes().length, 0);
 });
 
-test("/bank balance user: someone else's balance needs bank.view_others before any call", async () => {
+test('the staff see the queue with its size and a new movement, behind their permissions', async () => {
+  const api = panelApi();
+  const { router } = testRouter({ api, caps: { permissions: [...STAFF, 'bank.transactions.create'] } });
+  const interaction = fakeCommand({ name: 'bank' }) as Fake;
+  await router.dispatch(interaction);
+  const text = textOf(interaction.of('editReply')[0]);
+  assert.match(text, /⏳ To approve · 14/);
+  assert.match(text, new RegExp(bankPending.encode({ page: 1 })));
+  assert.match(text, new RegExp(bankTxAdd.encode({ user: 7, discord: OFFICER_ID })));
+});
+
+test('"💰 Bank" on /me opens the same panel as /bank', async () => {
+  const command = fakeCommand({ name: 'bank' }) as Fake;
+  await testRouter({ api: panelApi() }).router.dispatch(command);
+  const click = fakeButton(bankOpen.encode({})) as Fake;
+  await testRouter({ api: panelApi() }).router.dispatch(click);
+  assert.ok(flagsOf(click.of('deferReply')[0]) & EPHEMERAL);
+  assert.equal(textOf(click.of('editReply')[0]), textOf(command.of('editReply')[0]));
+});
+
+test("/bank user: someone else's bank needs bank.view_others before any call", async () => {
   const { router, api } = testRouter({ caps: { permissions: [] } });
-  const interaction = fakeCommand({ name: 'bank', sub: 'balance', options: { user: { id: FOXY, username: 'foxy' } }, members: [FOXY] }) as Fake;
+  const interaction = fakeCommand({ name: 'bank', options: { user: { id: FOXY, username: 'foxy' } }, members: [FOXY] }) as Fake;
   await router.dispatch(interaction);
   assert.equal(api.calls.length, 0);
   assert.match(textOf(interaction.last()), /bank\.view_others/);
 });
 
-test('/bank withdraw amount: opens the form with the amount, writing nothing', async () => {
-  const { router, api } = testRouter();
-  const interaction = fakeCommand({ name: 'bank', sub: 'withdraw', options: { amount: '2m' } }) as Fake;
+test("/bank user: with bank.view_others shows their balance, without Withdraw", async () => {
+  const api = panelApi().on('POST', 'api/members/ensure', { user_id: 41, created: false, active: true });
+  const { router } = testRouter({ api, caps: { permissions: ['bank.view_others'] } });
+  const interaction = fakeCommand({ name: 'bank', options: { user: { id: FOXY, username: 'foxy' } }, members: [FOXY] }) as Fake;
   await router.dispatch(interaction);
-  const [form] = interaction.of('showModal') as Array<{ custom_id: string; components: Array<{ component: { value?: string } }> }>;
-  assert.equal(form.custom_id, 'v1:bank:withdraw-form');
-  assert.equal(form.components[0].component.value, '2m');
-  assert.equal(api.calls.length, 0);
+  const text = textOf(interaction.of('editReply')[0]);
+  assert.match(text, new RegExp(`### balance of <@${FOXY}>`));
+  assert.doesNotMatch(text, /v1:bank:withdraw/);
+  assert.match(text, new RegExp(bankMoves.encode({ user: 41, discord: FOXY, filter: 'all', page: 1 })));
+  assert.equal(api.calls.find((c) => c.path === 'api/bank/balance')?.params?.user_id, 41);
 });
+
+// ── Withdrawal ──────────────────────────────────────────────────────────────
 
 function withdrawApi(): FakeActorApi {
   return new FakeActorApi()
@@ -230,125 +294,238 @@ function withdrawApi(): FakeActorApi {
     });
 }
 
-test('the form requests whole credits within the amount and says what was really requested', async () => {
+const form = (choice: string, amount = '') => fakeModal(bankWithdrawForm.encode({}), { choice: [choice], amount }) as Fake;
+
+test('a typed amount requests whole credits within it and says what was really requested', async () => {
   const api = withdrawApi();
   const { router } = testRouter({ api });
-  const submit = fakeModal(bankWithdrawForm.encode({}), { amount: '2m' }) as Fake;
+  const submit = form('all', '2m');
   await router.dispatch(submit);
   assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [['api/bank/transactions/withdraw', { transaction_ids: [2, 3] }]]);
   const text = textOf(submit.of('editReply')[0]);
-  assert.match(text, /Request sent/);
-  assert.match(text, /\*\*1,470,000\*\* silver/);
-  assert.match(text, /closest total within 2,000,000 is 1,470,000/);
+  assert.match(text, /✅ Request sent · 1,470,000/);
+  assert.match(text, /-# Credits are withdrawn whole: 1,470,000 is the closest total to 2,000,000/);
+  assert.match(text, new RegExp(bankMoves.encode({ ...ME, filter: 'all', page: 1 })), 'Movements is the next step');
   assert.ok(flagsOf(submit.of('deferReply')[0]) & EPHEMERAL);
 });
 
-test('"tutto" and amounts above the balance request everything', async () => {
-  for (const amount of ['tutto', '5m']) {
+test('the quick choices: All requests everything, Half the credits within half the balance', async () => {
+  for (const [choice, body] of [['all', { all: true }], ['half', { transaction_ids: [2, 3] }]] as const) {
     const api = withdrawApi();
     const { router } = testRouter({ api });
-    const submit = fakeModal(bankWithdrawForm.encode({}), { amount }) as Fake;
-    await router.dispatch(submit);
-    assert.deepEqual(api.writes().map((c) => c.body), [{ all: true }], amount);
-    assert.match(textOf(submit.of('editReply')[0]), /\*\*3,010,000\*\* silver/);
+    await router.dispatch(form(choice));
+    assert.deepEqual(api.writes().map((c) => c.body), [body], choice);
   }
-});
-
-test('an unreadable amount, or one below the smallest credit, writes nothing', async () => {
   const api = withdrawApi();
   const { router } = testRouter({ api });
-  const bad = fakeModal(bankWithdrawForm.encode({}), { amount: 'lots' }) as Fake;
+  const above = form('other', '5m');
+  await router.dispatch(above);
+  assert.deepEqual(api.writes().map((c) => c.body), [{ all: true }], 'an amount above the balance requests everything');
+  assert.match(textOf(above.of('editReply')[0]), /Request sent · 3,010,000/);
+});
+
+test('an unreadable or missing amount, or one below the smallest credit, writes nothing', async () => {
+  const api = withdrawApi();
+  const { router } = testRouter({ api });
+  const bad = form('other', 'lots');
   await router.dispatch(bad);
-  assert.match(textOf(bad.of('editReply')[0]), /That amount is not valid/);
-  const small = fakeModal(bankWithdrawForm.encode({}), { amount: '100k' }) as Fake;
+  assert.match(textOf(bad.of('editReply')[0]), /Invalid amount/);
+  const missing = form('other');
+  await router.dispatch(missing);
+  assert.match(textOf(missing.of('editReply')[0]), /Invalid amount/);
+  const small = form('other', '100k');
   await router.dispatch(small);
-  assert.match(textOf(small.of('editReply')[0]), /smallest one is 620,000/);
+  const text = textOf(small.of('editReply')[0]);
+  assert.match(text, /No credit fits in 100,000/);
+  assert.match(text, /smallest credit is worth \*\*620,000\*\*/);
+  assert.match(text, new RegExp(bankWithdrawQuick.encode({ amount: 620_000 })));
+  assert.match(text, new RegExp(bankWithdrawQuick.encode({ amount: 0 })));
   assert.equal(api.writes().length, 0);
 });
 
-test('Movements pages replace the message they are on', async () => {
+test('"Withdraw 620,000" and "Withdraw all" request at once', async () => {
+  const api = withdrawApi();
+  const { router } = testRouter({ api });
+  await router.dispatch(fakeButton(bankWithdrawQuick.encode({ amount: 620_000 })) as Fake);
+  await router.dispatch(fakeButton(bankWithdrawQuick.encode({ amount: 0 })) as Fake);
+  assert.deepEqual(api.writes().map((c) => c.body), [{ transaction_ids: [3] }, { all: true }]);
+});
+
+// ── Movements ───────────────────────────────────────────────────────────────
+
+test('Movements pages replace the message they are on, with the filter kept', async () => {
   const api = new FakeActorApi().on('GET', 'api/bank/transactions', page([tx(9, '-200000.00', { status: 'pending' })], { total_pages: 3, current_page: 2 }));
   const { router } = testRouter({ api });
-  const click = fakeButton(bankHistory.encode({ user: 0, discord: OFFICER_ID, page: 2 })) as Fake;
+  const click = fakeButton(bankMoves.encode({ ...ME, filter: 'pending', page: 2 })) as Fake;
   await router.dispatch(click);
   assert.equal(click.of('deferUpdate').length, 1);
-  assert.deepEqual(api.calls[0].params, { page: 2, limit: 10, user_id: undefined, sort: 'created_at', order: 'desc' });
+  assert.deepEqual(api.calls[0].params, { page: 2, limit: 10, user_id: undefined, status: 'pending', sort: 'created_at', order: 'desc' });
   const text = textOf(click.of('editReply')[0]);
-  assert.match(text, /Clawback \*\*−200,000\*\* · available/);
+  assert.match(text, /## 📜 Your movements/);
+  assert.match(text, /↩ Clawback · \*\*−200,000\*\* · ✅ available/);
   assert.match(text, /Page 2 of 3/);
+  assert.match(text, new RegExp(bankMoves.encode({ ...ME, filter: 'pending', page: 3 })));
+  assert.match(text, /"value":"pending","default":true/);
+  assert.doesNotMatch(text, /v1:bank:tx-pick/, 'no ledger tools for a member');
+});
+
+test('the filter select reads one status from the first page; "All" clears it', async () => {
+  const api = new FakeActorApi().on('GET', 'api/bank/transactions', page([]));
+  const { router } = testRouter({ api });
+  const pick = fakeSelect(bankMovesFilter.encode(ME), ['withdrawn']) as Fake;
+  await router.dispatch(pick);
+  assert.equal(api.calls[0].params?.status, 'withdrawn');
+  assert.equal(api.calls[0].params?.page, 1);
+  assert.match(textOf(pick.of('editReply')[0]), /No movements with this status/);
+  await router.dispatch(fakeSelect(bankMovesFilter.encode(ME), ['all']) as Fake);
+  assert.equal(api.calls[1].params?.status, undefined);
+});
+
+test('the old Movements page buttons still work', async () => {
+  const api = new FakeActorApi().on('GET', 'api/bank/transactions', page([tx(9, '620000.00', { status: 'withdrawn', type: 'regear_credit', split_id: null })]));
+  const { router } = testRouter({ api });
+  const click = fakeButton(bankHistory.encode({ ...ME, page: 1 })) as Fake;
+  await router.dispatch(click);
+  assert.match(textOf(click.of('editReply')[0]), /🛡️ Regear refund · \*\*\+620,000\*\* · 💸 paid/);
 });
 
 test("another member's movements need bank.view_others, even from a button", async () => {
   const { router, api } = testRouter({ caps: { permissions: [] } });
-  const click = fakeButton(bankHistory.encode({ user: 41, discord: FOXY, page: 1 })) as Fake;
-  await router.dispatch(click);
+  for (const click of [
+    fakeButton(bankMoves.encode({ user: 41, discord: FOXY, filter: 'all', page: 1 })) as Fake,
+    fakeButton(bankHistory.encode({ user: 41, discord: FOXY, page: 1 })) as Fake,
+    fakeSelect(bankMovesFilter.encode({ user: 41, discord: FOXY }), ['pending']) as Fake,
+  ]) {
+    await router.dispatch(click);
+    assert.match(textOf(click.last()), /bank\.view_others/);
+  }
   assert.equal(api.calls.length, 0);
-  assert.match(textOf(click.last()), /bank\.view_others/);
 });
 
-// ── Staff commands ──────────────────────────────────────────────────────────
+// ── The queue ───────────────────────────────────────────────────────────────
 
-test('/bank pending lists the queue with a Review button each; Review opens Approve and Reject', async () => {
-  const api = decidingApi().on('GET', 'api/bank/transactions', page([tx(482, '2000000.00'), tx(483, '500000.00', { to_username: 'ivy' })]));
+function queueApi(items = [tx(482, '2000000.00'), tx(483, '500000.00', { to_username: 'ivy', to_user_id: 42 })]): FakeActorApi {
+  return decidingApi().on('GET', 'api/bank/transactions', (call) =>
+    page(items, { total_items: call.params?.limit === 5 ? 14 : items.length, total_pages: call.params?.limit === 5 ? 3 : 1 }),
+  );
+}
+
+test('the queue is paginated in Discord, each request with Review', async () => {
+  const api = queueApi();
   const { router } = testRouter({ api, caps: { permissions: STAFF } });
-  const list = fakeCommand({ name: 'bank', sub: 'pending' }) as Fake;
-  await router.dispatch(list);
-  assert.equal(api.calls[0].params?.global, true);
-  assert.equal(api.calls[0].params?.status, 'requested');
-  const text = textOf(list.of('editReply')[0]);
-  assert.match(text, /Withdrawals awaiting approval · 2/);
+  const open = fakeButton(bankPending.encode({ page: 2 })) as Fake;
+  await router.dispatch(open);
+  assert.equal(open.of('deferUpdate').length, 1);
+  assert.deepEqual(
+    { global: api.calls[0].params?.global, status: api.calls[0].params?.status, page: api.calls[0].params?.page, limit: api.calls[0].params?.limit },
+    { global: true, status: 'requested', page: 2, limit: 5 },
+  );
+  const text = textOf(open.of('editReply')[0]);
+  assert.match(text, /⚔ Iron Wolves · Bank · To approve/);
+  assert.match(text, /## ⏳ Pending withdrawals · 14/);
+  assert.match(text, /\*\*ivy\*\* · 💰 \*\*500,000\*\*/);
   assert.match(text, new RegExp(bankReview.encode({ txId: 483 })));
-
-  const review = fakeButton(bankReview.encode({ txId: 482 })) as Fake;
-  await router.dispatch(review);
-  const card = textOf(review.of('editReply')[0]);
-  assert.match(card, /v1:bank:approve:482/);
-  assert.match(card, /v1:bank:reject:482/);
+  assert.match(text, /Page 2 of 3/);
   assert.equal(api.writes().length, 0);
 });
 
-test('/bank approve id: decides, and says whether the member was told', async () => {
-  const api = decidingApi();
+test('Review opens Approve, Reject and Next; a decision answers with "Next in queue"', async () => {
+  const api = queueApi();
   const { router } = testRouter({ api, caps: { permissions: STAFF } });
-  const interaction = fakeCommand({ name: 'bank', sub: 'approve', options: { id: 482 }, closedDms: [FOXY] }) as Fake;
-  await router.dispatch(interaction);
-  assert.deepEqual(api.writes().map((c) => c.path), ['api/bank/transactions/withdraw/accept']);
-  const text = textOf(interaction.of('editReply')[0]);
-  assert.match(text, /Withdrawal #482 approved/);
-  assert.match(text, /direct messages are closed/);
+  const review = fakeButton(bankReview.encode({ txId: 482 })) as Fake;
+  await router.dispatch(review);
+  const card = textOf(review.of('editReply')[0]);
+  assert.match(card, new RegExp(bankDecide.encode({ txId: 482, approve: true })));
+  assert.match(card, new RegExp(bankDecide.encode({ txId: 482, approve: false })));
+  assert.match(card, new RegExp(bankNext.encode({ after: 482 })));
+  assert.equal(api.writes().length, 0);
+
+  const approve = fakeButton(bankDecide.encode({ txId: 482, approve: true }), { closedDms: [FOXY] }) as Fake;
+  await router.dispatch(approve);
+  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [['api/bank/transactions/withdraw/accept', { transaction_ids: [482] }]]);
+  const reply = textOf(approve.of('editReply')[0]);
+  assert.equal(approve.of('deferUpdate').length, 1, 'the review is replaced by the outcome');
+  assert.match(reply, /✅ Withdrawal #482 approved/);
+  assert.match(reply, new RegExp(`💰 2,000,000 for <@${FOXY}>`));
+  assert.match(reply, /-# ✉️ Their direct messages are closed/);
+  assert.match(reply, new RegExp(bankNext.encode({ after: 0 })));
 });
 
-test('/bank tx delete asks for confirmation before deleting', async () => {
+test('"Next" opens the following request, then wraps around; an empty queue says so', async () => {
+  const { router } = testRouter({ api: queueApi(), caps: { permissions: STAFF } });
+  const skip = fakeButton(bankNext.encode({ after: 482 })) as Fake;
+  await router.dispatch(skip);
+  assert.match(textOf(skip.of('editReply')[0]), /Request #483/);
+  const wrap = fakeButton(bankNext.encode({ after: 483 })) as Fake;
+  await router.dispatch(wrap);
+  assert.match(textOf(wrap.of('editReply')[0]), /Request #482/);
+
+  const empty = testRouter({ api: queueApi([]), caps: { permissions: STAFF } });
+  const none = fakeButton(bankNext.encode({ after: 0 })) as Fake;
+  await empty.router.dispatch(none);
+  assert.match(textOf(none.of('editReply')[0]), /No withdrawals pending/);
+});
+
+// ── The ledger (staff) ──────────────────────────────────────────────────────
+
+test('"➕ Movement" opens the amount form and credits the member of the panel', async () => {
+  const api = new FakeActorApi().on('POST', 'api/bank/transactions', (call) => tx(90, (call.body as { amount: string }).amount, { status: 'pending' }));
+  const { router } = testRouter({ api, caps: { permissions: ['bank.transactions.create'] } });
+  const open = fakeButton(bankTxAdd.encode({ user: 41, discord: FOXY })) as Fake;
+  await router.dispatch(open);
+  const [modal] = open.of('showModal') as Array<{ custom_id: string }>;
+  assert.equal(modal.custom_id, bankTxAddForm.encode({ user: 41, discord: FOXY }));
+  assert.equal(api.calls.length, 0);
+
+  const submit = fakeModal(bankTxAddForm.encode({ user: 41, discord: FOXY }), { amount: '-1,5m' }) as Fake;
+  await router.dispatch(submit);
+  assert.deepEqual(api.writes().map((c) => c.body), [{ to_user_id: 41, amount: '-1500000' }]);
+  const text = textOf(submit.of('editReply')[0]);
+  assert.match(text, /Movement #90 recorded/);
+  assert.match(text, new RegExp(`\\*\\*−1,500,000\\*\\* for <@${FOXY}>`));
+});
+
+test('a staff member manages a movement from the Movements: Edit and Delete as they may use them', async () => {
+  const api = new FakeActorApi().on('GET', 'api/bank/transactions', page([tx(77, '1000000.00', { status: 'pending' })]));
+  const { router } = testRouter({ api, caps: { permissions: ['bank.view_others', 'bank.transactions.edit'] } });
+  const list = fakeButton(bankMoves.encode({ user: 41, discord: FOXY, filter: 'all', page: 1 })) as Fake;
+  await router.dispatch(list);
+  const pickId = bankTxPick.encode({ user: 41, discord: FOXY, filter: 'all', page: 1 });
+  assert.match(textOf(list.of('editReply')[0]), new RegExp(pickId));
+
+  const pick = fakeSelect(pickId, ['77']) as Fake;
+  await router.dispatch(pick);
+  const card = textOf(pick.of('editReply')[0]);
+  assert.match(card, /🧾 Movement #77/);
+  assert.match(card, new RegExp(bankTxEdit.encode({ id: 77 })));
+  assert.doesNotMatch(card, /v1:bank:tx-delete/, 'no Delete without bank.transactions.delete');
+  assert.equal(api.writes().length, 0);
+});
+
+test('the edit form changes the amount and the status; an empty form sends nothing', async () => {
+  const api = new FakeActorApi().on('PATCH', 'api/bank/transactions/{id}', tx(77, '1500000.00', { status: 'pending' }));
+  const { router } = testRouter({ api, caps: { permissions: ['bank.transactions.edit'] } });
+  const nothing = fakeModal(bankTxEditForm.encode({ id: 77 }), { amount: '', status: [] }) as Fake;
+  await router.dispatch(nothing);
+  assert.match(textOf(nothing.of('editReply')[0]), /Nothing to change/);
+  assert.equal(api.calls.length, 0);
+
+  const submit = fakeModal(bankTxEditForm.encode({ id: 77 }), { amount: '1,5m', status: ['pending'] }) as Fake;
+  await router.dispatch(submit);
+  assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [['api/bank/transactions/77', { amount: '1500000', status: 'pending' }]]);
+  assert.match(textOf(submit.of('editReply')[0]), /Now \*\*\+1,500,000\*\* · ✅ available/);
+});
+
+test('Delete asks for confirmation before deleting', async () => {
   const api = new FakeActorApi().on('DELETE', 'api/bank/transactions/{id}', null);
   const { router } = testRouter({ api, caps: { permissions: ['bank.transactions.delete'] } });
-  const interaction = fakeCommand({ name: 'bank', group: 'tx', sub: 'delete', options: { id: 77 } }) as Fake;
-  await router.dispatch(interaction);
-  assert.match(textOf(interaction.of('reply')[0]), /Delete movement #77\?/);
-  assert.equal(api.calls.length, 0);
-  const confirmId = textOf(interaction.of('reply')[0]).match(/v1:fw:confirm:[0-9a-f]{16}/)![0];
-  const click = fakeButton(confirmId) as Fake;
+  const click = fakeButton(bankTxDelete.encode({ id: 77 })) as Fake;
   await router.dispatch(click);
-  assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [['DELETE', 'api/bank/transactions/77']]);
-  assert.match(textOf(click.of('editReply')[0]), /Movement #77 deleted/);
-});
-
-test('/bank tx add parses a signed amount and credits the member', async () => {
-  const api = new FakeActorApi()
-    .on('POST', 'api/members/ensure', { user_id: 41, created: false, active: true })
-    .on('POST', 'api/bank/transactions', (call) => ({ ...tx(90, (call.body as { amount: string }).amount, { status: 'pending' }) }));
-  const { router } = testRouter({ api, caps: { permissions: ['bank.transactions.create'] } });
-  const interaction = fakeCommand({
-    name: 'bank', group: 'tx', sub: 'add', options: { user: { id: FOXY, username: 'foxy' }, amount: '-1,5m' }, members: [FOXY],
-  }) as Fake;
-  await router.dispatch(interaction);
-  assert.deepEqual(api.writes()[1].body, { to_user_id: 41, amount: '-1500000' });
-  assert.match(textOf(interaction.of('editReply')[0]), /−1,500,000/);
-});
-
-test('/bank tx edit with nothing to change sends nothing', async () => {
-  const { router, api } = testRouter({ caps: { permissions: ['bank.transactions.edit'] } });
-  const interaction = fakeCommand({ name: 'bank', group: 'tx', sub: 'edit', options: { id: 77 } }) as Fake;
-  await router.dispatch(interaction);
+  assert.match(textOf(click.of('reply')[0]), /Delete movement #77\?/);
   assert.equal(api.calls.length, 0);
-  assert.match(textOf(interaction.of('editReply')[0]), /Nothing to change/);
+  const confirmId = textOf(click.of('reply')[0]).match(/v1:fw:confirm:[0-9a-f]{16}/)![0];
+  const confirm = fakeButton(confirmId) as Fake;
+  await router.dispatch(confirm);
+  assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [['DELETE', 'api/bank/transactions/77']]);
+  assert.match(textOf(confirm.of('editReply')[0]), /Movement #77 deleted/);
 });

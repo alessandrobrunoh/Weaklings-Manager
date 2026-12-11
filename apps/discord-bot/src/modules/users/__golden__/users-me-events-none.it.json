@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Eventi\n### I tuoi eventi\nNon sei iscritto a nessun evento in arrivo.\nPresenze **0%** · serie di **0** eventi"
+          "content": "-# ⚔ Iron Wolves · Eventi\n## 🗓️ I tuoi eventi\n### Non sei iscritto a niente\n✅ Presenze **0%** · 🔥 serie di **0**"
         },
         {
           "type": 14,
@@ -15,23 +15,23 @@
           "spacing": 1
         },
         {
-          "type": 10,
-          "content": "**In arrivo**\nNessun evento in programma."
-        },
-        {
-          "type": 1,
+          "type": 9,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Apri sul sito",
-              "url": "https://guild.example/events"
+              "type": 10,
+              "content": "⚔️ **Castle Fight** · <t:1796414400:f>"
             }
-          ]
+          ],
+          "accessory": {
+            "type": 2,
+            "style": 5,
+            "label": "Iscriviti",
+            "url": "https://guild.example/events/5"
+          }
         },
         {
           "type": 10,
-          "content": "-# Per iscriverti: `/event join`"
+          "content": "-# Iscrizioni e ritiri si fanno sul sito."
         }
       ]
     }

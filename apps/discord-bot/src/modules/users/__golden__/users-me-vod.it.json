@@ -7,7 +7,27 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Revisioni VOD\n### Le tue VOD · 2 inviate\n<t:1795600800:d> · <https://twitch.tv/videos/1>\n<t:1795168800:d> · <https://youtu.be/abc>"
+          "content": "-# ⚔ Iron Wolves · VOD\n## 🎬 Le tue VOD · 2"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "<t:1795600800:d> · <https://twitch.tv/videos/1>\n<t:1795168800:d> · <https://youtu.be/abc>"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 1,
+              "label": "➕ Invia una VOD",
+              "custom_id": "v1:me:vod-submit"
+            }
+          ]
         }
       ]
     }

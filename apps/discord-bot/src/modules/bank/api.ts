@@ -24,8 +24,11 @@ export interface Page<T> {
   limit: number;
 }
 
-/** Movements per page of `/bank history`. */
+/** Movements per page of the Movements view. */
 export const HISTORY_PAGE_SIZE = 10;
+
+/** Requests per page of the staff queue. */
+export const QUEUE_PAGE_SIZE = 5;
 
 /** The member's balance, or another member's (`bank.view_others`, checked by the backend). */
 export function balance(api: ActorApi, userId?: number): Promise<BalanceSummary> {
@@ -74,8 +77,8 @@ export function rejectWithdrawal(api: ActorApi, transactionId: number): Promise<
 }
 
 /** The withdrawal requests awaiting a decision, newest first. */
-export function requestedWithdrawals(api: ActorApi, limit = 100): Promise<Page<TransactionView>> {
-  return transactions(api, { global: true, status: 'requested', page: 1, limit, sort: 'created_at', order: 'desc' });
+export function requestedWithdrawals(api: ActorApi, limit = 100, page = 1): Promise<Page<TransactionView>> {
+  return transactions(api, { global: true, status: 'requested', page, limit, sort: 'created_at', order: 'desc' });
 }
 
 export function createTransaction(api: ActorApi, body: CreateTransactionRequest): Promise<TransactionView> {
