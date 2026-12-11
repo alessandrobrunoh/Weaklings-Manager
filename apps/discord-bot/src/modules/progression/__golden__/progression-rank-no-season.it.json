@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### ℹ️ Nessuna stagione attiva\nQuando gli admin aprono una stagione, qui compaiono XP e livelli."
+          "content": "-# ⚔ XP\n### 📈 Nessuna stagione attiva\nQuando gli admin aprono una stagione, qui compaiono XP e livelli."
         }
       ]
     }

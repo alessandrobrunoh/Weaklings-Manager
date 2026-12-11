@@ -44,7 +44,7 @@ test('no Italian string is left in English by mistake', () => {
   const en = leaves(DICTIONARIES.en);
   const it = leaves(DICTIONARIES.it);
   // Words that read the same in both languages.
-  const same = new Set(['warn.menu.name', 'help.detailTitle', 'common.modules.albion_link', 'common.modules.intel', 'common.modules.discord', 'common.modules.regears', 'common.modules.splits', 'common.modules.giveaways', 'progression.rankView.rewardKind.buff', 'progression.achievement.tier', 'split.forum.hideout']);
+  const same = new Set(['warn.menu.name', 'help.detailTitle', 'common.modules.albion_link', 'common.modules.intel', 'common.modules.discord', 'common.modules.regears', 'common.modules.splits', 'common.modules.giveaways', 'albion.area', 'albion.lookup.fame', 'albion.rosterView.area', 'progression.achievement.tier', 'split.forum.hideout']);
   for (const [key, text] of en) {
     if (same.has(key)) continue;
     // Only placeholders and punctuation: nothing to translate.
@@ -56,8 +56,8 @@ test('no Italian string is left in English by mistake', () => {
 test('translator interpolates, pluralizes and falls back to English', () => {
   const en = translator('en');
   const it = translator('it');
-  assert.equal(en('warn.issued.title', { user: '<@1>' }), 'Warn recorded for <@1>');
-  assert.equal(it('warn.issued.title', { user: '<@1>' }), 'Warn registrato per <@1>');
+  assert.equal(en('warn.notMember.title', { user: '<@1>' }), '<@1> is not in this server');
+  assert.equal(it('warn.notMember.title', { user: '<@1>' }), '<@1> non è in questo server');
   assert.equal(en.plural('help.hidden', 1), '1 command is hidden because it needs permissions you do not have.');
   assert.equal(it.plural('help.hidden', 6), '6 comandi nascosti perché richiedono permessi che non hai.');
   assert.equal(en.lookup('common.modules.warns'), 'Moderation');

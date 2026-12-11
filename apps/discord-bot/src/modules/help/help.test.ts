@@ -18,15 +18,15 @@ const helpAndWarn = () => frameworkCommands().filter((c) => c.module === 'dashbo
 test('/help lists only what the member can use and counts the rest', () => {
   const member = helpListing(helpAndWarn(), fakeCapabilities(), ui);
   assert.deepEqual(member.items.map((i) => i.label), ['/help']);
-  // /warn issue, list, revoke, ack and Apps › Warn.
-  assert.equal(member.hidden, 5);
+  // /warn and Apps › Warn.
+  assert.equal(member.hidden, 2);
 
   const viewer = helpListing(helpAndWarn(), fakeCapabilities({ permissions: ['warns.view'] }), ui);
-  assert.deepEqual(viewer.items.map((i) => i.label), ['/help', '/warn list']);
-  assert.equal(viewer.hidden, 4);
+  assert.deepEqual(viewer.items.map((i) => i.label), ['/help', '/warn']);
+  assert.equal(viewer.hidden, 1);
 
-  const settings = helpListing(helpAndWarn(), fakeCapabilities({ permissions: ['progression.settings.manage'] }), ui);
-  assert.deepEqual(settings.items.map((i) => i.label), ['/help', '/warn ack'], 'any-of rules list for either permission');
+  const issuer = helpListing(helpAndWarn(), fakeCapabilities({ permissions: ['warns.issue'] }), ui);
+  assert.deepEqual(issuer.items.map((i) => i.label), ['/help', '/warn', 'Apps › Warn'], 'any-of rules list for either permission');
 });
 
 test('/help leaves out a switched-off module instead of counting it as hidden', () => {
@@ -43,7 +43,7 @@ test('/help answers privately with the grouped list, without calling the backend
   const text = JSON.stringify(interaction.of('editReply')[0]);
   assert.match(text, /⚔ Iron Wolves · Commands/);
   assert.match(text, /\*\*Moderation\*\*/);
-  assert.match(text, /`\/warn issue`/);
+  assert.match(text, /`\/warn`/);
   assert.match(text, /v1:help:detail/);
   assert.equal(api.calls.length, 0);
 });
@@ -53,6 +53,6 @@ test('the details select describes the command in the member\'s language', async
   const interaction = fakeSelect('v1:help:detail', ['warn'], { locale: 'it' }) as Fake;
   await router.dispatch(interaction);
   const text = JSON.stringify(interaction.of('editReply')[0]);
-  assert.match(text, /`\/warn list` · Mostra i warn di un membro/);
+  assert.match(text, /`\/warn` · I warn di un membro, o chi ha raggiunto la soglia/);
   assert.doesNotMatch(text, /warn issue/);
 });

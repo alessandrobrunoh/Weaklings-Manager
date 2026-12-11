@@ -7,12 +7,25 @@
       "components": [
         {
           "type": 10,
-          "content": "### Leaderboard · Season Winter\n🥇 **Kaelthar** · level 18 · 14,200 XP\n🥈 **Ombra** · level 17 · 13,050 XP\n🥉 **Arden** · level 16 · 11,900 XP\n4. **Liria** · level 15 · 10,300 XP\n5. **Foxy** · level 15 · 10,020 XP\n\n**6. You** · level 14 · 8,420 XP"
+          "content": "-# ⚔ Iron Wolves · Leaderboard · Season Winter\n## 🏆 Leaderboard"
         },
         {
           "type": 14,
           "divider": true,
           "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "🥇 **Kaelthar** · lv 18 · 14,200 XP\n🥈 **Ombra** · lv 17 · 13,050 XP\n🥉 **Arden** · lv 16 · 11,900 XP\n`4` **Liria** · lv 15 · 10,300 XP\n`5` **Foxy** · lv 15 · 10,020 XP"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "👉 `6` **You** · lv 14 · 8,420 XP"
         },
         {
           "type": 1,
@@ -36,6 +49,12 @@
               "style": 2,
               "label": "▶",
               "custom_id": "v1:progression:board-page:2"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "📍 My position",
+              "custom_id": "v1:progression:board-mine"
             }
           ]
         }

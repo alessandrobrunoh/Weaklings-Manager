@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Taken in charge\nThe escalation of **rek** is now marked as handled by you."
+          "content": "-# ⚔ Moderation\n### ✅ Taken in charge\n**rek** is now marked as handled by you."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "🧑 Member card",
+              "url": "https://guild.example/users/41"
+            }
+          ]
         }
       ]
     }

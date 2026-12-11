@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Comandi\n### /warn\n`/warn issue` · Dai un warn a un membro\n`/warn list` · Mostra i warn di un membro, o chi ha raggiunto la soglia\n`/warn revoke` · Revoca un warn dal suo id\n`/warn ack` · Prendi in carico un membro che ha raggiunto la soglia"
+          "content": "-# ⚔ Iron Wolves · Comandi\n### /warn\n`/warn` · I warn di un membro, o chi ha raggiunto la soglia"
         },
         {
           "type": 10,

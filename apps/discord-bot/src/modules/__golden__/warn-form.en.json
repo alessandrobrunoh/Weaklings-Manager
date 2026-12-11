@@ -1,6 +1,6 @@
 {
   "custom_id": "v1:warn:form:222222222222222222:rek",
-  "title": "Warn Rek",
+  "title": "⚠️ Warn Rek",
   "components": [
     {
       "type": 18,
@@ -24,18 +24,51 @@
         "options": [
           {
             "label": "Note",
-            "value": "note"
+            "value": "note",
+            "emoji": {
+              "name": "⚪"
+            }
           },
           {
             "label": "Warning",
             "value": "warn",
+            "emoji": {
+              "name": "🟡"
+            },
             "default": true
           },
           {
             "label": "Strike",
-            "value": "strike"
+            "value": "strike",
+            "emoji": {
+              "name": "🔴"
+            }
           }
         ]
+      }
+    },
+    {
+      "type": 18,
+      "label": "XP multiplier (optional)",
+      "component": {
+        "type": 4,
+        "custom_id": "multiplier",
+        "style": 1,
+        "required": false,
+        "placeholder": "From 0 to 5, e.g. 0.5",
+        "max_length": 5
+      }
+    },
+    {
+      "type": 18,
+      "label": "Multiplier duration in days (optional)",
+      "component": {
+        "type": 4,
+        "custom_id": "days",
+        "style": 1,
+        "required": false,
+        "placeholder": "Empty: no expiry",
+        "max_length": 4
       }
     }
   ]

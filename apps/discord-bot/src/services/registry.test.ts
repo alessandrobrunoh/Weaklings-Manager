@@ -16,7 +16,7 @@ test('framework commands of a switched-off module are not registered', () => {
   assert.deepEqual(on.map((c) => c.name).sort(), ['Warn', 'help', 'warn']);
   assert.deepEqual(
     on.find((c) => c.name === 'warn')!.options!.map((o) => o.name).sort(),
-    ['ack', 'issue', 'list', 'revoke'],
+    ['user'],
   );
 
   const off = frameworkCommandJson(helpAndWarn(), fakeCapabilitiesDoc({ disabled: ['warns'] })) as Json[];

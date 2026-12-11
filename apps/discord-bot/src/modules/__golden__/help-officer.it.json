@@ -20,7 +20,7 @@
         },
         {
           "type": 10,
-          "content": "**Moderazione**\n`/warn issue` `/warn list` `/warn revoke` `/warn ack` `Apps › Warn`"
+          "content": "**Moderazione**\n`/warn` `Apps › Warn`"
         },
         {
           "type": 14,

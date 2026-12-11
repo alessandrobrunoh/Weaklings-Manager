@@ -7,11 +7,23 @@
       "components": [
         {
           "type": 10,
-          "content": "### KillerFox\nNo guild\nAlbion did not send the statistics of this player."
+          "content": "-# ⚔ Iron Wolves · Albion\n## 🧑 KillerFox\n### No guild\n-# Albion did not send the stats · the search is not answering, only the roster was searched"
         },
         {
-          "type": 10,
-          "content": "-# Other matches: KillerFox2 · The Albion search is not answering: only the guild roster was searched."
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:albion:player-pick:KillerFox",
+              "placeholder": "Other results…",
+              "options": [
+                {
+                  "label": "KillerFox2",
+                  "value": "xxxxxxxxxxxxxxxxxxxxxx"
+                }
+              ]
+            }
+          ]
         }
       ]
     }

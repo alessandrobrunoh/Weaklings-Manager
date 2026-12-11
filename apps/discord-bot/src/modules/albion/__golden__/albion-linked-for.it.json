@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Personaggio collegato a <@222222222222222222>\n**RekAO** · senza gilda\nOra può iscriversi agli eventi."
+          "content": "-# ⚔ Albion\n### ✅ Collegato a <@222222222222222222>\n🧑 **RekAO** · senza gilda\nOra può iscriversi agli eventi."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 5,
+              "label": "🧑 Scheda membro",
+              "url": "https://guild.example/users/41"
+            }
+          ]
         }
       ]
     }

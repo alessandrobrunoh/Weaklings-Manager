@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ XP aggiornati per <@333333333333333333>\nLivello impostato a **11** · motivo «fix» · ora livello 11 · 5200 XP"
+          "content": "-# ⚔ XP · <@333333333333333333>\n### ✅ Livello impostato a 11\n📝 «fix»\n📈 Ora livello **11** · 5200 XP"
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 4,
+              "label": "↩ Annulla",
+              "custom_id": "v1:progression:undo:41:333333333333333333:xp:8420"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "📈 Scheda XP",
+              "custom_id": "v1:progression:card:41:333333333333333333"
+            }
+          ]
         }
       ]
     }

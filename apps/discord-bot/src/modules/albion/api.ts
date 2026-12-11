@@ -1,7 +1,7 @@
 import type { ActorApi } from '../../framework/index.js';
-import type { AlbionLinkStatus, AlbionPlayer, AlbionSearchResult, PaginatedData } from '../../api/types.js';
+import type { AlbionLinkStatus, AlbionPlayer, AlbionPlayerSummary, AlbionSearchResult, PaginatedData } from '../../api/types.js';
 
-export type { AlbionLinkStatus, AlbionPlayer, AlbionSearchResult };
+export type { AlbionLinkStatus, AlbionPlayer, AlbionPlayerSummary, AlbionSearchResult };
 
 /** One member of the in-game guild (`GET api/albion/guild/roster`). */
 export interface RosterMember {
@@ -25,8 +25,9 @@ export function myLink(api: ActorApi): Promise<AlbionLinkStatus> {
   return api.get<AlbionLinkStatus>('api/albion/link/me');
 }
 
-export function registerByIgn(api: ActorApi, ign: string): Promise<AlbionLinkStatus> {
-  return api.post<AlbionLinkStatus>('api/albion/register', { ign });
+/** Another member's link. Needs `roles.manage`. */
+export function memberLink(api: ActorApi, userId: number): Promise<AlbionLinkStatus> {
+  return api.get<AlbionLinkStatus>(`api/albion/link/users/${userId}`);
 }
 
 export function linkSelf(api: ActorApi, playerId: string, playerName: string): Promise<AlbionLinkStatus> {
