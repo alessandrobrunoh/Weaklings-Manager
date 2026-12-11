@@ -1,6 +1,6 @@
 {
   "custom_id": "v1:notify:broadcast",
-  "title": "Notifica a tutti i membri",
+  "title": "📢 Notifica a tutti i membri",
   "components": [
     {
       "type": 18,

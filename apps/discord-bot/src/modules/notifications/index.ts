@@ -16,30 +16,39 @@ export const notifyForm = defineComponent({
   run: async (ctx) => {
     const title = ctx.fields?.getTextInputValue(FORM_FIELDS.title).trim() ?? '';
     const body = ctx.fields?.getTextInputValue(FORM_FIELDS.body).trim() ?? '';
-    if (!title || !body) return broadcastEmptyView(ctx.ui);
+    if (!title || !body) return broadcastEmptyView(ctx.ui, notifyRetry.encode({}));
     const result = await broadcast(ctx.api, { title, body });
     return broadcastSentView(ctx.ui, title, result.recipient_count);
   },
 });
 
+/** "Rewrite" on the empty-form warning: opens the form again. */
+export const notifyRetry = defineComponent({
+  id: 'notify:retry',
+  module: 'notifications',
+  kind: 'button',
+  params: {},
+  access: BROADCAST,
+  ackMode: 'modal',
+  run: async (ctx) => {
+    await ctx.showModal(broadcastFormView(ctx.ui, notifyForm.encode({})));
+  },
+});
+
+/** `/notify`: the broadcast form, straight away. */
 export const notifyCommand = defineCommand({
   name: 'notify',
   module: 'notifications',
   description: 'notifications.command.description',
-  subcommands: {
-    broadcast: {
-      description: 'notifications.broadcast.description',
-      access: BROADCAST,
-      ack: 'modal',
-      run: async (ctx) => {
-        await ctx.showModal(broadcastFormView(ctx.ui, notifyForm.encode({})));
-      },
-    },
+  access: BROADCAST,
+  ack: 'modal',
+  run: async (ctx) => {
+    await ctx.showModal(broadcastFormView(ctx.ui, notifyForm.encode({})));
   },
 });
 
 export const notificationsModule = defineModule({
   key: 'notifications',
   commands: [notifyCommand],
-  components: [notifyForm],
+  components: [notifyForm, notifyRetry],
 });
