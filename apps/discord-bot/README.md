@@ -7,7 +7,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Feature | Slash Command / Trigger |
 |---|---|
 | List your commands | `/help`: one row per panel command your role can use, a details select, and a count of the hidden ones |
-| Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
+| Warns | `/warn [user]` (`warns.view` or `warns.issue`): one panel. With a member their warns, New warn and the revoke select; without one the members at the threshold with Take charge (`warns.issue` or `progression.settings.manage`). New warn and Revoke need `warns.issue`; Revoke asks for confirmation. User `Apps → Warn` (`warns.issue`) |
 | Events | `/event view` (anyone): without `event` the paginated list (Join on each row, an "Open an event…" select), with `event` (autocomplete) that event's card, privately. Join, Change build and Leave on the card, the announcement, the reminder and the start notice: role, then build (free seats in the options, "◀ Change role" back), then the guild on alliance events; a flash mass signs up at once |
 | Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
 | Manage Event | "⋯ Manage" on the card (the organizer or `events.manage`): an action select (edit, ping, start, stop, restore), Discord's member picker to add participants, a multi select to remove them, link battles, cancel or archive (both confirmed) and the website's roster editor |
@@ -18,19 +18,19 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Member card | `/member user` (`roles.manage` or `users.weapons.certify`) or user `Apps → Profile`, "Membro" in Italian (`roles.manage`): the card with Roles, Weapons, Block and Unblock buttons |
 | Site roles, block | Roles on the card: one multi-select that adds and removes; Block (with an optional reason) and Unblock ask for confirmation (`roles.manage`) |
 | Weapon certification | Weapons on the card: pick a weapon, then Certified or Not certified (`users.weapons.certify`) |
-| Albion character | `/albion register [ign]`, `/albion link [player]` (autocomplete; `user:` needs `roles.manage`), `/albion unlink` |
+| Albion character | `/albion link [player]` (autocomplete; `user:` needs `roles.manage`): links a character, or without one opens the panel with Change character and Unlink |
 | Albion lookup | `/albion player [name]` (intel link with `intel.report.view`), `/albion roster [search]` |
-| Season XP | `/rank [member]` and `/leaderboard` (`progression.view`), `/xp adjust` (`progression.adjust`) |
-| Battles | `/battle list [page]` and `/battle view` (`fights.view`), `/battle scout` (`intel.create`): private replies; the report links to the site |
-| Intel | `/intel report` and `/intel player` (`intel.report.view`): a private summary with a link to the full report |
-| Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
+| Season XP | `/leaderboard` (`progression.view`) with your own position and, for officers, a member picker that opens their XP card; your XP card from `/me` → XP; `/xp adjust` (`progression.adjust`) with Undo |
+| Battles | `/battle [id]` (`fights.view`): without an id the list (outcome filter, pages, Open), with one the report; the report's Scout button needs `intel.create` |
+| Intel | `/intel [user]` (`intel.report.view`): the guild report, or a member's with a user; a period select (7, 30, 90 days) |
+| Builds and comps | `/build` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp` (`comps.comps.view`): private, edited on the site. An ambiguous or unknown name answers with a select of matches |
 | Notify every member | `/notify` (`notifications.broadcast`): a form, then a site notification for every member |
 | Audit log | `/audit` (`audit.view`): a private panel, paginated, with an area select and a text search |
 | Bank | `/bank [user]` (someone else's needs `bank.view_others`): the balance panel with Withdraw (All, Half or another amount such as `2m`, `500k`) and Movements (pages and a status filter); the staff see To approve (`bank.withdraw.accept`: the queue, Review, Approve, Reject, Next) and add, edit or delete movements (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
-| Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
-| Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |
-| Applications and tickets | `/admin applications panel` (`admin.settings.manage`) posts the Apply / Open a ticket panel; `/admin applications open\|close` (`admin.settings.manage`). Accept, Accept on trial and Decline in the private thread (`applications.manage`); the applicant may close their own |
-| Giveaways | `/giveaway create` (`giveaways.create`), `/giveaway list` (`giveaways.view`), `/giveaway draw` and `/giveaway cancel` (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
+| Loot splits | `/split view [split]` (`splits.view`): the list or one split; `/split create` (`splits.create`). Status, participants (Discord's member picker) and weights change from the split's card, for its author or `splits.edit`. Each split's forum post is kept up to date by the poller |
+| Regears | `/regear` (`regear.request` or `regear.adjudicate`): your deaths of the last 7 days to request; staff get the queue with Approve, Reject (a reason select, confirmed, sent by DM) and Next. Approve pays the estimate |
+| Applications and tickets | `/admin applications` (`admin.settings.manage`): a private panel to open or close applications, post or repost the Apply / Open a ticket panel and pick its channel. Accept, Accept on trial and Decline in the private thread (`applications.manage`); the applicant may close their own |
+| Giveaways | `/giveaway` (`giveaways.view`): the open giveaways, New (`giveaways.create`) and a manage select for Draw and Cancel (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
 | Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
 | Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
@@ -130,7 +130,7 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs every command and component: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
+- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/me`, `/member`, `/albion`, `/xp`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.
