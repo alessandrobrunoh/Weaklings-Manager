@@ -7,11 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Flash Mass\n<@&700000000000000001>\n### ⚡ Castle dive\nLeaves <t:1893526200:R> · Called by Officer"
+          "content": "-# ⚔ Iron Wolves · Flash Mass\n<@&700000000000000001>\n## ⚡ Castle dive\n### ⏳ Leaves <t:1893526200:R>\n👥 **1** coming · called by Officer"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 10,
-          "content": "**Coming: 1** · Officer"
+          "content": "**Coming** · Officer"
         },
         {
           "type": 1,
@@ -19,20 +24,26 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Coming",
+              "label": "✅ Coming",
               "custom_id": "v1:ev:join:43"
             },
             {
               "type": 2,
-              "style": 2,
-              "label": "Not coming",
+              "style": 4,
+              "label": "❌ Not coming",
               "custom_id": "v1:ev:leave:43"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "Ping everyone",
+              "label": "🔔 Ping all",
               "custom_id": "v1:ev:remind:43"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "⋯ Manage",
+              "custom_id": "v1:ev:manage:43"
             }
           ]
         }

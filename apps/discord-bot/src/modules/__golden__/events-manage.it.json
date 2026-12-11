@@ -7,28 +7,70 @@
       "components": [
         {
           "type": 10,
-          "content": "### Gestisci Castle Fight\nVedi solo le azioni che puoi fare su questo evento."
+          "content": "-# ⚔ Gestisci · Castle Fight\n### ⋯ Gestisci Castle Fight\n-# Vedi solo le azioni che puoi fare su questo evento."
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 2,
-              "label": "Modifica",
-              "custom_id": "v1:ev:edit:42"
-            },
+              "type": 3,
+              "custom_id": "v1:ev:action:42",
+              "placeholder": "Azione…",
+              "options": [
+                {
+                  "label": "✏️ Modifica",
+                  "value": "edit"
+                },
+                {
+                  "label": "🔔 Ping iscritti",
+                  "value": "remind"
+                },
+                {
+                  "label": "▶️ Avvia",
+                  "value": "start"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
             {
-              "type": 2,
-              "style": 2,
-              "label": "Ping iscritti",
-              "custom_id": "v1:ev:remind:42"
-            },
+              "type": 5,
+              "custom_id": "v1:ev:add:42",
+              "placeholder": "➕ Aggiungi partecipanti…",
+              "min_values": 1,
+              "max_values": 25
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
             {
-              "type": 2,
-              "style": 3,
-              "label": "Avvia",
-              "custom_id": "v1:ev:start:42"
+              "type": 3,
+              "custom_id": "v1:ev:remove:42",
+              "placeholder": "➖ Togli partecipanti…",
+              "options": [
+                {
+                  "label": "Officer",
+                  "value": "1",
+                  "description": "Main Tank"
+                },
+                {
+                  "label": "rek",
+                  "value": "2",
+                  "description": "Holy Healer"
+                },
+                {
+                  "label": "nyx",
+                  "value": "3",
+                  "description": "Fill"
+                }
+              ],
+              "min_values": 1,
+              "max_values": 3
             }
           ]
         },
@@ -38,37 +80,22 @@
             {
               "type": 2,
               "style": 2,
-              "label": "Partecipanti",
-              "custom_id": "v1:ev:participants:42"
-            },
-            {
-              "type": 2,
-              "style": 2,
-              "label": "Collega battaglie",
+              "label": "⚔️ Collega battaglie",
               "custom_id": "v1:ev:battles:42"
             },
             {
               "type": 2,
               "style": 4,
-              "label": "Annulla evento",
+              "label": "✖ Annulla evento",
               "custom_id": "v1:ev:cancel:42"
-            }
-          ]
-        },
-        {
-          "type": 1,
-          "components": [
+            },
             {
               "type": 2,
               "style": 5,
-              "label": "Apri editor roster",
+              "label": "Editor roster",
               "url": "https://guild.example/events/42"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Party e roster dettagliato si modificano sul sito."
         }
       ]
     }

@@ -7,11 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Flash mass\n<@&700000000000000001>\n### ⚡ Castle dive\nPartenza <t:1893526200:R> · Lancia Officer"
+          "content": "-# ⚔ Iron Wolves · Flash mass\n<@&700000000000000001>\n## ⚡ Castle dive\n### ⏳ Partenza <t:1893526200:R>\n👥 **1** viene · lancia Officer"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 10,
-          "content": "**Vengono 1** · Officer"
+          "content": "**Vengono** · Officer"
         },
         {
           "type": 1,
@@ -19,20 +24,26 @@
             {
               "type": 2,
               "style": 3,
-              "label": "Vengo",
+              "label": "✅ Vengo",
               "custom_id": "v1:ev:join:43"
             },
             {
               "type": 2,
-              "style": 2,
-              "label": "Non vengo",
+              "style": 4,
+              "label": "❌ Non vengo",
               "custom_id": "v1:ev:leave:43"
             },
             {
               "type": 2,
               "style": 2,
-              "label": "Ping",
+              "label": "🔔 Ping",
               "custom_id": "v1:ev:remind:43"
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "⋯ Gestisci",
+              "custom_id": "v1:ev:manage:43"
             }
           ]
         }

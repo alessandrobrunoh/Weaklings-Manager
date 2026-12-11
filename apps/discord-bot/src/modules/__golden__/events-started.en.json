@@ -7,7 +7,24 @@
       "components": [
         {
           "type": 10,
-          "content": "### 🟢 Castle Fight has started\nVoice channel <#900000000000000001> is ready. Latecomers can still sign up."
+          "content": "-# ⚔ Castle Fight\n## 🟢 Started\n### 🔊 <#900000000000000001>\nLatecomers can still sign up."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 3,
+              "label": "✅ Join",
+              "custom_id": "v1:ev:signup:42"
+            },
+            {
+              "type": 2,
+              "style": 5,
+              "label": "🔊 Join voice",
+              "url": "https://discord.com/channels/300000000000000001/900000000000000001"
+            }
+          ]
         }
       ]
     }

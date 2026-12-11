@@ -8,11 +8,11 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 |---|---|
 | List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
 | Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
-| Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's View roster and Manage buttons and its "Sign up on the website" link. Organized events and calls to arms are signed up for on the website only: join/leave (commands, old card buttons, open signup menus) reply with the website link; flash masses keep Join/Leave on Discord |
+| Events | `/event view` (anyone): without `event` the paginated list (Join on each row, an "Open an event…" select), with `event` (autocomplete) that event's card, privately. Join, Change build and Leave on the card, the announcement, the reminder and the start notice: role, then build (free seats in the options, "◀ Change role" back), then the guild on alliance events; a flash mass signs up at once |
 | Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
-| Manage Event | `/event edit`, `start`, `stop`, `cancel`, `uncancel`, `archive`, `remind`, `participant add/remove`, `battles link`, or Manage on the card (the organizer or `events.manage`) |
+| Manage Event | "⋯ Manage" on the card (the organizer or `events.manage`): an action select (edit, ping, start, stop, restore), Discord's member picker to add participants, a multi select to remove them, link battles, cancel or archive (both confirmed) and the website's roster editor |
 | Create Flash Mass | `/flash` or message `Apps → Flash mass` (`events.create`); a private 30-second undo window prevents accidental public pings |
-| Refresh event calendars | `/event calendar-refresh` (`events.edit`) |
+| Refresh event calendars | "🔄 Refresh calendars" on the `/event view` list and the Manage panel (`events.edit`) |
 | Submit a VOD | `/event vod url` inside your VOD forum post (`vod.submit`) |
 | Your profile | `/me profile`, `/me balance`, `/me rank`, `/me events`, `/me vod`: always private |
 | Member card | `/member view` or user `Apps → Profile` (`roles.manage`), with Roles, Weapons and Block buttons |
@@ -105,7 +105,7 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - Every member-triggered request carries the member (`X-Discord-Id`); a request without it reaches the backend as the superadmin `bot_system`. Framework modules can only use the member client.
 - Ephemeral replies of framework commands follow the member's Discord language; their public messages and DMs follow the server's. Only Italian and English are written.
 - `event_kind` decides event routing: flash masses go only to the flash-mass channel; every organized event goes to the Call-to-arms channel. `call_to_arms` changes urgency, not destination.
-- Organized events and calls to arms are signed up for, and left, on the website only. The bot still opens the signup thread and keeps its card current with the roster grouped by build; the announcement and the card link to `FRONTEND_URL/events/{id}` and carry no Join/Leave.
+- Organized events and calls to arms are signed up for on Discord (role, then build) or on the website. The bot opens the signup thread and keeps its card current with the roster grouped by build; the announcement, the reminder and the start notice carry Join under their own custom id (`ev:signup`), so the poller only ever recognises the card (`ev:join`) as the card.
 - Event announcements carry a banner drawn by the bot in the tenant's brand colours (`GET api/admin/branding`, website defaults when unset) with the Discord server icon (static PNG, also for animated icons); a call to arms adds a gold frame, corner ornaments and a ribbon.
 - Flash masses are binary Join/Leave events with no composition or build selection. The poller waits 30 seconds before the public ping; the creator gets a private Undo button during that window.
 
@@ -130,7 +130,7 @@ This runs the TypeScript build and the bot's configured Node test suite.
 The runtime entrypoint is `src/index.ts`; its child-module boundaries are summarized in the [source README](src/README.md):
 
 - `src/framework/` runs every command and component: tenant, module and access checks before any side effect, the member-only backend client, confirmations and error notices. Its [README](src/framework/README.md) is the guide for migrating a module.
-- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/join`, `/leave`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
+- `src/modules/` holds every command, on the framework: `/help`, `/warn`, `/event`, `/flash`, `/me`, `/member`, `/albion`, `/xp`, `/rank`, `/leaderboard`, `/battle`, `/intel`, `/build`, `/comp`, `/notify`, `/audit`, `/bank`, `/split`, `/regear`, applications and tickets with `/admin applications`, giveaways with `/giveaway`.
 - `src/ui/` builds Components V2 messages; `src/copy/` holds the English and Italian copy.
 - `src/testing/` provides the fakes, the generated permission matrix and the catalogue check.
 - `src/api/` owns backend HTTP access and shared API types.

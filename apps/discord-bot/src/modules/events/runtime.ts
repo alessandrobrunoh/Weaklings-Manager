@@ -53,6 +53,8 @@ export interface EventsRuntime {
   addToThread(guildId: string, eventId: number, discordUserId: string): Promise<void>;
   /** The event a thread or forum post belongs to. */
   eventForThread(guildId: string, threadId: string): number | null;
+  /** The thread or forum post of an event, for links to it; `null` when the bot opened none. */
+  threadFor(guildId: string, eventId: number): string | null;
   /**
    * Posts in the event's thread, or in `fallbackThreadId` when the bot has no record of one.
    * `false` when there is nowhere to post.
@@ -70,6 +72,7 @@ const offline: EventsRuntime = {
   refresh: async () => undefined,
   addToThread: async () => undefined,
   eventForThread: () => null,
+  threadFor: () => null,
   postInThread: async () => false,
   started: async () => undefined,
   stopped: async () => undefined,

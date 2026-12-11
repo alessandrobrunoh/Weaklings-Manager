@@ -6,7 +6,7 @@ import { createKit } from '../ui/kit.js';
 import type { EventDetail } from './events/api.js';
 import { EVENT_IDS } from './events/index.js';
 import { announcement, calendarPages, eventCard, massCall, reminderPost, startedPost } from './events/posts.js';
-import { flashReadyView, joinedView, listView, manageView, roleSelectView } from './events/view.js';
+import { buildSelectView, flashReadyView, joinedView, listView, manageView, roleSelectView } from './events/view.js';
 import { helpDetailView, helpListing, helpOverview } from './help/view.js';
 import { frameworkCommands } from './index.js';
 import {
@@ -110,37 +110,52 @@ for (const locale of LOCALES) {
 
   test(`golden: event messages (${locale})`, () => {
     const ui = kit(locale);
-    const posts = { kit: ui, timezone: 'Europe/Rome', ids: EVENT_IDS, now: new Date('2029-12-31T18:00:00Z') };
+    const posts = { kit: ui, timezone: 'Europe/Rome', ids: EVENT_IDS, guildId: '300000000000000001', now: new Date('2029-12-31T18:00:00Z') };
     const name = (n: string) => `events-${n}.${locale}`;
+    const voiced = { ...EVENT, discord_voice_channel_id: '900000000000000001' };
     const flash = { ...EVENT, id: 43, title: 'Castle dive', event_kind: 'flash' as const, comp_builds: [], participants: EVENT.participants.slice(0, 1) };
     const stopped = { ...EVENT, status: 'stopped' as const, started_at: '2030-01-01T20:00:00Z', stopped_at: '2030-01-01T21:42:00Z', battles: [{ albionbb_battle_id: '123456' }] };
-    assertGolden(import.meta.url, name('card'), eventCard(posts, EVENT));
+    const builds = [
+      { build_id: 10, name: 'Main Tank', role: 'tank' as const, quantity: 1, weapon_key: null, weapon_name: null, availability: 'allowed' as const },
+      { build_id: 11, name: 'Holy Healer', role: 'healer' as const, quantity: 2, weapon_key: null, weapon_name: null, availability: 'allowed' as const },
+      { build_id: 12, name: 'Blight', role: 'healer' as const, quantity: 2, weapon_key: null, weapon_name: null, availability: 'allowed' as const },
+    ];
+    assertGolden(import.meta.url, name('card'), eventCard(posts, voiced));
     assertGolden(import.meta.url, name('card-flash'), eventCard(posts, flash, { ping: true }));
     assertGolden(import.meta.url, name('card-final'), eventCard(posts, stopped));
-    assertGolden(import.meta.url, name('announcement'), announcement(posts, EVENT, 'https://discord.com/channels/1/2', { banner: 'event-42-0123456789.png' }));
-    assertGolden(import.meta.url, name('announcement-cta-unthreaded'), announcement(posts, { ...EVENT, call_to_arms: true, participants: EVENT.participants.slice(0, 1) }));
+    assertGolden(import.meta.url, name('announcement'), announcement(posts, voiced, 'https://discord.com/channels/1/2', { banner: 'event-42-0123456789.png' }));
+    assertGolden(import.meta.url, name('announcement-cta-unthreaded'), announcement(posts, { ...EVENT, call_to_arms: true, active_comp_capacity: null, participants: EVENT.participants.slice(0, 1) }));
     assertGolden(import.meta.url, name('calendar'), calendarPages(posts, [EVENT, { ...flash, status: 'live' as const }], { 42: '800000000000000001' }));
     assertGolden(import.meta.url, name('reminder'), reminderPost(posts, EVENT, true));
     assertGolden(import.meta.url, name('mass'), massCall(posts, EVENT, '900000000000000001'));
     assertGolden(import.meta.url, name('started'), startedPost(posts, EVENT, '900000000000000001'));
     assertGolden(import.meta.url, name('list'), listView(ui, {
-      events: [EVENT, flash], page: 1, pages: 2, pageId: (p) => `v1:ev:page:${p}`, openId: (id) => `v1:ev:view:${id}`,
+      entries: [{ event: EVENT, filled: 3, capacity: 3 }, { event: flash, filled: 1, capacity: null }],
+      page: 1,
+      pages: 2,
+      ids: EVENT_IDS,
+      timezone: 'Europe/Rome',
+      pageId: (p) => `v1:ev:page:${p}`,
+      calendarId: null,
     }));
     assertGolden(import.meta.url, name('manage'), manageView(ui, EVENT, {
-      edit: 'v1:ev:edit:42', remind: 'v1:ev:remind:42', start: 'v1:ev:start:42', stop: 'v1:ev:stop:42',
-      participants: 'v1:ev:participants:42', battles: 'v1:ev:battles:42', cancel: 'v1:ev:cancel:42',
-      uncancel: 'v1:ev:uncancel:42', archive: 'v1:ev:archive:42',
+      action: 'v1:ev:action:42', add: 'v1:ev:add:42', remove: 'v1:ev:remove:42', battles: 'v1:ev:battles:42',
+      cancel: 'v1:ev:cancel:42', archive: 'v1:ev:archive:42', calendar: null,
     }));
-    assertGolden(import.meta.url, name('role-select'), roleSelectView(ui, {
+    assertGolden(import.meta.url, name('role-select'), roleSelectView(ui, { event: EVENT, builds, again: false, customId: 'v1:ev:role:42:' }));
+    assertGolden(import.meta.url, name('build-select'), buildSelectView(ui, {
       event: EVENT,
-      builds: [
-        { build_id: 10, name: 'Main Tank', role: 'tank', quantity: 1, weapon_key: null, weapon_name: null, availability: 'allowed' },
-        { build_id: 11, name: 'Holy Healer', role: 'healer', quantity: 2, weapon_key: null, weapon_name: null, availability: 'allowed' },
-      ],
-      again: false,
-      customId: 'v1:ev:role:42:',
+      role: 'healer',
+      builds: builds.filter((b) => b.role === 'healer'),
+      customId: 'v1:ev:build:42:',
+      backId: 'v1:ev:role-back:42:',
     }));
-    assertGolden(import.meta.url, name('joined'), joinedView(ui, EVENT, 'Holy Healer'));
+    assertGolden(import.meta.url, name('joined'), joinedView(ui, {
+      event: EVENT,
+      build: { name: 'Holy Healer', role: 'healer' },
+      ids: EVENT_IDS,
+      threadUrl: 'https://discord.com/channels/300000000000000001/800000000000000001',
+    }));
     assertGolden(import.meta.url, name('flash-ready'), flashReadyView(ui, { until: new Date('2029-12-31T18:00:30Z'), undoId: 'v1:flash:undo:43' }));
   });
 }
