@@ -3,7 +3,7 @@ import { LOCALES, translator } from '../../copy/index.js';
 import { assertGolden } from '../../testing/golden.js';
 import { createKit } from '../../ui/kit.js';
 import type { DeathView } from './api.js';
-import { decidedView, decisionDmView, listView, rejectFormView, requestView, requestedView } from './view.js';
+import { decidedView, decisionDmView, queueView, rejectFormView, requestView, requestedView } from './view.js';
 
 /** Golden snapshots of the regear messages, in both languages (`UPDATE_GOLDEN=1 npm test` accepts a change). */
 
@@ -41,21 +41,30 @@ for (const locale of LOCALES) {
       ],
       budget: BUDGET,
       selectId: 'v1:regear:request',
+      queue: { count: 8, id: 'v1:regear:queue:1' },
     }));
     assertGolden(import.meta.url, name('request-empty'), requestView(ui, { requestable: [], unavailable: [], budget: BUDGET, selectId: 'v1:regear:request' }));
     assertGolden(import.meta.url, name('requested'), requestedView(ui, { ...DEATH, status: 'pending' }));
-    assertGolden(import.meta.url, name('list'), listView(ui, {
+    assertGolden(import.meta.url, name('list'), queueView(ui, {
       items: [{ ...DEATH, status: 'pending' }, { ...DEATH, id: 32, player_name: 'Ivy', primary_build_name: null }],
       total: 8,
+      page: 1,
+      pages: 2,
       approveId: (id) => `v1:regear:approve:${id}`,
       rejectId: (id) => `v1:regear:reject:${id}`,
+      pageId: (p) => `v1:regear:queue:${p}`,
     }));
     assertGolden(import.meta.url, name('reject-form'), rejectFormView(ui, { customId: 'v1:regear:reject-form:31', id: 31 }));
     const approved = { ...DEATH, status: 'approved', final_amount: '1410000' } as DeathView;
     const rejected = { ...DEATH, status: 'rejected', officer_note: 'Not in the comp' } as DeathView;
-    assertGolden(import.meta.url, name('approved-reply'), decidedView(ui, { death: approved, decision: 'approved', member: `<@${FOXY}>`, dmSent: true }));
-    assertGolden(import.meta.url, name('rejected-reply'), decidedView(ui, { death: rejected, decision: 'rejected', member: '**Foxy**', dmSent: null }));
-    assertGolden(import.meta.url, name('dm-approved'), decisionDmView(ui, { death: approved, decision: 'approved' }));
-    assertGolden(import.meta.url, name('dm-rejected'), decisionDmView(ui, { death: rejected, decision: 'rejected' }));
+    const nextId = 'v1:regear:queue:1';
+    assertGolden(import.meta.url, name('approved-reply'), decidedView(ui, { death: approved, decision: 'approved', member: `<@${FOXY}>`, dmSent: true, nextId }));
+    assertGolden(import.meta.url, name('rejected-reply'), decidedView(ui, { death: rejected, decision: 'rejected', member: '**Foxy**', dmSent: true, nextId }));
+    assertGolden(import.meta.url, name('dm-approved'), decisionDmView(ui, { death: approved, decision: 'approved', withdrawUrl: 'https://guild.example/bank' }));
+    assertGolden(import.meta.url, name('dm-rejected'), decisionDmView(ui, {
+      death: rejected,
+      decision: 'rejected',
+      ticketUrl: 'https://discord.com/channels/300000000000000001/500000000000000002/400000000000000003',
+    }));
   });
 }

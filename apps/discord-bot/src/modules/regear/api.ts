@@ -9,7 +9,7 @@ export type BreakdownRow = Schemas['BreakdownRow'];
 export type RegearStatus = Schemas['RegearStatus'];
 export type RegearBudget = Schemas['RegearBudgetSummary'];
 
-/** How far back `/regear request` looks; older deaths are requested on the website. */
+/** How far back the `/regear` panel looks; older deaths are requested on the website. */
 export const RECENT_DAYS = 7;
 
 async function page(api: ActorApi, path: string, params: Record<string, string | number | boolean>): Promise<Page<DeathView>> {
@@ -37,8 +37,8 @@ export function getDeath(api: ActorApi, deathId: number): Promise<DeathView> {
 }
 
 /** The officer queue: every pending request in the guild. */
-export function pendingRequests(api: ActorApi, limit: number): Promise<Page<DeathView>> {
-  return page(api, 'api/regear/requests', { page: 1, limit });
+export function pendingRequests(api: ActorApi, limit: number, pageNumber = 1): Promise<Page<DeathView>> {
+  return page(api, 'api/regear/requests', { page: pageNumber, limit });
 }
 
 /**

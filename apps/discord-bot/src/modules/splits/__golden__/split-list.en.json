@@ -7,7 +7,21 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Loot splits\n### Loot splits · 12\n**#118** ZvZ Wednesday · Pending · 38,591,700 · 23 participants · <t:1796328000:d>\n**#117** No event · Completed · 38,591,700 · 4 participants · <t:1796328000:d>"
+          "content": "-# ⚔ Iron Wolves · Splits\n## 🧾 Loot splits · 12"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "`#118` **ZvZ Wednesday** · ⏳ · 💰 38,591,700 · 👥 23 · <t:1796328000:d>\n`#117` **No event** · ✅ · 💰 38,591,700 · 👥 4 · <t:1796328000:d>"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -18,14 +32,51 @@
               "placeholder": "Open a split…",
               "options": [
                 {
-                  "label": "Loot split #118 · ZvZ Wednesday",
+                  "label": "#118 · ZvZ Wednesday",
                   "value": "118",
-                  "description": "Pending"
+                  "description": "⏳ Pending"
                 },
                 {
-                  "label": "Loot split #117 · No event",
+                  "label": "#117 · No event",
                   "value": "117",
-                  "description": "Completed"
+                  "description": "✅ Completed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:split:filter",
+              "placeholder": "Filter by status…",
+              "options": [
+                {
+                  "label": "All",
+                  "value": "all",
+                  "default": true
+                },
+                {
+                  "label": "⏳ Pending",
+                  "value": "pending"
+                },
+                {
+                  "label": "🕒 Waiting for the event",
+                  "value": "awaiting_event"
+                },
+                {
+                  "label": "✅ Completed",
+                  "value": "completed"
+                },
+                {
+                  "label": "↩ Not completed",
+                  "value": "not_completed"
+                },
+                {
+                  "label": "❌ Lost",
+                  "value": "lost"
                 }
               ]
             }
@@ -53,16 +104,17 @@
               "style": 2,
               "label": "▶",
               "custom_id": "v1:split:page:all:2"
-            }
-          ]
-        },
-        {
-          "type": 1,
-          "components": [
+            },
+            {
+              "type": 2,
+              "style": 1,
+              "label": "➕ New split",
+              "custom_id": "v1:split:new"
+            },
             {
               "type": 2,
               "style": 5,
-              "label": "Open on the website",
+              "label": "Website",
               "url": "https://guild.example/splits"
             }
           ]

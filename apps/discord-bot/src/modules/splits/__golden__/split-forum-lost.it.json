@@ -7,11 +7,16 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Split #118 · Perso\n### Nessun evento\nTotale **48.300.000** · tassa di gilda 15% · tassa di mercato 6%\nDa dividere **38.591.700** · 2 partecipanti\nBottino in **Wolf Den** · scheda **Loot** (Martlock)"
+          "content": "-# ⚔ Iron Wolves · Split #118 · ❌ Perso\n## 🧾 Nessun evento\n### 💰 Totale **48.300.000**\n👥 **2** · 🏝️ Wolf Den · Loot (Martlock)"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 10,
-          "content": "**Partecipanti**\n<@222222222222222222> **nyx**"
+          "content": "**👥 Partecipanti**\n<@222222222222222222> **nyx**"
         },
         {
           "type": 1,
@@ -19,7 +24,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "Sito",
               "url": "https://guild.example/splits/118"
             }
           ]

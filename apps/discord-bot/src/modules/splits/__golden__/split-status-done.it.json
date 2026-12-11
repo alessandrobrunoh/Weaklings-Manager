@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Split #118: Completato\nIl post nel forum si aggiorna entro un minuto."
+          "content": "-# ⚔ Split #118\n### ✅ Split #118 completato\n-# Il post nel forum si aggiorna entro un minuto."
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Apri sul sito",
+              "label": "Sito",
               "url": "https://guild.example/splits/118"
             }
           ]

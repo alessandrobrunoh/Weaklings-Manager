@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### ✅ Loot split #118: Completed\nThe forum post updates within a minute."
+          "content": "-# ⚔ Loot split #118\n### ✅ Split #118 completed\n-# The forum post updates within a minute."
         },
         {
           "type": 1,
@@ -15,7 +15,7 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open on the website",
+              "label": "Website",
               "url": "https://guild.example/splits/118"
             }
           ]

@@ -7,22 +7,264 @@
       "components": [
         {
           "type": 10,
-          "content": "### Participants · Loot split #118 · ZvZ Wednesday\n<@222222222222222222> · weight 1 · 1,677,900\n**nyx** · weight 1 · 1,677,900\n<@222222222222222224> · weight 1 · 1,677,900\n**rek** · weight 1 · 1,677,900\n<@222222222222222226> · weight 1 · 1,677,900\n**garro** · weight 1 · 1,677,900\n<@222222222222222228> · weight 1 · 1,677,900\n**lyra** · weight 1 · 1,677,900\n<@222222222222222230> · weight 1 · 1,677,900\n**mox** · weight 1 · 1,677,900\n<@222222222222222232> · weight 1 · 1,677,900\n**sable** · weight 1 · 1,677,900\n<@222222222222222234> · weight 1 · 1,677,900\n**wren** · weight 1 · 1,677,900\n<@222222222222222236> · weight 1 · 1,677,900\n**brick** · weight 1 · 1,677,900\n<@222222222222222238> · weight 1 · 1,677,900\n**dusk** · weight 1 · 1,677,900\n<@222222222222222240> · weight 1 · 1,677,900\n**fang** · weight 1 · 1,677,900\n-# and 3 more on the website"
+          "content": "-# ⚔ Loot split #118 · ZvZ Wednesday\n### 👥 Participants · 23"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 10,
+          "content": "<@222222222222222222> · ⚖️ 1 · 💰 1,677,900\n**nyx** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222224> · ⚖️ 1 · 💰 1,677,900\n**rek** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222226> · ⚖️ 1 · 💰 1,677,900\n**garro** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222228> · ⚖️ 1 · 💰 1,677,900\n**lyra** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222230> · ⚖️ 1 · 💰 1,677,900\n**mox** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222232> · ⚖️ 1 · 💰 1,677,900\n**sable** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222234> · ⚖️ 1 · 💰 1,677,900\n**wren** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222236> · ⚖️ 1 · 💰 1,677,900\n**brick** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222238> · ⚖️ 1 · 💰 1,677,900\n**dusk** · ⚖️ 1 · 💰 1,677,900\n<@222222222222222240> · ⚖️ 1 · 💰 1,677,900\n**fang** · ⚖️ 1 · 💰 1,677,900"
+        },
+        {
+          "type": 14,
+          "divider": true,
+          "spacing": 1
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 5,
+              "custom_id": "v1:split:add:118:members",
+              "placeholder": "➕ Add participants…",
+              "min_values": 1,
+              "max_values": 25
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:split:remove:118:1",
+              "placeholder": "➖ Remove participants…",
+              "options": [
+                {
+                  "label": "kaelthar",
+                  "value": "100"
+                },
+                {
+                  "label": "nyx",
+                  "value": "101"
+                },
+                {
+                  "label": "foxy",
+                  "value": "102"
+                },
+                {
+                  "label": "rek",
+                  "value": "103"
+                },
+                {
+                  "label": "ivy",
+                  "value": "104"
+                },
+                {
+                  "label": "garro",
+                  "value": "105"
+                },
+                {
+                  "label": "pim",
+                  "value": "106"
+                },
+                {
+                  "label": "lyra",
+                  "value": "107"
+                },
+                {
+                  "label": "thorn",
+                  "value": "108"
+                },
+                {
+                  "label": "mox",
+                  "value": "109"
+                },
+                {
+                  "label": "quill",
+                  "value": "110"
+                },
+                {
+                  "label": "sable",
+                  "value": "111"
+                },
+                {
+                  "label": "vex",
+                  "value": "112"
+                },
+                {
+                  "label": "wren",
+                  "value": "113"
+                },
+                {
+                  "label": "zed",
+                  "value": "114"
+                },
+                {
+                  "label": "brick",
+                  "value": "115"
+                },
+                {
+                  "label": "cinder",
+                  "value": "116"
+                },
+                {
+                  "label": "dusk",
+                  "value": "117"
+                },
+                {
+                  "label": "ember",
+                  "value": "118"
+                },
+                {
+                  "label": "fang",
+                  "value": "119"
+                }
+              ],
+              "min_values": 1,
+              "max_values": 20
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:split:weight-pick:118",
+              "placeholder": "⚖️ Change a weight…",
+              "options": [
+                {
+                  "label": "kaelthar",
+                  "value": "100:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "nyx",
+                  "value": "101:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "foxy",
+                  "value": "102:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "rek",
+                  "value": "103:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "ivy",
+                  "value": "104:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "garro",
+                  "value": "105:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "pim",
+                  "value": "106:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "lyra",
+                  "value": "107:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "thorn",
+                  "value": "108:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "mox",
+                  "value": "109:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "quill",
+                  "value": "110:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "sable",
+                  "value": "111:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "vex",
+                  "value": "112:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "wren",
+                  "value": "113:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "zed",
+                  "value": "114:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "brick",
+                  "value": "115:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "cinder",
+                  "value": "116:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "dusk",
+                  "value": "117:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "ember",
+                  "value": "118:1",
+                  "description": "⚖️ 1"
+                },
+                {
+                  "label": "fang",
+                  "value": "119:1",
+                  "description": "⚖️ 1"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": 1,
           "components": [
             {
               "type": 2,
-              "style": 5,
-              "label": "Open on the website",
-              "url": "https://guild.example/splits/118"
+              "style": 2,
+              "label": "◀",
+              "custom_id": "v1:split:members:118:0",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "Page 1 of 2",
+              "custom_id": "v1:split:members:118:1",
+              "disabled": true
+            },
+            {
+              "type": 2,
+              "style": 2,
+              "label": "▶",
+              "custom_id": "v1:split:members:118:2"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Add or remove someone with `/split participant`."
         }
       ]
     }
