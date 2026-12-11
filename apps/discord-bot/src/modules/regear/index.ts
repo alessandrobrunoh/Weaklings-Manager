@@ -225,18 +225,17 @@ export const regearRejectForm = defineComponent({
 /**
  * `/regear`: the panel. A member with `regear.request` gets their recent deaths and the picker;
  * the staff (`regear.adjudicate`) also get the queue, or only the queue without the request
- * permission. Anyone else is refused before any read.
+ * permission. Anyone else is refused by the command rule, before any read.
  */
 export const regearCommand = defineCommand({
   name: 'regear',
   module: 'regears',
   description: 'regear.command.description',
-  access: member(),
+  access: perm('regear.request', 'regear.adjudicate'),
   run: async (ctx) => {
     const [mayRequest, staff] = await Promise.all([ctx.can(REQUEST), ctx.can(ADJUDICATE)]);
     if (mayRequest) return requestMessage(ctx, staff);
-    if (staff) return queueMessage(ctx, 1);
-    await ctx.require(REQUEST);
+    return queueMessage(ctx, 1);
   },
 });
 

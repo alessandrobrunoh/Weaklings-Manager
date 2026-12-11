@@ -60,18 +60,25 @@ for (const def of registry.commands) {
   });
 }
 
-test('the warn command implements every subcommand the catalogue lists', () => {
-  const entry = catalogue.find((c) => c.name === 'warn' && c.kind === 'slash')!;
-  assert.deepEqual([...registry.command('warn')!.entries.keys()].sort(), entry.subcommands.map((s) => s.name).sort());
-});
-
 /**
- * Permissions a module grants (`grants` in the backend catalogue) that no slash command of the
- * module checks, because only buttons use them. Keep each one tied to that `grants` entry.
+ * Permissions of a module that no slash command of the module checks, because only the buttons
+ * and selects of its panels use them. Each one says which control needs it.
  */
 const COMPONENT_ONLY_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   // Deciding and closing applications and tickets happens from the thread buttons.
   applications: ['applications.manage'],
+  // The `/bank` panel's staff buttons: the withdrawal queue and the ledger.
+  bank: ['bank.withdraw.accept', 'bank.transactions.create', 'bank.transactions.edit', 'bank.transactions.delete'],
+  // The event card's Manage panel (organizer or `events.manage`) and "Refresh calendars".
+  events: ['events.manage', 'events.edit'],
+  // Status and participants change from the split card's selects (author or `splits.edit`).
+  splits: ['splits.edit'],
+  // Scouting a battle is the battle report's "Scout" button (`POST /api/intel/scouts/from-battle`).
+  intel: ['intel.create'],
+  // `/giveaway` is a panel: New and Draw/Cancel are its buttons.
+  giveaways: ['giveaways.create', 'giveaways.manage'],
+  // "Take charge" on a member at the warn threshold (`warns.issue` or this one).
+  warns: ['progression.settings.manage'],
 };
 
 test('component rules only use permissions their module already exposes', () => {
