@@ -6,7 +6,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 
 | Feature | Slash Command / Trigger |
 |---|---|
-| List your commands | `/help`: only the commands your role can use, grouped by module, with a count of the hidden ones |
+| List your commands | `/help`: one row per panel command your role can use, a details select, and a count of the hidden ones |
 | Warns | `/warn issue` and `/warn revoke` (`warns.issue`), `/warn list [user]` (`warns.view`), `/warn ack` (`warns.issue` or `progression.settings.manage`), user `Apps → Warn` (`warns.issue`) |
 | Events | `/event list`, `/event view`, `/event roster`, `/event join [build]`, `/event leave` (anyone; `id` optional inside an event thread); `/join [build]` and `/leave` inside an event thread; the card's View roster and Manage buttons and its "Sign up on the website" link. Organized events and calls to arms are signed up for on the website only: join/leave (commands, old card buttons, open signup menus) reply with the website link; flash masses keep Join/Leave on Discord |
 | Create Event | `/event create` (`events.create`), a form with title, time in server time, comp and Call to Arms |
@@ -24,8 +24,8 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Battles | `/battle list [page]` and `/battle view` (`fights.view`), `/battle scout` (`intel.create`): private replies; the report links to the site |
 | Intel | `/intel report` and `/intel player` (`intel.report.view`): a private summary with a link to the full report |
 | Builds and comps | `/build view` (`comps.builds.view`): `Nome Categoria Creatore` or an autocomplete pick, posted publicly in the server language with one item-collage image; `/comp view` (`comps.comps.view`): private, edited on the site |
-| Notify every member | `/notify broadcast` (`notifications.broadcast`): a form, then a site notification for every member |
-| Audit log | `/audit recent [action]` (`audit.view`) |
+| Notify every member | `/notify` (`notifications.broadcast`): a form, then a site notification for every member |
+| Audit log | `/audit` (`audit.view`): a private panel, paginated, with an area select and a text search |
 | Bank | `/bank balance [user]`, `/bank withdraw [amount]` (`2m`, `500k`, `all`), `/bank history [user]` (someone else's needs `bank.view_others`); staff `/bank pending`, `/bank approve`, `/bank reject` (`bank.withdraw.accept`) and `/bank tx add|edit|delete` (`bank.transactions.create|edit|delete`). Approve and Reject on the staff card update it in place and DM the member |
 | Loot splits | `/split list` and `/split view` (`splits.view`), `/split create` (`splits.create`); `/split status` and `/split participant` for the split's author or `splits.edit`. Each split's forum post is kept up to date by the poller |
 | Regears | `/regear request` (`regear.request`): pick one of your deaths of the last 7 days; staff `/regear list`, `/regear approve`, `/regear reject` (`regear.adjudicate`). Approve pays the estimate; reject asks for a reason the member receives by DM |

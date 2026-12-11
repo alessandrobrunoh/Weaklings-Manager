@@ -9,7 +9,7 @@ menus and components) and its tests.
 ## Interface
 
 - `index.ts` exports `frameworkModules` (registration order) and `frameworkCommands()`. A slice adds its module to `featureModules`.
-- `help/`: `/help`, the commands the member can use grouped by module, a "details" select and the count of hidden entries.
+- `help/`: `/help`, one row per panel command the member can use (two groups, members and the member's role, when some need a permission), a "details" select and the count of hidden commands. The details show how to call the command, its options or the subcommands the member can use, and the context-menu entries of its module. Everything is derived from `frameworkCommands()` and the capabilities: the emojis are the only per-command list, with a default.
 - `warn/`: `/warn issue|list|revoke|ack`, the user menu `Apps → Warn` and its form, the page buttons, the revoke select and the "Take charge" button.
 - `users/`: `/me profile|balance|rank|events|vod` (any member, own data), `/member view|roles add|roles remove|block|unblock` (`roles.manage`), `/member weapons certify` (`users.weapons.certify`) and the user menu `Apps → Profile` (`roles.manage`, the same card as `/member view`). The card's Roles, Weapons, Block and Unblock buttons, the role select and the two weapon selects.
 - `albion/`: `/albion register|link|unlink|player|roster` (any member; `link user:` and `unlink user:` also need `roles.manage`) and the roster page buttons.
@@ -17,8 +17,8 @@ menus and components) and its tests.
 - `battles/`: `/battle list|view|scout`, the page and "Open" buttons, the "Scout in intel" button, and `battleAnnouncement`, the report the poller posts in the battles channel.
 - `intel/`: `/intel report|player`, a summary of the guild or member report with a link to the site.
 - `comps/`: `/build view` (with autocomplete and the item collage, `build-image.ts`) and `/comp view`; `lookup.ts` matches "Nome Categoria Creatore".
-- `notifications/`: `/notify broadcast` and its form.
-- `audit/`: `/audit recent`, the latest audit entries with an optional action filter.
+- `notifications/`: `/notify` (`notifications.broadcast`) opens the broadcast form; an empty form answers with Rewrite, which opens it again.
+- `audit/`: `/audit` (`audit.view`), a private panel with the newest entries, ten per page: the area select (an `entity_type` filter: bank, events, splits, regears, warns, giveaways, members, roles, settings), the pager, Search (a text form, substring of the action) and the link to the full log.
 - `applications/`: `/admin applications panel|open|close`, the panel (Apply, Open a ticket), the application form and private thread, the decision menu (Accept, Accept on trial, Decline), closing applications and tickets. It exports the panel and the open/closed announcement for the poller.
 - `giveaways/`: `/giveaway create|list|draw|cancel`, the creation form, the card (Join, Withdraw, ⋯ with Draw and Cancel). It exports the card and the winner message for the poller; `when.ts` reads the draw time in the server time zone.
 - `bank/`: `/bank balance|withdraw|history|pending|approve|reject` and `/bank tx add|edit|delete`, the withdrawal form, the Movements pages, the private review card and the staff card's `v1:bank:approve|reject:{txId}` buttons (legacy `bank:accept|reject:{id}` and `bank:request_all` included). `amount.ts` parses `2m`, `500k`, `2.000.000` and `all`/`tutto`.
@@ -30,6 +30,8 @@ menus and components) and its tests.
 
 - A module uses only `ctx.api`; `testing/boundaries.test.ts` rejects imports of the system client and hard-coded guild names.
 - Every rule matches the backend catalogue (`testing/catalogue.test.ts`) and every guarded entry is in the generated permission matrix.
+- `/help` decides what to list from the backend's `accessible` flags, never from the bot's rules: a plain command by its own flag (for a command the catalogue lists with subcommands, the backend sets it when one of them is accessible), a command with subcommands by the subcommands the backend lists. A command of a switched-off module is left out, not counted as hidden. It calls no backend route.
+- The `/audit` search drops `:` and `%` and keeps 40 characters, so the page buttons' custom ids stay under 100.
 - A warn is saved before its direct message. The DM is in the server's language and says that at the threshold the officers review the case; nothing happens automatically.
 - `/warn revoke` and the revoke select ask for confirmation. The revoke select and "Take charge" are shown only to members who may use them.
 - `/me` is always private, reads only, and never imports another module: it reads the bank, progression, events and VOD routes itself and points to other modules with website links and plain command names (`/bank withdraw`). A line is left out when the member cannot read it (active warns need `warns.view`, the season needs the progression module).
@@ -55,7 +57,7 @@ menus and components) and its tests.
 
 ## Side Effects
 
-- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check. `/battle scout` creates or merges scouted comps; `/notify broadcast` sends a site notification to every member. Withdrawal and regear decisions DM the member.
+- Commands call the backend as the member and answer Discord interactions; `/warn issue` and the form provision the target with `POST api/members/ensure` and DM them. `/member`, Apps → Profile, `/xp adjust`, `/rank member:` and the `user:` options of `/albion` provision their target the same way, after every access check. `/battle scout` creates or merges scouted comps; the `/notify` form sends a site notification to every member. Withdrawal and regear decisions DM the member.
 - Applications and tickets create, reopen, lock and archive private threads, change the applicant's roles on accept and post a note in the tickets archive channel. Discord steps after a saved decision are best effort. `/admin applications panel` posts the panel and saves its message id as the member, deleting the post if that save fails.
 
 ## Verification
