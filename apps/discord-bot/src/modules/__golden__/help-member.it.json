@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Comandi\n### Cosa puoi fare qui\nVedi i comandi che puoi usare in questo server."
+          "content": "-# ⚔ Iron Wolves · Comandi\n## 📖 Cosa puoi fare qui\n-# Solo i comandi che puoi usare"
         },
         {
           "type": 14,
@@ -16,7 +16,7 @@
         },
         {
           "type": 10,
-          "content": "**Generale**\n`/help`"
+          "content": "📖 `/help` · Mostra i comandi che puoi usare in questo server"
         },
         {
           "type": 14,
@@ -33,7 +33,10 @@
               "options": [
                 {
                   "label": "/help",
-                  "value": "help"
+                  "value": "help",
+                  "emoji": {
+                    "name": "📖"
+                  }
                 }
               ]
             }
@@ -41,7 +44,7 @@
         },
         {
           "type": 10,
-          "content": "-# 5 comandi nascosti perché richiedono permessi che non hai."
+          "content": "-# 2 comandi nascosti perché richiedono permessi che non hai."
         }
       ]
     }

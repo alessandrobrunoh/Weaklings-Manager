@@ -102,10 +102,10 @@ for (const locale of LOCALES) {
     const commands = frameworkCommands().filter((c) => c.module === 'dashboard' || c.module === 'warns');
     const officer = fakeCapabilities({ permissions: ['warns.view', 'warns.issue'] });
     const listing = helpListing(commands, officer, ui);
-    assertGolden(import.meta.url, `help-officer.${locale}`, helpOverview(ui, { listing, caps: officer, roleName: 'Officer', detailId: 'v1:help:detail' }));
+    assertGolden(import.meta.url, `help-officer.${locale}`, helpOverview(ui, { listing, roleName: 'Officer', detailId: 'v1:help:detail' }));
     const member = fakeCapabilities();
-    assertGolden(import.meta.url, `help-member.${locale}`, helpOverview(ui, { listing: helpListing(commands, member, ui), caps: member, roleName: null, detailId: 'v1:help:detail' }));
-    assertGolden(import.meta.url, `help-detail.${locale}`, helpDetailView(ui, 'warn', listing.items));
+    assertGolden(import.meta.url, `help-member.${locale}`, helpOverview(ui, { listing: helpListing(commands, member, ui), roleName: null, detailId: 'v1:help:detail' }));
+    assertGolden(import.meta.url, `help-detail.${locale}`, helpDetailView(ui, 'warn', listing));
   });
 
   test(`golden: event messages (${locale})`, () => {

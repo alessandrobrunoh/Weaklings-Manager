@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Commands\n### What you can do here\nThese are the commands your **Officer** role can use."
+          "content": "-# ⚔ Iron Wolves · Commands\n## 📖 What you can do here\n-# Commands your **Officer** role can use"
         },
         {
           "type": 14,
@@ -16,11 +16,11 @@
         },
         {
           "type": 10,
-          "content": "**General**\n`/help`"
+          "content": "**Members**\n📖 `/help`"
         },
         {
           "type": 10,
-          "content": "**Moderation**\n`/warn issue` `/warn list` `/warn revoke` `/warn ack` `Apps › Warn`"
+          "content": "**Officer**\n⚠️ `/warn`"
         },
         {
           "type": 14,
@@ -37,11 +37,17 @@
               "options": [
                 {
                   "label": "/help",
-                  "value": "help"
+                  "value": "help",
+                  "emoji": {
+                    "name": "📖"
+                  }
                 },
                 {
                   "label": "/warn",
-                  "value": "warn"
+                  "value": "warn",
+                  "emoji": {
+                    "name": "⚠️"
+                  }
                 }
               ]
             }

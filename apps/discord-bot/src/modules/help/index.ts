@@ -13,10 +13,7 @@ export function createHelpModule(commands: () => readonly CommandDef[]) {
     params: {},
     access: member(),
     ackMode: 'reply',
-    run: async (ctx) => {
-      const listing = helpListing(commands(), ctx.caps, ctx.ui);
-      return helpDetailView(ctx.ui, ctx.values[0] ?? '', listing.items);
-    },
+    run: async (ctx) => helpDetailView(ctx.ui, ctx.values[0] ?? '', helpListing(commands(), ctx.caps, ctx.ui)),
   });
 
   const help = defineCommand({
@@ -27,7 +24,6 @@ export function createHelpModule(commands: () => readonly CommandDef[]) {
     run: async (ctx) =>
       helpOverview(ctx.ui, {
         listing: helpListing(commands(), ctx.caps, ctx.ui),
-        caps: ctx.caps,
         roleName: ctx.roleName,
         detailId: detail.encode({}),
       }),
