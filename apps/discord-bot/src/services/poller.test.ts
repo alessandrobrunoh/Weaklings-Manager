@@ -2439,7 +2439,7 @@ test("battle announcements do not skip a higher id that is sorted onto a later p
     assert.equal(report.content, undefined);
     const text = JSON.stringify(report);
     assert.match(text, / · Battaglia/);
-    assert.match(text, /Dettaglio sul sito/);
+    assert.match(text, /📊 Dettaglio/);
     assert.match(text, /\/battles\/2"/);
     assert.match(text, /"custom_id":"v1:battle:scout:2"/);
     const saved = JSON.parse(

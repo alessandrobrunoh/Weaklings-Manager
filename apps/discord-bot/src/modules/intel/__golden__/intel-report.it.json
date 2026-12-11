@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Report della gilda · <t:1793577600:d> – <t:1796169600:d>\nScontri **4** · vinti **3**, persi **1** · percentuale di vittorie **75%**\nUccisioni **120** · morti **60** · K/D **2** · fama uccisioni **45,2 M**\nIP medio **1320** contro **1291** · silver perso **12.000.000** · vittorie di fila **2**"
+          "content": "-# ⚔ Iron Wolves · Intel\n## 📊 Report della gilda\n### 🕒 <t:1793577600:d> – <t:1796169600:d>\n⚔️ Scontri **4** · 🏆 **3** · 💀 **1** · **75%**\n🎯 K/D **2** · fama **45,2 M** · 📈 IP **1320** vs **1291**\n-# 💀 Morti 60 · 💰 perso 12.000.000 · 🔥 2 di fila"
         },
         {
           "type": 14,
@@ -16,16 +16,52 @@
         },
         {
           "type": 10,
-          "content": "**Minacce principali**\n**Nebbia ZvZ** (Nebbia) · 3–1 · ultima volta <t:1796244000:d>\n**Ash** (Nebbia) · 3–1 · ultima volta <t:1796244000:d>\n\nScontro migliore <t:1796244000:d> contro Nebbia · 42–6"
+          "content": "**⚠️ Minacce principali**\n**Nebbia ZvZ** (Nebbia) · 3–1 · ultima <t:1796244000:d>\n**Ash** (Nebbia) · 3–1 · ultima <t:1796244000:d>\n-# 🏆 Miglior scontro <t:1796244000:d> contro Nebbia · 42–6"
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Apri il report",
-              "url": "https://guild.example/intel"
+              "type": 3,
+              "custom_id": "v1:intel:period:0",
+              "placeholder": "Periodo…",
+              "options": [
+                {
+                  "label": "7 giorni",
+                  "value": "7"
+                },
+                {
+                  "label": "30 giorni",
+                  "value": "30",
+                  "default": true
+                },
+                {
+                  "label": "90 giorni",
+                  "value": "90"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:intel:scout",
+              "placeholder": "Apri una minaccia…",
+              "options": [
+                {
+                  "label": "Nebbia ZvZ",
+                  "value": "77",
+                  "description": "Nebbia"
+                },
+                {
+                  "label": "Ash",
+                  "value": "78",
+                  "description": "Nebbia"
+                }
+              ]
             }
           ]
         }

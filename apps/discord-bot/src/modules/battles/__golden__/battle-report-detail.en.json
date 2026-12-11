@@ -7,15 +7,12 @@
       "components": [
         {
           "type": 10,
-          "content": "-# ⚔ Iron Wolves · Battle\n### 💀 Defeat · <t:1796244000:f>\nLasted 1 h 42 min · 64 players · 4 guilds\nEvent **ZvZ Wednesday**"
+          "content": "-# ⚔ Iron Wolves · Battle · #1234567\n## 💀 Defeat\n### 🕒 <t:1796244000:f> · ⏱️ 1 h 42 min\n🗓️ **ZvZ Wednesday** · 👥 **64** players · 🛡️ **4** guilds\n```\nIron Wolves    ████████████  42\nNebbia         █████░░░░░░░  17\nIron Pact of … ███░░░░░░░░░   9\n```\n⚔️ Fame **12.4 M** · 💀 Deaths **6** · 🌟 MVP **Kaelthar**"
         },
         {
-          "type": 10,
-          "content": "```\nIron Wolves    ████████████  42 kills\nNebbia         █████░░░░░░░  17 kills\nIron Pact of … ███░░░░░░░░░  9 kills\n```"
-        },
-        {
-          "type": 10,
-          "content": "Kill fame **12.4 M** · deaths **6** · best player **Kaelthar**"
+          "type": 14,
+          "divider": true,
+          "spacing": 1
         },
         {
           "type": 1,
@@ -23,14 +20,10 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Details on the website",
+              "label": "📊 Details",
               "url": "https://guild.example/battles/1234567"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Battle #1234567"
         }
       ]
     }

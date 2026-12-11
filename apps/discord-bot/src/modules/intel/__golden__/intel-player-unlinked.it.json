@@ -7,16 +7,32 @@
       "components": [
         {
           "type": 10,
-          "content": "### kael · <t:1793577600:d> – <t:1796169600:d>\nScontri **4** · vinti **3**, persi **1** · percentuale di vittorie **75%**\nUccisioni **30** · morti **4** · K/D **7,5** · fama uccisioni **9,1 M**\nIscrizioni **6** · presenza **86%** · silver perso **1.500.000** · vittorie di fila **2**"
+          "content": "-# ⚔ Iron Wolves · Intel\n## 📊 kael\n### 🕒 <t:1793577600:d> – <t:1796169600:d>\n⚔️ Scontri **4** · 🏆 **3** · 💀 **1** · **75%**\n-# ⚠️ Nessun personaggio collegato: gli scontri non vengono contati"
         },
         {
-          "type": 14,
-          "divider": true,
-          "spacing": 1
-        },
-        {
-          "type": 10,
-          "content": "**Scontri recenti**\nNessuno scontro in questo periodo."
+          "type": 1,
+          "components": [
+            {
+              "type": 3,
+              "custom_id": "v1:intel:period:41",
+              "placeholder": "Periodo…",
+              "options": [
+                {
+                  "label": "7 giorni",
+                  "value": "7"
+                },
+                {
+                  "label": "30 giorni",
+                  "value": "30",
+                  "default": true
+                },
+                {
+                  "label": "90 giorni",
+                  "value": "90"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": 1,
@@ -24,14 +40,10 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Apri la scheda",
+              "label": "Scheda",
               "url": "https://guild.example/intel/players/41"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Nessun personaggio Albion collegato: gli scontri di questo membro non vengono contati."
         }
       ]
     }

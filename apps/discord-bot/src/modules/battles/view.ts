@@ -1,5 +1,5 @@
 import type { APIButtonComponent, APIComponentInContainer } from 'discord.js';
-import { truncate, type Kit, type UiMessage } from '../../ui/index.js';
+import { truncate, type Kit, type SelectOption, type UiMessage } from '../../ui/index.js';
 import type { BattleOutcome, ScoutOutcome } from './api.js';
 
 /**
@@ -36,16 +36,32 @@ export interface ReportPlayer {
   is_friendly?: boolean;
 }
 
-const OUTCOME_ICON: Record<BattleOutcome, string> = {
+/** The list filters `GET api/battles` accepts (`outcome=`); `all` sends none. */
+export const LIST_FILTERS = ['all', 'victory', 'defeat'] as const;
+export type ListFilter = (typeof LIST_FILTERS)[number];
+
+export const OUTCOME_ICON: Record<BattleOutcome, string> = {
   victory: '🏆',
   defeat: '💀',
   draw: '⚖️',
   unknown: '❔',
 };
 
+const FILTER_ICON: Record<ListFilter, string | undefined> = {
+  all: undefined,
+  victory: '🏆',
+  defeat: '💀',
+};
+
+/** Words players use as they are in Italian and English, so they are not copy. */
+const SCOUT_LABEL = '🔎 Scout';
+const MVP = '🌟 MVP';
+
 /** Opponents drawn in the kill chart, next to our side. */
 const CHART_OPPONENTS = 3;
 const CHART_NAME_WIDTH = 14;
+/** Distinct scouted comps offered in the "Open a comp" select. */
+const MAX_SCOUT_OPTIONS = 25;
 
 export function outcomeOf(battle: Pick<ReportBattle, 'outcome'>): BattleOutcome {
   return battle.outcome ?? 'unknown';
@@ -54,11 +70,6 @@ export function outcomeOf(battle: Pick<ReportBattle, 'outcome'>): BattleOutcome 
 /** The tenant's own guild, else the first friendly one (an alliance tenant has no own guild). */
 export function ourSide<G extends ReportGuild>(guilds: readonly G[]): G | undefined {
   return guilds.find((g) => g.is_own) ?? guilds.find((g) => g.is_friendly);
-}
-
-function outcomeLabel(ui: Kit, battle: ReportBattle): string {
-  const outcome = outcomeOf(battle);
-  return `${OUTCOME_ICON[outcome]} ${ui.t(`battles.outcome.${outcome}`)}`;
 }
 
 /** `18 min` or `1 h 42 min`; `null` when the backend does not know the end. */
@@ -89,7 +100,8 @@ function killChart(ui: Kit, battle: ReportBattle): string | null {
   const rows = ours ? [ours, ...opponents] : opponents;
   if (rows.length === 0) return null;
   const max = Math.max(...rows.map((g) => g.kills), 0);
-  const lines = rows.map((g) => `${chartName(g.name)} ${ui.bar(g.kills, max)}  ${ui.t.plural('battles.count.kills', g.kills)}`);
+  const width = String(max).length;
+  const lines = rows.map((g) => `${chartName(g.name)} ${ui.bar(g.kills, max)}  ${String(g.kills).padStart(width)}`);
   return `\`\`\`\n${lines.join('\n')}\n\`\`\``;
 }
 
@@ -101,52 +113,55 @@ function bestPlayer(players: readonly ReportPlayer[] | undefined): ReportPlayer 
 
 export interface ReportInput {
   battle: ReportBattle;
-  /** Per-player rows, only in the detail (`/battle view`): they name the best player. */
+  /** Per-player rows, only in the detail (`/battle id:`): they name the best player. */
   players?: readonly ReportPlayer[];
   /** The event the battle was fought under, when the detail knows it. */
   event?: { title: string } | null;
-  /** Custom id of "Scout in Intel"; `null` hides it. */
+  /** Custom id of "Scout"; `null` hides it. */
   scoutId: string | null;
 }
 
 /**
- * The battle report: the poller posts it in the battles channel (server language), `/battle view`
+ * The battle report: the poller posts it in the battles channel (server language), `/battle id:`
  * and the list's "Open" answer with it privately (member language).
  */
 export function battleReportView(ui: Kit, input: ReportInput): UiMessage {
   const { t } = ui;
   const { battle } = input;
-  const facts: string[] = [];
-  const duration = battleDuration(battle.start_time, battle.end_time);
-  if (duration) facts.push(t('battles.report.duration', { duration }));
-  facts.push(t.plural('battles.count.players', battle.total_players));
-  facts.push(t.plural('battles.count.guilds', battle.guilds.length));
-  const body = [facts.join(' · ')];
-  if (input.event?.title) body.push(t('battles.report.event', { title: ui.plain(input.event.title, 80) }));
+  const outcome = outcomeOf(battle);
 
-  const blocks: APIComponentInContainer[] = [];
+  const when = [t('battles.report.when', { date: ui.ts(battle.start_time, 'f') })];
+  const duration = battleDuration(battle.start_time, battle.end_time);
+  if (duration) when.push(t('battles.report.duration', { duration }));
+
+  const people: string[] = [];
+  if (input.event?.title) people.push(t('battles.report.event', { title: ui.plain(input.event.title, 80) }));
+  people.push(t.plural('battles.count.players', battle.total_players), t.plural('battles.count.guilds', battle.guilds.length));
+
+  const lines = [`### ${when.join(' · ')}`, people.join(' · ')];
   const chart = killChart(ui, battle);
-  if (chart) blocks.push(ui.text(chart));
+  if (chart) lines.push(chart);
 
   const ours = ourSide(battle.guilds);
   let summary = ours
     ? t('battles.report.ours', { fame: fame(ui, ours.kill_fame), deaths: ui.num(ours.deaths) })
     : t('battles.report.totals', { fame: fame(ui, battle.total_fame), kills: ui.num(battle.total_kills) });
   const best = bestPlayer(input.players);
-  if (best) summary += ` · ${t('battles.report.best', { name: ui.plain(best.name, 40) })}`;
-  blocks.push(ui.text(summary));
+  if (best) summary += ` · ${MVP} **${ui.plain(best.name, 40)}**`;
+  lines.push(summary);
 
   const buttons: APIButtonComponent[] = [ui.linkButton(t('battles.report.site'), ui.deepLink(`/battles/${battle.battle_id}`))];
-  if (input.scoutId) buttons.push(ui.button({ label: t('battles.report.scout'), customId: input.scoutId }));
+  if (input.scoutId) buttons.push(ui.button({ label: SCOUT_LABEL, customId: input.scoutId }));
 
   return ui.card({
     tone: 'brand',
     area: t('battles.area'),
-    title: t('battles.report.title', { outcome: outcomeLabel(ui, battle), date: ui.ts(battle.start_time, 'f') }),
-    body: body.join('\n'),
-    blocks,
+    headerExtra: [`#${battle.battle_id}`],
+    title: `${OUTCOME_ICON[outcome]} ${t(`battles.outcome.${outcome}`)}`,
+    titleLevel: 2,
+    body: lines.join('\n'),
+    blocks: [ui.separator()],
     actions: [ui.row(...buttons)],
-    footer: t('battles.report.footer', { id: battle.battle_id }),
   });
 }
 
@@ -154,74 +169,125 @@ export interface ListInput {
   battles: readonly ReportBattle[];
   page: number;
   pages: number;
-  /** Custom id of the page buttons. */
+  filter: ListFilter;
+  /** Custom id of the page buttons (they keep the filter). */
   pageId: (page: number) => string;
+  /** Custom id of the filter select. */
+  filterId: string;
   /** Custom id of a row's "Open" button. */
   openId: (battleId: number) => string;
 }
 
-/** `/battle list`: one section per battle, each opening its report privately. */
+function filterSelect(ui: Kit, input: Pick<ListInput, 'filter' | 'filterId'>) {
+  const options: SelectOption[] = LIST_FILTERS.map((filter) => ({
+    label: ui.t(`battles.list.filter.${filter}`),
+    value: filter,
+    emoji: FILTER_ICON[filter],
+    default: filter === input.filter,
+  }));
+  return ui.selectRow({ customId: input.filterId, placeholder: ui.t('battles.list.filter.placeholder'), options });
+}
+
+/** `/battle` without an id: one section per battle, each opening its report privately. */
 export function battleListView(ui: Kit, input: ListInput): UiMessage {
   const { t } = ui;
   if (input.battles.length === 0) {
-    return ui.notice('info', { title: t('battles.list.emptyTitle'), body: t('battles.list.emptyBody'), icon: false });
+    if (input.filter === 'all') {
+      return ui.card({
+        tone: 'info',
+        area: t('battles.list.area'),
+        compact: true,
+        title: t('battles.list.emptyTitle'),
+        body: t('battles.list.emptyBody'),
+      });
+    }
+    return ui.card({
+      tone: 'info',
+      area: t('battles.list.area'),
+      compact: true,
+      title: t('battles.list.emptyFilteredTitle'),
+      body: t('battles.list.emptyFilteredBody'),
+      actions: [filterSelect(ui, input)],
+    });
   }
-  const blocks: APIComponentInContainer[] = input.battles.map((battle) => {
+  const blocks: APIComponentInContainer[] = [ui.separator()];
+  for (const battle of input.battles) {
     const ours = ourSide(battle.guilds);
     const stats = ours
-      ? [t.plural('battles.count.kills', ours.kills), t.plural('battles.count.deaths', ours.deaths)]
-      : [t.plural('battles.count.kills', battle.total_kills)];
-    stats.push(t.plural('battles.count.players', battle.total_players));
+      ? t('battles.list.statsOurs', { kills: ui.num(ours.kills), deaths: ui.num(ours.deaths), players: ui.num(battle.total_players) })
+      : t('battles.list.statsTotal', { kills: ui.num(battle.total_kills), players: ui.num(battle.total_players) });
     const head = t('battles.list.row', {
       icon: OUTCOME_ICON[outcomeOf(battle)],
       id: battle.battle_id,
       date: ui.ts(battle.start_time, 'f'),
     });
-    return ui.section(`${head}\n${stats.join(' · ')}`, ui.button({ label: t('battles.list.open'), customId: input.openId(battle.battle_id) }));
-  });
-  const actions = [];
-  if (input.pages > 1) {
-    blocks.push(ui.separator());
-    actions.push(ui.paginator({ page: input.page, pages: input.pages, customId: input.pageId }));
+    blocks.push(ui.section(`${head}\n${stats}`, ui.button({ label: t('battles.list.open'), customId: input.openId(battle.battle_id) })));
   }
-  return ui.card({ tone: 'brand', title: t('battles.list.title'), blocks, actions });
+  blocks.push(ui.separator());
+  const actions = [filterSelect(ui, input)];
+  if (input.pages > 1) actions.push(ui.paginator({ page: input.page, pages: input.pages, customId: input.pageId }));
+  return ui.card({ tone: 'brand', area: t('battles.list.area'), title: t('battles.list.title'), titleLevel: 2, blocks, actions });
 }
 
-/** After `/battle scout` or "Scout in Intel": what was scouted, with links to the scouts. */
-export function scoutResultView(ui: Kit, battleId: number, outcomes: readonly ScoutOutcome[]): UiMessage {
+export interface ScoutResultInput {
+  /** Custom id of the "Open a comp" select; `null` leaves it out. */
+  openId: string | null;
+}
+
+/** After "Scout": what was scouted, with a select that opens each scouted comp. */
+export function scoutResultView(ui: Kit, battleId: number, outcomes: readonly ScoutOutcome[], input: ScoutResultInput = { openId: null }): UiMessage {
   const { t } = ui;
   if (outcomes.length === 0) {
-    return ui.notice('info', { title: t('battles.scout.noneTitle', { id: battleId }), body: t('battles.scout.noneBody') });
+    return ui.card({
+      tone: 'info',
+      area: t('common.modules.intel'),
+      compact: true,
+      title: t('battles.scout.noneTitle'),
+      body: t('battles.scout.noneBody', { id: battleId }),
+    });
   }
   const lines = outcomes.map((o) => {
-    const state = o.already_linked ? 'linked' : o.merged ? 'merged' : 'created';
-    const line = t('battles.scout.line', {
+    const vars = {
       name: ui.plain(o.name, 60),
       guild: ui.plain(o.opponent_guild_name, 40),
       category: ui.plain(o.category, 20),
-      players: t.plural('battles.count.players', o.player_count),
-    });
-    return `${line} — ${t(`battles.scout.${state}`)}`;
+      players: ui.num(o.player_count),
+    };
+    if (o.already_linked) return t('battles.scout.linked', vars);
+    return t(o.merged ? 'battles.scout.merged' : 'battles.scout.created', vars);
   });
+
   const seen = new Set<number>();
-  const links: APIButtonComponent[] = [];
+  const options: SelectOption[] = [];
   for (const o of outcomes) {
     const id = o.scouted_comp_id;
-    if (typeof id !== 'number' || seen.has(id) || links.length >= 5) continue;
+    if (typeof id !== 'number' || seen.has(id) || options.length >= MAX_SCOUT_OPTIONS) continue;
     seen.add(id);
-    links.push(ui.linkButton(ui.truncate(o.name, 80), ui.deepLink(`/intel/opponents/scouts/${id}`)));
+    options.push({ label: o.name, value: String(id), description: o.opponent_guild_name });
   }
-  return ui.notice('success', {
+  const actions = input.openId && options.length > 0
+    ? [ui.selectRow({ customId: input.openId, placeholder: t('battles.scout.open'), options })]
+    : undefined;
+
+  return ui.card({
+    tone: 'success',
+    area: t('common.modules.intel'),
+    compact: true,
     title: t.plural('battles.scout.doneTitle', outcomes.length, { id: battleId }),
     body: lines.join('\n'),
-    actions: links.length > 0 ? [ui.row(...links)] : undefined,
+    actions,
   });
 }
 
-/** The backend has no stored snapshot of the battle yet. */
-export function scoutMissingView(ui: Kit, battleId: number): UiMessage {
-  return ui.notice('info', {
-    title: ui.t('battles.scout.missingTitle', { id: battleId }),
-    body: ui.t('battles.scout.missingBody'),
+/** The backend has no stored snapshot of the battle yet; "Try again" scouts it again. */
+export function scoutMissingView(ui: Kit, battleId: number, retryId: string): UiMessage {
+  const { t } = ui;
+  return ui.card({
+    tone: 'info',
+    area: t('common.modules.intel'),
+    compact: true,
+    title: t('battles.scout.missingTitle', { id: battleId }),
+    body: t('battles.scout.missingBody'),
+    actions: [ui.row(ui.button({ label: t('battles.scout.retry'), customId: retryId }))],
   });
 }

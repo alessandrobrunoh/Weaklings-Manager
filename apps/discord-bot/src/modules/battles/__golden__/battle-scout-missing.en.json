@@ -7,7 +7,18 @@
       "components": [
         {
           "type": 10,
-          "content": "### ℹ️ Battle #9 is not stored yet\nIntel scouts the battles the website has already synced. Try again in a few minutes."
+          "content": "-# ⚔ Intel\n### ⏳ Battle #9 not stored yet\nTry again in a few minutes."
+        },
+        {
+          "type": 1,
+          "components": [
+            {
+              "type": 2,
+              "style": 2,
+              "label": "🔁 Try again",
+              "custom_id": "v1:battle:scout:9"
+            }
+          ]
         }
       ]
     }

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Interaction } from 'discord.js';
+import { ApplicationCommandOptionType, type Interaction } from 'discord.js';
+import { translator } from '../../copy/index.js';
 import { FakeActorApi } from '../../testing/fake-api.js';
-import { fakeButton, fakeCommand, type FakeRecord } from '../../testing/fake-interaction.js';
+import { fakeCapabilities } from '../../testing/fake-caps.js';
+import { fakeButton, fakeCommand, fakeSelect, type FakeRecord } from '../../testing/fake-interaction.js';
 import { testRouter } from '../../testing/harness.js';
-import { battleOpen, battlePage, battleScout } from './index.js';
+import { intelScout } from '../intel/index.js';
+import { battleCommand, battleFilter, battleList, battleOpen, battlePage, battleScout } from './index.js';
 
 type Fake = Interaction & FakeRecord;
 
@@ -42,43 +45,132 @@ function battlesApi(): FakeActorApi {
   });
 }
 
-test('/battle list answers privately with one "Open" per battle and the page buttons', async () => {
+test('/battle without an id answers privately with the list, the filter and the page buttons', async () => {
   const api = battlesApi();
   const { router } = testRouter({ api, caps: { permissions: ['fights.view'] } });
-  const interaction = fakeCommand({ name: 'battle', sub: 'list' }) as Fake;
+  const interaction = fakeCommand({ name: 'battle' }) as Fake;
   await router.dispatch(interaction);
 
   assert.deepEqual(interaction.of('deferReply'), [{ flags: EPHEMERAL }]);
   assert.deepEqual(api.calls.map((c) => [c.method, c.path, c.params]), [['GET', 'api/battles', { page: 1, limit: 8 }]]);
   const reply = text(interaction.of('editReply')[0]);
-  assert.match(reply, /Recent battles/);
+  assert.match(reply, /⚔️ Recent battles/);
   assert.match(reply, /🏆 \*\*#101\*\*/);
-  assert.match(reply, /42 kills · 6 deaths · 64 players/);
+  assert.match(reply, /⚔️ 42 · 💀 6 · 👥 64/);
   assert.match(reply, new RegExp(battleOpen.encode({ battle: 101 })));
-  assert.match(reply, new RegExp(`"${battlePage.encode({ page: 2 })}"`));
+  assert.match(reply, new RegExp(`"${battleFilter.encode({})}"`));
+  assert.match(reply, new RegExp(`"${battleList.encode({ filter: 'all', page: 2 })}"`));
   assert.match(reply, /Page 1 of 3/);
 });
 
-test('the page buttons replace the private list in place with the next page', async () => {
+test('/battle with an id answers in the member language with the report', async () => {
+  const api = new FakeActorApi().on('GET', 'api/battles/{id}', battle(101, { outcome: null }));
+  const { router } = testRouter({ api, caps: { permissions: ['fights.view'] }, publicLocale: 'en' });
+  const interaction = fakeCommand({ name: 'battle', options: { id: 101 }, locale: 'it' }) as Fake;
+  await router.dispatch(interaction);
+  assert.deepEqual(interaction.of('deferReply'), [{ flags: EPHEMERAL }]);
+  assert.deepEqual(api.calls.map((c) => c.path), ['api/battles/101']);
+  const reply = text(interaction.of('editReply')[0]);
+  assert.match(reply, /## ❔ Esito sconosciuto/, 'no outcome is never guessed');
+  assert.match(reply, /Battaglia · #101/);
+  assert.match(reply, /⏱️ 18 min/);
+  assert.match(reply, /📊 Dettaglio/);
+  assert.doesNotMatch(reply, /v1:battle:scout/, 'no scout button without intel.create');
+});
+
+test('/battle refuses a member without fights.view before reading', async () => {
+  const api = battlesApi();
+  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const interaction = fakeCommand({ name: 'battle' }) as Fake;
+  await router.dispatch(interaction);
+  assert.deepEqual(api.calls, []);
+  assert.match(text(interaction.last()), /fights\.view/);
+});
+
+test('/battle autocomplete offers recent battles matching what was typed, by id', async () => {
+  const api = new FakeActorApi().on('GET', 'api/battles', page([battle(1234567), battle(1234500, { outcome: 'defeat', total_players: 30 })], 1, 1));
+  const entry = battleCommand.entries.get('')!;
+  const ask = (value: string) =>
+    entry.autocomplete!({
+      api,
+      caps: fakeCapabilities({ permissions: ['fights.view'] }),
+      t: translator('en'),
+      locale: 'en',
+      guildId: api.guildId,
+      user: { id: '1', username: 'x', displayName: 'x' },
+      settings: { read: async () => { throw new Error('no settings'); }, forget: () => {} },
+      focused: { name: 'id', value, type: ApplicationCommandOptionType.Integer, focused: true },
+      options: null,
+    });
+
+  assert.deepEqual(await ask('12345'), [
+    { name: '🏆 #1234567 · 2026-12-02 · 64 players', value: 1234567 },
+    { name: '💀 #1234500 · 2026-12-02 · 30 players', value: 1234500 },
+  ]);
+  assert.deepEqual(await ask(''), (await ask('12345')));
+  assert.deepEqual(api.calls.map((c) => c.params), [
+    { page: 1, limit: 25, search: '12345' },
+    { page: 1, limit: 25 },
+    { page: 1, limit: 25, search: '12345' },
+  ]);
+
+  const failing = new FakeActorApi().fail('GET', 'api/battles', 500);
+  const quiet = await battleCommand.entries.get('')!.autocomplete!({
+    api: failing,
+    caps: fakeCapabilities({ permissions: ['fights.view'] }),
+    t: translator('en'),
+    locale: 'en',
+    guildId: failing.guildId,
+    user: { id: '1', username: 'x', displayName: 'x' },
+    settings: { read: async () => { throw new Error('no settings'); }, forget: () => {} },
+    focused: { name: 'id', value: '9', type: ApplicationCommandOptionType.Integer, focused: true },
+    options: null,
+  });
+  assert.deepEqual(quiet, [], 'a failing search offers nothing rather than an error');
+});
+
+test('the page buttons replace the private list in place and keep the filter', async () => {
   const api = battlesApi();
   const { router } = testRouter({ api, caps: { permissions: ['fights.view'] } });
-  const click = fakeButton(battlePage.encode({ page: 2 })) as Fake;
+  const click = fakeButton(battleList.encode({ filter: 'defeat', page: 2 })) as Fake;
   await router.dispatch(click);
 
   assert.equal(click.responses[0].kind, 'deferUpdate');
-  assert.deepEqual(api.calls.map((c) => c.params?.page), [2]);
+  assert.deepEqual(api.calls.map((c) => c.params), [{ page: 2, limit: 8, outcome: 'defeat' }]);
   const updated = text(click.of('editReply')[0]);
   assert.match(updated, /#102/);
   assert.match(updated, /Page 2 of 3/);
-  assert.match(updated, new RegExp(`"${battlePage.encode({ page: 1 })}"`), 'back to page 1');
-  assert.match(updated, new RegExp(`"${battlePage.encode({ page: 3 })}"`), 'on to page 3');
+  assert.match(updated, new RegExp(`"${battleList.encode({ filter: 'defeat', page: 1 })}"`), 'back to page 1');
+  assert.match(updated, new RegExp(`"${battleList.encode({ filter: 'defeat', page: 3 })}"`), 'on to page 3');
+  assert.match(updated, /"label":"Defeats","value":"defeat","emoji":\{"name":"💀"\},"default":true/);
   assert.deepEqual(api.writes(), []);
 });
 
-test('the page buttons refuse a member without fights.view before reading', async () => {
+test('page buttons of lists posted before the filter still turn the unfiltered page', async () => {
+  const api = battlesApi();
+  const { router } = testRouter({ api, caps: { permissions: ['fights.view'] } });
+  const click = fakeButton(battlePage.encode({ page: 3 })) as Fake;
+  await router.dispatch(click);
+  assert.deepEqual(api.calls.map((c) => c.params), [{ page: 3, limit: 8 }]);
+  assert.match(text(click.of('editReply')[0]), /#103/);
+});
+
+test('the filter select shows page 1 of the filtered list in place', async () => {
+  const api = new FakeActorApi().on('GET', 'api/battles', page([], 1, 1));
+  const { router } = testRouter({ api, caps: { permissions: ['fights.view'] } });
+  const pick = fakeSelect(battleFilter.encode({}), ['victory']) as Fake;
+  await router.dispatch(pick);
+  assert.equal(pick.responses[0].kind, 'deferUpdate');
+  assert.deepEqual(api.calls.map((c) => c.params), [{ page: 1, limit: 8, outcome: 'victory' }]);
+  const updated = text(pick.of('editReply')[0]);
+  assert.match(updated, /No battles with this filter/);
+  assert.match(updated, new RegExp(`"${battleFilter.encode({})}"`), 'the filter stays to pick another');
+});
+
+test('the list buttons refuse a member without fights.view before reading', async () => {
   const api = battlesApi();
   const { router } = testRouter({ api, caps: { permissions: [] } });
-  const click = fakeButton(battlePage.encode({ page: 2 })) as Fake;
+  const click = fakeButton(battleList.encode({ filter: 'all', page: 2 })) as Fake;
   await router.dispatch(click);
   assert.deepEqual(api.calls, []);
   assert.equal(click.responses[0].kind, 'reply');
@@ -100,9 +192,9 @@ test('"Open" shows the report privately; the scout button only for members who c
   await viewer.router.dispatch(asViewer);
   assert.deepEqual(asViewer.of('deferReply'), [{ flags: EPHEMERAL }]);
   const seen = text(asViewer.of('editReply')[0]);
-  assert.match(seen, /Victory/);
-  assert.match(seen, /best player \*\*Kaelthar\*\*/, 'the best player is on our side');
-  assert.match(seen, /Event \*\*ZvZ Wednesday\*\*/);
+  assert.match(seen, /## 🏆 Victory/);
+  assert.match(seen, /🌟 MVP \*\*Kaelthar\*\*/, 'the best player is on our side');
+  assert.match(seen, /🗓️ \*\*ZvZ Wednesday\*\*/);
   assert.match(seen, /guild\.example\/battles\/101/);
   assert.doesNotMatch(seen, /v1:battle:scout/);
 
@@ -117,7 +209,7 @@ test('"Open" shows the report privately; the scout button only for members who c
   assert.doesNotMatch(text(withoutIntel.of('editReply')[0]), /v1:battle:scout/, 'no scout button when intel is off');
 });
 
-test('"Scout in Intel" checks the permission of whoever clicks, before scouting', async () => {
+test('"Scout" checks the permission of whoever clicks, then offers the scouted comps in a select', async () => {
   const outcomes = [
     { name: 'Nebbia ZvZ', opponent_guild_name: 'Nebbia', category: 'zvz', player_count: 20, weapon_sample_size: 18, merged: false, already_linked: false, scouted_comp_id: 77 },
   ];
@@ -140,12 +232,13 @@ test('"Scout in Intel" checks the permission of whoever clicks, before scouting'
   assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [['POST', 'api/intel/scouts/from-battle/101']]);
   assert.deepEqual(allowed.of('deferReply'), [{ flags: EPHEMERAL }], 'the result is private, the report stays');
   const result = text(allowed.of('editReply')[0]);
-  assert.match(result, /Battle #101: 1 comp scouted/);
-  assert.match(result, /\*\*Nebbia ZvZ\*\* · Nebbia · zvz · 20 players — new scout/);
-  assert.match(result, /guild\.example\/intel\/opponents\/scouts\/77/);
+  assert.match(result, /✅ Battle #101 · 1 comp/);
+  assert.match(result, /🆕 \*\*Nebbia ZvZ\*\* · Nebbia · zvz · 👥 20/);
+  assert.match(result, new RegExp(`"custom_id":"${intelScout.encode({})}"`));
+  assert.match(result, /"label":"Nebbia ZvZ","value":"77"/);
 });
 
-test('"Scout in Intel" says the module is off before scouting', async () => {
+test('"Scout" says the module is off before scouting', async () => {
   const api = new FakeActorApi().on('POST', 'api/intel/scouts/from-battle/{id}', []);
   const { router } = testRouter({ api, caps: { permissions: ['intel.create'], disabled: ['intel'] } });
   const click = fakeButton(battleScout.encode({ battle: 101 })) as Fake;
@@ -154,30 +247,22 @@ test('"Scout in Intel" says the module is off before scouting', async () => {
   assert.match(text(click.last()), /The Intel module is not active/);
 });
 
-test('/battle scout explains a battle the backend has not stored yet', async () => {
+test('"Scout" on a battle the backend has not stored yet offers "Try again"', async () => {
   const api = new FakeActorApi().fail('POST', 'api/intel/scouts/from-battle/{id}', 404);
   const { router } = testRouter({ api, caps: { permissions: ['intel.create'] } });
-  const interaction = fakeCommand({ name: 'battle', sub: 'scout', options: { id: 555 } }) as Fake;
-  await router.dispatch(interaction);
-  assert.match(text(interaction.of('editReply')[0]), /Battle #555 is not stored yet/);
+  const click = fakeButton(battleScout.encode({ battle: 555 })) as Fake;
+  await router.dispatch(click);
+  const reply = text(click.of('editReply')[0]);
+  assert.match(reply, /Battle #555 not stored yet/);
+  assert.match(reply, new RegExp(`"custom_id":"${battleScout.encode({ battle: 555 })}"`), 'try again scouts the same battle');
 });
 
-test('/battle scout with only friendly guilds has nothing to scout', async () => {
+test('"Scout" with only friendly guilds has nothing to scout', async () => {
   const api = new FakeActorApi().on('POST', 'api/intel/scouts/from-battle/{id}', []);
   const { router } = testRouter({ api, caps: { permissions: ['intel.create'] } });
-  const interaction = fakeCommand({ name: 'battle', sub: 'scout', options: { id: 9 }, locale: 'it' }) as Fake;
-  await router.dispatch(interaction);
-  assert.match(text(interaction.of('editReply')[0]), /Niente da registrare nella battaglia #9/);
-});
-
-test('/battle view answers in the member language with the report', async () => {
-  const api = new FakeActorApi().on('GET', 'api/battles/{id}', battle(101, { outcome: null }));
-  const { router } = testRouter({ api, caps: { permissions: ['fights.view'] }, publicLocale: 'en' });
-  const interaction = fakeCommand({ name: 'battle', sub: 'view', options: { id: 101 }, locale: 'it' }) as Fake;
-  await router.dispatch(interaction);
-  assert.deepEqual(interaction.of('deferReply'), [{ flags: EPHEMERAL }]);
-  const reply = text(interaction.of('editReply')[0]);
-  assert.match(reply, /❔ Esito sconosciuto/, 'no outcome is never guessed');
-  assert.match(reply, /Durata 18 min/);
-  assert.match(reply, /Dettaglio sul sito/);
+  const click = fakeButton(battleScout.encode({ battle: 9 }), { locale: 'it' }) as Fake;
+  await router.dispatch(click);
+  const reply = text(click.of('editReply')[0]);
+  assert.match(reply, /Niente da registrare/);
+  assert.match(reply, /Nella battaglia #9 tutte le gilde/);
 });

@@ -7,16 +7,30 @@
       "components": [
         {
           "type": 10,
-          "content": "### Nessuno scontro negli ultimi 30 giorni\nIl report si riempie man mano che il sito sincronizza le battaglie."
+          "content": "-# ⚔ Intel\n### 📊 Nessuno scontro negli ultimi 30 giorni"
         },
         {
           "type": 1,
           "components": [
             {
-              "type": 2,
-              "style": 5,
-              "label": "Apri il report",
-              "url": "https://guild.example/intel"
+              "type": 3,
+              "custom_id": "v1:intel:period:0",
+              "placeholder": "Periodo…",
+              "options": [
+                {
+                  "label": "7 giorni",
+                  "value": "7"
+                },
+                {
+                  "label": "30 giorni",
+                  "value": "30",
+                  "default": true
+                },
+                {
+                  "label": "90 giorni",
+                  "value": "90"
+                }
+              ]
             }
           ]
         }

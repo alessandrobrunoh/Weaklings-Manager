@@ -7,7 +7,7 @@
       "components": [
         {
           "type": 10,
-          "content": "### Brawl 20 · 0 players\nThis comp has no builds yet."
+          "content": "-# ⚔ Iron Wolves · Comps\n## 🧩 Brawl 20\n### No builds\n-# Created by Kaelthar"
         },
         {
           "type": 1,
@@ -15,14 +15,10 @@
             {
               "type": 2,
               "style": 5,
-              "label": "Open on the website",
+              "label": "Add builds on the website",
               "url": "https://guild.example/comps/8"
             }
           ]
-        },
-        {
-          "type": 10,
-          "content": "-# Created by **Kaelthar**"
         }
       ]
     }
