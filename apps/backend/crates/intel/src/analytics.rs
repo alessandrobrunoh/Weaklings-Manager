@@ -3214,4 +3214,69 @@ mod tests {
         .await;
         assert!(matches!(result, Err(AppError::Validation(_))));
     }
+
+    #[tokio::test]
+    async fn fights_can_be_narrowed_to_one_participant_and_name_every_enemy_guild() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", Some("d-alice")).await;
+        link(&db, "d-alice", "a-1", "AliceInGame").await;
+        let bob = insert_user(&db, "bob", Some("d-bob")).await;
+        for (battle, started, opponent) in [
+            (31, "2026-11-10T20:00:00Z", "Red Fox"),
+            (32, "2026-11-11T20:00:00Z", "Blue Owl"),
+        ] {
+            seed_fight(Seed {
+                db: &db,
+                started_at: started,
+                outcome: "victory",
+                event_id: None,
+                battle_id: battle,
+                opponent,
+                players: 2,
+                kills: 3,
+                deaths: 1,
+            })
+            .await;
+            battle_player_stat::ActiveModel {
+                battle_id: Set(battle),
+                player_key: Set(format!("name:enemy-{battle}")),
+                player_name: Set(format!("Enemy{battle}")),
+                identity_source: Set("name_only".to_string()),
+                guild_id: Set(format!("enemy-{opponent}")),
+                guild_name: Set(opponent.to_string()),
+                alliance_name: Set(Some(format!("{opponent} Pact"))),
+                is_friendly: Set(false),
+                created_at: Set(ts(started)),
+                ..Default::default()
+            }
+            .insert(&db)
+            .await
+            .expect("insert enemy line");
+        }
+        seed_player(&db, 31, "AliceInGame", true, 2, 0).await;
+
+        let window = at("2026-11-12T12:00:00Z", "30d");
+        let everyone = insights::build_fights(&db, &window, false, None)
+            .await
+            .unwrap();
+        assert_eq!(everyone.total, 2);
+        let red = everyone
+            .fights
+            .iter()
+            .find(|f| f.fight.opponent.as_deref() == Some("Red Fox"))
+            .unwrap();
+        assert_eq!(red.enemy_guild_names, vec!["Red Fox".to_string()]);
+        assert_eq!(red.enemy_alliances, vec!["Red Fox Pact".to_string()]);
+
+        let hers = insights::build_fights(&db, &window, false, Some(alice))
+            .await
+            .unwrap();
+        assert_eq!(hers.total, 1);
+        assert_eq!(hers.fights[0].fight.opponent.as_deref(), Some("Red Fox"));
+
+        let his = insights::build_fights(&db, &window, false, Some(bob))
+            .await
+            .unwrap();
+        assert_eq!(his.total, 0);
+    }
 }
