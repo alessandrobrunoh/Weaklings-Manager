@@ -429,6 +429,7 @@ use utoipa::OpenApi;
             backend_identity::audit::router::PaginatedAuditLogResponse,
             backend_identity::audit::router::ApiResponsePaginatedAuditLogs,
             backend_identity::users::service::UserProfile,
+            backend_identity::users::activity::MemberActivity,
             backend_identity::users::service::UserMetrics,
             backend_identity::users::service::UserFilters,
             backend_identity::users::service::CreateUserRequest,
