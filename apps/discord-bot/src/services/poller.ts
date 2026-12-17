@@ -44,7 +44,8 @@ import { brandName, withBrandName } from "../embeds/branding.js";
 import { tenantBrandName } from "./tenant-gate.js";
 import { publicLocale, translator } from "../copy/index.js";
 import { createKit, type Kit } from "../ui/kit.js";
-import { applicationsPanelMessage, applicationsStatusMessage } from "../modules/applications/index.js";
+import { applicationsPanelMessage, applicationsStatusMessage, trialNoticeMessage } from "../modules/applications/index.js";
+import type { TrialView } from "../api/types.js";
 import { giveawayCardMessage, giveawayWinnerMessage } from "../modules/giveaways/index.js";
 import {
   achievementAnnouncement,
@@ -724,6 +725,7 @@ export class Poller {
     };
     let revisions: Map<string, EventRevision> | null = null;
     await step("applications", () => this.checkApplicationStatus());
+    await step("trials", () => this.checkDueTrials());
     // Event announcements must complete before checking reminders so a newly
     // created event already has its discussion thread recorded.
     await step("new-events", () => this.checkNewEvents());
@@ -1042,6 +1044,48 @@ export class Poller {
       await message.edit(inPlace(applicationsPanelMessage(this.publicKit(), settings)));
     } catch (error) {
       console.warn('[Poller] Could not update application panel:', error);
+    }
+  }
+
+  /**
+   * Trials posted in this process whose "notified" mark the backend has not recorded yet: they
+   * are marked again on the next poll instead of being posted twice.
+   */
+  private readonly postedTrialIds = new Set<number>();
+
+  /**
+   * Posts "this trial is over" in the trials channel for every active trial past its deadline,
+   * with the member's record and Keep / Extend / Do not keep, then records the notice so it goes
+   * out once. Extending a trial clears the record, so the new deadline is announced again.
+   */
+  private async checkDueTrials(): Promise<void> {
+    // Test fakes and rolling deploys may not have the accessor yet.
+    const settings = this.settings as SettingsService & { trialNotices?: SettingsService["trialNotices"] };
+    if (typeof settings.trialNotices !== "function") return;
+    const { channelId, staffRoleId } = await settings.trialNotices();
+    if (!channelId) return;
+    let due: TrialView[];
+    try {
+      due = await this.api.get<TrialView[]>("api/trials/due");
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return;
+      throw error;
+    }
+    if (due.length === 0) return;
+    const channel = await this.getTextChannel(channelId);
+    if (!channel) return;
+    for (const trial of due) {
+      if (!this.postedTrialIds.has(trial.id)) {
+        await channel.send(trialNoticeMessage(this.publicKit(), trial, staffRoleId));
+        this.postedTrialIds.add(trial.id);
+        console.log(`[Poller] Announced the end of trial #${trial.id} for guild ${this.guildId}`);
+      }
+      try {
+        await this.api.post(`api/trials/${trial.id}/notified`, {});
+        this.postedTrialIds.delete(trial.id);
+      } catch (error) {
+        console.warn(`[Poller] Could not record the notice of trial #${trial.id}; will retry:`, error);
+      }
     }
   }
 

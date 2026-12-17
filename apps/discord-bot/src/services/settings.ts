@@ -137,6 +137,15 @@ export class SettingsService {
     };
   }
 
+  /** Where "this trial is over" goes (no channel, no notices) and the staff role it pings. */
+  async trialNotices(): Promise<{ channelId: string | null; staffRoleId: string | null }> {
+    const settings = await this.get();
+    return {
+      channelId: settings.discord_trials_channel_id ?? null,
+      staffRoleId: settings.discord_applications_manage_role_id ?? null,
+    };
+  }
+
   async applicationAcceptedRoleId(): Promise<string | null> {
     return (await this.get()).discord_applications_accepted_role_id ?? null;
   }
