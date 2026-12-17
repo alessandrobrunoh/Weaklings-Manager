@@ -22,6 +22,9 @@ let nextFilterBarId = 0;
  *   `<app-select size="sm" ariaLabelledBy="role-label" ...>` and use `app-checkbox` (or a
  *   `.switch`) for a toggle, never a native select or checkbox. They are laid out as a wrapping
  *   row and sit inside the collapsible panel on a phone.
+ * - `[filterMore]` - optional advanced facets behind a "More filters" toggle, on their own full
+ *   row. Set `hasMore` to show the toggle and `moreCount` to the facets in force there: the row
+ *   starts open when that count is above zero, so a shared link never hides an active filter.
  *
  * @example
  * ```html
@@ -106,6 +109,18 @@ let nextFilterBarId = 0;
       align-items: flex-end;
       gap: 0.625rem 1rem;
     }
+    .fb__more {
+      display: none;
+      flex-basis: 100%;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 0.625rem 1rem;
+      padding-top: 0.625rem;
+      border-top: 1px solid var(--color-border);
+    }
+    .fb__more--open {
+      display: flex;
+    }
     @media (min-width: 40.0625rem) {
       .fb {
         display: flex;
@@ -187,11 +202,28 @@ let nextFilterBarId = 0;
       <div class="fb__panel" [class.fb__panel--open]="open()" [id]="panelId">
         <ng-content />
 
+        @if (hasMore()) {
+          <button
+            type="button"
+            class="btn btn--outline btn--sm fb__more-toggle"
+            [attr.aria-expanded]="moreShown()"
+            [attr.aria-controls]="moreId"
+            (click)="moreOpen.set(!moreShown())"
+          >
+            <app-icon name="filter" size="0.875rem" />
+            {{ moreLabel() }}
+          </button>
+        }
+
         @if (activeCount() > 0) {
           <button type="button" class="btn btn--ghost btn--sm" (click)="clear.emit()">
             {{ t('ui.filters.clear') }}
           </button>
         }
+
+        <div class="fb__more" [class.fb__more--open]="hasMore() && moreShown()" [id]="moreId">
+          <ng-content select="[filterMore]" />
+        </div>
       </div>
     </div>
   `,
@@ -205,6 +237,10 @@ export class FilterBar {
   readonly query = input('');
   /** Facets in force inside the panel (including projected ones), for the phone badge and the clear button. */
   readonly activeCount = input(0);
+  /** Shows the "More filters" toggle for the `[filterMore]` slot. */
+  readonly hasMore = input(false);
+  /** Facets in force inside `[filterMore]`; above zero, the row starts open and the toggle counts them. */
+  readonly moreCount = input(0);
 
   /** The search text changed (also emits `''` from the clear-search button). */
   readonly queryChange = output<string>();
@@ -212,7 +248,19 @@ export class FilterBar {
   readonly clear = output<void>();
 
   protected readonly open = signal(false);
+  /** The officer's own choice for the advanced row; `null` follows `moreCount`. */
+  protected readonly moreOpen = signal<boolean | null>(null);
+  protected readonly moreShown = computed(() => this.moreOpen() ?? this.moreCount() > 0);
   protected readonly panelId = `filter-bar-${++nextFilterBarId}`;
+  protected readonly moreId = `${this.panelId}-more`;
+  protected readonly moreLabel = computed(() => {
+    if (this.moreShown()) {
+      return this.t('ui.filters.less');
+    }
+    return this.moreCount() > 0
+      ? this.t('ui.filters.moreCount', { count: this.moreCount() })
+      : this.t('ui.filters.more');
+  });
   protected readonly toggleLabel = computed(() =>
     this.activeCount() > 0
       ? this.t('ui.filters.buttonCount', { count: this.activeCount() })

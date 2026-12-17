@@ -1558,7 +1558,7 @@ export interface paths {
         };
         /**
          * List battles the calling user participated in (linked Albion character)
-         * @description Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's battles, fetches each battle's detail (cached 24h), and keeps only those whose players list contains the linked Albion player id. Results are sorted newest-first and paginated locally.
+         * @description Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's battles, fetches each battle's detail (cached 24h), and keeps only those whose players list contains the linked Albion player id. Results are sorted newest-first and paginated locally. `from`/`to` (RFC 3339) bound the battle start, and `min_players`/`max_players`, `min_kills`/`max_kills`, `min_fame`/`max_fame` bound the battle-wide totals.
          */
         get: operations["list_my_battles"];
         put?: never;
@@ -3328,14 +3328,7 @@ export interface paths {
         };
         /**
          * List persisted fights
-         * @description The tie-breaker on `id` makes pages deterministic when several fights share
-         *     the same start timestamp.
-         *
-         *     `outcome` is the stored `fights.outcome` (the same value the event page reports);
-         *     `total_players`, `total_kills` and `total_fame` are battle-wide figures (both sides) summed
-         *     from the segments' snapshots. Sorting by start time or id paginates in SQL and reads only
-         *     the requested page; sorting by a derived value or filtering on `min_players` has to read every
-         *     matching fight's aggregates (scalar snapshot columns only) before paginating.
+         * @description Filters combine (all must hold): `search` (fight id or event title), `event_id`, `has_event`, `needs_review`, `outcome`, the start-time window `from`/`to` (RFC 3339), `participant` (part of a player's name, either side) or `participant_user_id` (a member, through their linked Albion character), `guild` (part of a guild or alliance name, either side), and the battle-wide ranges `min_players`/`max_players`, `min_kills`/`max_kills`, `min_fame`/`max_fame`. A malformed date, an unknown outcome or an unknown sort returns 400.
          */
         get: operations["list_fights"];
         put?: never;
@@ -3687,7 +3680,7 @@ export interface paths {
         };
         /**
          * Our fights for a period, analysed
-         * @description Every fight of the period, newest first (capped at 500, `total` counts all), each with its row figures plus first blood (side of the first stored kill), healers and tanks we lost, enemy healers we killed, distinct enemy guilds and duration. Also the win factors (turnout and item power gap in wins versus defeats) and the kills of every fight pooled by minute since its start. Estimated silver lost needs `intel.report.view`.
+         * @description Every fight of the period, newest first (capped at 500, `total` counts all), each with its row figures plus first blood (side of the first stored kill), healers and tanks we lost, enemy healers we killed, distinct enemy guilds and duration. Also the win factors (turnout and item power gap in wins versus defeats) and the kills of every fight pooled by minute since its start. Each fight lists the enemy guild and alliance names it involved. `participant` (a member's user id) keeps only the fights that member took part in, before the cap; another member's fights need `intel.report.view`. Estimated silver lost needs `intel.report.view`.
          */
         get: operations["fights"];
         put?: never;
@@ -6411,7 +6404,7 @@ export interface paths {
         };
         /**
          * List/search guild members — the guild member directory
-         * @description Open to any authenticated user (not just admins): this is the endpoint the split request form uses to populate its participant picker, and the only way to resolve a username to the internal `user_id` needed by `POST /splits` or `POST /splits/{id}/participants`. Supports filtering by `username`/display name (case-insensitive substring; linked Albion character names are included), or exact `role`, plus standard `page`/`limit` pagination (default `limit=10`). Page through results rather than requesting an oversized `limit`. Sort with `sort=username|role` and `order=asc|desc`; unknown `sort` values return 400. `email` is omitted from each item except the caller's own and for callers holding `users.create` or `roles.manage`; there is no email filter.
+         * @description Open to any authenticated user (not just admins): this is the endpoint the split request form uses to populate its participant picker, and the only way to resolve a username to the internal `user_id` needed by `POST /splits` or `POST /splits/{id}/participants`. Supports filtering by `username`/display name (case-insensitive substring; linked Albion character names are included), exact `role` or any of the comma-separated `roles`, and guild membership `status=in_guild|left|all` (each row carries `active`, and `left_at` / `left_reason` once the member left), plus standard `page`/`limit` pagination (default `limit=10`). Page through results rather than requesting an oversized `limit`. `trial=true|false` keeps only members on an active trial (or everyone else) and rows carry `trial_started_at` / `trial_ends_at`, for callers holding `applications.manage` or `roles.manage` (ignored otherwise). `stats=true` adds each member's `activity` over `period=7d|30d|90d|all` (default `30d`) or `from`/`to` (RFC 3339): event attendance, fights attended and fight attendance rate (against fights with a computed rollup, as on the Intel roster), kills, deaths, K/D, kill fame, average item power and last fight; it needs `intel.report.view`. Sort with `sort=username|role|left_at|trial_ends_at` or, with `intel.report.view`, by a stat (`fights`, `fight_attendance`, `event_attendance`, `kills`, `deaths`, `kd`, `kill_fame`, `avg_ip`, `last_fight`), and `order=asc|desc`; derived sorts are computed in memory and members without a figure sort last. Unknown `sort`, `status` or `period` values return 400. `email` is omitted from each item except the caller's own and for callers holding `users.create` or `roles.manage`; there is no email filter.
          */
         get: operations["list_users"];
         put?: never;
@@ -6499,7 +6492,7 @@ export interface paths {
         };
         /**
          * Get one guild member by internal id
-         * @description Returns the same `UserProfile` shape as `GET /api/users`. Open to any authenticated user so member detail pages can load without a full roster dump. `email` is included only for the caller's own profile and for callers holding `users.create` or `roles.manage`.
+         * @description Returns the same `UserProfile` shape as `GET /api/users`. Open to any authenticated user so member detail pages can load without a full roster dump. `email` is included only for the caller's own profile and for callers holding `users.create` or `roles.manage`. `trial_started_at` / `trial_ends_at` are present while the member is on an active trial, for callers holding `applications.manage` or `roles.manage`.
          */
         get: operations["get_user"];
         put?: never;
@@ -16643,6 +16636,13 @@ export interface components {
              * @description From the start to the stored end (or the last kill), in minutes; `None` when unknown.
              */
             duration_minutes?: number | null;
+            /** @description Distinct enemy alliance names, sorted. */
+            enemy_alliances: string[];
+            /**
+             * @description Their names, sorted, so a client can filter on any guild we faced (not just the main
+             *     opponent).
+             */
+            enemy_guild_names: string[];
             /**
              * Format: int64
              * @description Distinct enemy guilds in the fight.
@@ -18449,6 +18449,65 @@ export interface components {
              * @description Fights won.
              */
             wins: number;
+        };
+        /**
+         * @description One member's attendance and combat record over the requested period.
+         *
+         *     Rates are `None` when their denominator is empty, so "no events in the period" never reads
+         *     as "0% attendance".
+         */
+        MemberActivity: {
+            /**
+             * Format: double
+             * @description Mean item power across the member's observed battle lines.
+             */
+            avg_item_power?: number | null;
+            /** Format: int64 */
+            deaths: number;
+            /**
+             * Format: double
+             * @description `events_attended / events_total` as a percentage `0..=100`.
+             */
+            event_attendance_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Of those, the events the member signed up for.
+             */
+            events_attended: number;
+            /**
+             * Format: int64
+             * @description Events scheduled in the period, cancelled ones excluded.
+             */
+            events_total: number;
+            /**
+             * Format: double
+             * @description `fights / fights_total` as a percentage `0..=100`.
+             */
+            fight_attendance_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Fights the member took part in.
+             */
+            fights: number;
+            /**
+             * Format: int64
+             * @description Fights in the period with a computed rollup: the attendance base, as on the Intel roster.
+             */
+            fights_total: number;
+            /**
+             * Format: double
+             * @description Kill/death ratio; equals `kills` without deaths. `None` without fights.
+             */
+            kd_ratio?: number | null;
+            /**
+             * Format: int64
+             * @description Fame earned from kills.
+             */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description Start of the member's latest fight in the period, RFC 3339. */
+            last_fight_at?: string | null;
         };
         /** @description Who killed a member in the period, and with what. */
         MemberDeaths: {
@@ -23849,15 +23908,37 @@ export interface components {
         };
         /** @description Filters that can be applied when listing users. */
         UserFilters: {
+            /** @description Custom stats window start, RFC 3339. */
+            from?: string | null;
             /** @description Sort direction: `asc` or `desc`. Defaults to `desc` when `sort` is set. */
             order?: string | null;
+            /** @description Stats period: `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+            period?: string | null;
             /**
              * @description Filter users by their exact resolved role name.
              * @example Officer
              */
             role?: string | null;
-            /** @description Sort column. Allowed: `username`, `role`. Omitted uses insertion/`id` order. */
+            /**
+             * @description Comma-separated resolved role names; a member matches any of them (and `role`, when both
+             *     are given).
+             * @example Officer,Member
+             */
+            roles?: string | null;
+            /**
+             * @description Sort column. Allowed: `username`, `role`, `left_at`, `trial_ends_at`, and with stats
+             *     `fights`, `fight_attendance`, `event_attendance`, `kills`, `deaths`, `kd`, `kill_fame`,
+             *     `avg_ip`, `last_fight`. Omitted uses insertion/`id` order. Members without a figure
+             *     sort last in either direction.
+             */
             sort?: string | null;
+            /**
+             * @description Guild membership: `in_guild` (still in the Discord server), `left`, or `all` (default).
+             * @example in_guild
+             */
+            status?: string | null;
+            /** @description Custom stats window end, RFC 3339. Defaults to now. */
+            to?: string | null;
             /**
              * @description Filter users whose username contains the given string (case-insensitive).
              * @example rust
@@ -23957,6 +24038,12 @@ export interface components {
         /** @description The profile of a user containing identification and authorization details. */
         UserProfile: {
             /**
+             * @description `true` while the member is in this server's Discord; `false` once they left (or were
+             *     never seen there). Former members keep their history.
+             */
+            active: boolean;
+            activity?: null | components["schemas"]["MemberActivity"];
+            /**
              * @description `true` when an officer blocked this member from the manager. Always `false` for viewers
              *     without `roles.manage`, who are not told who is blocked.
              */
@@ -23983,11 +24070,25 @@ export interface components {
              * @example 42
              */
             id: number;
+            /** @description When the member left, RFC 3339. Present only while `active` is `false`. */
+            left_at?: string | null;
+            /**
+             * @description Why the member is out: `left`, `absent_on_check`, `reconcile` or `not_joined`. Present
+             *     only while `active` is `false`.
+             */
+            left_reason?: string | null;
             /**
              * @description The authorization role of the user (e.g. Admin, User).
              * @example Admin
              */
             role: string;
+            /** @description When that trial is due, RFC 3339. Same visibility as `trial_started_at`. */
+            trial_ends_at?: string | null;
+            /**
+             * @description Start of the member's active trial, RFC 3339. Present only for viewers holding
+             *     `applications.manage` or `roles.manage`, and only while a trial is active.
+             */
+            trial_started_at?: string | null;
             /**
              * @description The screen name or username of the user.
              * @example rust_developer
@@ -28302,6 +28403,22 @@ export interface operations {
                 order: string | null;
                 /** @description Derived outcome filter: `victory`, `defeat`, or `contested`. */
                 outcome: string | null;
+                /** @description Earliest battle start, RFC 3339 (inclusive). */
+                from: string | null;
+                /** @description Latest battle start, RFC 3339 (inclusive). */
+                to: string | null;
+                /** @description Minimum total players. */
+                min_players: number | null;
+                /** @description Maximum total players. */
+                max_players: number | null;
+                /** @description Minimum total kills. */
+                min_kills: number | null;
+                /** @description Maximum total kills. */
+                max_kills: number | null;
+                /** @description Minimum total fame. */
+                min_fame: number | null;
+                /** @description Maximum total fame. */
+                max_fame: number | null;
             };
             cookie?: never;
         };
@@ -28316,7 +28433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponsePaginatedBattles"];
                 };
             };
-            /** @description Caller has not linked an Albion character */
+            /** @description Caller has not linked an Albion character, or a malformed date */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -33792,10 +33909,35 @@ export interface operations {
                 search: string | null;
                 /** @description Restrict results to fights linked to this Event. */
                 event_id: number | null;
+                /** @description `true` keeps only fights linked to an event, `false` only fights with none. */
+                has_event: boolean | null;
                 /** @description Restrict results to fights awaiting grouping review. */
                 needs_review: boolean | null;
+                /** @description Earliest fight start, RFC 3339 (inclusive). */
+                from: string | null;
+                /** @description Latest fight start, RFC 3339 (inclusive). */
+                to: string | null;
                 /** @description Minimum largest-segment player count across hydrated segments. */
                 min_players: number | null;
+                /** @description Maximum largest-segment player count across hydrated segments. */
+                max_players: number | null;
+                /** @description Minimum kills summed across hydrated segments (both sides). */
+                min_kills: number | null;
+                /** @description Maximum kills summed across hydrated segments (both sides). */
+                max_kills: number | null;
+                /** @description Minimum fame summed across hydrated segments (both sides). */
+                min_fame: number | null;
+                /** @description Maximum fame summed across hydrated segments (both sides). */
+                max_fame: number | null;
+                /** @description Case-insensitive part of the name of a player (either side) who took part. */
+                participant: string | null;
+                /**
+                 * @description Internal id of a member who took part, matched through their linked Albion character.
+                 *     A member without a linked character matches no fight.
+                 */
+                participant_user_id: number | null;
+                /** @description Case-insensitive part of the name of a guild or alliance (either side) in the fight. */
+                guild: string | null;
                 /** @description Restrict results to an aggregated outcome: `victory`, `defeat`, `draw`, or `unknown`. */
                 outcome: string | null;
                 /**
@@ -33817,6 +33959,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PaginatedFightList"];
+                };
+            };
+            /** @description Malformed date, unknown outcome or unknown sort */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -34781,6 +34932,8 @@ export interface operations {
                 from: string | null;
                 /** @description Custom window end, RFC 3339. Defaults to now. */
                 to: string | null;
+                /** @description Keep only the fights this member (app user id) took part in. */
+                participant: number | null;
             };
             cookie?: never;
         };
@@ -34804,7 +34957,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - lacks intel.view */
+            /** @description Forbidden - lacks intel.view, or another member's fights without intel.report.view */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41454,6 +41607,17 @@ export interface operations {
                  *     callers without `roles.manage`. Declared inline for the same reason as `page`/`limit`.
                  */
                 blocked: boolean | null;
+                /**
+                 * @description `true` lists only members on an active trial, `false` everyone else. Ignored for callers
+                 *     holding neither `applications.manage` nor `roles.manage`.
+                 */
+                trial: boolean | null;
+                /**
+                 * @description `true` adds each member's `activity` (event and fight attendance, kills, deaths, K/D,
+                 *     kill fame, average item power, last fight) over `period` / `from` / `to`. Needs
+                 *     `intel.report.view`.
+                 */
+                stats: boolean | null;
                 /** @description The filter query parameters. */
                 filters: components["schemas"]["UserFilters"];
             };
@@ -41470,8 +41634,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_PaginatedUserProfile"];
                 };
             };
+            /** @description Unknown sort, status or period, or a malformed date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unauthorized - no active session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Stats requested without intel.report.view */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

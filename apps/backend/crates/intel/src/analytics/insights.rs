@@ -112,6 +112,11 @@ pub struct FightInsight {
     pub healers_killed: i64,
     /// Distinct enemy guilds in the fight.
     pub enemy_guilds: i64,
+    /// Their names, sorted, so a client can filter on any guild we faced (not just the main
+    /// opponent).
+    pub enemy_guild_names: Vec<String>,
+    /// Distinct enemy alliance names, sorted.
+    pub enemy_alliances: Vec<String>,
     /// From the start to the stored end (or the last kill), in minutes; `None` when unknown.
     pub duration_minutes: Option<f64>,
 }
@@ -426,7 +431,16 @@ struct Evidence {
     players: HashMap<(i64, String), PlayerLine>,
     /// Fight -> distinct enemy guild names.
     enemy_guilds: HashMap<i64, HashSet<String>>,
+    /// Fight -> distinct enemy alliance names.
+    enemy_alliances: HashMap<i64, HashSet<String>>,
     kills: Vec<battle_kill::Model>,
+}
+
+/// A set's members, sorted.
+fn sorted(set: Option<&HashSet<String>>) -> Vec<String> {
+    let mut names: Vec<String> = set.into_iter().flatten().cloned().collect();
+    names.sort_unstable();
+    names
 }
 
 fn known_role(role: Option<&str>) -> Option<String> {
@@ -436,7 +450,8 @@ fn known_role(role: Option<&str>) -> Option<String> {
 }
 
 fn weapon_of(item: Option<&str>) -> Option<String> {
-    item.map(normalize_item_id).filter(|weapon| !weapon.is_empty())
+    item.map(normalize_item_id)
+        .filter(|weapon| !weapon.is_empty())
 }
 
 fn non_empty(value: Option<&str>) -> Option<String> {
@@ -472,15 +487,21 @@ impl Evidence {
                         .entry(row.battle_id)
                         .or_default()
                         .insert(row.player_key.clone());
-                } else if let (Some(fight_id), Some(guild)) = (
-                    evidence.fight_of_battle.get(&row.battle_id),
-                    non_empty(Some(row.guild_name.as_str())),
-                ) {
-                    evidence
-                        .enemy_guilds
-                        .entry(*fight_id)
-                        .or_default()
-                        .insert(guild);
+                } else if let Some(fight_id) = evidence.fight_of_battle.get(&row.battle_id) {
+                    if let Some(guild) = non_empty(Some(row.guild_name.as_str())) {
+                        evidence
+                            .enemy_guilds
+                            .entry(*fight_id)
+                            .or_default()
+                            .insert(guild);
+                    }
+                    if let Some(alliance) = non_empty(row.alliance_name.as_deref()) {
+                        evidence
+                            .enemy_alliances
+                            .entry(*fight_id)
+                            .or_default()
+                            .insert(alliance);
+                    }
                 }
                 evidence.players.insert(
                     (row.battle_id, row.player_key),
@@ -635,17 +656,34 @@ pub fn kill_minutes(kills: impl IntoIterator<Item = (i64, KillSide)>) -> Vec<Kil
 }
 
 /// Every fight of the period with its kill details, the win factors and the kill timing.
+///
+/// `participant` keeps only the fights that member took part in (through their linked Albion
+/// character), before the list is capped, so every figure describes that subset.
 pub async fn build_fights(
     db: &DatabaseConnection,
     window: &Window,
     financials: bool,
+    participant: Option<i64>,
 ) -> Result<IntelFights, AppError> {
-    let facts = load_facts(db, window, true).await?;
+    let mut facts = load_facts(db, window, true).await?;
+    if let Some(user_id) = participant {
+        let people = People::load(db).await?;
+        let identity = Identity::new(&people.users, &people.links);
+        let appearances = collect_appearances(db, &facts, &identity).await?;
+        let attended: HashSet<i64> = appearances
+            .by_user
+            .get(&user_id)
+            .map(|fights| fights.keys().copied().collect())
+            .unwrap_or_default();
+        facts.retain(|fact| attended.contains(&fact.id));
+    }
     let names = comp_names(db, &facts).await?;
     let evidence = Evidence::load(db, &facts).await?;
     let ended = load_ended_at(db, &facts).await?;
-    let started: HashMap<i64, DateTimeWithTimeZone> =
-        facts.iter().map(|fact| (fact.id, fact.started_at)).collect();
+    let started: HashMap<i64, DateTimeWithTimeZone> = facts
+        .iter()
+        .map(|fact| (fact.id, fact.started_at))
+        .collect();
 
     let mut per_fight: HashMap<i64, FightKills> = HashMap::new();
     let mut timing: Vec<(i64, KillSide)> = Vec::new();
@@ -701,6 +739,8 @@ pub async fn build_fights(
                     .enemy_guilds
                     .get(&fact.id)
                     .map_or(0, |guilds| count_of(guilds.len())),
+                enemy_guild_names: sorted(evidence.enemy_guilds.get(&fact.id)),
+                enemy_alliances: sorted(evidence.enemy_alliances.get(&fact.id)),
                 duration_minutes: end.map(|end| minutes_between(fact.started_at, end)),
             }
         })
@@ -805,7 +845,10 @@ pub async fn build_mass(
     let mut members_by_fight: HashMap<i64, Vec<i64>> = HashMap::new();
     for (user_id, fights) in &appearances.by_user {
         for fight_id in fights.keys() {
-            members_by_fight.entry(*fight_id).or_default().push(*user_id);
+            members_by_fight
+                .entry(*fight_id)
+                .or_default()
+                .push(*user_id);
         }
     }
 
@@ -1028,7 +1071,10 @@ struct AllianceAcc {
 
 /// Our record against every enemy guild and alliance met over the period.
 #[allow(clippy::too_many_lines)]
-pub async fn build_rivals(db: &DatabaseConnection, window: &Window) -> Result<IntelRivals, AppError> {
+pub async fn build_rivals(
+    db: &DatabaseConnection,
+    window: &Window,
+) -> Result<IntelRivals, AppError> {
     let facts = load_facts(db, window, true).await?;
     let evidence = Evidence::load(db, &facts).await?;
     let battle_ids: Vec<i64> = evidence.fight_of_battle.keys().copied().collect();
@@ -1082,7 +1128,10 @@ pub async fn build_rivals(db: &DatabaseConnection, window: &Window) -> Result<In
             acc.players_sum += line.players;
             acc.ip_sum += line.ip_sum;
             acc.ip_weight += line.ip_weight;
-            acc.last_met = Some(acc.last_met.map_or(fact.started_at, |at| at.max(fact.started_at)));
+            acc.last_met = Some(
+                acc.last_met
+                    .map_or(fact.started_at, |at| at.max(fact.started_at)),
+            );
             if line.alliance.is_some() {
                 acc.alliance.clone_from(&line.alliance);
             }
@@ -1673,7 +1722,14 @@ mod tests {
         assert_eq!(rows.len(), 31);
         assert_eq!((rows[0].our_kills, rows[0].our_deaths), (1, 1));
         assert_eq!(rows[30].our_kills, 1);
-        assert_eq!(rows[2], KillMinute { minute: 2, our_kills: 0, our_deaths: 0 });
+        assert_eq!(
+            rows[2],
+            KillMinute {
+                minute: 2,
+                our_kills: 0,
+                our_deaths: 0
+            }
+        );
     }
 
     #[test]

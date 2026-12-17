@@ -10,7 +10,7 @@ This directory contains the battles module: the guild-scoped battle list, battle
 |---|---|---|
 | `GET /api/battles` | `fights.view` | Lists configured-guild battles from the cached upstream catalog (20 pages, filtered, sorted and paged locally). |
 | `GET /api/battles/{battle_id}` | `fights.view` | Battle detail, estimated losses and the linked event. Served from the stored snapshot when it is final; fetched and stored otherwise. |
-| `GET /api/battles/me` | `fights.view` | The caller's battles, from the stored battles only, each with the caller's own line in `personal`. |
+| `GET /api/battles/me` | `fights.view` | The caller's battles, from the stored battles only, each with the caller's own line in `personal`. Besides search, outcome and sort it takes `from`/`to` (RFC 3339 start bounds) and `min_`/`max_` `players`, `kills` and `fame` (`BattleRangeFilters`), all inclusive. |
 | `GET /api/battles/refresh` | `fights.view` | Refresh state: run in progress (phase and counters), last run, cooldowns left. |
 | `POST /api/battles/refresh` | `fights.edit` | Wakes the tenant's battle-sync worker for a normal cycle. |
 | `POST /api/battles/refresh?force=true` | `admin.settings.manage` | Forced cycle: whole catalog, partial snapshots refetched, missing fights seeded, every stored battle re-derived. |

@@ -9,7 +9,13 @@ import { AuthService } from '../../core/services/auth.service';
 import { IntelService } from '../../core/services/intel.service';
 import { TranslateService } from '../../core/services/translate.service';
 import { IntelPeriodState } from './intel-period';
-import { IntelPlayersPage, lifetimeValue, mainFocus } from './intel-players';
+import {
+  IntelPlayersPage,
+  lifetimeValue,
+  mainFocus,
+  NO_MAIN_ROLE,
+  type RosterFilters,
+} from './intel-players';
 
 function member(over: Partial<IntelRosterMember>): IntelRosterMember {
   return {
@@ -143,6 +149,36 @@ describe('IntelPlayersPage', () => {
     expect(text).not.toContain('You can see your own record here.');
     const links = Array.from(fixture.nativeElement.querySelectorAll('a')) as HTMLAnchorElement[];
     expect(links.some((link) => link.getAttribute('href')?.startsWith('/intel/players/2'))).toBe(true);
+  });
+
+  it('narrows the roster by rank, main role, minimum fights and guild membership', async () => {
+    rosterCall.mockReturnValue(
+      of(
+        roster({
+          members: [
+            member({}),
+            member({ user_id: 2, username: 'bob', role: 'Officer', main_role: 'healer', fights: 2 }),
+            member({ user_id: 3, username: 'cara', main_role: null, fights: 5, active: false }),
+          ],
+        }),
+      ),
+    );
+    await mount();
+    await settle(fixture);
+    const page = fixture.componentInstance as unknown as {
+      setFilter: (change: Partial<RosterFilters>) => void;
+      rows: () => { username: string }[];
+    };
+    const names = () => page.rows().map((row) => row.username);
+    expect(fixture.nativeElement.querySelector('#intel-pl-min-fights')).not.toBeNull();
+    expect(names()).toEqual(['alice', 'cara', 'bob']);
+
+    page.setFilter({ rank: 'Officer' });
+    expect(names()).toEqual(['bob']);
+    page.setFilter({ rank: '', mainRole: NO_MAIN_ROLE });
+    expect(names()).toEqual(['cara']);
+    page.setFilter({ mainRole: '', minFights: '3', activeOnly: true });
+    expect(names()).toEqual(['alice']);
   });
 
   it('shows a dash, not 0%, for a member with no fights', async () => {

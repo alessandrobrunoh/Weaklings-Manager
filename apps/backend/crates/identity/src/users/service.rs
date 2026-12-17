@@ -3,7 +3,9 @@
 //! Provides structures and logic to fetch and manage user data from the database.
 
 use backend_core::errors::AppError;
-use backend_core::pagination::{PaginatedData, PaginationParams, SortOrder, resolve_sort_key};
+use backend_core::pagination::{
+    PaginatedData, PaginationParams, SortOrder, paginate_vec, resolve_sort_key,
+};
 use sea_orm::Condition;
 use sea_orm::sea_query::{Expr, Func};
 use sea_orm::{
@@ -14,15 +16,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use utoipa::ToSchema;
 
+use super::activity::{ActivityPeriod, MemberActivity, load_activity};
 use crate::albion::service::AlbionLinkService;
 use backend_entities::battles::{BattleLossEstimate, Entity as GuildBattleSnapshotEntity};
 use backend_entities::comps::build::Entity as BuildEntity;
 use backend_entities::events::event_participation::{
     Column as EventParticipationColumn, Entity as EventParticipationEntity,
 };
+use backend_entities::trials;
 
 /// The profile of a user containing identification and authorization details.
-#[derive(Debug, Serialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Clone, Default, ToSchema)]
 pub struct UserProfile {
     /// The unique identifier of the user.
     #[schema(example = 42)]
@@ -52,6 +56,27 @@ pub struct UserProfile {
     /// The officer's optional note. Same visibility as `blocked_at`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked_reason: Option<String>,
+    /// `true` while the member is in this server's Discord; `false` once they left (or were
+    /// never seen there). Former members keep their history.
+    pub active: bool,
+    /// When the member left, RFC 3339. Present only while `active` is `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_at: Option<String>,
+    /// Why the member is out: `left`, `absent_on_check`, `reconcile` or `not_joined`. Present
+    /// only while `active` is `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_reason: Option<String>,
+    /// Start of the member's active trial, RFC 3339. Present only for viewers holding
+    /// `applications.manage` or `roles.manage`, and only while a trial is active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trial_started_at: Option<String>,
+    /// When that trial is due, RFC 3339. Same visibility as `trial_started_at`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trial_ends_at: Option<String>,
+    /// Attendance and combat over the requested period. Present only on
+    /// `GET /api/users?stats=true` (or a stats sort), for viewers holding `intel.report.view`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<MemberActivity>,
 }
 
 /// The aggregated metrics for a user's profile.
@@ -122,6 +147,7 @@ impl UserProfile {
         blocked_by: Option<String>,
     ) -> Self {
         let blocked = model.blocked_at.is_some();
+        let left = !model.active;
         Self {
             id: model.id as u64,
             username,
@@ -131,6 +157,12 @@ impl UserProfile {
             blocked_at: model.blocked_at.map(|at| at.to_rfc3339()),
             blocked_by: blocked_by.filter(|_| blocked),
             blocked_reason: model.blocked_reason.filter(|_| blocked),
+            active: model.active,
+            left_at: model.left_at.filter(|_| left).map(|at| at.to_rfc3339()),
+            left_reason: model.left_reason.filter(|_| left),
+            trial_started_at: None,
+            trial_ends_at: None,
+            activity: None,
         }
     }
 
@@ -141,6 +173,22 @@ impl UserProfile {
         self.blocked_at = None;
         self.blocked_by = None;
         self.blocked_reason = None;
+        self
+    }
+
+    /// Hides the trial dates from a viewer who manages neither applications nor roles.
+    #[must_use]
+    pub fn without_trial_details(mut self) -> Self {
+        self.trial_started_at = None;
+        self.trial_ends_at = None;
+        self
+    }
+
+    fn with_trial(mut self, trial: Option<&trials::Model>) -> Self {
+        if let Some(trial) = trial {
+            self.trial_started_at = Some(trial.started_at.to_rfc3339());
+            self.trial_ends_at = Some(trial.ends_at.to_rfc3339());
+        }
         self
     }
 
@@ -164,15 +212,210 @@ pub struct UserFilters {
     /// Filter users by their exact resolved role name.
     #[schema(example = "Officer")]
     pub role: Option<String>,
-    /// Sort column. Allowed: `username`, `role`. Omitted uses insertion/`id` order.
+    /// Comma-separated resolved role names; a member matches any of them (and `role`, when both
+    /// are given).
+    #[schema(example = "Officer,Member")]
+    pub roles: Option<String>,
+    /// Guild membership: `in_guild` (still in the Discord server), `left`, or `all` (default).
+    #[schema(example = "in_guild")]
+    pub status: Option<String>,
+    /// Sort column. Allowed: `username`, `role`, `left_at`, `trial_ends_at`, and with stats
+    /// `fights`, `fight_attendance`, `event_attendance`, `kills`, `deaths`, `kd`, `kill_fame`,
+    /// `avg_ip`, `last_fight`. Omitted uses insertion/`id` order. Members without a figure
+    /// sort last in either direction.
     pub sort: Option<String>,
     /// Sort direction: `asc` or `desc`. Defaults to `desc` when `sort` is set.
     pub order: Option<String>,
+    /// Stats period: `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.
+    pub period: Option<String>,
+    /// Custom stats window start, RFC 3339.
+    pub from: Option<String>,
+    /// Custom stats window end, RFC 3339. Defaults to now.
+    pub to: Option<String>,
     /// `true` keeps only blocked members, `false` only members who are not blocked. Set from the
     /// `blocked` query parameter by the router (never deserialized here, because a non-string
     /// field cannot go through the flattened query struct).
     #[serde(skip)]
     pub blocked: Option<bool>,
+    /// `true` keeps only members on an active trial, `false` everyone else. Set by the router
+    /// from the `trial` query parameter, for the same reason as `blocked`.
+    #[serde(skip)]
+    pub trial: Option<bool>,
+    /// Attach [`MemberActivity`] to every listed member. Set by the router from `stats`.
+    #[serde(skip)]
+    pub stats: bool,
+    /// Attach the active trial's dates. Set by the router for viewers who may see them.
+    #[serde(skip)]
+    pub trial_details: bool,
+}
+
+/// What the members list can be ordered by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UserSort {
+    Id,
+    Username,
+    Role,
+    LeftAt,
+    TrialEndsAt,
+    Fights,
+    FightAttendance,
+    EventAttendance,
+    Kills,
+    Deaths,
+    KillDeath,
+    KillFame,
+    AvgItemPower,
+    LastFight,
+}
+
+const USER_SORTS: &[(&str, UserSort)] = &[
+    ("username", UserSort::Username),
+    ("role", UserSort::Role),
+    ("left_at", UserSort::LeftAt),
+    ("trial_ends_at", UserSort::TrialEndsAt),
+    ("fights", UserSort::Fights),
+    ("fight_attendance", UserSort::FightAttendance),
+    ("event_attendance", UserSort::EventAttendance),
+    ("kills", UserSort::Kills),
+    ("deaths", UserSort::Deaths),
+    ("kd", UserSort::KillDeath),
+    ("kill_fame", UserSort::KillFame),
+    ("avg_ip", UserSort::AvgItemPower),
+    ("last_fight", UserSort::LastFight),
+];
+
+impl UserSort {
+    /// Whether the key orders by a [`MemberActivity`] figure.
+    const fn needs_activity(self) -> bool {
+        matches!(
+            self,
+            Self::Fights
+                | Self::FightAttendance
+                | Self::EventAttendance
+                | Self::Kills
+                | Self::Deaths
+                | Self::KillDeath
+                | Self::KillFame
+                | Self::AvgItemPower
+                | Self::LastFight
+        )
+    }
+
+    /// The sortable value of a listed member; `None` sorts last.
+    fn key(self, profile: &UserProfile) -> Option<SortValue> {
+        let activity = profile.activity.as_ref();
+        #[allow(clippy::cast_precision_loss)]
+        let int = |value: i64| Some(SortValue::Number(value as f64));
+        match self {
+            Self::Id | Self::Username | Self::Role => None,
+            Self::LeftAt => profile.left_at.clone().map(SortValue::Text),
+            Self::TrialEndsAt => profile.trial_ends_at.clone().map(SortValue::Text),
+            Self::Fights => activity.and_then(|a| int(a.fights)),
+            Self::FightAttendance => activity
+                .and_then(|a| a.fight_attendance_rate)
+                .map(SortValue::Number),
+            Self::EventAttendance => activity
+                .and_then(|a| a.event_attendance_rate)
+                .map(SortValue::Number),
+            Self::Kills => activity.and_then(|a| int(a.kills)),
+            Self::Deaths => activity.and_then(|a| int(a.deaths)),
+            Self::KillDeath => activity.and_then(|a| a.kd_ratio).map(SortValue::Number),
+            Self::KillFame => activity.and_then(|a| int(a.kill_fame)),
+            Self::AvgItemPower => activity
+                .and_then(|a| a.avg_item_power)
+                .map(SortValue::Number),
+            Self::LastFight => activity
+                .and_then(|a| a.last_fight_at.clone())
+                .map(SortValue::Text),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+enum SortValue {
+    Number(f64),
+    Text(String),
+}
+
+/// Whether `sort` names a [`MemberActivity`] figure, so the caller needs the stats permission.
+/// Unknown keys are `false`: listing reports them as a validation error.
+#[must_use]
+pub fn sort_needs_activity(sort: Option<&str>) -> bool {
+    resolve_sort_key(sort, USER_SORTS, UserSort::Id).is_ok_and(UserSort::needs_activity)
+}
+
+/// Whether `sort` names the trial end date, so the caller needs to see trials.
+#[must_use]
+pub fn sort_needs_trials(sort: Option<&str>) -> bool {
+    resolve_sort_key(sort, USER_SORTS, UserSort::Id).is_ok_and(|key| key == UserSort::TrialEndsAt)
+}
+
+fn split_list(raw: Option<&str>) -> Vec<String> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Status of a trial still running.
+const TRIAL_ACTIVE: &str = "active";
+
+/// Active trials, keyed by local user id and by Discord id (a trial may predate the account).
+struct ActiveTrials {
+    by_user: HashMap<i64, trials::Model>,
+    by_discord: HashMap<String, trials::Model>,
+}
+
+impl ActiveTrials {
+    async fn load(db: &DatabaseConnection) -> Result<Self, AppError> {
+        let rows = trials::Entity::find()
+            .filter(trials::Column::Status.eq(TRIAL_ACTIVE))
+            .all(db)
+            .await?;
+        let mut by_user = HashMap::new();
+        let mut by_discord = HashMap::new();
+        for row in rows {
+            if let Some(user_id) = row.user_id {
+                by_user.insert(user_id, row.clone());
+            }
+            by_discord.insert(row.discord_id.clone(), row);
+        }
+        Ok(Self {
+            by_user,
+            by_discord,
+        })
+    }
+
+    fn of(&self, model: &backend_entities::users::Model) -> Option<&trials::Model> {
+        self.by_user.get(&model.id).or_else(|| {
+            model
+                .discord_id
+                .as_deref()
+                .and_then(|discord| self.by_discord.get(discord))
+        })
+    }
+
+    /// Keeps members on an active trial (`on_trial`) or everyone else.
+    fn condition(&self, on_trial: bool) -> Condition {
+        use backend_entities::users::Column as UserColumn;
+        let user_ids: Vec<i64> = self.by_user.keys().copied().collect();
+        let discord_ids: Vec<String> = self.by_discord.keys().cloned().collect();
+        if on_trial {
+            Condition::any()
+                .add(UserColumn::Id.is_in(user_ids))
+                .add(UserColumn::DiscordId.is_in(discord_ids))
+        } else {
+            Condition::all()
+                .add(UserColumn::Id.is_not_in(user_ids))
+                .add(
+                    Condition::any()
+                        .add(UserColumn::DiscordId.is_null())
+                        .add(UserColumn::DiscordId.is_not_in(discord_ids)),
+                )
+        }
+    }
 }
 
 /// Request body for `POST /api/users` — provision a Discord member and link an Albion character.
@@ -441,17 +684,11 @@ impl UserService {
             .map(|link| link.albion_player_name))
     }
 
-    /// Lists paginated and filtered users from the database.
-    ///
-    /// # Errors
-    ///
-    /// Returns `AppError::Database` if the query fails.
-    pub async fn list_users(
-        &self,
+    /// The `users` query with the name, role, block and guild-status filters applied.
+    async fn filtered_users(
         db: &DatabaseConnection,
-        pagination: &PaginationParams,
         filters: &UserFilters,
-    ) -> Result<PaginatedData<UserProfile>, AppError> {
+    ) -> Result<sea_orm::Select<backend_entities::users::Entity>, AppError> {
         use backend_entities::users::{Column as UserColumn, Entity as UserEntity};
 
         let mut query = UserEntity::find();
@@ -486,54 +723,183 @@ impl UserService {
             }
             query = query.filter(name_filter);
         }
-        if let Some(ref role) = filters.role {
-            query = query.filter(UserColumn::Role.eq(role.clone()));
+        let mut roles = split_list(filters.roles.as_deref());
+        roles.extend(
+            filters
+                .role
+                .as_deref()
+                .map(str::trim)
+                .filter(|role| !role.is_empty())
+                .map(str::to_owned),
+        );
+        if !roles.is_empty() {
+            query = query.filter(UserColumn::Role.is_in(roles));
         }
         match filters.blocked {
             Some(true) => query = query.filter(UserColumn::BlockedAt.is_not_null()),
             Some(false) => query = query.filter(UserColumn::BlockedAt.is_null()),
             None => {}
         }
-
-        let sort_column = resolve_sort_key(
-            filters.sort.as_deref(),
-            &[
-                ("username", UserColumn::Username),
-                ("role", UserColumn::Role),
-            ],
-            UserColumn::Id,
-        )?;
-        let sort_requested = filters
-            .sort
+        match filters
+            .status
             .as_deref()
             .map(str::trim)
-            .as_ref()
-            .is_some_and(|value| !value.is_empty());
-        let order = if sort_requested {
-            SortOrder::from_query(filters.order.as_deref())
+            .filter(|value| !value.is_empty())
+        {
+            None | Some("all") => {}
+            Some("in_guild") => query = query.filter(UserColumn::Active.eq(true)),
+            Some("left") => query = query.filter(UserColumn::Active.eq(false)),
+            Some(other) => {
+                return Err(AppError::Validation(format!(
+                    "unknown status '{other}'; expected in_guild, left or all"
+                )));
+            }
+        }
+        Ok(query)
+    }
+
+    /// Lists paginated and filtered users from the database.
+    ///
+    /// Sorting by a name, a role or nothing is paginated in SQL; sorting by a derived value (a
+    /// stat, the trial end, the leave date) decorates every matching member and pages in memory.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AppError::Validation` for an unknown sort, status or period, and
+    /// `AppError::Database` if a query fails.
+    pub async fn list_users(
+        &self,
+        db: &DatabaseConnection,
+        pagination: &PaginationParams,
+        filters: &UserFilters,
+    ) -> Result<PaginatedData<UserProfile>, AppError> {
+        use backend_entities::users::Column as UserColumn;
+
+        let mut query = Self::filtered_users(db, filters).await?;
+        let sort = resolve_sort_key(filters.sort.as_deref(), USER_SORTS, UserSort::Id)?;
+        let wants_activity = filters.stats || sort.needs_activity();
+        let period = if wants_activity {
+            Some(ActivityPeriod::resolve(
+                filters.period.as_deref(),
+                filters.from.as_deref(),
+                filters.to.as_deref(),
+            )?)
         } else {
-            SortOrder::Asc
+            None
         };
-        query = match order {
-            SortOrder::Asc => query.order_by_asc(sort_column),
-            SortOrder::Desc => query.order_by_desc(sort_column),
+        let wants_trials =
+            filters.trial_details || filters.trial.is_some() || sort == UserSort::TrialEndsAt;
+        let trials = if wants_trials {
+            Some(ActiveTrials::load(db).await?)
+        } else {
+            None
+        };
+        if let (Some(on_trial), Some(trials)) = (filters.trial, trials.as_ref()) {
+            query = query.filter(trials.condition(on_trial));
+        }
+
+        let order = if sort == UserSort::Id {
+            SortOrder::Asc
+        } else {
+            SortOrder::from_query(filters.order.as_deref())
+        };
+        let sql_column = match sort {
+            UserSort::Username => Some(UserColumn::Username),
+            UserSort::Role => Some(UserColumn::Role),
+            UserSort::Id => Some(UserColumn::Id),
+            _ => None,
         };
 
         let limit = pagination.limit();
         let page = pagination.offset_page();
 
-        let paginator = query.paginate(db, limit);
-        let total_items = paginator.num_items().await?;
-        let total_pages = paginator.num_pages().await?;
-        let models = paginator.fetch_page(page).await?;
+        if let Some(column) = sql_column {
+            query = match order {
+                SortOrder::Asc => query.order_by_asc(column),
+                SortOrder::Desc => query.order_by_desc(column),
+            };
+            // A stable tie-breaker, so equal names or roles never shuffle between pages.
+            if sort != UserSort::Id {
+                query = query.order_by_asc(UserColumn::Id);
+            }
+            let paginator = query.paginate(db, limit);
+            let total_items = paginator.num_items().await?;
+            let total_pages = paginator.num_pages().await?;
+            let models = paginator.fetch_page(page).await?;
+            let items = self
+                .decorate(db, models, period.as_ref(), trials.as_ref())
+                .await?;
+            return Ok(PaginatedData::new(
+                items,
+                total_items,
+                total_pages,
+                page + 1,
+                limit,
+            ));
+        }
 
-        // Blocking officers are resolved with the page's own members in one go.
+        // Derived sort keys (stats, trial or leave dates): every matching member is decorated,
+        // sorted in memory, then cut into the page. Guild-sized lists keep this cheap.
+        let models = query.order_by_asc(UserColumn::Id).all(db).await?;
+        let mut items = self
+            .decorate(db, models, period.as_ref(), trials.as_ref())
+            .await?;
+        items.sort_by(|left, right| {
+            let (a, b) = (sort.key(left), sort.key(right));
+            let ordering = match (a, b) {
+                (Some(a), Some(b)) => {
+                    let ordering = a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal);
+                    match order {
+                        SortOrder::Asc => ordering,
+                        SortOrder::Desc => ordering.reverse(),
+                    }
+                }
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            };
+            ordering.then(left.id.cmp(&right.id))
+        });
+        Ok(paginate_vec(items, pagination))
+    }
+
+    /// [`Self::profiles`] plus each member's activity over `period`, when one is given.
+    async fn decorate(
+        &self,
+        db: &DatabaseConnection,
+        models: Vec<backend_entities::users::Model>,
+        period: Option<&ActivityPeriod>,
+        trials: Option<&ActiveTrials>,
+    ) -> Result<Vec<UserProfile>, AppError> {
+        let activity = match period {
+            Some(period) => Some(load_activity(db, period, &models).await?),
+            None => None,
+        };
+        let mut items = self.profiles(db, models, trials).await?;
+        if let Some(mut activity) = activity {
+            for item in &mut items {
+                item.activity = i64::try_from(item.id)
+                    .ok()
+                    .and_then(|id| activity.remove(&id));
+            }
+        }
+        Ok(items)
+    }
+
+    /// Builds the listed profiles: display names resolved in one go (blocking officers
+    /// included), and the active trial's dates when `trials` is given.
+    async fn profiles(
+        &self,
+        db: &DatabaseConnection,
+        models: Vec<backend_entities::users::Model>,
+        trials: Option<&ActiveTrials>,
+    ) -> Result<Vec<UserProfile>, AppError> {
         let mut user_ids: Vec<i64> = models.iter().map(|m| m.id).collect();
         user_ids.extend(models.iter().filter_map(|m| m.blocked_by));
         user_ids.sort_unstable();
         user_ids.dedup();
         let names = super::display_name::resolve_by_ids(db, &user_ids).await?;
-        let items = models
+        Ok(models
             .into_iter()
             .map(|m| {
                 let username = names
@@ -543,17 +909,44 @@ impl UserService {
                 let blocked_by = m
                     .blocked_by
                     .and_then(|officer| names.get(&officer).cloned());
-                UserProfile::from_row(m, username, blocked_by)
+                let trial = trials.and_then(|trials| trials.of(&m)).cloned();
+                UserProfile::from_row(m, username, blocked_by).with_trial(trial.as_ref())
             })
-            .collect();
+            .collect())
+    }
 
-        Ok(PaginatedData::new(
-            items,
-            total_items,
-            total_pages,
-            page + 1,
-            limit,
-        ))
+    /// The member's active trial, if they are on one.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AppError::Database` if the query fails.
+    pub async fn active_trial(
+        &self,
+        db: &DatabaseConnection,
+        user_id: u64,
+    ) -> Result<Option<trials::Model>, AppError> {
+        use backend_entities::users::Entity as UserEntity;
+        let Ok(user_id) = i64::try_from(user_id) else {
+            return Ok(None);
+        };
+        let Some(model) = UserEntity::find_by_id(user_id).one(db).await? else {
+            return Ok(None);
+        };
+        Ok(ActiveTrials::load(db).await?.of(&model).cloned())
+    }
+
+    /// Attaches the member's active trial to an already loaded profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AppError::Database` if the query fails.
+    pub async fn with_active_trial(
+        &self,
+        db: &DatabaseConnection,
+        profile: UserProfile,
+    ) -> Result<UserProfile, AppError> {
+        let trial = self.active_trial(db, profile.id).await?;
+        Ok(profile.with_trial(trial.as_ref()))
     }
 
     /// Inserts a local user for a Discord member and links their Albion character.
@@ -668,10 +1061,8 @@ mod tests {
             username: format!("user-{id}"),
             email: Some(email.to_string()),
             role: "User".to_string(),
-            blocked: false,
-            blocked_at: None,
-            blocked_by: None,
-            blocked_reason: None,
+            active: true,
+            ..Default::default()
         }
     }
 
@@ -903,6 +1294,287 @@ mod tests {
             AppError::Validation(message) => assert!(message.contains("email")),
             other => panic!("expected validation, got {other:?}"),
         }
+    }
+
+    fn first_page() -> PaginationParams {
+        PaginationParams {
+            page: Some(1),
+            limit: Some(50),
+        }
+    }
+
+    async fn seed_member(
+        db: &DatabaseConnection,
+        name: &str,
+        role: &str,
+        active: bool,
+    ) -> backend_entities::users::Model {
+        backend_entities::users::ActiveModel {
+            username: Set(name.to_string()),
+            email: Set(format!("{name}@example.test")),
+            role: Set(role.to_string()),
+            discord_id: Set(Some(format!("d-{name}"))),
+            active: Set(active),
+            left_at: Set((!active).then(|| chrono::Utc::now().into())),
+            left_reason: Set((!active).then(|| "left".to_string())),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("insert member")
+    }
+
+    fn names(page: &PaginatedData<UserProfile>) -> Vec<&str> {
+        page.items.iter().map(|u| u.username.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn listing_filters_by_guild_status_and_several_roles() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        seed_member(&db, "alice", "Officer", true).await;
+        seed_member(&db, "bob", "Member", true).await;
+        seed_member(&db, "carol", "Member", false).await;
+        seed_member(&db, "dave", "Recruit", true).await;
+        let service = UserService::new();
+
+        let in_guild = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    status: Some("in_guild".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("in guild");
+        assert_eq!(names(&in_guild), vec!["alice", "bob", "dave"]);
+        assert!(
+            in_guild
+                .items
+                .iter()
+                .all(|u| u.active && u.left_at.is_none())
+        );
+
+        let left = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    status: Some("left".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("left");
+        assert_eq!(names(&left), vec!["carol"]);
+        assert!(!left.items[0].active);
+        assert!(left.items[0].left_at.is_some());
+        assert_eq!(left.items[0].left_reason.as_deref(), Some("left"));
+
+        let roles = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    roles: Some("Officer, Recruit".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("roles");
+        assert_eq!(names(&roles), vec!["alice", "dave"]);
+
+        let error = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    status: Some("gone".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(error, AppError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn listing_finds_members_on_an_active_trial() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let alice = seed_member(&db, "alice", "Member", true).await;
+        seed_member(&db, "bob", "Member", true).await;
+        let carol = seed_member(&db, "carol", "Member", true).await;
+        let now: sea_orm::prelude::DateTimeWithTimeZone = chrono::Utc::now().into();
+        // Alice's trial is tied to her account, Carol's only to her Discord id.
+        for (discord, user_id, status) in [
+            ("d-alice", Some(alice.id), "active"),
+            ("d-carol", None, "active"),
+            ("d-bob", None, "converted"),
+        ] {
+            trials::ActiveModel {
+                discord_id: Set(discord.to_string()),
+                user_id: Set(user_id),
+                application_id: Set(None),
+                username_snapshot: Set(discord.to_string()),
+                ingame_name: Set(None),
+                started_at: Set(now),
+                ends_at: Set(now + chrono::Duration::days(14)),
+                status: Set(status.to_string()),
+                created_by_discord_id: Set(None),
+                ended_at: Set(None),
+                ended_by_discord_id: Set(None),
+                ..Default::default()
+            }
+            .insert(&db)
+            .await
+            .expect("insert trial");
+        }
+        let service = UserService::new();
+
+        let on_trial = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    trial: Some(true),
+                    trial_details: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("on trial");
+        assert_eq!(names(&on_trial), vec!["alice", "carol"]);
+        assert!(on_trial.items.iter().all(|u| u.trial_ends_at.is_some()));
+
+        let others = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    trial: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("not on trial");
+        assert_eq!(names(&others), vec!["bob"]);
+
+        let by_trial_end = service
+            .list_users(
+                &db,
+                &first_page(),
+                &UserFilters {
+                    sort: Some("trial_ends_at".into()),
+                    order: Some("asc".into()),
+                    trial_details: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("sort by trial end");
+        // Members without a trial sort last.
+        assert_eq!(by_trial_end.items[2].username, "bob");
+        assert_eq!(
+            service
+                .active_trial(&db, carol.id as u64)
+                .await
+                .expect("trial")
+                .map(|t| t.discord_id),
+            Some("d-carol".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn listing_sorts_by_activity_and_pages_in_memory() {
+        use backend_entities::battles_evidence::battle_player_stat;
+        use backend_entities::events::{fight, fight_battle};
+
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        for name in ["alice", "bob", "carol"] {
+            let member = seed_member(&db, name, "Member", true).await;
+            backend_entities::albion::albion_link::ActiveModel {
+                discord_id: Set(member.discord_id.clone().unwrap()),
+                albion_player_id: Set(format!("a-{name}")),
+                albion_player_name: Set(name.to_string()),
+                linked_at: Set(chrono::Utc::now().into()),
+                ..Default::default()
+            }
+            .insert(&db)
+            .await
+            .expect("link");
+        }
+        let now: sea_orm::prelude::DateTimeWithTimeZone = chrono::Utc::now().into();
+        let fight = fight::ActiveModel {
+            started_at: Set(now - chrono::Duration::days(1)),
+            grouping_method: Set("auto".into()),
+            grouping_confidence: Set(1.0),
+            grouping_version: Set("v1".into()),
+            needs_review: Set(false),
+            created_at: Set(now),
+            updated_at: Set(now),
+            outcome: Set("victory".into()),
+            analytics_stale: Set(false),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("fight");
+        fight_battle::ActiveModel {
+            fight_id: Set(fight.id),
+            battle_id: Set(7),
+            sequence_number: Set(1),
+            created_at: Set(now),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("segment");
+        for (name, kills) in [("bob", 5), ("carol", 2)] {
+            battle_player_stat::ActiveModel {
+                battle_id: Set(7),
+                player_key: Set(format!("name:{name}")),
+                player_name: Set(name.to_string()),
+                identity_source: Set("name_only".into()),
+                guild_id: Set("g".into()),
+                guild_name: Set("Weaklings".into()),
+                is_friendly: Set(true),
+                kills: Set(kills),
+                deaths: Set(1),
+                kill_fame: Set(100),
+                death_fame: Set(0),
+                item_power: Set(1300.0),
+                created_at: Set(now),
+                damage_done: Set(0.0),
+                healing_done: Set(0.0),
+                assists: Set(0),
+                ..Default::default()
+            }
+            .insert(&db)
+            .await
+            .expect("line");
+        }
+
+        let page = UserService::new()
+            .list_users(
+                &db,
+                &PaginationParams {
+                    page: Some(1),
+                    limit: Some(2),
+                },
+                &UserFilters {
+                    sort: Some("kills".into()),
+                    order: Some("desc".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("sorted by kills");
+        assert_eq!(page.total_items, 3);
+        assert_eq!(names(&page), vec!["bob", "carol"]);
+        assert_eq!(page.items[0].activity.as_ref().map(|a| a.kills), Some(5));
+        assert!(sort_needs_activity(Some("kills")));
+        assert!(!sort_needs_activity(Some("username")));
     }
 
     #[tokio::test]
