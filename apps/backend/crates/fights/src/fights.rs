@@ -14,7 +14,8 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{Duration, Utc};
-use sea_orm::sea_query::{Expr, Func};
+use sea_orm::prelude::DateTimeWithTimeZone;
+use sea_orm::sea_query::{Expr, Func, Query as SeaQuery, SelectStatement};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, DatabaseTransaction, EntityTrait,
     PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Select, Set, TransactionTrait,
@@ -25,10 +26,10 @@ use utoipa::ToSchema;
 use crate::fights::combat::{FightKillView, FightSideView, build_combat};
 use crate::fights::schemas::ApiResponseFightBackfillIssueList;
 use backend_battles::battles::models::{BattleGuildSummary, BattleKillEvent};
-use backend_battles::battles::roles::RoleClassifier;
 use backend_battles::battles::outcome::{
     BattleOutcome, GuildLine, OutcomeVerdict, battle_outcome, combine_segments,
 };
+use backend_battles::battles::roles::RoleClassifier;
 use backend_battles::fight_analytics;
 use backend_core::albion_common::{BattleSide, FriendlySide};
 use backend_core::errors::AppError;
@@ -41,6 +42,7 @@ use backend_entities::battles::{
     BattleLossEstimate, BattlePlayer, Column as GuildBattleSnapshotColumn,
     Entity as GuildBattleSnapshotEntity, GuildLossEstimate, PlayerLossEstimate,
 };
+use backend_entities::battles_evidence::{battle_guild_stat, battle_player_stat};
 use backend_entities::comps::{build, comp};
 use backend_entities::events::{
     event, event_battle, event_participation, fight, fight_backfill_issue, fight_battle,
@@ -354,7 +356,7 @@ async fn list_fight_backfill_issues(
 ///
 /// Pagination fields are declared inline because axum's query extractor cannot
 /// deserialize flattened non-string pagination fields.
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 pub struct FightListQuery {
     /// Page number, starting at 1. Defaults to 1.
     pub page: Option<u64>,
@@ -364,10 +366,33 @@ pub struct FightListQuery {
     pub search: Option<String>,
     /// Restrict results to fights linked to this Event.
     pub event_id: Option<i64>,
+    /// `true` keeps only fights linked to an event, `false` only fights with none.
+    pub has_event: Option<bool>,
     /// Restrict results to fights awaiting grouping review.
     pub needs_review: Option<bool>,
+    /// Earliest fight start, RFC 3339 (inclusive).
+    pub from: Option<String>,
+    /// Latest fight start, RFC 3339 (inclusive).
+    pub to: Option<String>,
     /// Minimum largest-segment player count across hydrated segments.
     pub min_players: Option<i64>,
+    /// Maximum largest-segment player count across hydrated segments.
+    pub max_players: Option<i64>,
+    /// Minimum kills summed across hydrated segments (both sides).
+    pub min_kills: Option<i64>,
+    /// Maximum kills summed across hydrated segments (both sides).
+    pub max_kills: Option<i64>,
+    /// Minimum fame summed across hydrated segments (both sides).
+    pub min_fame: Option<i64>,
+    /// Maximum fame summed across hydrated segments (both sides).
+    pub max_fame: Option<i64>,
+    /// Case-insensitive part of the name of a player (either side) who took part.
+    pub participant: Option<String>,
+    /// Internal id of a member who took part, matched through their linked Albion character.
+    /// A member without a linked character matches no fight.
+    pub participant_user_id: Option<i64>,
+    /// Case-insensitive part of the name of a guild or alliance (either side) in the fight.
+    pub guild: Option<String>,
     /// Restrict results to an aggregated outcome: `victory`, `defeat`, `draw`, or `unknown`.
     pub outcome: Option<String>,
     /// Sort column: `start_time` (default), `fame`, `kills`, `players`, `segments`, `id`, or
@@ -384,6 +409,57 @@ impl FightListQuery {
             limit: self.limit,
         }
     }
+
+    /// Whether a filter reads the segments' snapshot totals, which only exist in memory.
+    fn filters_derived_values(&self) -> bool {
+        [
+            self.min_players,
+            self.max_players,
+            self.min_kills,
+            self.max_kills,
+            self.min_fame,
+            self.max_fame,
+        ]
+        .iter()
+        .any(Option::is_some)
+    }
+
+    /// Whether `item` falls inside every numeric range the query sets.
+    fn derived_values_match(&self, item: &FightListItem) -> bool {
+        let within = |value: i64, min: Option<i64>, max: Option<i64>| {
+            min.is_none_or(|min| value >= min) && max.is_none_or(|max| value <= max)
+        };
+        within(item.total_players, self.min_players, self.max_players)
+            && within(item.total_kills, self.min_kills, self.max_kills)
+            && within(item.total_fame, self.min_fame, self.max_fame)
+    }
+}
+
+/// A trimmed, non-empty text filter.
+fn text_filter(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+/// A `from`/`to` bound, RFC 3339.
+fn parse_bound(value: Option<&str>, field: &str) -> Result<Option<DateTimeWithTimeZone>, AppError> {
+    text_filter(value)
+        .map(|raw| {
+            raw.parse::<DateTimeWithTimeZone>().map_err(|_| {
+                AppError::Validation(format!("`{field}` must be an RFC 3339 timestamp"))
+            })
+        })
+        .transpose()
+}
+
+/// `fights.id IN (fights with a segment among the battles `battles` selects)`.
+fn fights_with_battles(battles: SelectStatement) -> sea_orm::sea_query::SimpleExpr {
+    fight::Column::Id.in_subquery(
+        SeaQuery::select()
+            .column(fight_battle::Column::FightId)
+            .from(fight_battle::Entity)
+            .and_where(Expr::col(fight_battle::Column::BattleId).in_subquery(battles))
+            .to_owned(),
+    )
 }
 
 /// Lists persisted canonical fights with linked event metadata and segment counts.
@@ -394,17 +470,25 @@ impl FightListQuery {
 /// `outcome` is the stored `fights.outcome` (the same value the event page reports);
 /// `total_players`, `total_kills` and `total_fame` are battle-wide figures (both sides) summed
 /// from the segments' snapshots. Sorting by start time or id paginates in SQL and reads only
-/// the requested page; sorting by a derived value or filtering on `min_players` has to read every
-/// matching fight's aggregates (scalar snapshot columns only) before paginating.
+/// the requested page; sorting by a derived value or filtering on a player, kill or fame range has
+/// to read every matching fight's aggregates (scalar snapshot columns only) before paginating.
 #[utoipa::path(
     get,
     path = "/api/fights",
     tag = "fights",
     summary = "List persisted fights",
+    description = "Filters combine (all must hold): `search` (fight id or event title), \
+        `event_id`, `has_event`, `needs_review`, `outcome`, the start-time window `from`/`to` \
+        (RFC 3339), `participant` (part of a player's name, either side) or \
+        `participant_user_id` (a member, through their linked Albion character), `guild` (part \
+        of a guild or alliance name, either side), and the battle-wide ranges \
+        `min_players`/`max_players`, `min_kills`/`max_kills`, `min_fame`/`max_fame`. A malformed \
+        date, an unknown outcome or an unknown sort returns 400.",
     security(("session_cookie" = [])),
     params(FightListQuery),
     responses(
         (status = 200, description = "Paginated fight summaries", body = ApiResponse<PaginatedFightList>),
+        (status = 400, description = "Malformed date, unknown outcome or unknown sort", body = backend_core::errors::ProblemDetails),
         (status = 401, description = "Unauthorized", body = backend_core::errors::ProblemDetails)
     )
 )]
@@ -427,7 +511,9 @@ pub async fn list_fights(
 
     // Everything the common sorts need is a column of `fights`, so the page is cut in SQL and
     // only that page's segments and snapshot totals are loaded.
-    if query.min_players.is_none() && matches!(sort, FightListSort::StartTime | FightListSort::Id) {
+    if !query.filters_derived_values()
+        && matches!(sort, FightListSort::StartTime | FightListSort::Id)
+    {
         let find = filtered_fights_select(&db, &query, outcome, true).await?;
         let find = match (sort, SortOrder::from_query(query.order.as_deref())) {
             (FightListSort::StartTime, SortOrder::Asc) => find
@@ -443,7 +529,10 @@ pub async fn list_fights(
         let page = pagination.offset_page();
         let paginator = find.paginate(&db, limit);
         let total_items = paginator.num_items().await.map_err(AppError::Database)?;
-        let models = paginator.fetch_page(page).await.map_err(AppError::Database)?;
+        let models = paginator
+            .fetch_page(page)
+            .await
+            .map_err(AppError::Database)?;
         let items = hydrate_fight_list_items(&db, models).await?;
         let paginated = PaginatedData::new(
             items,
@@ -475,10 +564,12 @@ pub async fn list_fights(
 const ID_CHUNK: usize = 1_000;
 
 /// Builds the `fights` query with every filter that SQL can answer: `needs_review`, `event_id`,
-/// the stored outcome and, when `include_search` is set, the id / event-title search.
+/// `has_event`, the start-time window, the stored outcome, the participant and guild filters
+/// (subqueries over the battle evidence) and, when `include_search` is set, the id / event-title
+/// search.
 ///
-/// `min_players` is derived from snapshots and is never applied here; the caller either skips it
-/// or filters in memory.
+/// The player, kill and fame ranges are derived from snapshots and are never applied here; the
+/// caller filters them in memory.
 async fn filtered_fights_select(
     db: &DatabaseConnection,
     query: &FightListQuery,
@@ -492,8 +583,61 @@ async fn filtered_fights_select(
     if let Some(event_id) = query.event_id {
         find = find.filter(fight::Column::EventId.eq(event_id));
     }
+    match query.has_event {
+        Some(true) => find = find.filter(fight::Column::EventId.is_not_null()),
+        Some(false) => find = find.filter(fight::Column::EventId.is_null()),
+        None => {}
+    }
+    if let Some(from) = parse_bound(query.from.as_deref(), "from")? {
+        find = find.filter(fight::Column::StartedAt.gte(from));
+    }
+    if let Some(to) = parse_bound(query.to.as_deref(), "to")? {
+        find = find.filter(fight::Column::StartedAt.lte(to));
+    }
     if let Some(outcome) = outcome {
         find = find.filter(fight::Column::Outcome.eq(outcome.as_str()));
+    }
+    if let Some(name) = text_filter(query.participant.as_deref()) {
+        let pattern = format!("%{}%", name.to_ascii_lowercase());
+        find = find.filter(fights_with_battles(
+            SeaQuery::select()
+                .column(battle_player_stat::Column::BattleId)
+                .from(battle_player_stat::Entity)
+                .and_where(
+                    Expr::expr(Func::lower(Expr::col(
+                        battle_player_stat::Column::PlayerName,
+                    )))
+                    .like(pattern),
+                )
+                .to_owned(),
+        ));
+    }
+    if let Some(user_id) = query.participant_user_id {
+        find = find.filter(participant_user_condition(db, user_id).await?);
+    }
+    if let Some(name) = text_filter(query.guild.as_deref()) {
+        let pattern = format!("%{}%", name.to_ascii_lowercase());
+        find = find.filter(fights_with_battles(
+            SeaQuery::select()
+                .column(battle_guild_stat::Column::BattleId)
+                .from(battle_guild_stat::Entity)
+                .cond_where(
+                    Condition::any()
+                        .add(
+                            Expr::expr(Func::lower(Expr::col(
+                                battle_guild_stat::Column::GuildName,
+                            )))
+                            .like(pattern.clone()),
+                        )
+                        .add(
+                            Expr::expr(Func::lower(Expr::col(
+                                battle_guild_stat::Column::AllianceName,
+                            )))
+                            .like(pattern),
+                        ),
+                )
+                .to_owned(),
+        ));
     }
     let search = query
         .search
@@ -510,14 +654,58 @@ async fn filtered_fights_select(
             .all(db)
             .await
             .map_err(AppError::Database)?;
-        let mut matches = Condition::any()
-            .add(Expr::cust("CAST(\"fights\".\"id\" AS TEXT)").like(pattern));
+        let mut matches =
+            Condition::any().add(Expr::cust("CAST(\"fights\".\"id\" AS TEXT)").like(pattern));
         if !matching_event_ids.is_empty() {
             matches = matches.add(fight::Column::EventId.is_in(matching_event_ids));
         }
         find = find.filter(matches);
     }
     Ok(find)
+}
+
+/// The fights a member took part in, through their linked Albion character: rows carrying its
+/// Albion id, or its name for rows stored without one. A member with no link matches nothing.
+async fn participant_user_condition(
+    db: &DatabaseConnection,
+    user_id: i64,
+) -> Result<Condition, AppError> {
+    let link = match user::Entity::find_by_id(user_id)
+        .one(db)
+        .await
+        .map_err(AppError::Database)?
+        .and_then(|member| member.discord_id)
+    {
+        Some(discord_id) => albion_link::Entity::find()
+            .filter(albion_link::Column::DiscordId.eq(discord_id))
+            .one(db)
+            .await
+            .map_err(AppError::Database)?,
+        None => None,
+    };
+    let Some(link) = link else {
+        return Ok(Condition::all().add(Expr::val(1).eq(0)));
+    };
+    Ok(Condition::all().add(fights_with_battles(
+        SeaQuery::select()
+            .column(battle_player_stat::Column::BattleId)
+            .from(battle_player_stat::Entity)
+            .cond_where(
+                Condition::any()
+                    .add(battle_player_stat::Column::PlayerId.eq(link.albion_player_id))
+                    .add(
+                        Condition::all()
+                            .add(battle_player_stat::Column::PlayerId.is_null())
+                            .add(
+                                Expr::expr(Func::lower(Expr::col(
+                                    battle_player_stat::Column::PlayerName,
+                                )))
+                                .eq(link.albion_player_name.to_lowercase()),
+                            ),
+                    ),
+            )
+            .to_owned(),
+    )))
 }
 
 /// Turns fight rows into list items, in the order given.
@@ -682,9 +870,7 @@ fn filter_sort_fights(
     if let Some(needs_review) = query.needs_review {
         items.retain(|fight| fight.needs_review == needs_review);
     }
-    if let Some(min_players) = query.min_players {
-        items.retain(|fight| fight.total_players >= min_players);
-    }
+    items.retain(|fight| query.derived_values_match(fight));
     if let Some(search) = query
         .search
         .as_deref()
@@ -1634,7 +1820,11 @@ fn fight_kills(
         };
         let segment_kills: Vec<BattleKillEvent> =
             parse_snapshot(&snapshot.kills_json, "kill", snapshot.battle_id)?;
-        kills.extend(segment_kills.into_iter().map(|kill| (snapshot.battle_id, kill)));
+        kills.extend(
+            segment_kills
+                .into_iter()
+                .map(|kill| (snapshot.battle_id, kill)),
+        );
     }
     Ok(kills)
 }
@@ -2796,15 +2986,12 @@ mod tests {
             list_item(3, None, 30, 2, 200, FightOutcome::Victory),
         ];
         let query = FightListQuery {
-            page: None,
-            limit: None,
-            search: None,
             event_id: Some(5),
-            needs_review: None,
             min_players: Some(15),
             outcome: Some("victory".to_string()),
             sort: Some("fame".to_string()),
             order: Some("asc".to_string()),
+            ..FightListQuery::default()
         };
 
         let items = filter_sort_fights(items, &query).expect("Fight-level filters are valid");
@@ -2815,6 +3002,47 @@ mod tests {
     }
 
     #[test]
+    fn fight_listing_applies_every_numeric_range() {
+        let items = || {
+            vec![
+                list_item(1, None, 20, 4, 100, FightOutcome::Victory),
+                list_item(2, None, 10, 8, 300, FightOutcome::Defeat),
+                list_item(3, None, 30, 2, 200, FightOutcome::Victory),
+            ]
+        };
+        let ids = |query: FightListQuery| {
+            filter_sort_fights(items(), &query)
+                .expect("ranges are valid")
+                .into_iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(FightListQuery {
+                max_players: Some(20),
+                ..FightListQuery::default()
+            }),
+            vec![2, 1]
+        );
+        assert_eq!(
+            ids(FightListQuery {
+                min_kills: Some(3),
+                max_kills: Some(5),
+                ..FightListQuery::default()
+            }),
+            vec![1]
+        );
+        assert_eq!(
+            ids(FightListQuery {
+                min_fame: Some(150),
+                max_fame: Some(250),
+                ..FightListQuery::default()
+            }),
+            vec![3]
+        );
+    }
+
+    #[test]
     fn fight_listing_sorts_outcome_with_a_deterministic_id_tie_breaker() {
         let items = vec![
             list_item(2, None, 0, 0, 0, FightOutcome::Victory),
@@ -2822,15 +3050,8 @@ mod tests {
             list_item(3, None, 0, 0, 0, FightOutcome::Unknown),
         ];
         let query = FightListQuery {
-            page: None,
-            limit: None,
-            search: None,
-            event_id: None,
-            needs_review: None,
-            min_players: None,
-            outcome: None,
             sort: Some("outcome".to_string()),
-            order: None,
+            ..FightListQuery::default()
         };
 
         let items = filter_sort_fights(items, &query).expect("Fight-level sort is valid");
@@ -3120,15 +3341,8 @@ mod tests {
             Extension(Permissions::new_empty()),
             Extension(db.clone()),
             Query(FightListQuery {
-                page: None,
-                limit: None,
-                search: None,
-                event_id: None,
                 needs_review: Some(true),
-                min_players: None,
-                outcome: None,
-                sort: None,
-                order: None,
+                ..FightListQuery::default()
             }),
         )
         .await
@@ -3361,17 +3575,7 @@ mod tests {
     }
 
     fn list_query() -> FightListQuery {
-        FightListQuery {
-            page: None,
-            limit: None,
-            search: None,
-            event_id: None,
-            needs_review: None,
-            min_players: None,
-            outcome: None,
-            sort: None,
-            order: None,
-        }
+        FightListQuery::default()
     }
 
     async fn run_list_fights(db: &DatabaseConnection, query: FightListQuery) -> PaginatedFightList {
@@ -3516,7 +3720,10 @@ mod tests {
         let linked = insert_fight(&db, started).await;
         let mut active: fight::ActiveModel = linked.clone().into();
         active.event_id = Set(Some(event_id));
-        active.update(&db).await.expect("link the fight to its event");
+        active
+            .update(&db)
+            .await
+            .expect("link the fight to its event");
         let orphan = insert_fight(&db, timestamp(-2)).await;
         for (battle_id, fight_id, players) in [(930, linked.id, 40), (931, orphan.id, 12)] {
             insert_snapshot(
@@ -3545,7 +3752,10 @@ mod tests {
         .await;
         assert_eq!(by_event.items.len(), 1);
         assert_eq!(by_event.items[0].id, linked.id);
-        assert_eq!(by_event.items[0].event_title.as_deref(), Some("Roads Of Avalon"));
+        assert_eq!(
+            by_event.items[0].event_title.as_deref(),
+            Some("Roads Of Avalon")
+        );
 
         let by_title = run_list_fights(
             &db,
@@ -3591,5 +3801,163 @@ mod tests {
         .await;
         assert_eq!(by_players.total_items, 2);
         assert_eq!(by_players.items[0].id, orphan.id);
+    }
+
+    async fn insert_player_line(
+        db: &DatabaseConnection,
+        battle_id: i64,
+        player_id: Option<&str>,
+        name: &str,
+        guild_name: &str,
+        friendly: bool,
+    ) {
+        battle_player_stat::ActiveModel {
+            battle_id: Set(battle_id),
+            player_key: Set(format!("name:{}", name.to_lowercase())),
+            player_id: Set(player_id.map(str::to_owned)),
+            player_name: Set(name.to_string()),
+            identity_source: Set("name_only".to_string()),
+            guild_id: Set(format!("g-{guild_name}")),
+            guild_name: Set(guild_name.to_string()),
+            is_friendly: Set(friendly),
+            created_at: Set(timestamp(0)),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("insert player line");
+        battle_guild_stat::ActiveModel {
+            battle_id: Set(battle_id),
+            guild_id: Set(format!("g-{guild_name}")),
+            guild_name: Set(guild_name.to_string()),
+            alliance_name: Set(Some(format!("{guild_name} Alliance"))),
+            is_friendly: Set(friendly),
+            created_at: Set(timestamp(0)),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("insert guild line");
+    }
+
+    #[tokio::test]
+    async fn list_fights_filters_by_window_event_link_participants_and_guild() {
+        let db = seed_db().await;
+        let event_id = insert_event_for_backfill(&db, "Castle Call").await;
+        let old = insert_fight(&db, timestamp(-72)).await;
+        let recent = insert_fight(&db, timestamp(-2)).await;
+        let mut active: fight::ActiveModel = recent.clone().into();
+        active.event_id = Set(Some(event_id));
+        active.update(&db).await.expect("link the recent fight");
+        insert_segment(&db, old.id, 950, 1).await;
+        insert_segment(&db, recent.id, 951, 1).await;
+        insert_player_line(&db, 950, None, "Kay", "Weaklings", true).await;
+        insert_player_line(&db, 950, Some("enemy-1"), "Zed", "Red Fox", false).await;
+        insert_player_line(&db, 951, Some("a-bob"), "Bobby", "Weaklings", true).await;
+        let member = user::ActiveModel {
+            username: Set("kay-discord".to_string()),
+            email: Set("kay@example.com".to_string()),
+            role: Set("Member".to_string()),
+            discord_id: Set(Some("d-kay".to_string())),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("insert member");
+        albion_link::ActiveModel {
+            discord_id: Set("d-kay".to_string()),
+            albion_player_id: Set("a-kay".to_string()),
+            albion_player_name: Set("Kay".to_string()),
+            linked_at: Set(timestamp(0)),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("insert link");
+
+        let ids = |page: PaginatedFightList| page.items.iter().map(|i| i.id).collect::<Vec<_>>();
+
+        let since_yesterday = run_list_fights(
+            &db,
+            FightListQuery {
+                from: Some(timestamp(-24).to_rfc3339()),
+                ..list_query()
+            },
+        )
+        .await;
+        assert_eq!(ids(since_yesterday), vec![recent.id]);
+
+        let until_yesterday = run_list_fights(
+            &db,
+            FightListQuery {
+                to: Some(timestamp(-24).to_rfc3339()),
+                ..list_query()
+            },
+        )
+        .await;
+        assert_eq!(ids(until_yesterday), vec![old.id]);
+
+        let without_event = run_list_fights(
+            &db,
+            FightListQuery {
+                has_event: Some(false),
+                ..list_query()
+            },
+        )
+        .await;
+        assert_eq!(ids(without_event), vec![old.id]);
+
+        let with_zed = run_list_fights(
+            &db,
+            FightListQuery {
+                participant: Some("ze".to_string()),
+                ..list_query()
+            },
+        )
+        .await;
+        assert_eq!(ids(with_zed), vec![old.id]);
+
+        let with_member = run_list_fights(
+            &db,
+            FightListQuery {
+                participant_user_id: Some(member.id),
+                ..list_query()
+            },
+        )
+        .await;
+        assert_eq!(ids(with_member), vec![old.id]);
+
+        let unlinked = run_list_fights(
+            &db,
+            FightListQuery {
+                participant_user_id: Some(9_999),
+                ..list_query()
+            },
+        )
+        .await;
+        assert!(unlinked.items.is_empty());
+
+        let against_fox = run_list_fights(
+            &db,
+            FightListQuery {
+                guild: Some("fox alliance".to_string()),
+                ..list_query()
+            },
+        )
+        .await;
+        assert_eq!(ids(against_fox), vec![old.id]);
+
+        let error = list_fights(
+            test_admin(),
+            Extension(Permissions::new_empty()),
+            Extension(db.clone()),
+            Query(FightListQuery {
+                from: Some("yesterday".to_string()),
+                ..list_query()
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(error, AppError::Validation(_)));
     }
 }

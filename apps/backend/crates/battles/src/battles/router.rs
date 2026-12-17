@@ -22,7 +22,7 @@ use utoipa::IntoParams;
 
 use super::models::BattleDetail;
 use super::refresh::{BattleRefreshHub, BattleRefreshStatus, RefreshMode, RefreshOutcome};
-use super::service::BattlesService;
+use super::service::{BattleRangeFilters, BattlesService};
 use crate::battles::schemas::{ApiResponsePaginatedBattles, PaginatedBattleSummary};
 use backend_albion_data::albiondata::service::AlbionDataService;
 use backend_core::config::Config;
@@ -43,10 +43,7 @@ pub fn router() -> Router {
     Router::new()
         .route("/", get(list_battles))
         .route("/me", get(list_my_battles))
-        .route(
-            "/refresh",
-            get(get_refresh_status).post(request_refresh),
-        )
+        .route("/refresh", get(get_refresh_status).post(request_refresh))
         .route("/{battle_id}", get(get_battle))
 }
 
@@ -115,7 +112,8 @@ pub async fn request_refresh(
     Query(query): Query<RefreshQuery>,
 ) -> Result<(StatusCode, Json<ApiResponse<BattleRefreshStatus>>), AppError> {
     let mode = if query.force.unwrap_or(false) {
-        user.require(&perms, Permission::AdminSettingsManage).await?;
+        user.require(&perms, Permission::AdminSettingsManage)
+            .await?;
         RefreshMode::Force
     } else {
         user.require(&perms, Permission::FightsEdit).await?;
@@ -171,6 +169,37 @@ pub struct MyBattlesQuery {
     pub order: Option<String>,
     /// Derived outcome filter: `victory`, `defeat`, or `contested`.
     pub outcome: Option<String>,
+    /// Earliest battle start, RFC 3339 (inclusive).
+    pub from: Option<String>,
+    /// Latest battle start, RFC 3339 (inclusive).
+    pub to: Option<String>,
+    /// Minimum total players.
+    pub min_players: Option<i64>,
+    /// Maximum total players.
+    pub max_players: Option<i64>,
+    /// Minimum total kills.
+    pub min_kills: Option<i64>,
+    /// Maximum total kills.
+    pub max_kills: Option<i64>,
+    /// Minimum total fame.
+    pub min_fame: Option<i64>,
+    /// Maximum total fame.
+    pub max_fame: Option<i64>,
+}
+
+impl MyBattlesQuery {
+    fn ranges(&self) -> BattleRangeFilters {
+        BattleRangeFilters {
+            from: self.from.clone(),
+            to: self.to.clone(),
+            min_players: self.min_players,
+            max_players: self.max_players,
+            min_kills: self.min_kills,
+            max_kills: self.max_kills,
+            min_fame: self.min_fame,
+            max_fame: self.max_fame,
+        }
+    }
 }
 
 /// List recent battles of the configured Weaklings guild.
@@ -275,12 +304,14 @@ pub async fn get_battle(
     description = "Requires the caller to have linked an Albion character via `POST /albion/link`. \
         Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's \
         battles, fetches each battle's detail (cached 24h), and keeps only those whose players list \
-        contains the linked Albion player id. Results are sorted newest-first and paginated locally.",
+        contains the linked Albion player id. Results are sorted newest-first and paginated locally. \
+        `from`/`to` (RFC 3339) bound the battle start, and `min_players`/`max_players`, \
+        `min_kills`/`max_kills`, `min_fame`/`max_fame` bound the battle-wide totals.",
     security(("session_cookie" = ["fights.view"])),
     params(MyBattlesQuery),
     responses(
         (status = 200, description = "Battles retrieved successfully", body = ApiResponsePaginatedBattles),
-        (status = 400, description = "Caller has not linked an Albion character", body = ProblemDetails),
+        (status = 400, description = "Caller has not linked an Albion character, or a malformed date", body = ProblemDetails),
         (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
         (status = 403, description = "Missing the fights.view permission", body = ProblemDetails),
         (status = 502, description = "Upstream AlbionBB API error", body = ProblemDetails)
@@ -312,6 +343,7 @@ pub async fn list_my_battles(
             query.sort.as_deref(),
             SortOrder::from_query(query.order.as_deref()),
             query.outcome.as_deref(),
+            &query.ranges(),
         )
         .await?;
     Ok(Json(ApiResponse::new(PaginatedBattleSummary::from(
