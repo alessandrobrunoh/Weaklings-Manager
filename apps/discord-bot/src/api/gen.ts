@@ -1512,11 +1512,35 @@ export interface paths {
         };
         /**
          * List battles the calling user participated in (linked Albion character)
-         * @description Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's battles, fetches each battle's detail (cached 24h), and keeps only those whose players list contains the linked Albion player id. Results are sorted newest-first and paginated locally.
+         * @description Requires the caller to have linked an Albion character via `POST /albion/link`. Returns `400` otherwise. Pages through up to 5 AlbionBB pages of the configured guild's battles, fetches each battle's detail (cached 24h), and keeps only those whose players list contains the linked Albion player id. Results are sorted newest-first and paginated locally. `from`/`to` (RFC 3339) bound the battle start, and `min_players`/`max_players`, `min_kills`/`max_kills`, `min_fame`/`max_fame` bound the battle-wide totals.
          */
         get: operations["list_my_battles"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/battles/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the battle sync refresh state
+         * @description Whether a sync run is in progress (with its phase and counters), the last finished run, and how long until a normal or forced refresh is accepted again. Poll it after `POST /api/battles/refresh` and reload the battle list once `running` is false.
+         */
+        get: operations["get_refresh_status"];
+        put?: never;
+        /**
+         * Refresh battles now
+         * @description Wakes the tenant's battle-sync worker. A normal refresh (`fights.edit`) stores new battles, refetches recent and partial ones and continues the backfill. `force=true` (`admin.settings.manage`) walks the whole upstream catalog bypassing the caches, stores or refetches every missing, recent or partial battle, seeds missing fights and re-derives every stored battle. One run at a time per tenant; a normal refresh is accepted every 5 minutes and a forced one every 15. The body says whether the run `started`, one is `already_running`, the request hit the `cooldown` (see `retry_after_seconds` / `force_retry_after_seconds`) or the tenant has no worker (`unavailable`).
+         */
+        post: operations["request_refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3258,14 +3282,7 @@ export interface paths {
         };
         /**
          * List persisted fights
-         * @description The tie-breaker on `id` makes pages deterministic when several fights share
-         *     the same start timestamp.
-         *
-         *     `outcome` is the stored `fights.outcome` (the same value the event page reports);
-         *     `total_players`, `total_kills` and `total_fame` are battle-wide figures (both sides) summed
-         *     from the segments' snapshots. Sorting by start time or id paginates in SQL and reads only
-         *     the requested page; sorting by a derived value or filtering on `min_players` has to read every
-         *     matching fight's aggregates (scalar snapshot columns only) before paginating.
+         * @description Filters combine (all must hold): `search` (fight id or event title), `event_id`, `has_event`, `needs_review`, `outcome`, the start-time window `from`/`to` (RFC 3339), `participant` (part of a player's name, either side) or `participant_user_id` (a member, through their linked Albion character), `guild` (part of a guild or alliance name, either side), and the battle-wide ranges `min_players`/`max_players`, `min_kills`/`max_kills`, `min_fame`/`max_fame`. A malformed date, an unknown outcome or an unknown sort returns 400.
          */
         get: operations["list_fights"];
         put?: never;
@@ -3608,6 +3625,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intel/fights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Our fights for a period, analysed
+         * @description Every fight of the period, newest first (capped at 500, `total` counts all), each with its row figures plus first blood (side of the first stored kill), healers and tanks we lost, enemy healers we killed, distinct enemy guilds and duration. Also the win factors (turnout and item power gap in wins versus defeats) and the kills of every fight pooled by minute since its start. Each fight lists the enemy guild and alliance names it involved. `participant` (a member's user id) keeps only the fights that member took part in, before the cap; another member's fights need `intel.report.view`. Estimated silver lost needs `intel.report.view`.
+         */
+        get: operations["fights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intel/killboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Our kills and deaths
+         * @description The stored kills of the period's fights from our side: totals, per day and per UTC hour, our top killers (credited), last hits and deaths per player, the weapons we kill with and die holding, item power gaps, victim roles, enemy healers killed, the items we lose most and the richest kills and costliest deaths. Enemy player names in the last two lists are null without `intel.opponents.view`.
+         */
+        get: operations["killboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intel/killers": {
         parameters: {
             query?: never;
@@ -3640,6 +3697,26 @@ export interface paths {
          * @description Attendance, kills, deaths, kill and death fame, silver lost, split earnings, regear silver and siphoned energy, each ranked over the window and computed from real activity rather than stored counters. Members with nothing to show are omitted rather than padding the tail with zeroes. Defaults to the last 30 days. The silver lost, split earnings, regear silver and siphoned boards are only populated for callers who also hold `intel.report.view`; other callers get empty arrays for those boards.
          */
         get: operations["leaderboards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intel/mass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When, how much and who masses
+         * @description Fights per weekday and UTC hour, sessions (fights less than 40 minutes apart) with length and distinct members, turnout per fight, and per member: fights, sessions attended, win rate, first and last fight, fights per hour and weekday. With `intel.report.view` (`scope` `all`) also the pairs of members sharing the most fights and the active members who never fought; otherwise (`scope` `self`) the member list holds only the caller.
+         */
+        get: operations["mass"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3742,6 +3819,26 @@ export interface paths {
          * @description Drops the cached report and recomputes it. Use after an import or a bulk correction, when waiting out the cache would show officers stale figures.
          */
         post: operations["refresh_guild_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intel/rivals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Our record against every rival
+         * @description Per enemy guild met in the period's fights: fights met and as main opponent, our record, kills each way and the fame involved, their average players and item power, last meeting. The same per enemy alliance, and fights per week against the five most met guilds.
+         */
+        get: operations["rivals"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5521,7 +5618,7 @@ export interface paths {
         put?: never;
         /**
          * Request a new loot split, with its participants, in one call
-         * @description Any authenticated member can call this — it is not officer-restricted. Unlike an older version of this API, there is no separate "create draft then add participants" step: `participants` is required up front (at least one entry, no duplicate `user_id`s, every `weight` must be positive) and the split is created already fully formed. It starts in `SplitStatus::Pending` for standalone loot, or `SplitStatus::AwaitingEvent` when linked to an unfinished event. Linked splits stay payout-blocked until the event ends, while remaining editable (via `POST/DELETE .../participants`) until an officer closes them out with one of `POST /splits/{id}/complete`, `.../not-completed`, or `.../lost` — see the `splits` tag description for the full lifecycle. `net_value` is `null` until completed; the preview formula the frontend can show before that is `(estimated_market_value - repair_value + bags_value) - ((estimated_market_value - repair_value + bags_value) * fee / 100)`, with a configurable default fee of 20%.
+         * @description Any authenticated member can call this — it is not officer-restricted. Unlike an older version of this API, there is no separate "create draft then add participants" step: `participants` is required up front (at least one entry, no duplicate `user_id`s, every `weight` must be positive) and the split is created already fully formed. It starts in `SplitStatus::Pending` for standalone loot, or `SplitStatus::AwaitingEvent` when linked to an unfinished event. Linked splits stay payout-blocked until the event ends, while remaining editable (via `POST/DELETE .../participants`) until an officer closes them out with one of `POST /splits/{id}/complete`, `.../not-completed`, or `.../lost` — see the `splits` tag description for the full lifecycle. `net_value` is `null` until completed; `POST /splits/preview` returns what completing it would pay. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`: the guild settings apply instead (the fee of the tab's location, or the default fee).
          */
         post: operations["create_split"];
         delete?: never;
@@ -5701,6 +5798,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/splits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a loot split's net and per-participant shares, buffs included
+         * @description Takes the same body as `POST /splits` and returns what completing that split now would credit: the fee and market tax it would store, the net value, and each participant's effective weight, live split buffs (Caller's Cut for the caller of the linked event included), share and buff effect. Shares use the payout's rounding, so they add up to the net exactly. Nothing is written. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`; `fees_editable` says whether they were honoured. Requires `splits.create`.
+         */
+        post: operations["preview_split"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/splits/summary": {
         parameters: {
             query?: never;
@@ -5744,7 +5861,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a pending split's values and note (Officer/Admin only)
-         * @description Updates note, estimated_market_value, fee, repair_value, bags_value, and optionally the roster. Pending splits stay mutable as before. Completed splits can be amended: existing bank credits are never edited; new signed split_credit rows are posted so net shares match the new roster. not_completed/lost remain immutable.
+         * @description Updates note, estimated_market_value, fee, repair_value, bags_value, and optionally the roster. Pending splits stay mutable as before. Completed splits can be amended: existing bank credits are never edited; new signed split_credit rows are posted so net shares match the new roster. not_completed/lost remain immutable. `fee` and `market_tax` are ignored unless the caller has `splits.fees.edit`.
          */
         patch: operations["update_split"];
         trace?: never;
@@ -6040,7 +6157,7 @@ export interface paths {
         };
         /**
          * List/search guild members — the guild member directory
-         * @description Open to any authenticated user (not just admins): this is the endpoint the split request form uses to populate its participant picker, and the only way to resolve a username to the internal `user_id` needed by `POST /splits` or `POST /splits/{id}/participants`. Supports filtering by `username`/display name (case-insensitive substring; linked Albion character names are included), or exact `role`, plus standard `page`/`limit` pagination (default `limit=10`). Page through results rather than requesting an oversized `limit`. Sort with `sort=username|role` and `order=asc|desc`; unknown `sort` values return 400. `email` is omitted from each item except the caller's own and for callers holding `users.create` or `roles.manage`; there is no email filter.
+         * @description Open to any authenticated user (not just admins): this is the endpoint the split request form uses to populate its participant picker, and the only way to resolve a username to the internal `user_id` needed by `POST /splits` or `POST /splits/{id}/participants`. Supports filtering by `username`/display name (case-insensitive substring; linked Albion character names are included), exact `role` or any of the comma-separated `roles`, and guild membership `status=in_guild|left|all` (each row carries `active`, and `left_at` / `left_reason` once the member left), plus standard `page`/`limit` pagination (default `limit=10`). Page through results rather than requesting an oversized `limit`. `trial=true|false` keeps only members on an active trial (or everyone else) and rows carry `trial_started_at` / `trial_ends_at`, for callers holding `applications.manage` or `roles.manage` (ignored otherwise). `stats=true` adds each member's `activity` over `period=7d|30d|90d|all` (default `30d`) or `from`/`to` (RFC 3339): event attendance, fights attended and fight attendance rate (against fights with a computed rollup, as on the Intel roster), kills, deaths, K/D, kill fame, average item power and last fight; it needs `intel.report.view`. Sort with `sort=username|role|left_at|trial_ends_at` or, with `intel.report.view`, by a stat (`fights`, `fight_attendance`, `event_attendance`, `kills`, `deaths`, `kd`, `kill_fame`, `avg_ip`, `last_fight`), and `order=asc|desc`; derived sorts are computed in memory and members without a figure sort last. Unknown `sort`, `status` or `period` values return 400. `email` is omitted from each item except the caller's own and for callers holding `users.create` or `roles.manage`; there is no email filter.
          */
         get: operations["list_users"];
         put?: never;
@@ -6128,7 +6245,7 @@ export interface paths {
         };
         /**
          * Get one guild member by internal id
-         * @description Returns the same `UserProfile` shape as `GET /api/users`. Open to any authenticated user so member detail pages can load without a full roster dump. `email` is included only for the caller's own profile and for callers holding `users.create` or `roles.manage`.
+         * @description Returns the same `UserProfile` shape as `GET /api/users`. Open to any authenticated user so member detail pages can load without a full roster dump. `email` is included only for the caller's own profile and for callers holding `users.create` or `roles.manage`. `trial_started_at` / `trial_ends_at` are present while the member is on an active trial, for callers holding `applications.manage` or `roles.manage`.
          */
         get: operations["get_user"];
         put?: never;
@@ -6411,6 +6528,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description An active member with no fight in the period. */
+        AbsentMember: {
+            albion_name?: string | null;
+            linked: boolean;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
         /** @description Request body for officer accept. If the body is omitted, the auto-estimate is used as-is. */
         AcceptRegearRequest: {
             /** @description The full breakdown (officer may edit `unit_price` and `included` per slot). */
@@ -7512,6 +7637,16 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` schema wrapper for the battle refresh state. */
+        ApiResponseBattleRefreshStatus: {
+            /** @description The refresh state. */
+            data: components["schemas"]["BattleRefreshStatus"];
+            /**
+             * @description Indicates the outcome of the request, always "success".
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for a guild broadcast. */
         ApiResponseBroadcastResult: {
             /** @description Fan-out result. */
@@ -8273,6 +8408,16 @@ export interface components {
             data: components["schemas"]["SplitPhoto"][];
             /**
              * @description Always "success".
+             * @example success
+             */
+            status: string;
+        };
+        /** @description `OpenAPI` schema wrapper for `SplitPreview` response. */
+        ApiResponseSplitPreview: {
+            /** @description The preview payload. */
+            data: components["schemas"]["SplitPreview"];
+            /**
+             * @description Indicates the outcome of the request, always "success".
              * @example success
              */
             status: string;
@@ -9409,6 +9554,75 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_IntelFights: {
+            /** @description `GET /api/intel/fights`. */
+            data: {
+                data_quality: components["schemas"]["DataQuality"];
+                /** @description Newest first. */
+                fights: components["schemas"]["FightInsight"][];
+                kill_minutes: components["schemas"]["KillMinute"][];
+                period: components["schemas"]["PeriodView"];
+                /**
+                 * Format: int64
+                 * @description Fights in the period (the list is capped at [`FIGHTS_LIMIT`]).
+                 */
+                total: number;
+                win_factors: components["schemas"]["WinFactor"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_IntelKillboard: {
+            /** @description `GET /api/intel/killboard`. */
+            data: {
+                /** Format: double */
+                avg_ip_at_death?: number | null;
+                /** Format: double */
+                avg_victim_ip?: number | null;
+                costliest_deaths: components["schemas"]["RichKill"][];
+                /** @description Days with activity, oldest first. */
+                daily: components["schemas"]["KillDay"][];
+                /** Format: int64 */
+                death_fame: number;
+                death_roles: components["schemas"]["RoleCount"][];
+                /** Format: int64 */
+                deaths: number;
+                deaths_by_member: components["schemas"]["KillCount"][];
+                healer_kill_weapons: components["schemas"]["WeaponShare"][];
+                /** Format: int64 */
+                healer_kills: number;
+                /** @description What our players held when they died. */
+                held_at_death: components["schemas"]["WeaponShare"][];
+                /** @description 24 entries. */
+                hourly: components["schemas"]["KillHour"][];
+                ip_gap_at_death: components["schemas"]["IpBucket"][];
+                ip_gap_at_kill: components["schemas"]["IpBucket"][];
+                items_lost: components["schemas"]["ItemLoss"][];
+                /** Format: int64 */
+                kill_fame: number;
+                /** Format: int64 */
+                kills: number;
+                /** @description Our credited killers' weapons. */
+                kills_with: components["schemas"]["WeaponShare"][];
+                last_hits: components["schemas"]["KillCount"][];
+                period: components["schemas"]["PeriodView"];
+                richest_kills: components["schemas"]["RichKill"][];
+                top_killers: components["schemas"]["KillCount"][];
+                victim_roles: components["schemas"]["RoleCount"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_IntelKillers: {
             /** @description `GET /api/intel/killers`. */
             data: {
@@ -9417,6 +9631,33 @@ export interface components {
                 /** @description Kills credited to our players (and allies). */
                 by_us: components["schemas"]["KillLedger"];
                 period: components["schemas"]["PeriodView"];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_IntelMass: {
+            /** @description `GET /api/intel/mass`. */
+            data: {
+                /** @description Empty for `self`. */
+                absent: components["schemas"]["AbsentMember"][];
+                members: components["schemas"]["MassMember"][];
+                /** @description Most shared fights first; empty for `self`. */
+                pairs: components["schemas"]["MassPair"][];
+                period: components["schemas"]["PeriodView"];
+                rhythm: components["schemas"]["RhythmCell"][];
+                /** @description `all` with `intel.report.view`; `self` when the member lists hold only the caller. */
+                scope: string;
+                /** Format: int64 */
+                session_count: number;
+                /** @description Newest first, capped at [`MASS_SESSIONS_LIMIT`]. */
+                sessions: components["schemas"]["MassSession"][];
+                /** @description Oldest first, the latest [`TURNOUT_LIMIT`] fights. */
+                turnout: components["schemas"]["TurnoutPoint"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -9472,13 +9713,37 @@ export interface components {
                 member: components["schemas"]["RosterMember"];
                 period: components["schemas"]["PeriodView"];
                 roles: components["schemas"]["RoleShare"][];
+                /** @description Members who fought beside this one most often, and our record together. */
+                teammates: components["schemas"]["Teammate"][];
                 /** Format: int64 */
                 total_fights: number;
+                /**
+                 * @description Whom the member killed (credited kills), grouped by victim; `weapon` is always `None`
+                 *     and `weapons` are the member's killing weapons.
+                 */
+                victims: components["schemas"]["MemberDeaths"];
                 /** @description Record per weapon, most-played first. */
                 weapon_stats: components["schemas"]["WeaponPerformance"][];
                 weapons: components["schemas"]["WeaponShare"][];
                 /** @description One bucket per week, oldest first, quiet weeks included. */
                 weekly: components["schemas"]["PlayerWeek"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_IntelRivals: {
+            /** @description `GET /api/intel/rivals`. */
+            data: {
+                alliances: components["schemas"]["RivalAlliance"][];
+                calendar: components["schemas"]["RivalCalendar"];
+                /** @description Most fights met first. */
+                guilds: components["schemas"]["RivalGuild"][];
+                period: components["schemas"]["PeriodView"];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -12317,6 +12582,71 @@ export interface components {
              */
             role?: string | null;
         };
+        /** @description One refresh run, running or finished. */
+        BattleRefreshRun: {
+            /** @description Why the run stopped early or failed, when it did. */
+            error?: string | null;
+            /**
+             * Format: int32
+             * @description Battles whose fetch failed; they are tried again on a later cycle.
+             */
+            failed: number;
+            /**
+             * Format: int32
+             * @description Fights created for stored battles that had none.
+             */
+            fights_seeded: number;
+            /** @description When it finished (RFC 3339); absent while it runs. */
+            finished_at?: string | null;
+            /** @description What the run does. */
+            mode: components["schemas"]["RefreshMode"];
+            /**
+             * Format: int32
+             * @description Upstream catalog pages read.
+             */
+            pages_scanned: number;
+            /** @description The step it is on (`recent`, `settle`, `backfill`, `fights`, `repair`, `intel`, `done`). */
+            phase: string;
+            /**
+             * Format: int32
+             * @description Stored battles fetched again (recent, partial or forced).
+             */
+            refreshed: number;
+            /**
+             * Format: int32
+             * @description Stored battles re-derived from their evidence.
+             */
+            repaired: number;
+            /** @description When it started (RFC 3339). */
+            started_at: string;
+            /**
+             * Format: int32
+             * @description Battles stored for the first time.
+             */
+            stored: number;
+            /** @description Why it started. */
+            trigger: components["schemas"]["RefreshTrigger"];
+        };
+        /** @description Refresh state of the caller's tenant, as `GET` and `POST /api/battles/refresh` return it. */
+        BattleRefreshStatus: {
+            /** @description Whether this tenant has a battle-sync worker that can run a refresh. */
+            available: boolean;
+            current?: null | components["schemas"]["BattleRefreshRun"];
+            /**
+             * Format: int64
+             * @description Seconds until a forced refresh is accepted again; absent when it is accepted now.
+             */
+            force_retry_after_seconds?: number | null;
+            last?: null | components["schemas"]["BattleRefreshRun"];
+            outcome?: null | components["schemas"]["RefreshOutcome"];
+            /**
+             * Format: int64
+             * @description Seconds until a normal refresh is accepted again; absent when it is accepted now.
+             */
+            retry_after_seconds?: number | null;
+            /** @description Whether a run is in progress or queued. */
+            running: boolean;
+        };
         /** @description A battle summary for list views. */
         BattleSummary: {
             /**
@@ -12330,6 +12660,7 @@ export interface components {
             /** @description Per-guild breakdown (includes opponents). */
             guilds: components["schemas"]["BattleGuildSummary"][];
             outcome?: null | components["schemas"]["BattleOutcome"];
+            personal?: null | components["schemas"]["PersonalBattleStats"];
             /** @description ISO 8601 start time. */
             start_time: string;
             /**
@@ -13132,11 +13463,20 @@ export interface components {
              * @description Fights with at least one of our players recorded.
              */
             fights: number;
+            /**
+             * @description Our record when our healer share was above (`more`), level with (`even`, within one
+             *     percentage point) or below (`fewer`) the opponents'.
+             */
+            healer_edge: components["schemas"]["CountBucket"][];
             healer_share: components["schemas"]["HealerShareBucket"][];
             /** @description Our weapons, most appearances first. */
             our_weapons: components["schemas"]["WeaponRecord"][];
             role_deaths: components["schemas"]["RoleDeaths"][];
             role_mix: components["schemas"]["SidesRoleMix"];
+            /** @description Our mean players per role in victories and in defeats. */
+            role_mix_by_outcome: components["schemas"]["RoleMixByOutcome"];
+            /** @description Our record by how many tanks we fielded (`0`, `1`, `2`, `3`, `4+`). */
+            tank_count: components["schemas"]["CountBucket"][];
         };
         /** @description One build's contribution to a comp's total market price. */
         CompBuildPriceRow: {
@@ -13433,6 +13773,10 @@ export interface components {
         CopyPassRewardsRequest: {
             /** Format: int64 */
             from_season_id: number;
+        };
+        /** @description A labelled group of fights and our record in them. */
+        CountBucket: components["schemas"]["GroupRecord"] & {
+            bucket: string;
         };
         /** @description A recommended counter to a scouted composition. */
         CounterSuggestion: {
@@ -13992,6 +14336,7 @@ export interface components {
             event_id?: number | null;
             /**
              * @description The percentage retained as a split fee. Defaults to the guild's default split fee.
+             *     Ignored unless the caller has `splits.fees.edit`.
              * @example 20.00
              */
             fee?: string | null;
@@ -14005,6 +14350,7 @@ export interface components {
             island_tab_id?: number | null;
             /**
              * @description Albion market tax percentage on the loot value. Defaults to the guild's market tax setting.
+             *     Ignored unless the caller has `splits.fees.edit`.
              * @example 6.00
              */
             market_tax?: string | null;
@@ -15185,6 +15531,14 @@ export interface components {
             secondary_build_name?: string | null;
             /**
              * Format: int64
+             * @description The optional third build choice.
+             * @example 9
+             */
+            tertiary_build_id?: number | null;
+            /** @description The name of the third build choice (if any). */
+            tertiary_build_name?: string | null;
+            /**
+             * Format: int64
              * @description The unique database user ID of the participant.
              * @example 2
              */
@@ -15939,6 +16293,43 @@ export interface components {
              *     comparison, not a profit figure.**
              */
             trade_net: number;
+        };
+        /** @description One fight with the details the Fights tab analyses. */
+        FightInsight: {
+            /**
+             * Format: double
+             * @description From the start to the stored end (or the last kill), in minutes; `None` when unknown.
+             */
+            duration_minutes?: number | null;
+            /** @description Distinct enemy alliance names, sorted. */
+            enemy_alliances: string[];
+            /**
+             * @description Their names, sorted, so a client can filter on any guild we faced (not just the main
+             *     opponent).
+             */
+            enemy_guild_names: string[];
+            /**
+             * Format: int64
+             * @description Distinct enemy guilds in the fight.
+             */
+            enemy_guilds: number;
+            fight: components["schemas"]["IntelFightRow"];
+            first_blood?: null | components["schemas"]["FightSide"];
+            /**
+             * Format: int64
+             * @description Enemy players with the healer role we killed.
+             */
+            healers_killed: number;
+            /**
+             * Format: int64
+             * @description Our players with the healer role who died.
+             */
+            healers_lost: number;
+            /**
+             * Format: int64
+             * @description Our players with the tank role who died.
+             */
+            tanks_lost: number;
         };
         /** @description One side of a resolved kill. */
         FightKillParticipantView: {
@@ -17017,6 +17408,57 @@ export interface components {
             segments: number;
             started_at: string;
         };
+        /** @description `GET /api/intel/fights`. */
+        IntelFights: {
+            data_quality: components["schemas"]["DataQuality"];
+            /** @description Newest first. */
+            fights: components["schemas"]["FightInsight"][];
+            kill_minutes: components["schemas"]["KillMinute"][];
+            period: components["schemas"]["PeriodView"];
+            /**
+             * Format: int64
+             * @description Fights in the period (the list is capped at [`FIGHTS_LIMIT`]).
+             */
+            total: number;
+            win_factors: components["schemas"]["WinFactor"][];
+        };
+        /** @description `GET /api/intel/killboard`. */
+        IntelKillboard: {
+            /** Format: double */
+            avg_ip_at_death?: number | null;
+            /** Format: double */
+            avg_victim_ip?: number | null;
+            costliest_deaths: components["schemas"]["RichKill"][];
+            /** @description Days with activity, oldest first. */
+            daily: components["schemas"]["KillDay"][];
+            /** Format: int64 */
+            death_fame: number;
+            death_roles: components["schemas"]["RoleCount"][];
+            /** Format: int64 */
+            deaths: number;
+            deaths_by_member: components["schemas"]["KillCount"][];
+            healer_kill_weapons: components["schemas"]["WeaponShare"][];
+            /** Format: int64 */
+            healer_kills: number;
+            /** @description What our players held when they died. */
+            held_at_death: components["schemas"]["WeaponShare"][];
+            /** @description 24 entries. */
+            hourly: components["schemas"]["KillHour"][];
+            ip_gap_at_death: components["schemas"]["IpBucket"][];
+            ip_gap_at_kill: components["schemas"]["IpBucket"][];
+            items_lost: components["schemas"]["ItemLoss"][];
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description Our credited killers' weapons. */
+            kills_with: components["schemas"]["WeaponShare"][];
+            last_hits: components["schemas"]["KillCount"][];
+            period: components["schemas"]["PeriodView"];
+            richest_kills: components["schemas"]["RichKill"][];
+            top_killers: components["schemas"]["KillCount"][];
+            victim_roles: components["schemas"]["RoleCount"][];
+        };
         /** @description `GET /api/intel/killers`. */
         IntelKillers: {
             /** @description Kills of our players (and allies). */
@@ -17024,6 +17466,24 @@ export interface components {
             /** @description Kills credited to our players (and allies). */
             by_us: components["schemas"]["KillLedger"];
             period: components["schemas"]["PeriodView"];
+        };
+        /** @description `GET /api/intel/mass`. */
+        IntelMass: {
+            /** @description Empty for `self`. */
+            absent: components["schemas"]["AbsentMember"][];
+            members: components["schemas"]["MassMember"][];
+            /** @description Most shared fights first; empty for `self`. */
+            pairs: components["schemas"]["MassPair"][];
+            period: components["schemas"]["PeriodView"];
+            rhythm: components["schemas"]["RhythmCell"][];
+            /** @description `all` with `intel.report.view`; `self` when the member lists hold only the caller. */
+            scope: string;
+            /** Format: int64 */
+            session_count: number;
+            /** @description Newest first, capped at [`MASS_SESSIONS_LIMIT`]. */
+            sessions: components["schemas"]["MassSession"][];
+            /** @description Oldest first, the latest [`TURNOUT_LIMIT`] fights. */
+            turnout: components["schemas"]["TurnoutPoint"][];
         };
         /** @description `GET /api/intel/overview`. */
         IntelOverview: {
@@ -17061,13 +17521,28 @@ export interface components {
             member: components["schemas"]["RosterMember"];
             period: components["schemas"]["PeriodView"];
             roles: components["schemas"]["RoleShare"][];
+            /** @description Members who fought beside this one most often, and our record together. */
+            teammates: components["schemas"]["Teammate"][];
             /** Format: int64 */
             total_fights: number;
+            /**
+             * @description Whom the member killed (credited kills), grouped by victim; `weapon` is always `None`
+             *     and `weapons` are the member's killing weapons.
+             */
+            victims: components["schemas"]["MemberDeaths"];
             /** @description Record per weapon, most-played first. */
             weapon_stats: components["schemas"]["WeaponPerformance"][];
             weapons: components["schemas"]["WeaponShare"][];
             /** @description One bucket per week, oldest first, quiet weeks included. */
             weekly: components["schemas"]["PlayerWeek"][];
+        };
+        /** @description `GET /api/intel/rivals`. */
+        IntelRivals: {
+            alliances: components["schemas"]["RivalAlliance"][];
+            calendar: components["schemas"]["RivalCalendar"];
+            /** @description Most fights met first. */
+            guilds: components["schemas"]["RivalGuild"][];
+            period: components["schemas"]["PeriodView"];
         };
         /** @description `GET /api/intel/roster`. */
         IntelRoster: {
@@ -17093,6 +17568,12 @@ export interface components {
          * @enum {string}
          */
         IntelScoutCategory: "gank" | "small_scale" | "zvz";
+        /** @description Kills in one item power gap bucket (killer minus victim). */
+        IpBucket: {
+            bucket: string;
+            /** Format: int64 */
+            count: number;
+        };
         /** @description Body of `POST /api/warns`. */
         IssueWarnRequest: {
             /**
@@ -17165,6 +17646,18 @@ export interface components {
              */
             unknown_item: boolean;
         };
+        /** @description An item lost on our deaths. */
+        ItemLoss: {
+            /**
+             * Format: int64
+             * @description Deaths it was lost on.
+             */
+            count: number;
+            /** @description Item id without tier and enchantment. */
+            item: string;
+            /** @description Upstream equipment slot (`MainHand`, `Armor`, ...). */
+            slot: string;
+        };
         /**
          * @description Ad-hoc Item Power request: a loadout plus the hypothetical specialization to score it with.
          * @example {
@@ -17233,6 +17726,41 @@ export interface components {
              */
             unit_price: string;
         };
+        /** @description One of our players and a count (kills, last hits or deaths) with the fame involved. */
+        KillCount: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            fame: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description The member, when the character is linked.
+             */
+            user_id?: number | null;
+        };
+        /** @description Kills, deaths and fame of one UTC day. */
+        KillDay: {
+            /** @description `YYYY-MM-DD`. */
+            day: string;
+            /** Format: int64 */
+            death_fame: number;
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+        };
+        /** @description Kills and deaths in one UTC hour. */
+        KillHour: {
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            hour: number;
+            /** Format: int64 */
+            kills: number;
+        };
         /** @description One direction of the ledger: who killed, with what, from which guilds. */
         KillLedger: {
             /** @description The killers' guilds when they kill us; the victims' guilds when we kill. */
@@ -17242,6 +17770,18 @@ export interface components {
             /** Format: int64 */
             kills: number;
             weapons: components["schemas"]["WeaponShare"][];
+        };
+        /** @description Kills in one minute after the fights' start, all fights pooled. */
+        KillMinute: {
+            /**
+             * Format: int64
+             * @description Minutes since the fight started; [`KILL_MINUTE_CAP`] means that minute or later.
+             */
+            minute: number;
+            /** Format: int64 */
+            our_deaths: number;
+            /** Format: int64 */
+            our_kills: number;
         };
         /** @description A player who killed the member. */
         KillerShare: {
@@ -17402,6 +17942,79 @@ export interface components {
             /** @description Canonical weapon key, for example `weapon:2H_POLEHAMMER`. */
             weapon_key: string;
         };
+        /** @description One member's presence in the period's fights. */
+        MassMember: {
+            albion_name?: string | null;
+            /** Format: int64 */
+            decided: number;
+            /** Format: int64 */
+            fights: number;
+            first_seen?: string | null;
+            /** @description Fights per UTC hour, 24 entries. */
+            hours: number[];
+            last_seen?: string | null;
+            /**
+             * Format: double
+             * @description `sessions / session_count` as `0..=100`; `None` without sessions.
+             */
+            session_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Sessions the member showed up to.
+             */
+            sessions: number;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+            /** @description Fights per weekday, Monday first, 7 entries. */
+            weekdays: number[];
+            /** Format: double */
+            win_rate?: number | null;
+            /** Format: int64 */
+            wins: number;
+        };
+        /** @description Two members and the fights they shared. */
+        MassPair: components["schemas"]["GroupRecord"] & {
+            /** Format: int64 */
+            a_id: number;
+            a_name: string;
+            /** Format: int64 */
+            b_id: number;
+            b_name: string;
+        };
+        /** @description One mass session: fights less than [`SESSION_GAP_MINUTES`] apart. */
+        MassSession: {
+            /** Format: int64 */
+            deaths: number;
+            /** Format: int64 */
+            draws: number;
+            /**
+             * Format: double
+             * @description Start of the first fight to the end of the last one (its start when no end is stored).
+             */
+            duration_minutes: number;
+            /** Format: int64 */
+            fights: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description Start of the last fight, RFC 3339. */
+            last_fight_at: string;
+            /** Format: int64 */
+            losses: number;
+            /**
+             * Format: int64
+             * @description Distinct members seen in the session.
+             */
+            members: number;
+            /** Format: int64 */
+            peak_players?: number | null;
+            /** @description Start of the first fight, RFC 3339. */
+            started_at: string;
+            /** Format: int64 */
+            wins: number;
+        };
         /**
          * @description Request body for matching a list of raw (e.g. OCR-extracted) names against known,
          *     already-linked Albion Online players.
@@ -17499,6 +18112,65 @@ export interface components {
              * @description Fights won.
              */
             wins: number;
+        };
+        /**
+         * @description One member's attendance and combat record over the requested period.
+         *
+         *     Rates are `None` when their denominator is empty, so "no events in the period" never reads
+         *     as "0% attendance".
+         */
+        MemberActivity: {
+            /**
+             * Format: double
+             * @description Mean item power across the member's observed battle lines.
+             */
+            avg_item_power?: number | null;
+            /** Format: int64 */
+            deaths: number;
+            /**
+             * Format: double
+             * @description `events_attended / events_total` as a percentage `0..=100`.
+             */
+            event_attendance_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Of those, the events the member signed up for.
+             */
+            events_attended: number;
+            /**
+             * Format: int64
+             * @description Events scheduled in the period, cancelled ones excluded.
+             */
+            events_total: number;
+            /**
+             * Format: double
+             * @description `fights / fights_total` as a percentage `0..=100`.
+             */
+            fight_attendance_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Fights the member took part in.
+             */
+            fights: number;
+            /**
+             * Format: int64
+             * @description Fights in the period with a computed rollup: the attendance base, as on the Intel roster.
+             */
+            fights_total: number;
+            /**
+             * Format: double
+             * @description Kill/death ratio; equals `kills` without deaths. `None` without fights.
+             */
+            kd_ratio?: number | null;
+            /**
+             * Format: int64
+             * @description Fame earned from kills.
+             */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description Start of the member's latest fight in the period, RFC 3339. */
+            last_fight_at?: string | null;
         };
         /** @description Who killed a member in the period, and with what. */
         MemberDeaths: {
@@ -18912,6 +19584,38 @@ export interface components {
             weapon_key: string;
         };
         /**
+         * @description Wire body of `POST /api/events/{id}/participate`.
+         *
+         *     `build_ids` is the member's builds in priority order (first, second, third); an empty list is
+         *     the virtual `Fill` role. Older clients send `primary_build_id` / `secondary_build_id` instead:
+         *     that form keeps the stored third choice unless it now repeats one of the two. The two forms
+         *     cannot be mixed.
+         * @example {
+         *       "build_ids": [
+         *         5,
+         *         7,
+         *         9
+         *       ]
+         *     }
+         */
+        ParticipateEventChoicesRequest: {
+            /**
+             * @description Up to three distinct build ids, first choice first. Each must have a seat in the event's
+             *     comps or extra roster roles. `[]` signs up as `Fill`.
+             */
+            build_ids?: number[] | null;
+            /**
+             * Format: int64
+             * @description Legacy first choice, or `None` for `Fill`. Must be absent when `build_ids` is sent.
+             */
+            primary_build_id?: number | null;
+            /**
+             * Format: int64
+             * @description Legacy second choice.
+             */
+            secondary_build_id?: number | null;
+        };
+        /**
          * @description Request body to participate in an event or update participation builds.
          * @example {
          *       "primary_build_id": 5,
@@ -19217,6 +19921,24 @@ export interface components {
             permission_catalog: components["schemas"]["PermissionCatalogEntry"][];
             /** @description Every role known to the system, highest priority first. */
             roles: components["schemas"]["RolePermissionsView"][];
+        };
+        /** @description One player's stat line in a battle, as stored in the battle evidence. */
+        PersonalBattleStats: {
+            /**
+             * Format: int64
+             * @description Deaths the player suffered.
+             */
+            deaths: number;
+            /**
+             * Format: int64
+             * @description Fame earned by the player's kills.
+             */
+            kill_fame: number;
+            /**
+             * Format: int64
+             * @description Kills the player landed.
+             */
+            kills: number;
         };
         /** @description One placement the solver chose. */
         Placement: {
@@ -19698,6 +20420,21 @@ export interface components {
             /** @description Discord thread snowflake created for the VOD post. */
             thread_id: string;
         };
+        /**
+         * @description What a refresh run does.
+         * @enum {string}
+         */
+        RefreshMode: "normal" | "force";
+        /**
+         * @description The answer to a refresh request.
+         * @enum {string}
+         */
+        RefreshOutcome: "started" | "already_running" | "cooldown" | "unavailable";
+        /**
+         * @description Why a run started.
+         * @enum {string}
+         */
+        RefreshTrigger: "schedule" | "manual";
         /** @description Per-user request-credit balance returned by `GET /me/summary`. */
         RegearBudgetSummary: {
             /**
@@ -20218,6 +20955,105 @@ export interface components {
             /** Format: int64 */
             wins: number;
         };
+        /** @description One kill worth showing. Enemy player names are `None` without `intel.opponents.view`. */
+        RichKill: {
+            /** Format: int64 */
+            fame: number;
+            /** Format: int64 */
+            fight_id?: number | null;
+            killer?: string | null;
+            killer_guild?: string | null;
+            /** Format: double */
+            killer_item_power: number;
+            occurred_at: string;
+            victim?: string | null;
+            victim_guild?: string | null;
+            /** Format: double */
+            victim_item_power: number;
+            /** @description The credited killer's weapon, tier stripped. */
+            weapon?: string | null;
+        };
+        /** @description Our record against one enemy alliance. */
+        RivalAlliance: components["schemas"]["GroupRecord"] & {
+            /**
+             * Format: double
+             * @description Mean players of the alliance per fight met.
+             */
+            avg_players?: number | null;
+            /**
+             * Format: int64
+             * @description Distinct guilds of the alliance met.
+             */
+            guilds: number;
+            name: string;
+            /** Format: int64 */
+            our_kills: number;
+            /** Format: int64 */
+            their_kills: number;
+        };
+        /** @description How often we met the most frequent rivals, week by week. */
+        RivalCalendar: {
+            top: string[];
+            weeks: components["schemas"]["RivalWeek"][];
+        };
+        /** @description Our record against one enemy guild over the period. */
+        RivalGuild: components["schemas"]["GroupRecord"] & {
+            alliance?: string | null;
+            /** Format: double */
+            avg_item_power?: number | null;
+            /**
+             * Format: double
+             * @description Their mean players per fight met.
+             */
+            avg_players?: number | null;
+            /**
+             * Format: int64
+             * @description Fame they took from us.
+             */
+            death_fame: number;
+            /** Format: int64 */
+            draws: number;
+            /**
+             * Format: int64
+             * @description Fame we took from them.
+             */
+            kill_fame: number;
+            last_met: string;
+            /** Format: int64 */
+            losses: number;
+            /**
+             * Format: int64
+             * @description Fights where it was the main opponent.
+             */
+            main_fights: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description Their players we killed.
+             */
+            our_kills: number;
+            /**
+             * Format: int64
+             * @description Our players they killed.
+             */
+            their_kills: number;
+        };
+        /** @description Fights against the most met guilds in one week. */
+        RivalWeek: {
+            /** @description One count per guild of [`RivalCalendar::top`], same order. */
+            counts: number[];
+            /** @description Monday 00:00 UTC, RFC 3339. */
+            week_start: string;
+        };
+        /** @description Mean players of one role per fight. */
+        RoleAverage: {
+            /**
+             * Format: double
+             * @description Rounded to one decimal.
+             */
+            avg: number;
+            role: string;
+        };
         /** @description How many players of one role. */
         RoleCount: {
             /** Format: int64 */
@@ -20236,6 +21072,11 @@ export interface components {
              */
             deaths_per_appearance?: number | null;
             role: string;
+        };
+        /** @description Our mean role mix in victories versus defeats. */
+        RoleMixByOutcome: {
+            losses: components["schemas"]["RoleAverage"][];
+            wins: components["schemas"]["RoleAverage"][];
         };
         /** @description One role and the permissions currently granted to it. */
         RolePermissionsView: {
@@ -21011,7 +21852,8 @@ export interface components {
         SplitParticipantView: {
             /**
              * @description Share minus the share with no buffs on anyone; negative for participants funding others'
-             *     buffs. `None` without buffs in the split or before the net is known.
+             *     buffs. On an open split it uses the net completing the split would pay. `None` without
+             *     buffs in the split or without a positive net.
              * @example 14229.00
              */
             buff_delta?: string | null;
@@ -21104,6 +21946,66 @@ export interface components {
              * @description Pixel width.
              */
             width?: number | null;
+        };
+        /** @description What a split request would pay out, computed exactly as completing the split would. */
+        SplitPreview: {
+            /**
+             * @description Guild fee percentage the split would store.
+             * @example 15
+             */
+            fee: string;
+            /**
+             * @description Whether the caller may set `fee` and `market_tax` (`splits.fees.edit`). When false the
+             *     guild settings apply and any value sent is ignored.
+             */
+            fees_editable: boolean;
+            /**
+             * @description Market tax percentage the split would store.
+             * @example 6
+             */
+            market_tax: string;
+            /**
+             * @description Net value shared by the participants, never negative.
+             * @example 1000000.00
+             */
+            net_value: string;
+            /** @description Every participant of the request, by user id. */
+            participants: components["schemas"]["SplitPreviewParticipant"][];
+        };
+        /** @description One participant of a split preview: what they would be paid if the split were completed now. */
+        SplitPreviewParticipant: {
+            /**
+             * @description Share minus the share with no buffs on anyone; `None` when nobody in the split has a buff.
+             * @example 2487.56
+             */
+            buff_delta?: string | null;
+            /**
+             * @description Live split-weight buffs on this participant (Caller's Cut included for the caller of the
+             *     linked event).
+             */
+            buffs: components["schemas"]["SplitBuffView"][];
+            /**
+             * @description `weight × (1 + Σbuffs)`: the weight the net is divided by.
+             * @example 101
+             */
+            effective_weight: string;
+            /**
+             * @description The share this participant would be credited, with the same rounding as the payout: the
+             *     shares always add up to `net_value`.
+             * @example 502487.56
+             */
+            share_amount: string;
+            /**
+             * Format: int64
+             * @description The participating user's id.
+             * @example 7
+             */
+            user_id: number;
+            /**
+             * @description The weight sent in the request.
+             * @example 100
+             */
+            weight: string;
         };
         /**
          * @description The lifecycle status of a loot split.
@@ -21333,6 +22235,13 @@ export interface components {
             state: string;
             /** @description Destination tenant id. */
             tenant_id: string;
+        };
+        /** @description A member who shared fights with another. */
+        Teammate: components["schemas"]["GroupRecord"] & {
+            albion_name?: string | null;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
         };
         /** @description The tenant block of the document. */
         TenantBlock: {
@@ -21667,6 +22576,17 @@ export interface components {
             week_start: string;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description Turnout of one fight. */
+        TurnoutPoint: {
+            /** Format: int64 */
+            enemy_players?: number | null;
+            /** Format: int64 */
+            fight_id: number;
+            /** Format: int64 */
+            our_players?: number | null;
+            outcome: components["schemas"]["BattleOutcome"];
+            started_at: string;
         };
         /**
          * @description A member guild an alliance aggregate could not include because its ledger was unreachable.
@@ -22350,7 +23270,8 @@ export interface components {
              */
             event_id?: number | null;
             /**
-             * @description New fee percentage. Omit to keep the current value.
+             * @description New fee percentage. Omit to keep the current value. Ignored unless the caller has
+             *     `splits.fees.edit`.
              * @example 20.00
              */
             fee?: string | null;
@@ -22362,7 +23283,8 @@ export interface components {
              */
             island_tab_id?: number | null;
             /**
-             * @description New market tax percentage. Omit to keep the current value.
+             * @description New market tax percentage. Omit to keep the current value. Ignored unless the caller has
+             *     `splits.fees.edit`.
              * @example 6.00
              */
             market_tax?: string | null;
@@ -22546,15 +23468,37 @@ export interface components {
         };
         /** @description Filters that can be applied when listing users. */
         UserFilters: {
+            /** @description Custom stats window start, RFC 3339. */
+            from?: string | null;
             /** @description Sort direction: `asc` or `desc`. Defaults to `desc` when `sort` is set. */
             order?: string | null;
+            /** @description Stats period: `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+            period?: string | null;
             /**
              * @description Filter users by their exact resolved role name.
              * @example Officer
              */
             role?: string | null;
-            /** @description Sort column. Allowed: `username`, `role`. Omitted uses insertion/`id` order. */
+            /**
+             * @description Comma-separated resolved role names; a member matches any of them (and `role`, when both
+             *     are given).
+             * @example Officer,Member
+             */
+            roles?: string | null;
+            /**
+             * @description Sort column. Allowed: `username`, `role`, `left_at`, `trial_ends_at`, and with stats
+             *     `fights`, `fight_attendance`, `event_attendance`, `kills`, `deaths`, `kd`, `kill_fame`,
+             *     `avg_ip`, `last_fight`. Omitted uses insertion/`id` order. Members without a figure
+             *     sort last in either direction.
+             */
             sort?: string | null;
+            /**
+             * @description Guild membership: `in_guild` (still in the Discord server), `left`, or `all` (default).
+             * @example in_guild
+             */
+            status?: string | null;
+            /** @description Custom stats window end, RFC 3339. Defaults to now. */
+            to?: string | null;
             /**
              * @description Filter users whose username contains the given string (case-insensitive).
              * @example rust
@@ -22654,6 +23598,12 @@ export interface components {
         /** @description The profile of a user containing identification and authorization details. */
         UserProfile: {
             /**
+             * @description `true` while the member is in this server's Discord; `false` once they left (or were
+             *     never seen there). Former members keep their history.
+             */
+            active: boolean;
+            activity?: null | components["schemas"]["MemberActivity"];
+            /**
              * @description `true` when an officer blocked this member from the manager. Always `false` for viewers
              *     without `roles.manage`, who are not told who is blocked.
              */
@@ -22680,11 +23630,25 @@ export interface components {
              * @example 42
              */
             id: number;
+            /** @description When the member left, RFC 3339. Present only while `active` is `false`. */
+            left_at?: string | null;
+            /**
+             * @description Why the member is out: `left`, `absent_on_check`, `reconcile` or `not_joined`. Present
+             *     only while `active` is `false`.
+             */
+            left_reason?: string | null;
             /**
              * @description The authorization role of the user (e.g. Admin, User).
              * @example Admin
              */
             role: string;
+            /** @description When that trial is due, RFC 3339. Same visibility as `trial_started_at`. */
+            trial_ends_at?: string | null;
+            /**
+             * @description Start of the member's active trial, RFC 3339. Present only for viewers holding
+             *     `applications.manage` or `roles.manage`, and only while a trial is active.
+             */
+            trial_started_at?: string | null;
             /**
              * @description The screen name or username of the user.
              * @example rust_developer
@@ -26913,6 +27877,22 @@ export interface operations {
                 order: string | null;
                 /** @description Derived outcome filter: `victory`, `defeat`, or `contested`. */
                 outcome: string | null;
+                /** @description Earliest battle start, RFC 3339 (inclusive). */
+                from: string | null;
+                /** @description Latest battle start, RFC 3339 (inclusive). */
+                to: string | null;
+                /** @description Minimum total players. */
+                min_players: number | null;
+                /** @description Maximum total players. */
+                max_players: number | null;
+                /** @description Minimum total kills. */
+                min_kills: number | null;
+                /** @description Maximum total kills. */
+                max_kills: number | null;
+                /** @description Minimum total fame. */
+                min_fame: number | null;
+                /** @description Maximum total fame. */
+                max_fame: number | null;
             };
             cookie?: never;
         };
@@ -26927,7 +27907,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponsePaginatedBattles"];
                 };
             };
-            /** @description Caller has not linked an Albion character */
+            /** @description Caller has not linked an Albion character, or a malformed date */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26956,6 +27936,94 @@ export interface operations {
             };
             /** @description Upstream AlbionBB API error */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_refresh_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refresh state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBattleRefreshStatus"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing the fights.view permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    request_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `true` for the admin-only forced refresh. Defaults to a normal refresh. */
+                force: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not started: already running, cooling down or unavailable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBattleRefreshStatus"];
+                };
+            };
+            /** @description The refresh started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBattleRefreshStatus"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing fights.edit, or admin.settings.manage for force */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31175,10 +32243,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Participation build choices */
+        /** @description Up to three build choices in priority order (`build_ids`), or the legacy primary/secondary pair */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ParticipateEventRequest"];
+                "application/json": components["schemas"]["ParticipateEventChoicesRequest"];
             };
         };
         responses: {
@@ -31191,7 +32259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseEventDetail"];
                 };
             };
-            /** @description Validation error (e.g. comp full, build already taken) */
+            /** @description Validation error (e.g. comp full, build already taken, more than three or repeated builds) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32315,10 +33383,35 @@ export interface operations {
                 search: string | null;
                 /** @description Restrict results to fights linked to this Event. */
                 event_id: number | null;
+                /** @description `true` keeps only fights linked to an event, `false` only fights with none. */
+                has_event: boolean | null;
                 /** @description Restrict results to fights awaiting grouping review. */
                 needs_review: boolean | null;
+                /** @description Earliest fight start, RFC 3339 (inclusive). */
+                from: string | null;
+                /** @description Latest fight start, RFC 3339 (inclusive). */
+                to: string | null;
                 /** @description Minimum largest-segment player count across hydrated segments. */
                 min_players: number | null;
+                /** @description Maximum largest-segment player count across hydrated segments. */
+                max_players: number | null;
+                /** @description Minimum kills summed across hydrated segments (both sides). */
+                min_kills: number | null;
+                /** @description Maximum kills summed across hydrated segments (both sides). */
+                max_kills: number | null;
+                /** @description Minimum fame summed across hydrated segments (both sides). */
+                min_fame: number | null;
+                /** @description Maximum fame summed across hydrated segments (both sides). */
+                max_fame: number | null;
+                /** @description Case-insensitive part of the name of a player (either side) who took part. */
+                participant: string | null;
+                /**
+                 * @description Internal id of a member who took part, matched through their linked Albion character.
+                 *     A member without a linked character matches no fight.
+                 */
+                participant_user_id: number | null;
+                /** @description Case-insensitive part of the name of a guild or alliance (either side) in the fight. */
+                guild: string | null;
                 /** @description Restrict results to an aggregated outcome: `victory`, `defeat`, `draw`, or `unknown`. */
                 outcome: string | null;
                 /**
@@ -32340,6 +33433,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PaginatedFightList"];
+                };
+            };
+            /** @description Malformed date, unknown outcome or unknown sort */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -33293,6 +34395,98 @@ export interface operations {
             };
         };
     };
+    fights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+                /** @description Keep only the fights this member (app user id) took part in. */
+                participant: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fights computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelFights"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view, or another member's fights without intel.report.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    killboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Killboard computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelKillboard"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     killers: {
         parameters: {
             query?: never;
@@ -33364,6 +34558,51 @@ export interface operations {
                 };
             };
             /** @description Invalid window */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    mass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mass computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelMass"];
+                };
+            };
+            /** @description Invalid period */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -33605,6 +34844,51 @@ export interface operations {
                 };
             };
             /** @description Forbidden - lacks intel.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rivals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given. */
+                period: string | null;
+                /** @description Custom window start, RFC 3339. */
+                from: string | null;
+                /** @description Custom window end, RFC 3339. Defaults to now. */
+                to: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rivals computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntelRivals"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks intel.view */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38507,6 +39791,67 @@ export interface operations {
             };
         };
     };
+    preview_split: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The split request to preview. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSplitRequest"];
+            };
+        };
+        responses: {
+            /** @description Preview computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSplitPreview"];
+                };
+            };
+            /** @description Validation error - non-positive weight, duplicate user_id, negative amount, or fee outside 0-100 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks splits.create */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unknown tab or event */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     split_kpi_summary: {
         parameters: {
             query?: never;
@@ -39335,6 +40680,17 @@ export interface operations {
                  *     callers without `roles.manage`. Declared inline for the same reason as `page`/`limit`.
                  */
                 blocked: boolean | null;
+                /**
+                 * @description `true` lists only members on an active trial, `false` everyone else. Ignored for callers
+                 *     holding neither `applications.manage` nor `roles.manage`.
+                 */
+                trial: boolean | null;
+                /**
+                 * @description `true` adds each member's `activity` (event and fight attendance, kills, deaths, K/D,
+                 *     kill fame, average item power, last fight) over `period` / `from` / `to`. Needs
+                 *     `intel.report.view`.
+                 */
+                stats: boolean | null;
                 /** @description The filter query parameters. */
                 filters: components["schemas"]["UserFilters"];
             };
@@ -39351,8 +40707,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_PaginatedUserProfile"];
                 };
             };
+            /** @description Unknown sort, status or period, or a malformed date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unauthorized - no active session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Stats requested without intel.report.view */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
