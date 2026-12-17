@@ -24,7 +24,12 @@ const discordRoles: DiscordRoleView[] = [
 const settings = {
   discord_applications_manage_role_id: 'role-staff',
   discord_applications_open: true,
+  trial_role_id: 'role-member',
+  trial_duration_days: 14,
+  discord_trials_channel_id: null,
 } as GuildSettingsView;
+
+let lastPut: ReturnType<typeof vi.fn> = vi.fn();
 
 function siteRole(discordRoleId: string | null, permissions: string[]): RolePermissionsView {
   return {
@@ -50,8 +55,9 @@ async function render(matrix: PermissionMatrix | 'forbidden') {
       }
       return of(null);
     }),
-    put: vi.fn(),
+    put: vi.fn((_path: string, body: Partial<GuildSettingsView>) => of({ ...settings, ...body })),
   };
+  lastPut = api.put;
   await TestBed.configureTestingModule({
     imports: [AdminApplications],
     providers: [
@@ -95,5 +101,40 @@ describe('AdminApplications manager role warning', () => {
   it('stays quiet when the reader cannot see the permission matrix', async () => {
     const el = await render('forbidden');
     expect(el.querySelector('[data-testid="manage-role-unlinked"]')).toBeNull();
+  });
+});
+
+describe('AdminApplications trial settings', () => {
+  function typeDays(el: HTMLElement, value: string): void {
+    const input = el.querySelector<HTMLInputElement>('#applications-trial-days');
+    if (!input) throw new Error('trial length input missing');
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  function submit(el: HTMLElement): void {
+    el.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+
+  it('shows the stored trial length and saves a new one with the trial role and channel', async () => {
+    const el = await render('forbidden');
+    expect(el.querySelector<HTMLInputElement>('#applications-trial-days')?.value).toBe('14');
+    typeDays(el, '21');
+    submit(el);
+    expect(lastPut).toHaveBeenCalledWith(
+      'api/admin/settings',
+      expect.objectContaining({
+        trial_duration_days: 21,
+        trial_role_id: 'role-member',
+        discord_trials_channel_id: '',
+      }),
+    );
+  });
+
+  it('refuses to save a trial length outside 1–365 days', async () => {
+    const el = await render('forbidden');
+    typeDays(el, '400');
+    submit(el);
+    expect(lastPut).not.toHaveBeenCalled();
   });
 });

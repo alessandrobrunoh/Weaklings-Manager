@@ -55,6 +55,7 @@ export const ADMIN_ACCESS_PERMISSIONS = [
   'permissions.reload',
   'admin.settings.manage',
   'autorole.manage',
+  'applications.manage',
   'progression.settings.manage',
   'regear.settings.manage',
   'splits.islands.manage',
@@ -432,6 +433,15 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
     hiddenForAlliance: true,
   },
   {
+    path: '/admin/trials',
+    icon: 'hourglass',
+    labelKey: 'nav.admin.trials',
+    hintKey: 'admin.hub.trialsHint',
+    permissions: ['applications.manage'],
+    featureKey: 'applications',
+    hiddenForAlliance: true,
+  },
+  {
     path: '/admin/progression',
     icon: 'trophy',
     labelKey: 'nav.admin.progression',
@@ -521,6 +531,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
       panelItem('/admin/roles'),
       panelItem('/admin/permissions'),
       panelItem('/admin/applications'),
+      panelItem('/admin/trials'),
     ],
   },
   {

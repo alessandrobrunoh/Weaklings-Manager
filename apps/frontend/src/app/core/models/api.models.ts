@@ -4016,6 +4016,12 @@ export interface GuildSettingsView {
   discord_tickets_welcome_message?: string;
   discord_tickets_closed_title?: string;
   discord_tickets_closed_message?: string;
+  /** Role given to members accepted on trial; removed when the trial is decided. */
+  trial_role_id?: string | null;
+  /** Default trial length in days (1–365). */
+  trial_duration_days?: number | null;
+  /** Channel where the bot posts "this trial is over" with the member's stats. */
+  discord_trials_channel_id?: string | null;
   discord_giveaways_channel_id?: string | null;
   discord_giveaways_role_id?: string | null;
   default_split_fee: number | string;

@@ -362,6 +362,11 @@ export const routes: Routes = [
               import('./features/admin/admin-applications').then((m) => m.AdminApplications),
           },
           {
+            path: 'trials',
+            canActivate: [guildOnlyGuard, permissionGuardTo('/admin', 'applications.manage')],
+            loadComponent: () => import('./features/admin/admin-trials').then((m) => m.AdminTrials),
+          },
+          {
             path: 'progression',
             canActivate: [guildOnlyGuard, permissionGuardTo('/admin', 'progression.settings.manage')],
             loadComponent: () =>
