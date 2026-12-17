@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 
-import type { IntelFightInsight, IntelFights } from '../../core/models/api.models';
-import { IntelService } from '../../core/services/intel.service';
+import type { IntelFightInsight, IntelFights, PaginatedData, UserProfile } from '../../core/models/api.models';
+import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
+import { IntelService, type IntelFightsQuery } from '../../core/services/intel.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
@@ -11,7 +14,27 @@ import { DataTable, type DataTableColumn } from '../../shared/components/data-ta
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
+import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Loading } from '../../shared/components/loading/loading';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
+import { Select, type SelectOption } from '../../shared/components/select/select';
+import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
+import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
+import {
+  activeFightFilterCount,
+  activeFightRangeCount,
+  cleanBound,
+  EMPTY_FIGHT_FILTERS,
+  type FightRangeKey,
+  fightFilterParams,
+  type IntelFightFilters,
+  matchesFightFilters,
+  NO_COMP,
+  parseFightFilters,
+} from './intel-fight-filters';
 import { IntelChartCard } from './intel-chart-card';
 import { buildBarChart, buildRecordChart, intelColors, type IntelColors, type RecordRow } from './intel-charts';
 import { IntelFormat } from './intel-format';
@@ -51,12 +74,53 @@ import { OutcomeChip } from './outcome-chip';
  * do our results move week by week, do numbers, item power, rounds, first blood or losing our
  * healers change the outcome, when in a fight do the kills happen, and how long do fights last.
  * The full list sits at the bottom and links to each fight.
+ *
+ * A filter bar narrows the fights the KPIs, charts and list read (see {@link IntelFightFilters});
+ * the filters live in the URL. The member filter goes to the server (`participant`); everything
+ * else filters the loaded rows. Kill timing and win factors stay computed over the whole period.
  */
 @Component({
   selector: 'app-intel-fights',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, DataTableCell, EmptyState, ErrorState, IntelChartCard, IntelPeriod, IntelStats, IntelWinFactors, Loading, OutcomeChip, RouterLink],
+  imports: [
+    DataTable,
+    DataTableCell,
+    EmptyState,
+    ErrorState,
+    FilterBar,
+    IntelChartCard,
+    IntelPeriod,
+    IntelStats,
+    IntelWinFactors,
+    Loading,
+    OutcomeChip,
+    RouterLink,
+    SearchableSelect,
+    Select,
+    Tabs,
+  ],
   styleUrls: ['./intel-ui.css'],
+  styles: `
+    .fx-more {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 0.625rem 1rem;
+      flex-basis: 100%;
+    }
+    .fx-range {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      color: var(--color-text-secondary);
+    }
+    .fx-range .input {
+      width: 6rem;
+    }
+    .fx-member {
+      min-width: 12rem;
+    }
+  `,
   template: `
     <div class="i-page">
       <div class="i-toolbar">
@@ -66,9 +130,98 @@ import { OutcomeChip } from './outcome-chip';
         }
       </div>
 
+      <app-filter-bar
+        [searchLabel]="t('intel.fx.filter.search')"
+        [searchPlaceholder]="t('intel.fx.filter.searchPlaceholder')"
+        [query]="searchText()"
+        [activeCount]="activeFilters()"
+        [hasMore]="true"
+        [moreCount]="rangeFilters()"
+        (queryChange)="onSearch($event)"
+        (clear)="clearFilters()"
+      >
+        <app-tabs
+          filterPrimary
+          variant="segmented"
+          [ariaLabel]="t('intel.col.outcome')"
+          [options]="outcomeTabs()"
+          [active]="filters().outcome || 'all'"
+          (activeChange)="setFilter('outcome', $event === 'all' ? '' : $event)"
+        />
+        <div class="filter-field">
+          <span class="filter-field__label" id="fx-filter-comp-label">{{ t('intel.col.comp') }}</span>
+          <app-select
+            size="sm"
+            ariaLabelledBy="fx-filter-comp-label"
+            [options]="compOptions()"
+            [value]="filters().comp"
+            (valueChange)="setFilter('comp', $event)"
+          />
+        </div>
+        <div class="filter-field">
+          <span class="filter-field__label" id="fx-filter-event-label">{{ t('intel.fx.filter.event') }}</span>
+          <app-select
+            size="sm"
+            ariaLabelledBy="fx-filter-event-label"
+            [options]="eventOptions()"
+            [value]="filters().event"
+            (valueChange)="setFilter('event', $event)"
+          />
+        </div>
+        <div class="filter-field fx-member">
+          <span class="filter-field__label" id="fx-filter-member-label">{{ t('intel.fx.filter.member') }}</span>
+          <app-searchable-select
+            [options]="memberOptions()"
+            [value]="filters().member"
+            [loading]="membersLoading()"
+            [emptyLabel]="t('intel.fx.filter.anyMember')"
+            [searchPlaceholder]="t('common.search')"
+            [noMatchesLabel]="t('picker.noMatches')"
+            [emptyOptionsLabel]="t('picker.empty')"
+            [ariaLabel]="t('intel.fx.filter.member')"
+            (valueChange)="setFilter('member', $event)"
+          />
+        </div>
+
+        <div filterMore class="fx-more">
+          @for (range of rangeFields; track range.min) {
+            <div class="filter-field">
+              <span class="filter-field__label">{{ t(range.label) }}</span>
+              <div class="fx-range">
+                <input
+                  type="number"
+                  class="input input--sm"
+                  min="0"
+                  [attr.step]="range.step"
+                  inputmode="decimal"
+                  [attr.aria-label]="t(range.label) + ' ' + t('battles.filter.min')"
+                  [placeholder]="t('battles.filter.min')"
+                  [value]="filters()[range.min]"
+                  (change)="setRange(range.min, $any($event.target).value)"
+                />
+                <span aria-hidden="true">–</span>
+                <input
+                  type="number"
+                  class="input input--sm"
+                  min="0"
+                  [attr.step]="range.step"
+                  inputmode="decimal"
+                  [attr.aria-label]="t(range.label) + ' ' + t('battles.filter.max')"
+                  [placeholder]="t('battles.filter.max')"
+                  [value]="filters()[range.max]"
+                  (change)="setRange(range.max, $any($event.target).value)"
+                />
+              </div>
+            </div>
+          }
+        </div>
+      </app-filter-bar>
+
       @if (res.data(); as d) {
         <div class="i-page" [attr.aria-busy]="res.loading()" [class.i-busy]="res.loading()">
-          @if (d.total === 0) {
+          @if (d.total > 0 && fights().length === 0) {
+            <app-empty-state icon="filter" [message]="t('intel.fx.filter.noMatch')" [hint]="t('intel.fx.filter.noMatchHint')" />
+          } @else if (d.total === 0) {
             <app-empty-state icon="swords" [message]="t('intel.ov.empty')" [hint]="t('intel.ov.emptyHint')" />
           } @else {
             <app-intel-stats [ariaLabel]="t('intel.fx.kpisAria')" [items]="stats()" />
@@ -141,10 +294,11 @@ import { OutcomeChip } from './outcome-chip';
               </div>
               <app-data-table
                 [columns]="columns"
-                [rows]="d.fights"
+                [rows]="fights()"
                 [trackBy]="trackFight"
                 [pageSize]="25"
                 [syncUrl]="false"
+                [hideSearch]="true"
                 emptyIcon="swords"
                 [emptyLabel]="'intel.ov.empty'"
                 [rowClickable]="true"
@@ -214,13 +368,31 @@ import { OutcomeChip } from './outcome-chip';
 })
 export class IntelFightsPage {
   private readonly intel = inject(IntelService);
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly fmt = inject(IntelFormat);
   protected readonly period = inject(IntelPeriodState);
 
-  protected readonly res = new IntelResource<IntelFights>((q) => this.intel.fights(q), this.period.query);
+  /** The list filters, read once from the URL and written back on every change. */
+  protected readonly filters = signal<IntelFightFilters>(parseFightFilters(this.route.snapshot.queryParamMap));
+  /** The search box text; the filter follows after a short pause. */
+  protected readonly searchText = signal(this.filters().q);
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private readonly fightsQuery = computed<IntelFightsQuery>(() => {
+    const member = this.filters().member;
+    return member ? { ...this.period.query(), participant: Number(member) } : this.period.query();
+  });
+
+  protected readonly res = new IntelResource<IntelFights, IntelFightsQuery>(
+    (q) => this.intel.fights(q),
+    this.fightsQuery,
+  );
 
   protected t = (key: TranslationKey, params?: Record<string, string | number>) => this.translate.t(key, params);
 
@@ -229,7 +401,135 @@ export class IntelFightsPage {
     return intelColors(chartPalette(dark), chartChrome(dark));
   });
 
-  private readonly fights = computed<readonly IntelFightInsight[]>(() => this.res.data()?.fights ?? []);
+  /** The period's fights that pass the filters: what the KPIs, charts and list read. */
+  protected readonly fights = computed<readonly IntelFightInsight[]>(() => {
+    const filters = this.filters();
+    return (this.res.data()?.fights ?? []).filter((row) => matchesFightFilters(row, filters));
+  });
+
+  protected readonly activeFilters = computed(() => activeFightFilterCount(this.filters()));
+  protected readonly rangeFilters = computed(() => activeFightRangeCount(this.filters()));
+
+  protected readonly outcomeTabs = computed<TabOption[]>(() => [
+    { id: 'all', label: this.t('common.all') },
+    { id: 'victory', label: this.t('intel.outcome.victory') },
+    { id: 'defeat', label: this.t('intel.outcome.defeat') },
+    { id: 'draw', label: this.t('intel.outcome.draw') },
+    { id: 'unknown', label: this.t('intel.outcome.unknown') },
+  ]);
+
+  /** The comps the period's fights used, plus "no comp" and any comp a shared link asked for. */
+  protected readonly compOptions = computed<SelectOption[]>(() => {
+    const comps = new Map<string, string>();
+    for (const row of this.res.data()?.fights ?? []) {
+      if (row.fight.comp_id !== null) {
+        comps.set(String(row.fight.comp_id), row.fight.comp_name ?? `#${row.fight.comp_id}`);
+      }
+    }
+    const selected = this.filters().comp;
+    if (selected && selected !== NO_COMP && !comps.has(selected)) {
+      comps.set(selected, `#${selected}`);
+    }
+    return [
+      { value: '', label: this.t('intel.fx.filter.anyComp') },
+      { value: NO_COMP, label: this.t('intel.fx.filter.noComp') },
+      ...[...comps.entries()]
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([value, label]) => ({ value, label })),
+    ];
+  });
+
+  protected readonly eventOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('battles.filter.eventAny') },
+    { value: 'yes', label: this.t('battles.filter.eventLinked') },
+    { value: 'no', label: this.t('battles.filter.eventUnlinked') },
+  ]);
+
+  /** Officers pick any member; everyone else may only narrow the list to their own fights. */
+  private readonly canPickAnyMember = computed(() => this.auth.hasPermission('intel.report.view'));
+  private readonly members = signal<readonly UserProfile[]>([]);
+  protected readonly membersLoading = signal(false);
+  protected readonly memberOptions = computed<SearchableSelectOption[]>(() => {
+    const own = this.auth.profile();
+    const options: SearchableSelectOption[] = this.canPickAnyMember()
+      ? this.members().map((member) => ({ id: String(member.id), label: member.username }))
+      : own
+        ? [{ id: String(own.user_id), label: own.username }]
+        : [];
+    const selected = this.filters().member;
+    if (selected && !options.some((option) => option.id === selected)) {
+      options.unshift({ id: selected, label: `#${selected}` });
+    }
+    return options;
+  });
+
+  /** The bound pairs, in the order they render. */
+  protected readonly rangeFields: readonly {
+    label: TranslationKey;
+    min: FightRangeKey;
+    max: FightRangeKey;
+    step: string;
+  }[] = [
+    { label: 'intel.fx.filter.ourPlayers', min: 'our_min', max: 'our_max', step: '1' },
+    { label: 'intel.fx.filter.enemyPlayers', min: 'enemy_min', max: 'enemy_max', step: '1' },
+    { label: 'intel.fx.filter.kd', min: 'kd_min', max: 'kd_max', step: '0.1' },
+    { label: 'intel.fx.filter.ip', min: 'ip_min', max: 'ip_max', step: '1' },
+  ];
+
+  constructor() {
+    this.destroyRef.onDestroy(() => clearTimeout(this.searchTimer));
+    void this.loadMembers();
+  }
+
+  protected setFilter(key: keyof IntelFightFilters, value: string): void {
+    this.filters.update((filters) => ({ ...filters, [key]: value }));
+    this.writeUrl();
+  }
+
+  /** Bounds apply when the field is committed (blur or Enter); a broken value drops the bound. */
+  protected setRange(key: FightRangeKey, value: string): void {
+    this.setFilter(key, cleanBound(value));
+  }
+
+  protected onSearch(text: string): void {
+    this.searchText.set(text);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.setFilter('q', text.trim()), 250);
+  }
+
+  protected clearFilters(): void {
+    clearTimeout(this.searchTimer);
+    this.searchText.set('');
+    this.filters.set(EMPTY_FIGHT_FILTERS);
+    this.writeUrl();
+  }
+
+  private writeUrl(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: fightFilterParams(this.filters()),
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  /** The member list for officers, read once; the picker works (on ids) without it. */
+  private async loadMembers(): Promise<void> {
+    if (!this.canPickAnyMember()) return;
+    this.membersLoading.set(true);
+    try {
+      const members = await fetchAllPages((page, limit) =>
+        firstValueFrom(
+          this.api.get<PaginatedData<UserProfile>>('api/users', { page, limit, sort: 'username', order: 'asc' }),
+        ),
+      );
+      this.members.set(members);
+    } catch {
+      this.members.set([]);
+    } finally {
+      this.membersLoading.set(false);
+    }
+  }
 
   protected readonly periodText = computed(() => {
     const d = this.res.data();
@@ -243,14 +543,16 @@ export class IntelFightsPage {
   protected readonly stats = computed<readonly IntelStatItem[]>(() => {
     const d = this.res.data();
     if (!d) return [];
-    const fights = d.fights;
+    const fights = this.fights();
+    // With list filters the count is what passed them; otherwise the server's (uncapped) total.
+    const total = fights.length === d.fights.length ? d.total : fights.length;
     const record = recordOf(fights.map((f) => f.fight.outcome));
     const multi = fights.filter((f) => f.fight.segments > 1).length;
     const withBlood = fights.filter((f) => f.first_blood !== null);
     const ourBlood = withBlood.filter((f) => f.first_blood === 'us').length;
     const healers = mean(fights.map((f) => (f.fight.kills === null ? null : f.healers_lost)));
     return [
-      { label: this.t('intel.fights'), value: this.fmt.int(d.total), hint: this.t('intel.ov.decided', { n: record.decided }) },
+      { label: this.t('intel.fights'), value: this.fmt.int(total), hint: this.t('intel.ov.decided', { n: record.decided }) },
       { label: this.t('intel.winRate'), value: this.fmt.pct(record.winRate), hint: `${record.wins} / ${record.losses} / ${record.draws}` },
       {
         label: this.t('intel.fx.multiBoard'),

@@ -99,6 +99,59 @@ describe('Battles list', () => {
     fixture.destroy();
   });
 
+  it('sends every guild filter from the URL and keeps the advanced row open while one is set', async () => {
+    const { fixture, api } = render({
+      from: '2026-12-01',
+      to: '2026-12-07',
+      min_players: '20',
+      max_kills: '300',
+      min_fame: 'abc',
+      participant: 'Kay',
+      guild: 'Rivals',
+      event: 'no',
+      review: 'true',
+    });
+    await settle(fixture);
+
+    const call = api.get.mock.calls.find(([path]) => path === 'api/fights');
+    expect(call?.[1]).toMatchObject({
+      from: '2026-12-01T00:00:00Z',
+      to: '2026-12-07T23:59:59Z',
+      min_players: 20,
+      max_kills: 300,
+      participant: 'Kay',
+      guild: 'Rivals',
+      has_event: false,
+      needs_review: true,
+    });
+    // A bound that is not a whole number is ignored, not sent.
+    expect(call?.[1]).not.toHaveProperty('min_fame');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.fb__more--open')).not.toBeNull();
+    expect(root.querySelector('#battles-filter-participant')).not.toBeNull();
+    // Search-free: date range (1) + six advanced facets.
+    expect(root.querySelector('.fb__toggle')?.textContent).toContain('7');
+    fixture.destroy();
+  });
+
+  it('sends only the date and size bounds on the personal tab', async () => {
+    const { fixture, api } = render({
+      tab: 'me',
+      from: '2026-12-01',
+      min_kills: '5',
+      participant: 'Kay',
+      event: 'yes',
+    });
+    await settle(fixture);
+
+    const call = api.get.mock.calls.find(([path]) => path === 'api/battles/me');
+    expect(call?.[1]).toMatchObject({ from: '2026-12-01T00:00:00Z', min_kills: 5 });
+    expect(call?.[1]).not.toHaveProperty('participant');
+    expect(call?.[1]).not.toHaveProperty('has_event');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#battles-filter-participant')).toBeNull();
+    fixture.destroy();
+  });
+
   it('shows the personal scope when the tab is set in the URL', async () => {
     const { fixture } = render({ tab: 'me' });
     await settle(fixture);

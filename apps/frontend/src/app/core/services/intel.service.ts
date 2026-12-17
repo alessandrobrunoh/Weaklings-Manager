@@ -47,6 +47,11 @@ export interface IntelPeriodQuery {
   to?: string;
 }
 
+/** `GET /api/intel/fights`: the period, optionally narrowed to one member's fights. */
+export interface IntelFightsQuery extends IntelPeriodQuery {
+  participant?: number;
+}
+
 /**
  * Client for the Intel endpoints: our own overview, players, fights and comps, and the
  * enemy scout library.
@@ -149,9 +154,13 @@ export class IntelService {
     return this.api.get<IntelKillers>('/api/intel/killers', { ...period });
   }
 
-  /** Every fight of the period with first blood, healers lost and duration, plus kill timing. */
-  fights(period: IntelPeriodQuery = {}): Observable<IntelFights> {
-    return this.api.get<IntelFights>('/api/intel/fights', { ...period });
+  /**
+   * Every fight of the period with first blood, healers lost and duration, plus kill timing.
+   * `participant` keeps the fights one member took part in (anyone but yourself needs
+   * `intel.report.view`).
+   */
+  fights(query: IntelFightsQuery = {}): Observable<IntelFights> {
+    return this.api.get<IntelFights>('/api/intel/fights', { ...query });
   }
 
   /** When, how long and who masses: rhythm, sessions, turnout and member presence. */

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type { IntelRoster, IntelRosterMember } from '../../core/models/api.models';
@@ -9,11 +9,13 @@ import { ThemeService } from '../../core/services/theme.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Avatar } from '../../shared/components/avatar/avatar';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import { chartChrome, chartPalette, roleColors } from '../../shared/components/chart/chart-theme';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Icon } from '../../shared/components/icon/icon';
 import { type ObservedRole, RoleTag, roleLabelKey, toObservedRole } from '../../shared/components/role-tag/role-tag';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { WeaponIcon } from '../../shared/components/weapon-icon/weapon-icon';
 import { GuildOperations } from './guild-operations';
@@ -53,6 +55,36 @@ export function lifetimeValue(member: IntelRosterMember, key: ProductionKey): nu
   }
 }
 
+/**
+ * Roster narrowing: guild rank (`rank`), observed main role (`main_role`, `none` for members
+ * without one), a minimum number of fights (`min_fights`) and "still in the guild" (`active`).
+ * Empty values mean "any".
+ */
+export interface RosterFilters {
+  readonly rank: string;
+  readonly mainRole: string;
+  readonly minFights: string;
+  readonly activeOnly: boolean;
+}
+
+export const NO_MAIN_ROLE = 'none';
+
+export function filterRoster(
+  members: readonly IntelRosterMember[],
+  filters: RosterFilters,
+): IntelRosterMember[] {
+  const minFights = /^\d+$/.test(filters.minFights) ? Number(filters.minFights) : 0;
+  return members.filter((member) => {
+    if (filters.rank && member.role !== filters.rank) return false;
+    if (filters.mainRole) {
+      const role = member.main_role ?? NO_MAIN_ROLE;
+      if (role !== filters.mainRole) return false;
+    }
+    if (member.fights < minFights) return false;
+    return !filters.activeOnly || member.active;
+  });
+}
+
 /** What the member earns most fame with outside PvP; null when every figure is 0 or unknown. */
 export function mainFocus(member: IntelRosterMember): ProductionKey | null {
   let best: ProductionKey | null = null;
@@ -84,13 +116,19 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
  * lifetime totals by activity, PvE content and resource, and the top farmers.
  *
  * Search matches the Discord name and the linked Albion character; every numeric column sorts
- * numerically.
+ * numerically. With the whole roster, a filter row narrows the table and the charts by guild
+ * rank, main role, minimum fights and "still in the guild" ({@link RosterFilters}, in the URL).
  */
 @Component({
   selector: 'app-intel-players',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, DataTable, DataTableCell, GuildOperations, Icon, IntelChartCard, IntelPeriod, IntelRankCard, RoleTag, RouterLink, Tabs, WeaponIcon],
+  imports: [Avatar, Checkbox, DataTable, DataTableCell, GuildOperations, Icon, IntelChartCard, IntelPeriod, IntelRankCard, RoleTag, RouterLink, Select, Tabs, WeaponIcon],
   styleUrls: ['./intel-ui.css'],
+  styles: `
+    .pl-min-fights {
+      width: 6rem;
+    }
+  `,
   template: `
     <div class="i-page">
       <div class="flex flex-col gap-3">
@@ -112,6 +150,54 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
             <app-icon name="info" size="1rem" class="mt-0.5 shrink-0" />
             <span>{{ t('intel.pl.selfNote') }}</span>
           </p>
+        }
+        @if (data()?.scope === 'all') {
+          <div class="i-filters" role="group" [attr.aria-label]="t('intel.pl.filter.label')">
+            <div class="i-field">
+              <span class="i-field__label" id="intel-pl-rank-label">{{ t('intel.pl.filter.rank') }}</span>
+              <app-select
+                size="sm"
+                ariaLabelledBy="intel-pl-rank-label"
+                [options]="rankOptions()"
+                [value]="filters().rank"
+                (valueChange)="setFilter({ rank: $event })"
+              />
+            </div>
+            <div class="i-field">
+              <span class="i-field__label" id="intel-pl-role-label">{{ t('intel.pl.mainRole') }}</span>
+              <app-select
+                size="sm"
+                ariaLabelledBy="intel-pl-role-label"
+                [options]="mainRoleOptions()"
+                [value]="filters().mainRole"
+                (valueChange)="setFilter({ mainRole: $event })"
+              />
+            </div>
+            <div class="i-field">
+              <label class="i-field__label" for="intel-pl-min-fights">{{ t('intel.pl.filter.minFights') }}</label>
+              <input
+                id="intel-pl-min-fights"
+                type="number"
+                class="input input--sm pl-min-fights"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                [value]="filters().minFights"
+                (change)="setMinFights($any($event.target).value)"
+              />
+            </div>
+            <app-checkbox
+              inputId="intel-pl-active"
+              [label]="t('intel.pl.filter.activeOnly')"
+              [checked]="filters().activeOnly"
+              (checkedChange)="setFilter({ activeOnly: $event })"
+            />
+            @if (filtersActive()) {
+              <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
+                {{ t('ui.filters.clear') }}
+              </button>
+            }
+          </div>
         }
       </div>
 
@@ -310,6 +396,7 @@ export function mainFocus(member: IntelRosterMember): ProductionKey | null {
 export class IntelPlayersPage {
   private readonly intel = inject(IntelService);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
   private readonly translate = inject(TranslateService);
@@ -331,8 +418,86 @@ export class IntelPlayersPage {
     return rate !== null && rate < 50;
   }
 
+  /** Read once from the URL, written back on every change. */
+  protected readonly filters = signal<RosterFilters>(this.readFilters());
+
+  protected readonly filtersActive = computed(() => {
+    const f = this.filters();
+    return !!f.rank || !!f.mainRole || !!f.minFights || f.activeOnly;
+  });
+
+  /** The roster after the filters: what the table and the charts read. */
+  private readonly members = computed<IntelRosterMember[]>(() =>
+    filterRoster(this.data()?.members ?? [], this.filters()),
+  );
+
+  protected readonly rankOptions = computed<SelectOption[]>(() => {
+    const ranks = new Set((this.data()?.members ?? []).map((m) => m.role).filter(Boolean));
+    if (this.filters().rank) ranks.add(this.filters().rank);
+    return [
+      { value: '', label: this.t('intel.pl.filter.anyRank') },
+      ...[...ranks].sort((a, b) => a.localeCompare(b)).map((rank) => ({ value: rank, label: rank })),
+    ];
+  });
+
+  protected readonly mainRoleOptions = computed<SelectOption[]>(() => {
+    const roles = new Set(
+      (this.data()?.members ?? []).map((m) => m.main_role).filter((role): role is string => !!role),
+    );
+    const selected = this.filters().mainRole;
+    if (selected && selected !== NO_MAIN_ROLE) roles.add(selected);
+    return [
+      { value: '', label: this.t('intel.pl.filter.anyRole') },
+      { value: NO_MAIN_ROLE, label: this.t('intel.pl.filter.noRole') },
+      ...[...roles]
+        .sort((a, b) => a.localeCompare(b))
+        .map((role) => ({ value: role, label: this.t(roleLabelKey(toObservedRole(role))) })),
+    ];
+  });
+
+  protected setFilter(change: Partial<RosterFilters>): void {
+    this.filters.update((filters) => ({ ...filters, ...change }));
+    this.writeFilters();
+  }
+
+  protected setMinFights(value: string): void {
+    const text = value.trim();
+    this.setFilter({ minFights: /^\d+$/.test(text) && Number(text) > 0 ? String(Number(text)) : '' });
+  }
+
+  protected clearFilters(): void {
+    this.filters.set({ rank: '', mainRole: '', minFights: '', activeOnly: false });
+    this.writeFilters();
+  }
+
+  private readFilters(): RosterFilters {
+    const params = this.route.snapshot.queryParamMap;
+    const minFights = params.get('min_fights') ?? '';
+    return {
+      rank: (params.get('rank') ?? '').trim(),
+      mainRole: (params.get('main_role') ?? '').trim(),
+      minFights: /^\d+$/.test(minFights) && Number(minFights) > 0 ? String(Number(minFights)) : '',
+      activeOnly: params.get('active') === 'true',
+    };
+  }
+
+  private writeFilters(): void {
+    const f = this.filters();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        rank: f.rank || null,
+        main_role: f.mainRole || null,
+        min_fights: f.minFights || null,
+        active: f.activeOnly ? 'true' : null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   protected readonly rows = computed<IntelRosterMember[]>(() =>
-    [...(this.data()?.members ?? [])].sort(
+    [...this.members()].sort(
       (a, b) => b.fights - a.fights || a.username.localeCompare(b.username),
     ),
   );
@@ -466,7 +631,7 @@ export class IntelPlayersPage {
     return { ...intelColors(chartPalette(dark), chartChrome(dark)), roles: roleColors(dark) };
   });
 
-  private readonly fighters = computed(() => (this.data()?.members ?? []).filter((m) => m.fights > 0));
+  private readonly fighters = computed(() => this.members().filter((m) => m.fights > 0));
 
   protected readonly roleChart = computed(() => {
     const counts = new Map<ObservedRole, number>();
@@ -584,7 +749,7 @@ export class IntelPlayersPage {
     this.ranked(this.regulars(), (m) => m.build_compliance.rate, (v) => this.fmt.pct(v), this.fightsSub),
   );
 
-  private readonly withLifetime = computed(() => (this.data()?.members ?? []).filter((m) => !!m.lifetime));
+  private readonly withLifetime = computed(() => this.members().filter((m) => !!m.lifetime));
 
   protected readonly totalsChart = computed(() => {
     const members = this.withLifetime();

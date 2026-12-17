@@ -3,9 +3,11 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -13,7 +15,9 @@ import { firstValueFrom } from 'rxjs';
 import type {
   AlbionGuildMember,
   DiscordMemberView,
+  MemberActivity,
   PaginatedData,
+  PermissionMatrix,
   Role,
   UserProfile,
 } from '../../core/models/api.models';
@@ -23,6 +27,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { Avatar } from '../../shared/components/avatar/avatar';
+import { Checkbox } from '../../shared/components/checkbox/checkbox';
 import {
   DataTable,
   type DataTableColumn,
@@ -31,21 +36,51 @@ import {
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
-import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
+import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { searchAlbionPlayers } from '../../shared/albion/albion-player-search';
 import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
+import { IntelPeriod, IntelPeriodState } from '../intel/intel-period';
 
 import { BlockUserDialog } from './block-user-dialog';
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
-const ROLE_FILTERS: readonly Role[] = ['SuperAdmin', 'Admin', 'Officer', 'Member'];
+/** Roles every guild has; the role managers' list adds the custom ones. */
+const BASE_ROLES: readonly Role[] = ['SuperAdmin', 'Admin', 'Officer', 'Member'];
+
+/** Membership filter values the API takes as `status`; absent lists everyone. */
+type MembershipFilter = '' | 'in_guild' | 'left';
+
+/** Sort keys `GET /api/users` accepts only together with `stats=true`. */
+const STAT_SORTS: ReadonlySet<string> = new Set([
+  'fights',
+  'fight_attendance',
+  'event_attendance',
+  'kills',
+  'deaths',
+  'kd',
+  'kill_fame',
+  'avg_ip',
+  'last_fight',
+]);
+
+function splitList(value: string | null | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
 
 /**
  * Which design the directory renders.
@@ -56,29 +91,16 @@ const ROLE_FILTERS: readonly Role[] = ['SuperAdmin', 'Admin', 'Officer', 'Member
  */
 export type UsersVariant = 'officer' | 'admin';
 
-/** One filter pill above the table. `count` is `null` until its total arrives. */
-interface FilterPill {
-  readonly id: string;
-  readonly label: string;
-  readonly count: number | null;
-}
-
-/** Totals behind the pills, one cheap `limit=1` request each. */
-interface PillCounts {
-  readonly all: number | null;
-  readonly roles: Readonly<Record<string, number>>;
-  readonly blocked: number | null;
-}
-
-const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
-
 /**
  * Guild member directory, in two designs from one component.
  *
  * Server-paged against `GET /api/users`. The table owns page, page size and sort, mirrored to the
- * URL. Search (`search`), the role pill (`role`) and the blocked pill (`status`) are also URL
- * params, so a shared link restores the same list. Row click and the name link open the
- * view-first member page at `/users/:userId`; blocking is in the row's "more actions" menu.
+ * URL. The filter bar owns the search (`search`), membership (`status=in_guild|left`), roles
+ * (`roles`, comma-separated), trial (`trial=true`) and blocked (`blocked=true`) filters, also in
+ * the URL, so a shared link restores the same list. Holders of `intel.report.view` also get each
+ * member's attendance and fight stats over the shared Intel period (`period` or `from`/`to`),
+ * sortable on the server. Row click and the name link open the view-first member page at
+ * `/users/:userId`; blocking is in the row's "more actions" menu.
  *
  * The `variant` input (bindable from route data) picks the design. Without it, holders of the
  * admin gate for this page (`roles.manage` or `admin.settings.manage`) get the admin design and
@@ -88,11 +110,15 @@ const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
 @Component({
   selector: 'app-users',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [IntelPeriodState],
   imports: [
     Avatar,
     BlockUserDialog,
+    Checkbox,
     Dialog,
+    FilterBar,
     Icon,
+    IntelPeriod,
     Menu,
     PageHeader,
     PageStack,
@@ -101,6 +127,7 @@ const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
     RouterLink,
     SearchableSelect,
     StatusChip,
+    Tabs,
   ],
   styles: `
     :host {
@@ -112,77 +139,22 @@ const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
       min-width: 0;
     }
 
-    .members-filters {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.625rem;
+    .members-roles {
+      min-width: 12rem;
     }
-    .members-search {
-      display: flex;
-      align-items: center;
-      gap: 0.625rem;
-      flex: 1 1 16rem;
-      max-width: 20rem;
-      min-height: 2.75rem;
-      padding: 0 1rem;
-      border-radius: var(--radius-inputs);
-      background: var(--color-surface);
-      color: var(--color-text-tertiary, var(--color-text-secondary));
-    }
-    .members-search:focus-within {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 2px;
-    }
-    .members-search__input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      background: transparent;
-      color: var(--color-text);
-      font: inherit;
-      font-size: var(--ui-text-md, 15px);
-      font-weight: 500;
-    }
-    .members-search__input:focus {
-      outline: none;
-    }
-    .members-search__input::placeholder {
-      color: var(--color-text-tertiary, var(--color-text-secondary));
-    }
-
-    .members-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.625rem;
-    }
-    .members-pill {
-      display: inline-flex;
-      align-items: center;
+    .members-stats {
+      display: grid;
       gap: 0.375rem;
-      min-height: 2.25rem;
-      padding: 0 1rem;
-      border: 0;
-      border-radius: var(--radius-pills);
-      background: var(--color-surface);
+    }
+    .members-stats__label {
       color: var(--color-text-secondary);
-      font: inherit;
       font-size: var(--ui-text-sm, 14px);
       font-weight: 600;
-      cursor: pointer;
-      transition: background-color 120ms ease, color 120ms ease;
     }
-    .members-pill:hover {
-      color: var(--color-text);
-    }
-    .members-pill:focus-visible {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 2px;
-    }
-    .members-pill--active,
-    .members-pill--active:hover {
-      background: var(--color-text);
-      color: var(--color-bg);
+    .member-status {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
     }
 
     .member-cell {
@@ -266,38 +238,61 @@ const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
     </app-page-header>
 
     <app-page-stack class="members-page">
-      <div class="members-filters">
-        <label class="members-search">
-          <app-icon name="search" size="1rem" />
-          <span class="sr-only">{{ t('users.searchLabel') }}</span>
-          <input
-            type="search"
-            class="members-search__input"
-            inputmode="search"
-            autocomplete="off"
-            [placeholder]="t('users.searchPlaceholder')"
-            [value]="searchText()"
-            (input)="onSearchText($any($event.target).value)"
+      <app-filter-bar
+        [searchLabel]="t('users.searchLabel')"
+        [searchPlaceholder]="t('users.searchPlaceholder')"
+        [query]="searchText()"
+        [activeCount]="activeFilterCount()"
+        (queryChange)="onSearchText($event)"
+        (clear)="clearFilters()"
+      >
+        <app-tabs
+          filterPrimary
+          variant="segmented"
+          [ariaLabel]="t('users.filter.membership')"
+          [options]="membershipTabs()"
+          [active]="membershipFilter() || 'all'"
+          (activeChange)="onMembership($event)"
+        />
+        <div class="filter-field members-roles">
+          <span class="filter-field__label" id="users-roles-label">{{ t('users.filter.roles') }}</span>
+          <app-searchable-select
+            [multiple]="true"
+            [options]="roleOptions()"
+            [values]="roleFilter()"
+            [emptyLabel]="t('users.filter.anyRole')"
+            [searchPlaceholder]="t('common.search')"
+            [noMatchesLabel]="t('picker.noMatches')"
+            [emptyOptionsLabel]="t('picker.empty')"
+            [clearLabel]="t('picker.clear')"
+            [ariaLabel]="t('users.filter.roles')"
+            (valuesChange)="onRoles($event)"
           />
-        </label>
-
-        <div class="members-pills" role="group" [attr.aria-label]="t('users.filter.label')">
-          @for (pill of pills(); track pill.id) {
-            <button
-              type="button"
-              class="members-pill"
-              [class.members-pill--active]="pill.id === activePill()"
-              [attr.aria-pressed]="pill.id === activePill()"
-              (click)="selectPill(pill.id)"
-            >
-              {{ pill.label }}
-              @if (pill.count !== null) {
-                <span class="num">{{ pill.count }}</span>
-              }
-            </button>
-          }
         </div>
-      </div>
+        @if (canSeeTrials()) {
+          <app-checkbox
+            inputId="users-filter-trial"
+            [label]="t('users.filter.trial')"
+            [checked]="trialFilter()"
+            (checkedChange)="onTrial($event)"
+          />
+        }
+        @if (canBlock()) {
+          <app-checkbox
+            inputId="users-filter-blocked"
+            [label]="t('users.filter.blocked')"
+            [checked]="blockedFilter()"
+            (checkedChange)="onBlocked($event)"
+          />
+        }
+      </app-filter-bar>
+
+      @if (canSeeStats()) {
+        <div class="members-stats">
+          <span class="members-stats__label">{{ t('users.stats.period') }}</span>
+          <app-intel-period />
+        </div>
+      }
 
       <app-data-table
         [columns]="columns()"
@@ -342,11 +337,25 @@ const EMPTY_COUNTS: PillCounts = { all: null, roles: {}, blocked: null };
         </ng-template>
 
         <ng-template dataTableCell="status" let-row>
-          @if (row.blocked) {
-            <app-status-chip value="blocked" toneOverride="error" icon="user-x" [label]="t('users.status.blocked')" />
-          } @else {
-            <app-status-chip value="active" toneOverride="success" [label]="t('users.status.active')" />
-          }
+          <span class="member-status">
+            @if (row.active === false) {
+              <span [attr.title]="row.left_at ? t('users.status.leftOn', { date: formatDate(row.left_at) }) : null">
+                <app-status-chip value="left" toneOverride="neutral" [label]="t('users.status.left')" />
+              </span>
+            } @else if (!row.blocked) {
+              <app-status-chip value="active" toneOverride="success" [label]="t('users.status.active')" />
+            }
+            @if (row.blocked) {
+              <app-status-chip value="blocked" toneOverride="error" icon="user-x" [label]="t('users.status.blocked')" />
+            }
+            @if (row.trial_ends_at) {
+              <app-status-chip
+                value="trial"
+                toneOverride="info"
+                [label]="t('users.status.trial', { date: formatDate(row.trial_ends_at) })"
+              />
+            }
+          </span>
         </ng-template>
 
         <ng-template dataTableCell="actions" let-row>
@@ -450,6 +459,13 @@ export class Users {
   protected readonly canCreate = computed(() => this.auth.hasPermission('users.create'));
   /** Blocking is gated by `roles.manage`, the same permission as role assignment. */
   protected readonly canBlock = computed(() => this.auth.hasPermission('roles.manage'));
+  /** The API reports trials to the people who run applications or manage roles. */
+  protected readonly canSeeTrials = computed(
+    () => this.auth.hasPermission('applications.manage') || this.auth.hasPermission('roles.manage'),
+  );
+  /** Attendance and fight stats ride on the Intel report permission, like the Intel roster. */
+  protected readonly canSeeStats = computed(() => this.auth.hasPermission('intel.report.view'));
+  private readonly period = inject(IntelPeriodState);
   protected readonly ownUserId = computed(() => this.auth.profile()?.user_id ?? null);
   /** The member the block/unblock dialog is open for. */
   protected readonly blockTarget = signal<{
@@ -462,13 +478,16 @@ export class Users {
   protected readonly totalItems = signal(0);
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
-  private readonly counts = signal<PillCounts>(EMPTY_COUNTS);
+  /** Everyone in the directory, for the officer subtitle; `null` until it arrives. */
+  private readonly memberTotal = signal<number | null>(null);
+  /** Role names from the role managers' matrix, added to the base roles. */
+  private readonly extraRoles = signal<readonly string[]>([]);
 
   protected readonly trackById = (user: UserProfile): unknown => user.id;
 
-  private readonly initialQuery = parseDataTableQuery(this.route.snapshot.queryParamMap, {
+  private readonly initialParams = this.route.snapshot.queryParamMap;
+  private readonly initialQuery = parseDataTableQuery(this.initialParams, {
     defaultPageSize: PAGE_SIZE,
-    filterKeys: ['role', 'status'],
   });
   private readonly tablePage = signal(this.initialQuery.page);
   private readonly tablePageSize = signal(this.initialQuery.pageSize);
@@ -477,40 +496,55 @@ export class Users {
   private loadRequest = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Search and facet state the filters show; mirrored to the URL. */
+  /**
+   * Search and facet state the filters show; mirrored to the URL. Older links used `role` for one
+   * role and `status=blocked` for the blocked list; both still open the same list.
+   */
   protected readonly searchText = signal(this.initialQuery.search);
-  protected readonly roleFilter = signal(this.initialQuery.columnFilters['role'] ?? '');
-  protected readonly statusFilter = signal(this.initialQuery.columnFilters['status'] ?? '');
+  protected readonly membershipFilter = signal<MembershipFilter>(
+    ((): MembershipFilter => {
+      const status = this.initialParams.get('status');
+      return status === 'in_guild' || status === 'left' ? status : '';
+    })(),
+  );
+  protected readonly roleFilter = signal<string[]>([
+    ...new Set([
+      ...splitList(this.initialParams.get('roles')),
+      ...splitList(this.initialParams.get('role')),
+    ]),
+  ]);
+  protected readonly trialFilter = signal(this.initialParams.get('trial') === 'true');
+  protected readonly blockedFilter = signal(
+    this.initialParams.get('blocked') === 'true' || this.initialParams.get('status') === 'blocked',
+  );
 
-  /** "All", one pill per role, and "Blocked" for `roles.manage` holders (who alone see blocks). */
-  protected readonly pills = computed<readonly FilterPill[]>(() => {
-    const counts = this.counts();
-    const pills: FilterPill[] = [
-      { id: 'all', label: this.t('users.filter.all'), count: counts.all },
-      ...ROLE_FILTERS.map((role) => ({
-        id: `role:${role}`,
-        label: role,
-        count: counts.roles[role] ?? null,
-      })),
-    ];
-    if (this.canBlock()) {
-      pills.push({ id: 'status:blocked', label: this.t('users.status.blocked'), count: counts.blocked });
-    }
-    return pills;
-  });
+  protected readonly membershipTabs = computed<TabOption[]>(() => [
+    { id: 'all', label: this.t('users.filter.all') },
+    { id: 'in_guild', label: this.t('users.filter.inGuild') },
+    { id: 'left', label: this.t('users.filter.left') },
+  ]);
 
-  protected readonly activePill = computed(() => {
-    if (this.canBlock() && this.statusFilter() === 'blocked') {
-      return 'status:blocked';
-    }
-    return this.roleFilter() ? `role:${this.roleFilter()}` : 'all';
-  });
+  /** Base roles, the custom ones role managers can read, and any role a shared link asked for. */
+  protected readonly roleOptions = computed<SearchableSelectOption[]>(() =>
+    [...new Set([...BASE_ROLES, ...this.extraRoles(), ...this.roleFilter()])].map((role) => ({
+      id: role,
+      label: role,
+    })),
+  );
+
+  /** Facets in force inside the panel (the membership switch is always visible). */
+  protected readonly activeFilterCount = computed(
+    () =>
+      (this.roleFilter().length > 0 ? 1 : 0) +
+      (this.canSeeTrials() && this.trialFilter() ? 1 : 0) +
+      (this.canBlock() && this.blockedFilter() ? 1 : 0),
+  );
 
   protected readonly subtitle = computed(() => {
     if (this.isAdmin()) {
       return this.t('users.admin.subtitle');
     }
-    const total = this.counts().all;
+    const total = this.memberTotal();
     return total === null ? this.t('users.subtitle') : this.t('users.officer.subtitle', { count: total });
   });
 
@@ -522,17 +556,95 @@ export class Users {
     accessor: (user) => user.username,
   };
 
-  /** Blocked state is only reported to `roles.manage` holders, so only they get the column. */
+  /**
+   * Membership for everyone; blocks only reach `roles.manage` holders and trials only reach
+   * `applications.manage`/`roles.manage` holders, so those chips appear only for them.
+   */
   private readonly statusColumn: DataTableColumn<UserProfile> = {
     key: 'status',
     label: 'users.status',
-    accessor: (user) => (user.blocked ? 'blocked' : 'active'),
+    accessor: (user) =>
+      [
+        user.active === false ? 'left' : 'in_guild',
+        user.blocked ? 'blocked' : null,
+        user.trial_ends_at ? 'trial' : null,
+      ]
+        .filter(Boolean)
+        .join(' '),
   };
 
   private readonly actionsColumn: DataTableColumn<UserProfile> = {
     key: 'actions',
     label: 'common.actions',
   };
+
+  /** One stats column: server-sorted on `key`, shown as text, exported as the raw figure. */
+  private statColumn(
+    key: string,
+    label: TranslationKey,
+    display: (activity: MemberActivity) => string,
+    raw: (activity: MemberActivity) => string | number | null | undefined,
+  ): DataTableColumn<UserProfile> {
+    return {
+      key,
+      label,
+      sortable: true,
+      align: 'right',
+      accessor: (user) => (user.activity ? display(user.activity) : ''),
+      exportValue: (user) => (user.activity ? (raw(user.activity) ?? null) : null),
+    };
+  }
+
+  /** Attendance and fight columns over the chosen period, for `intel.report.view` holders. */
+  private readonly statColumns = computed<readonly DataTableColumn<UserProfile>[]>(() => [
+    this.statColumn(
+      'fights',
+      'users.col.fights',
+      (a) => `${this.formatNumber(a.fights)} / ${this.formatNumber(a.fights_total)}`,
+      (a) => a.fights,
+    ),
+    this.statColumn(
+      'fight_attendance',
+      'users.col.fightAttendance',
+      (a) => this.formatPercent(a.fight_attendance_rate),
+      (a) => a.fight_attendance_rate,
+    ),
+    this.statColumn(
+      'event_attendance',
+      'users.col.eventAttendance',
+      (a) =>
+        a.events_total > 0
+          ? `${this.formatPercent(a.event_attendance_rate)} (${a.events_attended}/${a.events_total})`
+          : '—',
+      (a) => a.event_attendance_rate,
+    ),
+    this.statColumn('kills', 'users.col.kills', (a) => this.formatNumber(a.kills), (a) => a.kills),
+    this.statColumn('deaths', 'users.col.deaths', (a) => this.formatNumber(a.deaths), (a) => a.deaths),
+    this.statColumn(
+      'kd',
+      'users.col.kd',
+      (a) => (a.kd_ratio === null || a.kd_ratio === undefined ? '—' : a.kd_ratio.toFixed(2)),
+      (a) => a.kd_ratio,
+    ),
+    this.statColumn(
+      'kill_fame',
+      'users.col.killFame',
+      (a) => this.formatCompact(a.kill_fame),
+      (a) => a.kill_fame,
+    ),
+    this.statColumn(
+      'avg_ip',
+      'users.col.avgIp',
+      (a) => (a.avg_item_power === null || a.avg_item_power === undefined ? '—' : this.formatNumber(Math.round(a.avg_item_power))),
+      (a) => (a.avg_item_power === null || a.avg_item_power === undefined ? null : Math.round(a.avg_item_power)),
+    ),
+    this.statColumn(
+      'last_fight',
+      'users.col.lastFight',
+      (a) => (a.last_fight_at ? this.formatDate(a.last_fight_at) : '—'),
+      (a) => a.last_fight_at,
+    ),
+  ]);
 
   /**
    * Emails are only returned to `users.create`/`roles.manage` holders (plus a member's own row), so
@@ -546,7 +658,8 @@ export class Users {
       sortable: true,
       accessor: (user) => user.role,
     },
-    ...(this.canBlock() ? [this.statusColumn] : []),
+    this.statusColumn,
+    ...(this.canSeeStats() ? this.statColumns() : []),
     this.actionsColumn,
   ]);
 
@@ -598,8 +711,39 @@ export class Users {
 
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchTimer));
-    void this.load();
-    void this.loadCounts();
+    // The first run loads the list; later runs follow a change of the stats period.
+    let lastPeriod: string | null = null;
+    effect(() => {
+      const period = this.canSeeStats() ? JSON.stringify(this.period.query()) : '';
+      untracked(() => {
+        if (lastPeriod === null || lastPeriod !== period) {
+          void this.load();
+        }
+        lastPeriod = period;
+      });
+    });
+    void this.loadTotal();
+    void this.loadRoleNames();
+  }
+
+  protected formatDate(iso: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(this.translate.locale());
+  }
+
+  private formatNumber(value: number): string {
+    return value.toLocaleString(this.translate.locale());
+  }
+
+  private formatCompact(value: number): string {
+    return Intl.NumberFormat(this.translate.locale(), {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(value);
+  }
+
+  private formatPercent(value: number | null | undefined): string {
+    return value === null || value === undefined ? '—' : `${Math.round(value)}%`;
   }
 
   /** Tint class for a role chip in the admin design; unknown roles stay neutral. */
@@ -639,13 +783,12 @@ export class Users {
   protected onHeaderAction(id: string): void {
     if (id === 'refresh') {
       void this.load();
-      void this.loadCounts();
+      void this.loadTotal();
     }
   }
 
   protected onBlockUpdated(): void {
     void this.load();
-    void this.loadCounts();
   }
 
   protected onTableChange(event: DataTablePageChange): void {
@@ -665,28 +808,54 @@ export class Users {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  /** Pills are one exclusive choice: everyone, one role, or (for role managers) the blocked. */
-  protected selectPill(id: string): void {
-    if (id === 'status:blocked') {
-      this.roleFilter.set('');
-      this.statusFilter.set('blocked');
-    } else if (id.startsWith('role:')) {
-      this.roleFilter.set(id.slice('role:'.length));
-      this.statusFilter.set('');
-    } else {
-      this.roleFilter.set('');
-      this.statusFilter.set('');
-    }
+  protected onMembership(id: string): void {
+    this.membershipFilter.set(id === 'in_guild' || id === 'left' ? id : '');
     this.applyFacets();
+  }
+
+  protected onRoles(roles: string[]): void {
+    this.roleFilter.set(roles);
+    this.applyFacets();
+  }
+
+  protected onTrial(checked: boolean): void {
+    this.trialFilter.set(checked);
+    this.applyFacets();
+  }
+
+  protected onBlocked(checked: boolean): void {
+    this.blockedFilter.set(checked);
+    this.applyFacets();
+  }
+
+  /** Drops the facets and the search; the membership switch goes back to everyone. */
+  protected clearFilters(): void {
+    clearTimeout(this.searchTimer);
+    this.searchText.set('');
+    this.membershipFilter.set('');
+    this.roleFilter.set([]);
+    this.trialFilter.set(false);
+    this.blockedFilter.set(false);
+    this.tablePage.set(1);
+    this.writeFilterQuery({ ...this.facetQuery(), search: null });
+    void this.load();
   }
 
   private applyFacets(): void {
     this.tablePage.set(1);
-    this.writeFilterQuery({
-      role: this.roleFilter() || null,
-      status: this.canBlock() ? this.statusFilter() || null : null,
-    });
+    this.writeFilterQuery(this.facetQuery());
     void this.load();
+  }
+
+  /** The facet params for the URL; the legacy `role` key is always dropped. */
+  private facetQuery(): Record<string, string | null> {
+    return {
+      status: this.membershipFilter() || null,
+      roles: this.roleFilter().join(',') || null,
+      role: null,
+      trial: this.canSeeTrials() && this.trialFilter() ? 'true' : null,
+      blocked: this.canBlock() && this.blockedFilter() ? 'true' : null,
+    };
   }
 
   /** Writes the search and facet params and restarts paging, so a shared link restores the list. */
@@ -782,7 +951,7 @@ export class Users {
       );
       this.toasts.success(this.t('users.create.success', { name: albionName ?? albionId }));
       this.closeCreate();
-      await Promise.all([this.load(), this.loadCounts()]);
+      await Promise.all([this.load(), this.loadTotal()]);
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
     } finally {
@@ -821,49 +990,61 @@ export class Users {
     }
   }
 
-  /** Every user matching the current search, role, status and sort, for the CSV export. */
+  /** Every user matching the current filters and sort, with their stats, for the CSV export. */
   protected readonly exportAll = (): Promise<readonly UserProfile[]> =>
     fetchAllPages((page, limit) =>
       firstValueFrom(this.api.get<PaginatedData<UserProfile>>('api/users', this.userParams(page, limit))),
     );
 
-  private userParams(page: number, limit: number) {
+  private userParams(page: number, limit: number): Record<string, string | number | boolean | undefined> {
+    const stats = this.canSeeStats();
     const sort = this.tableSort();
-    const role = this.roleFilter().trim();
-    const status = this.canBlock() ? this.statusFilter().trim() : undefined;
-    return {
+    // A stats sort from a shared link would be refused without the permission: drop it.
+    const usableSort = sort && (stats || !STAT_SORTS.has(sort.columnKey)) ? sort : null;
+    const params: Record<string, string | number | boolean | undefined> = {
       page,
       limit,
       username: this.tableSearch().trim() || undefined,
-      role: role || undefined,
-      blocked: status === 'blocked' ? true : status === 'active' ? false : undefined,
-      sort: sort?.columnKey,
-      order: sort?.direction,
+      roles: this.roleFilter().join(',') || undefined,
+      status: this.membershipFilter() || undefined,
+      blocked: this.canBlock() && this.blockedFilter() ? true : undefined,
+      trial: this.canSeeTrials() && this.trialFilter() ? true : undefined,
+      sort: usableSort?.columnKey,
+      order: usableSort?.direction,
     };
+    if (stats) {
+      params['stats'] = true;
+      Object.assign(params, this.period.query());
+    }
+    return params;
+  }
+
+  /** Everyone in the directory, read as a `limit=1` page, for the officer subtitle. */
+  private async loadTotal(): Promise<void> {
+    try {
+      const data = await firstValueFrom(
+        this.api.get<PaginatedData<UserProfile>>('api/users', { page: 1, limit: 1 }),
+      );
+      this.memberTotal.set(data?.total_items ?? null);
+    } catch {
+      this.memberTotal.set(null);
+    }
   }
 
   /**
-   * Totals for the pills: everyone, each role and (for role managers) the blocked. Each is a
-   * `limit=1` page read for its `total_items`; a failed count leaves that pill without a number.
+   * Custom role names for the role filter. Only role managers can read the matrix; everyone else
+   * filters on the base roles, which a failed read also falls back to.
    */
-  private async loadCounts(): Promise<void> {
-    const total = (params: Record<string, unknown>): Promise<number | null> =>
-      firstValueFrom(this.api.get<PaginatedData<UserProfile>>('api/users', { page: 1, limit: 1, ...params }))
-        .then((data) => data?.total_items ?? null)
-        .catch(() => null);
-    const [all, blocked, ...roleTotals] = await Promise.all([
-      total({}),
-      this.canBlock() ? total({ blocked: true }) : Promise.resolve(null),
-      ...ROLE_FILTERS.map((role) => total({ role })),
-    ]);
-    const roles: Record<string, number> = {};
-    ROLE_FILTERS.forEach((role, index) => {
-      const value = roleTotals[index];
-      if (value !== null) {
-        roles[role] = value;
-      }
-    });
-    this.counts.set({ all, roles, blocked });
+  private async loadRoleNames(): Promise<void> {
+    if (!this.auth.hasPermission('permissions.reload')) {
+      return;
+    }
+    try {
+      const matrix = await firstValueFrom(this.api.get<PermissionMatrix>('api/admin/permissions'));
+      this.extraRoles.set((matrix?.roles ?? []).map((role) => role.role_name).filter(Boolean));
+    } catch {
+      this.extraRoles.set([]);
+    }
   }
 
   protected async load(): Promise<void> {

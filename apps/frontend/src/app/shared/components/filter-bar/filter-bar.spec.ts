@@ -91,4 +91,63 @@ describe('FilterBar', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(root.querySelector('.fb__panel--open')).not.toBeNull();
   });
+
+  it('has no "More filters" toggle unless the page asks for one', () => {
+    expect(root.querySelector('.fb__more-toggle')).toBeNull();
+    expect(root.querySelector('.fb__more--open')).toBeNull();
+  });
+});
+
+@Component({
+  imports: [FilterBar],
+  template: `
+    <app-filter-bar searchLabel="Search fights" [hasMore]="true" [moreCount]="more()">
+      <span id="facet">Facet</span>
+      <span filterMore id="advanced">Advanced</span>
+    </app-filter-bar>
+  `,
+})
+class MoreHost {
+  readonly more = signal(0);
+}
+
+describe('FilterBar advanced row', () => {
+  async function create(more: number): Promise<{ fixture: ComponentFixture<MoreHost>; root: HTMLElement }> {
+    TestBed.configureTestingModule({
+      imports: [MoreHost],
+      providers: [provideZonelessChangeDetection()],
+    });
+    const fixture = TestBed.createComponent(MoreHost);
+    fixture.componentInstance.more.set(more);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, root: fixture.nativeElement as HTMLElement };
+  }
+
+  it('projects the advanced facets into a row the toggle opens and closes', async () => {
+    const { fixture, root } = await create(0);
+    const toggle = root.querySelector<HTMLButtonElement>('.fb__more-toggle')!;
+    const row = root.querySelector('.fb__more')!;
+    expect(row.querySelector('#advanced')).not.toBeNull();
+    expect(row.classList).not.toContain('fb__more--open');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe(row.id);
+    expect(toggle.textContent?.trim()).toBe('More filters');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(row.classList).toContain('fb__more--open');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent?.trim()).toBe('Fewer filters');
+  });
+
+  it('starts open when an advanced facet is already in force', async () => {
+    const { fixture, root } = await create(2);
+    expect(root.querySelector('.fb__more--open')).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.fb__more-toggle')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.fb__more--open')).toBeNull();
+    expect(root.querySelector('.fb__more-toggle')?.textContent?.trim()).toBe('More filters (2)');
+  });
 });

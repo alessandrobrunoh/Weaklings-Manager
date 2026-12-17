@@ -34,11 +34,13 @@ import {
   parseDataTableQuery,
 } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
+import { DateInput } from '../../shared/components/date-input/date-input';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { Select, type SelectOption } from '../../shared/components/select/select';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
@@ -76,6 +78,21 @@ const SEARCH_DEBOUNCE_MS = 300;
 const OUTCOME_PARAM = 'outcome';
 const TAB_PARAM = 'tab';
 const OUTCOMES: readonly BattleOutcomeType[] = ['victory', 'defeat', 'draw', 'unknown'];
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+/** Numeric bounds both tabs send as-is; the URL keys are the API's. */
+const RANGE_PARAMS = [
+  'min_players',
+  'max_players',
+  'min_kills',
+  'max_kills',
+  'min_fame',
+  'max_fame',
+] as const;
+type RangeParam = (typeof RANGE_PARAMS)[number];
+/** Text facets of the guild tab, debounced like the search. */
+type TextParam = 'participant' | 'guild';
+/** URL keys of the facets only the guild tab's fights endpoint understands. */
+const GUILD_ONLY_PARAMS = ['participant', 'mine', 'guild', 'event', 'review'] as const;
 
 type BattleTab = 'guild' | 'me';
 type BattleListRow = BattleSummary | FightListItem;
@@ -88,12 +105,22 @@ function isOutcome(value: string): value is BattleOutcomeType {
   return (OUTCOMES as readonly string[]).includes(value);
 }
 
+/** A non-negative whole number as typed, or `''` for anything else. */
+function cleanCount(value: string | null | undefined): string {
+  const text = (value ?? '').trim();
+  return /^\d+$/.test(text) ? String(Number(text)) : '';
+}
+
 /**
  * Battle list for recent guild and personal fights.
  *
  * The page reads its state from the URL: the tab (`tab`), the search (`search`), the outcome
- * (`outcome`) and the table's page, size and sort. The data table writes the last three, the
- * filter bar and tabs write the rest, and every change reloads the list.
+ * (`outcome`), the date range (`from`/`to`, `yyyy-mm-dd`, whole UTC days), the size bounds
+ * (`min_players` … `max_fame`), and on the guild tab the participant name (`participant`), "only
+ * fights I fought in" (`mine`), a guild or alliance (`guild`), the event link (`event=yes|no`) and
+ * the review queue (`review`), plus the table's page, size and sort. The data table writes the
+ * last three, the filter bar and tabs write the rest, and every change reloads the list. The date
+ * range sits next to the search; the bounds and guild facets wait behind "More filters".
  *
  * The guild tab reads canonical Fight aggregates; the personal tab retains
  * the raw AlbionBB battle view for per-battle detail and grouping workflows.
@@ -109,12 +136,14 @@ function isOutcome(value: string): value is BattleOutcomeType {
     Checkbox,
     DataTable,
     DataTableCell,
+    DateInput,
     Dialog,
     FilterBar,
     Icon,
     PageHeader,
     PageStack,
     RouterLink,
+    Select,
     StatusChip,
     SummaryBand,
     Tabs,
@@ -153,6 +182,25 @@ function isOutcome(value: string): value is BattleOutcomeType {
       font-size: var(--ui-text-sm);
       font-weight: 600;
       white-space: nowrap;
+    }
+    .battles-dates,
+    .battles-more {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 0.625rem 1rem;
+    }
+    .battles-more {
+      flex-basis: 100%;
+    }
+    .battles-range__inputs {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      color: var(--color-text-secondary);
+    }
+    .battles-range__inputs .input {
+      width: 6.5rem;
     }
     .battle-date {
       display: block;
@@ -286,17 +334,123 @@ function isOutcome(value: string): value is BattleOutcomeType {
         [searchPlaceholder]="t('battles.search')"
         [query]="search()"
         [activeCount]="activeFilterCount()"
+        [hasMore]="true"
+        [moreCount]="moreFilterCount()"
         (queryChange)="onSearch($event)"
         (clear)="clearFilters()"
       >
+        <div filterPrimary class="battles-dates">
+          <div class="filter-field">
+            <label class="filter-field__label" for="battles-filter-from">{{ t('battles.filter.from') }}</label>
+            <app-date-input
+              inputId="battles-filter-from"
+              size="sm"
+              [value]="fromDate()"
+              [max]="toDate()"
+              (valueChange)="onDate('from', $event)"
+            />
+          </div>
+          <div class="filter-field">
+            <label class="filter-field__label" for="battles-filter-to">{{ t('battles.filter.to') }}</label>
+            <app-date-input
+              inputId="battles-filter-to"
+              size="sm"
+              [value]="toDate()"
+              [min]="fromDate()"
+              (valueChange)="onDate('to', $event)"
+            />
+          </div>
+        </div>
+
         <app-tabs
-          filterPrimary
           variant="segmented"
           [ariaLabel]="t('battles.outcome')"
           [options]="outcomeTabs()"
           [active]="outcome() || 'all'"
           (activeChange)="onOutcome($event)"
         />
+
+        <div filterMore class="battles-more">
+          @for (range of rangeFields; track range.key) {
+            <div class="filter-field battles-range">
+              <span class="filter-field__label" [id]="'battles-range-' + range.key">{{ t(range.label) }}</span>
+              <div class="battles-range__inputs">
+                <input
+                  type="number"
+                  class="input input--sm"
+                  min="0"
+                  step="1"
+                  inputmode="numeric"
+                  [attr.aria-label]="t(range.label) + ' ' + t('battles.filter.min')"
+                  [placeholder]="t('battles.filter.min')"
+                  [value]="ranges()[range.min]"
+                  (change)="onRange(range.min, $any($event.target).value)"
+                />
+                <span aria-hidden="true">–</span>
+                <input
+                  type="number"
+                  class="input input--sm"
+                  min="0"
+                  step="1"
+                  inputmode="numeric"
+                  [attr.aria-label]="t(range.label) + ' ' + t('battles.filter.max')"
+                  [placeholder]="t('battles.filter.max')"
+                  [value]="ranges()[range.max]"
+                  (change)="onRange(range.max, $any($event.target).value)"
+                />
+              </div>
+            </div>
+          }
+
+          @if (tab() === 'guild') {
+            <div class="filter-field">
+              <label class="filter-field__label" for="battles-filter-participant">{{ t('battles.filter.participant') }}</label>
+              <input
+                id="battles-filter-participant"
+                type="text"
+                class="input input--sm"
+                autocomplete="off"
+                [placeholder]="t('battles.filter.participantPlaceholder')"
+                [value]="participant()"
+                (input)="onText('participant', $any($event.target).value)"
+              />
+            </div>
+            <div class="filter-field">
+              <label class="filter-field__label" for="battles-filter-guild">{{ t('battles.filter.guild') }}</label>
+              <input
+                id="battles-filter-guild"
+                type="text"
+                class="input input--sm"
+                autocomplete="off"
+                [placeholder]="t('battles.filter.guildPlaceholder')"
+                [value]="guild()"
+                (input)="onText('guild', $any($event.target).value)"
+              />
+            </div>
+            <div class="filter-field">
+              <span class="filter-field__label" id="battles-filter-event-label">{{ t('battles.filter.event') }}</span>
+              <app-select
+                size="sm"
+                ariaLabelledBy="battles-filter-event-label"
+                [options]="eventOptions()"
+                [value]="eventLink()"
+                (valueChange)="onEventLink($event)"
+              />
+            </div>
+            <app-checkbox
+              inputId="battles-filter-mine"
+              [label]="t('battles.filter.mine')"
+              [checked]="mine()"
+              (checkedChange)="onFlag('mine', $event)"
+            />
+            <app-checkbox
+              inputId="battles-filter-review"
+              [label]="t('battles.filter.review')"
+              [checked]="review()"
+              (checkedChange)="onFlag('review', $event)"
+            />
+          }
+        </div>
       </app-filter-bar>
 
       @for (_ of [tab()]; track _) {
@@ -435,6 +589,7 @@ export class Battles {
    */
   private loadGeneration = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly textTimers = new Map<TextParam, ReturnType<typeof setTimeout>>();
   private syncPollTimer: ReturnType<typeof setTimeout> | null = null;
   /** Wall-clock time after which the page stops following the current sync. */
   private syncFollowUntil = 0;
@@ -489,8 +644,63 @@ export class Battles {
     const raw = this.params().get(OUTCOME_PARAM) ?? '';
     return isOutcome(raw) ? raw : '';
   });
+  protected readonly fromDate = computed(() => this.dateParam('from'));
+  protected readonly toDate = computed(() => this.dateParam('to'));
+  protected readonly ranges = computed<Record<RangeParam, string>>(() => {
+    const params = this.params();
+    const ranges = {} as Record<RangeParam, string>;
+    for (const key of RANGE_PARAMS) {
+      ranges[key] = cleanCount(params.get(key));
+    }
+    return ranges;
+  });
+  protected readonly participant = computed(() => (this.params().get('participant') ?? '').trim());
+  protected readonly guild = computed(() => (this.params().get('guild') ?? '').trim());
+  protected readonly mine = computed(() => this.params().get('mine') === 'true');
+  protected readonly review = computed(() => this.params().get('review') === 'true');
+  protected readonly eventLink = computed<'' | 'yes' | 'no'>(() => {
+    const raw = this.params().get('event');
+    return raw === 'yes' || raw === 'no' ? raw : '';
+  });
+
+  /** The bound pairs, in the order they render. */
+  protected readonly rangeFields: readonly {
+    key: string;
+    label: TranslationKey;
+    min: RangeParam;
+    max: RangeParam;
+  }[] = [
+    { key: 'players', label: 'battles.participants', min: 'min_players', max: 'max_players' },
+    { key: 'kills', label: 'battles.kills', min: 'min_kills', max: 'max_kills' },
+    { key: 'fame', label: 'battles.fame', min: 'min_fame', max: 'max_fame' },
+  ];
+
+  protected readonly eventOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.t('battles.filter.eventAny') },
+    { value: 'yes', label: this.t('battles.filter.eventLinked') },
+    { value: 'no', label: this.t('battles.filter.eventUnlinked') },
+  ]);
+
+  /** Facets in force behind "More filters"; the guild-only ones count on the guild tab only. */
+  protected readonly moreFilterCount = computed(() => {
+    const ranges = this.ranges();
+    let count = RANGE_PARAMS.filter((key) => ranges[key] !== '').length;
+    if (this.tab() === 'guild') {
+      count +=
+        (this.participant() ? 1 : 0) +
+        (this.guild() ? 1 : 0) +
+        (this.eventLink() ? 1 : 0) +
+        (this.mine() ? 1 : 0) +
+        (this.review() ? 1 : 0);
+    }
+    return count;
+  });
   protected readonly activeFilterCount = computed(
-    () => (this.search().trim() ? 1 : 0) + (this.outcome() ? 1 : 0),
+    () =>
+      (this.search().trim() ? 1 : 0) +
+      (this.outcome() ? 1 : 0) +
+      (this.fromDate() || this.toDate() ? 1 : 0) +
+      this.moreFilterCount(),
   );
 
   protected readonly tabOptions = computed<TabOption[]>(() => [
@@ -513,6 +723,14 @@ export class Battles {
       query.search,
       query.sort,
       this.outcome(),
+      this.fromDate(),
+      this.toDate(),
+      this.ranges(),
+      this.participant(),
+      this.guild(),
+      this.eventLink(),
+      this.mine(),
+      this.review(),
     ]);
   });
 
@@ -636,6 +854,7 @@ export class Battles {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       if (this.searchTimer) clearTimeout(this.searchTimer);
+      this.clearTextTimers();
       this.clearSyncPoll();
     });
     this.startRefreshTimer();
@@ -819,8 +1038,9 @@ export class Battles {
 
   protected switchTab(tab: string): void {
     if (!isBattleTab(tab) || this.tab() === tab) return;
-    // Clearing sort, search and outcome with the tab keeps the new scope's list at its first page.
-    this.updateQuery({ [TAB_PARAM]: tab, page: '1', search: '', sort: '', [OUTCOME_PARAM]: null });
+    // Clearing sort and every filter with the tab keeps the new scope's list at its first page.
+    this.clearTextTimers();
+    this.updateQuery({ ...this.clearedFilters(), [TAB_PARAM]: tab, sort: '' });
   }
 
   protected onSearch(value: string): void {
@@ -841,7 +1061,56 @@ export class Battles {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
     }
-    this.updateQuery({ search: '', [OUTCOME_PARAM]: null, page: '1' });
+    this.clearTextTimers();
+    this.updateQuery(this.clearedFilters());
+  }
+
+  /** A picked day, or `''` from the picker's clear; a broken value drops the bound. */
+  protected onDate(key: 'from' | 'to', value: string): void {
+    this.updateQuery({ [key]: DATE_ONLY.test(value) ? value : null, page: '1' });
+  }
+
+  /** Bounds apply when the field is committed (blur or Enter), not on every keystroke. */
+  protected onRange(key: RangeParam, value: string): void {
+    this.updateQuery({ [key]: cleanCount(value) || null, page: '1' });
+  }
+
+  protected onText(key: TextParam, value: string): void {
+    clearTimeout(this.textTimers.get(key));
+    this.textTimers.set(
+      key,
+      setTimeout(() => {
+        this.textTimers.delete(key);
+        this.updateQuery({ [key]: value.trim() || null, page: '1' });
+      }, SEARCH_DEBOUNCE_MS),
+    );
+  }
+
+  protected onEventLink(value: string): void {
+    this.updateQuery({ event: value === 'yes' || value === 'no' ? value : null, page: '1' });
+  }
+
+  protected onFlag(key: 'mine' | 'review', checked: boolean): void {
+    this.updateQuery({ [key]: checked ? 'true' : null, page: '1' });
+  }
+
+  private clearTextTimers(): void {
+    for (const timer of this.textTimers.values()) clearTimeout(timer);
+    this.textTimers.clear();
+  }
+
+  /** Every filter param removed and the list back on its first page. */
+  private clearedFilters(): Params {
+    const cleared: Params = { search: '', [OUTCOME_PARAM]: null, from: null, to: null, page: '1' };
+    for (const key of [...RANGE_PARAMS, ...GUILD_ONLY_PARAMS]) {
+      cleared[key] = null;
+    }
+    return cleared;
+  }
+
+  private dateParam(key: 'from' | 'to'): string {
+    const raw = this.params().get(key) ?? '';
+    return DATE_ONLY.test(raw) ? raw : '';
   }
 
   protected formatDate(isoDate: string): string {
@@ -957,13 +1226,13 @@ export class Battles {
   private listRequest(
     page: number,
     limit: number,
-  ): { path: string; params: Record<string, string | number> } {
+  ): { path: string; params: Record<string, string | number | boolean> } {
     const isGuildTab = this.tab() === 'guild';
     const path = isGuildTab ? 'api/fights' : 'api/battles/me';
     const query = this.query();
     // No `min_players` on the guild tab: a fight whose battles have no stored snapshot yet
     // reports 0 players, and the filter used to hide those fights entirely.
-    const params: Record<string, string | number> = { page, limit };
+    const params: Record<string, string | number | boolean> = { page, limit };
     if (query.search.trim()) {
       params['search'] = query.search.trim();
     }
@@ -974,6 +1243,37 @@ export class Battles {
     const outcome = this.outcome();
     if (outcome) {
       params['outcome'] = outcome;
+    }
+    // Whole UTC days, inclusive on both ends.
+    if (this.fromDate()) {
+      params['from'] = `${this.fromDate()}T00:00:00Z`;
+    }
+    if (this.toDate()) {
+      params['to'] = `${this.toDate()}T23:59:59Z`;
+    }
+    const ranges = this.ranges();
+    for (const key of RANGE_PARAMS) {
+      if (ranges[key] !== '') {
+        params[key] = Number(ranges[key]);
+      }
+    }
+    if (isGuildTab) {
+      if (this.participant()) {
+        params['participant'] = this.participant();
+      }
+      const ownId = this.mine() ? this.auth.profile()?.user_id : undefined;
+      if (ownId !== undefined) {
+        params['participant_user_id'] = ownId;
+      }
+      if (this.guild()) {
+        params['guild'] = this.guild();
+      }
+      if (this.eventLink()) {
+        params['has_event'] = this.eventLink() === 'yes';
+      }
+      if (this.review()) {
+        params['needs_review'] = true;
+      }
     }
     return { path, params };
   }

@@ -13,15 +13,16 @@ import type { IntelPeriodQuery } from '../../core/services/intel.service';
  * protected readonly res = new IntelResource((q) => this.intel.fights(q), this.period.query);
  * ```
  */
-export class IntelResource<T> {
+export class IntelResource<T, Q extends IntelPeriodQuery = IntelPeriodQuery> {
   readonly data = signal<T | null>(null);
   readonly loading = signal(true);
   readonly failed = signal(false);
   private requestId = 0;
 
+  /** `query` may carry more than the period (a member, say); any change reloads. */
   constructor(
-    private readonly fetch: (query: IntelPeriodQuery) => Observable<T>,
-    private readonly query: () => IntelPeriodQuery,
+    private readonly fetch: (query: Q) => Observable<T>,
+    private readonly query: () => Q,
   ) {
     effect(() => {
       const current = this.query();
@@ -33,7 +34,7 @@ export class IntelResource<T> {
     void this.load(this.query());
   }
 
-  private async load(query: IntelPeriodQuery): Promise<void> {
+  private async load(query: Q): Promise<void> {
     const id = ++this.requestId;
     this.loading.set(true);
     this.failed.set(false);
