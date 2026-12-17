@@ -326,6 +326,43 @@
           "rule": "permission"
         }
       ]
+    },
+    {
+      "kind": "slash",
+      "module": "applications",
+      "name": "application",
+      "owner_permissions": [],
+      "required_permissions": [],
+      "rule": "member",
+      "subcommands": [
+        {
+          "module": "applications",
+          "name": "force",
+          "owner_permissions": [],
+          "required_permissions": [
+            "applications.manage"
+          ],
+          "rule": "permission"
+        },
+        {
+          "module": "applications",
+          "name": "ticket",
+          "owner_permissions": [],
+          "required_permissions": [
+            "applications.manage"
+          ],
+          "rule": "permission"
+        },
+        {
+          "module": "applications",
+          "name": "trials",
+          "owner_permissions": [],
+          "required_permissions": [
+            "applications.manage"
+          ],
+          "rule": "permission"
+        }
+      ]
     }
   ]
 }

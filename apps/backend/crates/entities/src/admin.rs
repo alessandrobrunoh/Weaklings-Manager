@@ -72,6 +72,8 @@ pub struct Model {
     pub trial_role_id: Option<String>,
     /// How many days a trial lasts by default; per-trial `ends_at` can still be moved by a manager.
     pub trial_duration_days: Option<i32>,
+    /// Channel where the bot posts "this trial is over" with the member's stats.
+    pub discord_trials_channel_id: Option<String>,
     /// Channel where application open/closed announcements are published.
     pub discord_applications_status_channel_id: Option<String>,
     /// Role pinged by the application open/closed announcement; `None` pings `@everyone`.

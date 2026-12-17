@@ -1905,6 +1905,23 @@
         ],
         "type": "object"
       },
+      "ApiResponseApplicationView": {
+        "description": "`OpenAPI` wrapper of one application.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ApplicationView"
+          },
+          "status": {
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseAttentionFindingList": {
         "description": "`OpenAPI` schema wrapper for the current attention findings list.",
         "properties": {
@@ -3091,6 +3108,52 @@
         ],
         "type": "object"
       },
+      "ApiResponseOptionalApplicationView": {
+        "description": "`OpenAPI` wrapper of an optional application.",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApplicationView"
+              }
+            ]
+          },
+          "status": {
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "ApiResponseOptionalTicketView": {
+        "description": "`OpenAPI` wrapper of an optional ticket.",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TicketView"
+              }
+            ]
+          },
+          "status": {
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "ApiResponsePaginatedAlbionGuildMembers": {
         "description": "`OpenAPI` schema wrapper for Paginated `AlbionGuildMember` response.",
         "properties": {
@@ -3762,6 +3825,23 @@
         ],
         "type": "object"
       },
+      "ApiResponseTicketView": {
+        "description": "`OpenAPI` wrapper of one ticket.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TicketView"
+          },
+          "status": {
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseTransactionView": {
         "description": "`OpenAPI` schema wrapper for a single `TransactionView` response (the manual create/edit\nendpoints return the transaction they just wrote).",
         "properties": {
@@ -3793,6 +3873,57 @@
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\".",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponseTrialDecisionView": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TrialDecisionView"
+          },
+          "status": {
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponseTrialView": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TrialView"
+          },
+          "status": {
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponseTrialViewList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TrialView"
+            },
+            "type": "array"
+          },
+          "status": {
             "example": "success",
             "type": "string"
           }
@@ -6002,6 +6133,13 @@
               },
               "discord_transaction_spam_channel_id": {
                 "description": "Channel that receives transaction (bank ledger) activity.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "discord_trials_channel_id": {
+                "description": "Channel where the bot posts \"this trial is over\" with the member's stats.",
                 "type": [
                   "string",
                   "null"
@@ -10938,6 +11076,68 @@
         ],
         "type": "object"
       },
+      "ApplicationView": {
+        "properties": {
+          "channel_id": {
+            "type": "string"
+          },
+          "default_role_discord_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ingame_name": {
+            "description": "Albion character the applicant gave when opening the ticket.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reopen_count": {
+            "description": "How many times this same ticket has been brought back from the archive.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trial_ends_at": {
+            "description": "When the trial is due; present only for a trial accept.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trial_role_discord_id": {
+            "description": "Discord role to add on top when the member was accepted as a Trial.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_discord_id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_discord_id",
+          "username",
+          "channel_id",
+          "status",
+          "reopen_count"
+        ],
+        "type": "object"
+      },
       "ArtifactType": {
         "description": "Artifact kinds this endpoint accepts.",
         "enum": [
@@ -15438,6 +15638,31 @@
         ],
         "type": "object"
       },
+      "CreateApplicationForMemberBody": {
+        "description": "Body of `POST /api/applications/members/{discord_id}`.",
+        "properties": {
+          "channel_id": {
+            "description": "The private thread the bot opened for the member.",
+            "type": "string"
+          },
+          "ingame_name": {
+            "description": "Albion character, when the manager typed one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "description": "The member's Discord username at the time.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel_id",
+          "username"
+        ],
+        "type": "object"
+      },
       "CreateBuffDefinitionRequest": {
         "description": "Body to create a definition.",
         "properties": {
@@ -16366,6 +16591,24 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "CreateTicketForMemberBody": {
+        "description": "Body of `POST /api/tickets/members/{discord_id}`.",
+        "properties": {
+          "thread_id": {
+            "description": "The private thread the bot opened for the member.",
+            "type": "string"
+          },
+          "username": {
+            "description": "The member's Discord username at the time.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "username"
         ],
         "type": "object"
       },
@@ -19496,6 +19739,20 @@
         ],
         "type": "object"
       },
+      "ExtendTrialBody": {
+        "description": "Body of `POST /api/trials/{id}/extend`.",
+        "properties": {
+          "days": {
+            "description": "Days to add, 1–90. Counted from now when the deadline already passed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "type": "object"
+      },
       "ExtractionReport": {
         "description": "Result of an extraction run.",
         "properties": {
@@ -21928,6 +22185,13 @@
           },
           "discord_transaction_spam_channel_id": {
             "description": "Channel that receives transaction (bank ledger) activity.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_trials_channel_id": {
+            "description": "Channel where the bot posts \"this trial is over\" with the member's stats.",
             "type": [
               "string",
               "null"
@@ -32584,6 +32848,34 @@
         ],
         "type": "object"
       },
+      "TicketView": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "user_discord_id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_discord_id",
+          "username",
+          "thread_id",
+          "status"
+        ],
+        "type": "object"
+      },
       "TimelineEntry": {
         "description": "One entry in the unified activity feed.",
         "properties": {
@@ -32944,6 +33236,204 @@
           "net_distributed",
           "outflow",
           "regear_paid"
+        ],
+        "type": "object"
+      },
+      "TrialDecisionView": {
+        "description": "A decision on a trial, with the Discord roles the bot changes for it.",
+        "properties": {
+          "member_role_discord_id": {
+            "description": "The member role given on accept: removed when the member is not kept.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roles_updated": {
+            "description": "Whether the backend already changed the Discord roles. `false` when Discord could not be\nreached: the bot then changes them itself.",
+            "type": "boolean"
+          },
+          "trial": {
+            "$ref": "#/components/schemas/TrialView"
+          },
+          "trial_role_discord_id": {
+            "description": "The trial role: removed on keep and on remove.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "trial",
+          "roles_updated"
+        ],
+        "type": "object"
+      },
+      "TrialStats": {
+        "description": "What a member did while on trial: events and fights between the start and the end (or now).",
+        "properties": {
+          "attendance_rate": {
+            "description": "`events_attended / events_total` as a percentage; `0` without events.",
+            "format": "double",
+            "type": "number"
+          },
+          "avg_item_power": {
+            "description": "Average item power over those battles.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "character": {
+            "description": "The Albion character the fights were matched on, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "death_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events_attended": {
+            "description": "Of those, the ones the member signed up for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "events_total": {
+            "description": "Events scheduled during the trial (cancelled ones excluded).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fights": {
+            "description": "Battles the member's character fought in for the guild.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_fight_at": {
+            "description": "When the most recent of those battles started.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "events_total",
+          "events_attended",
+          "attendance_rate",
+          "fights",
+          "kills",
+          "deaths",
+          "kill_fame",
+          "death_fame"
+        ],
+        "type": "object"
+      },
+      "TrialView": {
+        "description": "One trial with the member's record.",
+        "properties": {
+          "application_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_by_discord_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_id": {
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_by_discord_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ingame_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notified_at": {
+            "description": "When the bot announced that the trial is over.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overdue": {
+            "description": "Whether an active trial is past its deadline.",
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/TrialStats"
+          },
+          "status": {
+            "description": "`active`, `converted` (kept as a member) or `removed`.",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "discord_id",
+          "username",
+          "started_at",
+          "ends_at",
+          "status",
+          "overdue",
+          "stats"
         ],
         "type": "object"
       },
@@ -34063,6 +34553,13 @@
               "null"
             ]
           },
+          "discord_trials_channel_id": {
+            "description": "Channel for \"this trial is over\" notices; empty clears it (no notices).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hideout_split_fee": {
             "description": "New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.",
             "example": "10.00",
@@ -34074,6 +34571,21 @@
           "market_tax_percent": {
             "description": "New Albion market tax percentage for new splits. Must be between 0 and 100.",
             "example": "6.00",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trial_duration_days": {
+            "description": "Default trial length in days (1–365). Omit to leave unchanged.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "trial_role_id": {
+            "description": "Discord role added on top when accepting as a Trial; empty clears it.",
             "type": [
               "string",
               "null"
@@ -39179,6 +39691,136 @@
         "summary": "Guilds invited into an alliance, with pending/active status.",
         "tags": [
           "platform"
+        ]
+      }
+    },
+    "/api/applications/members/{discord_id}": {
+      "post": {
+        "description": "For members whose Discord client cannot open the form. Works while applications are closed.\n\n# Errors\n\nReturns `403` without `applications.manage`, `409` when the member already has one open.",
+        "operationId": "create_application_for_member",
+        "parameters": [
+          {
+            "description": "The member's Discord id",
+            "in": "path",
+            "name": "discord_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApplicationForMemberBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseApplicationView"
+                }
+              }
+            },
+            "description": "Application opened"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid payload"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The member already has an open application"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "Open an application on a member's behalf",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/api/applications/members/{discord_id}/active": {
+      "get": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`.",
+        "operationId": "get_active_application_for_member",
+        "parameters": [
+          {
+            "description": "The member's Discord id",
+            "in": "path",
+            "name": "discord_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOptionalApplicationView"
+                }
+              }
+            },
+            "description": "The open application, or null"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "A member's open application",
+        "tags": [
+          "applications"
         ]
       }
     },
@@ -60664,6 +61306,593 @@
         "summary": "Whether this Discord guild is already a tenant.",
         "tags": [
           "platform"
+        ]
+      }
+    },
+    "/api/tickets/members/{discord_id}": {
+      "post": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`, `409` when the member already has one open.",
+        "operationId": "create_ticket_for_member",
+        "parameters": [
+          {
+            "description": "The member's Discord id",
+            "in": "path",
+            "name": "discord_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTicketForMemberBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTicketView"
+                }
+              }
+            },
+            "description": "Ticket opened"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid payload"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The member already has an open ticket"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "Open a ticket on a member's behalf",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/api/tickets/members/{discord_id}/active": {
+      "get": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`.",
+        "operationId": "active_ticket_for_member",
+        "parameters": [
+          {
+            "description": "The member's Discord id",
+            "in": "path",
+            "name": "discord_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOptionalTicketView"
+                }
+              }
+            },
+            "description": "The open ticket, or null"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bot_secret": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "A member's open ticket",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/api/trials": {
+      "get": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`.",
+        "operationId": "list_trials",
+        "parameters": [
+          {
+            "description": "`active` (default), `ended` or `all`.",
+            "in": "path",
+            "name": "status",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialViewList"
+                }
+              }
+            },
+            "description": "Trials"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid status"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "List trials with the members' stats",
+        "tags": [
+          "trials"
+        ]
+      }
+    },
+    "/api/trials/due": {
+      "get": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`.",
+        "operationId": "list_due_trials",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialViewList"
+                }
+              }
+            },
+            "description": "Due trials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "Trials due for a decision and not announced yet",
+        "tags": [
+          "trials"
+        ]
+      }
+    },
+    "/api/trials/{id}": {
+      "get": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`, `404` for an unknown trial.",
+        "operationId": "get_trial",
+        "parameters": [
+          {
+            "description": "Trial id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialView"
+                }
+              }
+            },
+            "description": "Trial"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "One trial",
+        "tags": [
+          "trials"
+        ]
+      }
+    },
+    "/api/trials/{id}/extend": {
+      "post": {
+        "description": "# Errors\n\nReturns `400` for days outside 1–90, `403` without `applications.manage`, `409` when it\nalready ended.",
+        "operationId": "extend_trial",
+        "parameters": [
+          {
+            "description": "Trial id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendTrialBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialDecisionView"
+                }
+              }
+            },
+            "description": "Decision"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid days"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already ended"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "Extend a trial",
+        "tags": [
+          "trials"
+        ]
+      }
+    },
+    "/api/trials/{id}/keep": {
+      "post": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`, `404` for an unknown trial, `409` when it\nalready ended.",
+        "operationId": "keep_trial",
+        "parameters": [
+          {
+            "description": "Trial id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialDecisionView"
+                }
+              }
+            },
+            "description": "Decision"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already ended"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "Keep a member on trial",
+        "tags": [
+          "trials"
+        ]
+      }
+    },
+    "/api/trials/{id}/notified": {
+      "post": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`, `404` for an unknown trial.",
+        "operationId": "mark_trial_notified",
+        "parameters": [
+          {
+            "description": "Trial id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialView"
+                }
+              }
+            },
+            "description": "Trial"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "Mark a trial's end as announced",
+        "tags": [
+          "trials"
+        ]
+      }
+    },
+    "/api/trials/{id}/remove": {
+      "post": {
+        "description": "# Errors\n\nReturns `403` without `applications.manage`, `404` for an unknown trial, `409` when it\nalready ended.",
+        "operationId": "remove_trial",
+        "parameters": [
+          {
+            "description": "Trial id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTrialDecisionView"
+                }
+              }
+            },
+            "description": "Decision"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already ended"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "applications.manage"
+            ]
+          }
+        ],
+        "summary": "End a trial without keeping the member",
+        "tags": [
+          "trials"
         ]
       }
     },

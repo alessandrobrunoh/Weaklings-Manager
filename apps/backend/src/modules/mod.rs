@@ -25,6 +25,7 @@ pub fn router() -> Router {
         .nest("/albionbb", backend_albion_data::albionbb::router())
         .nest("/applications", backend_community::applications::router())
         .nest("/tickets", backend_community::tickets::router())
+        .nest("/trials", backend_community::trials::router())
         .nest("/albiondata", backend_albion_data::albiondata::router())
         .nest("/battles", backend_battles::battles::router())
         .nest("/attention", backend_fights::attention::router())

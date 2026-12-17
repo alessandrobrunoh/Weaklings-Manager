@@ -631,15 +631,27 @@ pub const MODULES: &[ModuleDef] = &[
             api("/api/tickets", FeatureRule::None),
             api("/api/trials", FeatureRule::None),
         ],
-        commands: &[group(
-            "admin",
-            // The admin panel posts the public panel and opens or closes applications through
-            // `PUT /api/admin/settings`, which requires `admin.settings.manage`.
-            &[sub(
-                "applications",
-                perm(&[Permission::AdminSettingsManage]),
-            )],
-        )],
+        commands: &[
+            group(
+                "admin",
+                // The admin panel posts the public panel and opens or closes applications through
+                // `PUT /api/admin/settings`, which requires `admin.settings.manage`.
+                &[sub(
+                    "applications",
+                    perm(&[Permission::AdminSettingsManage]),
+                )],
+            ),
+            // Staff open an application or a ticket for a member whose Discord client cannot
+            // press the panel buttons, and review the members on trial.
+            group(
+                "application",
+                &[
+                    sub("force", perm(&[Permission::ApplicationsManage])),
+                    sub("ticket", perm(&[Permission::ApplicationsManage])),
+                    sub("trials", perm(&[Permission::ApplicationsManage])),
+                ],
+            ),
+        ],
         grants: &[("manage", Permission::ApplicationsManage)],
         nav_group: "community",
     },

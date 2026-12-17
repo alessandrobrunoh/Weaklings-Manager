@@ -191,6 +191,8 @@ pub struct GuildSettingsView {
     pub trial_role_id: Option<String>,
     /// Default trial length in days; a manager can still move a single trial's deadline.
     pub trial_duration_days: Option<i32>,
+    /// Channel where the bot posts "this trial is over" with the member's stats.
+    pub discord_trials_channel_id: Option<String>,
     /// Channel for application open/closed announcements.
     pub discord_applications_status_channel_id: Option<String>,
     /// Role pinged by the application open/closed announcement; `null` pings `@everyone`.
@@ -307,6 +309,7 @@ impl GuildSettingsView {
             discord_applications_accepted_role_id: model.discord_applications_accepted_role_id,
             trial_role_id: model.trial_role_id,
             trial_duration_days: model.trial_duration_days,
+            discord_trials_channel_id: model.discord_trials_channel_id,
             discord_applications_status_channel_id: model.discord_applications_status_channel_id,
             discord_applications_status_role_id: model.discord_applications_status_role_id,
             discord_locale: model.discord_locale,
@@ -499,6 +502,12 @@ pub struct UpdateGuildSettingsRequest {
     pub discord_applications_accepted_role_id: Option<String>,
     /// New application status channel; empty clears it.
     pub discord_applications_status_channel_id: Option<String>,
+    /// Discord role added on top when accepting as a Trial; empty clears it.
+    pub trial_role_id: Option<String>,
+    /// Default trial length in days (1–365). Omit to leave unchanged.
+    pub trial_duration_days: Option<i32>,
+    /// Channel for "this trial is over" notices; empty clears it (no notices).
+    pub discord_trials_channel_id: Option<String>,
     /// Role pinged by the application status announcement; empty clears it (pings `@everyone`).
     pub discord_applications_status_role_id: Option<String>,
     /// Language of public Discord messages: `it`, `en`, or `auto`. Omit to leave unchanged.

@@ -777,6 +777,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/applications/members/{discord_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open an application on a member's behalf
+         * @description For members whose Discord client cannot open the form. Works while applications are closed.
+         *
+         *     # Errors
+         *
+         *     Returns `403` without `applications.manage`, `409` when the member already has one open.
+         */
+        post: operations["create_application_for_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/members/{discord_id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A member's open application
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`.
+         */
+        get: operations["get_active_application_for_member"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attention/findings": {
         parameters: {
             query?: never;
@@ -6155,6 +6201,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tickets/members/{discord_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a ticket on a member's behalf
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`, `409` when the member already has one open.
+         */
+        post: operations["create_ticket_for_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/members/{discord_id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A member's open ticket
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`.
+         */
+        get: operations["active_ticket_for_member"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List trials with the members' stats
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`.
+         */
+        get: operations["list_trials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trials due for a decision and not announced yet
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`.
+         */
+        get: operations["list_due_trials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One trial
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`, `404` for an unknown trial.
+         */
+        get: operations["get_trial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extend a trial
+         * @description # Errors
+         *
+         *     Returns `400` for days outside 1–90, `403` without `applications.manage`, `409` when it
+         *     already ended.
+         */
+        post: operations["extend_trial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a member on trial
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`, `404` for an unknown trial, `409` when it
+         *     already ended.
+         */
+        post: operations["keep_trial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}/notified": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a trial's end as announced
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`, `404` for an unknown trial.
+         */
+        post: operations["mark_trial_notified"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a trial without keeping the member
+         * @description # Errors
+         *
+         *     Returns `403` without `applications.manage`, `404` for an unknown trial, `409` when it
+         *     already ended.
+         */
+        post: operations["remove_trial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -7514,6 +7761,12 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper of one application. */
+        ApiResponseApplicationView: {
+            data: components["schemas"]["ApplicationView"];
+            /** @example success */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for the current attention findings list. */
         ApiResponseAttentionFindingList: {
             /** @description Currently-held attention findings. */
@@ -8089,6 +8342,18 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper of an optional application. */
+        ApiResponseOptionalApplicationView: {
+            data?: null | components["schemas"]["ApplicationView"];
+            /** @example success */
+            status: string;
+        };
+        /** @description `OpenAPI` wrapper of an optional ticket. */
+        ApiResponseOptionalTicketView: {
+            data?: null | components["schemas"]["TicketView"];
+            /** @example success */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for Paginated `AlbionGuildMember` response. */
         ApiResponsePaginatedAlbionGuildMembers: {
             /** @description The paginated guild roster data payload. */
@@ -8429,6 +8694,12 @@ export interface components {
              */
             status: string;
         };
+        /** @description `OpenAPI` wrapper of one ticket. */
+        ApiResponseTicketView: {
+            data: components["schemas"]["TicketView"];
+            /** @example success */
+            status: string;
+        };
         /**
          * @description `OpenAPI` schema wrapper for a single `TransactionView` response (the manual create/edit
          *     endpoints return the transaction they just wrote).
@@ -8453,6 +8724,21 @@ export interface components {
              * @description Indicates the outcome of the request, always "success".
              * @example success
              */
+            status: string;
+        };
+        ApiResponseTrialDecisionView: {
+            data: components["schemas"]["TrialDecisionView"];
+            /** @example success */
+            status: string;
+        };
+        ApiResponseTrialView: {
+            data: components["schemas"]["TrialView"];
+            /** @example success */
+            status: string;
+        };
+        ApiResponseTrialViewList: {
+            data: components["schemas"]["TrialView"][];
+            /** @example success */
             status: string;
         };
         /** @description `OpenAPI` schema wrapper for the unread badge. */
@@ -9485,6 +9771,8 @@ export interface components {
                 discord_tickets_welcome_title: string;
                 /** @description Channel that receives transaction (bank ledger) activity. */
                 discord_transaction_spam_channel_id?: string | null;
+                /** @description Channel where the bot posts "this trial is over" with the member's stats. */
+                discord_trials_channel_id?: string | null;
                 /**
                  * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
                  * @example 10.00
@@ -11594,6 +11882,29 @@ export interface components {
             data: boolean;
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
+        };
+        ApplicationView: {
+            channel_id: string;
+            default_role_discord_id?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @description Albion character the applicant gave when opening the ticket. */
+            ingame_name?: string | null;
+            /**
+             * Format: int32
+             * @description How many times this same ticket has been brought back from the archive.
+             */
+            reopen_count: number;
+            status: string;
+            /**
+             * Format: date-time
+             * @description When the trial is due; present only for a trial accept.
+             */
+            trial_ends_at?: string | null;
+            /** @description Discord role to add on top when the member was accepted as a Trial. */
+            trial_role_discord_id?: string | null;
+            user_discord_id: string;
+            username: string;
         };
         /**
          * @description Artifact kinds this endpoint accepts.
@@ -13852,6 +14163,15 @@ export interface components {
             /** @description Artifact kind (`build`, `comp`, or `split`). */
             type: components["schemas"]["ArtifactType"];
         };
+        /** @description Body of `POST /api/applications/members/{discord_id}`. */
+        CreateApplicationForMemberBody: {
+            /** @description The private thread the bot opened for the member. */
+            channel_id: string;
+            /** @description Albion character, when the manager typed one. */
+            ingame_name?: string | null;
+            /** @description The member's Discord username at the time. */
+            username: string;
+        };
         /** @description Body to create a definition. */
         CreateBuffDefinitionRequest: {
             /** Format: int32 */
@@ -14390,6 +14710,13 @@ export interface components {
             name: string;
             /** @description Optional slug; derived from `id` when omitted. */
             slug?: string | null;
+        };
+        /** @description Body of `POST /api/tickets/members/{discord_id}`. */
+        CreateTicketForMemberBody: {
+            /** @description The private thread the bot opened for the member. */
+            thread_id: string;
+            /** @description The member's Discord username at the time. */
+            username: string;
         };
         /** @description Request body to manually create a bank transaction (e.g. a one-off bonus or correction). */
         CreateTransactionRequest: {
@@ -16034,6 +16361,14 @@ export interface components {
             /** @description Destination tenant id. */
             tenant_id: string;
         };
+        /** @description Body of `POST /api/trials/{id}/extend`. */
+        ExtendTrialBody: {
+            /**
+             * Format: int64
+             * @description Days to add, 1–90. Counted from now when the deadline already passed.
+             */
+            days: number;
+        };
         /** @description Result of an extraction run. */
         ExtractionReport: {
             /**
@@ -17271,6 +17606,8 @@ export interface components {
             discord_tickets_welcome_title: string;
             /** @description Channel that receives transaction (bank ledger) activity. */
             discord_transaction_spam_channel_id?: string | null;
+            /** @description Channel where the bot posts "this trial is over" with the member's stats. */
+            discord_trials_channel_id?: string | null;
             /**
              * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
              * @example 10.00
@@ -22303,6 +22640,14 @@ export interface components {
             /** @description RFC3339 suspended timestamp, if present. */
             suspended_at?: string | null;
         };
+        TicketView: {
+            /** Format: int64 */
+            id: number;
+            status: string;
+            thread_id: string;
+            user_discord_id: string;
+            username: string;
+        };
         /** @description One entry in the unified activity feed. */
         TimelineEntry: {
             at: string;
@@ -22517,6 +22862,92 @@ export interface components {
             week_start: string;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description A decision on a trial, with the Discord roles the bot changes for it. */
+        TrialDecisionView: {
+            /** @description The member role given on accept: removed when the member is not kept. */
+            member_role_discord_id?: string | null;
+            /**
+             * @description Whether the backend already changed the Discord roles. `false` when Discord could not be
+             *     reached: the bot then changes them itself.
+             */
+            roles_updated: boolean;
+            trial: components["schemas"]["TrialView"];
+            /** @description The trial role: removed on keep and on remove. */
+            trial_role_discord_id?: string | null;
+        };
+        /** @description What a member did while on trial: events and fights between the start and the end (or now). */
+        TrialStats: {
+            /**
+             * Format: double
+             * @description `events_attended / events_total` as a percentage; `0` without events.
+             */
+            attendance_rate: number;
+            /**
+             * Format: double
+             * @description Average item power over those battles.
+             */
+            avg_item_power?: number | null;
+            /** @description The Albion character the fights were matched on, when known. */
+            character?: string | null;
+            /** Format: int64 */
+            death_fame: number;
+            /** Format: int64 */
+            deaths: number;
+            /**
+             * Format: int64
+             * @description Of those, the ones the member signed up for.
+             */
+            events_attended: number;
+            /**
+             * Format: int64
+             * @description Events scheduled during the trial (cancelled ones excluded).
+             */
+            events_total: number;
+            /**
+             * Format: int64
+             * @description Battles the member's character fought in for the guild.
+             */
+            fights: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /**
+             * Format: date-time
+             * @description When the most recent of those battles started.
+             */
+            last_fight_at?: string | null;
+        };
+        /** @description One trial with the member's record. */
+        TrialView: {
+            /** Format: int64 */
+            application_id?: number | null;
+            created_by_discord_id?: string | null;
+            discord_id: string;
+            /** Format: date-time */
+            ended_at?: string | null;
+            ended_by_discord_id?: string | null;
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: int64 */
+            id: number;
+            ingame_name?: string | null;
+            /**
+             * Format: date-time
+             * @description When the bot announced that the trial is over.
+             */
+            notified_at?: string | null;
+            /** @description Whether an active trial is past its deadline. */
+            overdue: boolean;
+            /** Format: date-time */
+            started_at: string;
+            stats: components["schemas"]["TrialStats"];
+            /** @description `active`, `converted` (kept as a member) or `removed`. */
+            status: string;
+            /** Format: int64 */
+            user_id?: number | null;
+            username: string;
         };
         /** @description Turnout of one fight. */
         TurnoutPoint: {
@@ -22972,6 +23403,8 @@ export interface components {
             discord_tickets_welcome_title?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_transaction_spam_channel_id?: string | null;
+            /** @description Channel for "this trial is over" notices; empty clears it (no notices). */
+            discord_trials_channel_id?: string | null;
             /**
              * @description New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.
              * @example 10.00
@@ -22982,6 +23415,13 @@ export interface components {
              * @example 6.00
              */
             market_tax_percent?: string | null;
+            /**
+             * Format: int32
+             * @description Default trial length in days (1–365). Omit to leave unchanged.
+             */
+            trial_duration_days?: number | null;
+            /** @description Discord role added on top when accepting as a Trial; empty clears it. */
+            trial_role_id?: string | null;
         };
         /** @description Request body to rename a location, move it to another city, or change its kind. */
         UpdateIslandRequest: {
@@ -26203,6 +26643,92 @@ export interface operations {
             };
             /** @description Not an alliance */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_application_for_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The member's Discord id */
+                discord_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApplicationForMemberBody"];
+            };
+        };
+        responses: {
+            /** @description Application opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseApplicationView"];
+                };
+            };
+            /** @description Invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The member already has an open application */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_active_application_for_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The member's Discord id */
+                discord_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open application, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseOptionalApplicationView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40509,6 +41035,407 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TenantStatusView"];
+                };
+            };
+        };
+    };
+    create_ticket_for_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The member's Discord id */
+                discord_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTicketForMemberBody"];
+            };
+        };
+        responses: {
+            /** @description Ticket opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTicketView"];
+                };
+            };
+            /** @description Invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The member already has an open ticket */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    active_ticket_for_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The member's Discord id */
+                discord_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open ticket, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseOptionalTicketView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_trials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `active` (default), `ended` or `all`. */
+                status: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialViewList"];
+                };
+            };
+            /** @description Invalid status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_due_trials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Due trials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialViewList"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_trial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trial id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trial */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    extend_trial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trial id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendTrialBody"];
+            };
+        };
+        responses: {
+            /** @description Decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialDecisionView"];
+                };
+            };
+            /** @description Invalid days */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    keep_trial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trial id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialDecisionView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    mark_trial_notified: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trial id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trial */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    remove_trial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trial id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTrialDecisionView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

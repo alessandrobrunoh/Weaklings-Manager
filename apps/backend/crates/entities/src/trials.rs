@@ -28,6 +28,8 @@ pub struct Model {
     pub ended_at: Option<DateTimeWithTimeZone>,
     /// Manager who converted or removed the member.
     pub ended_by_discord_id: Option<String>,
+    /// When the bot announced that the trial is over; cleared when the trial is extended.
+    pub notified_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
