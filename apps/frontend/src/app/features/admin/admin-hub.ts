@@ -53,6 +53,7 @@ const HUB_SECTIONS: readonly HubSection[] = [
       { path: '/admin/roles', icon: 'shield', labelKey: 'nav.admin.roles', hintKey: 'admin.hub.rolesHint' },
       { path: '/admin/permissions', icon: 'lock', labelKey: 'nav.admin.permissions', hintKey: 'admin.hub.permissionsHint' },
       { path: '/admin/applications', icon: 'list', labelKey: 'nav.admin.applications', hintKey: 'admin.hub.applicationsHint' },
+      { path: '/admin/trials', icon: 'hourglass', labelKey: 'nav.admin.trials', hintKey: 'admin.hub.trialsHint' },
     ],
   },
   {

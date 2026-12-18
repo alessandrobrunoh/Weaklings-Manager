@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
@@ -57,6 +58,10 @@ interface ApplicationsDraft {
   discord_tickets_welcome_message: string;
   discord_tickets_closed_title: string;
   discord_tickets_closed_message: string;
+  trial_role_id: string;
+  /** Days as typed; an empty or out-of-range value is not sent. */
+  trial_duration_days: string;
+  discord_trials_channel_id: string;
 }
 
 interface MessageField {
@@ -106,7 +111,22 @@ const EMPTY_DRAFT: ApplicationsDraft = {
   discord_tickets_welcome_message: 'Descrivi qui il problema: un membro dello staff ti risponderà appena possibile.',
   discord_tickets_closed_title: 'Ticket chiuso',
   discord_tickets_closed_message: 'Questo ticket è stato chiuso.',
+  trial_role_id: '',
+  trial_duration_days: '',
+  discord_trials_channel_id: '',
 };
+
+/** Shortest and longest trial the backend accepts, in days. */
+const TRIAL_DAYS_MIN = 1;
+const TRIAL_DAYS_MAX = 365;
+
+/** Parses the typed trial length; `null` when it is not a whole number of days in range. */
+function trialDays(value: string): number | null {
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const days = Number(trimmed);
+  return days >= TRIAL_DAYS_MIN && days <= TRIAL_DAYS_MAX ? days : null;
+}
 
 const MESSAGE_GROUPS: readonly MessageGroup[] = [
   {
@@ -352,6 +372,24 @@ const PICKER_ROWS: readonly PickerRow[] = [
   },
 ];
 
+/** Trial pickers: the role a trial member holds and where the "trial is over" notice goes. */
+const TRIAL_PICKER_ROWS: readonly PickerRow[] = [
+  {
+    field: 'trial_role_id',
+    kind: 'role',
+    labelKey: 'admin.applications.trialRole',
+    hintKey: 'admin.applications.trialRoleHint',
+    emptyKey: 'admin.applications.placeholder',
+  },
+  {
+    field: 'discord_trials_channel_id',
+    kind: 'channel',
+    labelKey: 'admin.applications.trialsChannel',
+    hintKey: 'admin.applications.trialsChannelHint',
+    emptyKey: 'admin.applications.trialsChannelNone',
+  },
+];
+
 /**
  * Discord applications: whether recruitment is open, where the panel lives and who reviews, the
  * public panel card, and the bot's copy (one collapsible group per message). Everything saves
@@ -361,7 +399,7 @@ const PICKER_ROWS: readonly PickerRow[] = [
 @Component({
   selector: 'app-admin-applications',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Loading, PageHeader, PageStack, SearchableSelect],
+  imports: [Loading, PageHeader, PageStack, RouterLink, SearchableSelect],
   styles: `
     :host {
       display: block;
@@ -594,6 +632,61 @@ const PICKER_ROWS: readonly PickerRow[] = [
             }
           </section>
 
+          <section class="apps-card" aria-labelledby="apps-trials">
+            <h2 id="apps-trials" class="apps-card__title">{{ t('admin.applications.trialsTitle') }}</h2>
+            <p class="apps-card__hint">
+              {{ t('admin.applications.trialsHint') }}
+              <a routerLink="/admin/trials">{{ t('admin.applications.trialsLink') }}</a>
+            </p>
+
+            <div class="setting-row">
+              <label for="applications-trial-days">
+                <span class="setting-row__label">{{ t('admin.applications.trialDuration') }}</span>
+                <span class="setting-row__hint" id="applications-trial-days-hint">
+                  {{ t('admin.applications.trialDurationHint') }}
+                </span>
+              </label>
+              <input
+                id="applications-trial-days"
+                name="applications-trial-days"
+                class="input"
+                type="text"
+                inputmode="numeric"
+                maxlength="3"
+                autocomplete="off"
+                aria-describedby="applications-trial-days-hint"
+                [attr.aria-invalid]="trialDaysInvalid() ? 'true' : null"
+                [value]="draft().trial_duration_days"
+                (input)="updateField('trial_duration_days', $event)"
+              />
+              @if (trialDaysInvalid()) {
+                <p class="setting-row__warning" role="status" data-testid="trial-days-invalid">
+                  {{ t('admin.applications.trialDurationInvalid') }}
+                </p>
+              }
+            </div>
+
+            @for (row of trialPickerRows; track row.field) {
+              <div class="setting-row">
+                <div>
+                  <span class="setting-row__label">{{ t(row.labelKey) }}</span>
+                  <span class="setting-row__hint">{{ t(row.hintKey) }}</span>
+                </div>
+                <app-searchable-select
+                  [options]="row.kind === 'channel' ? channelOptions(['text'], draft()[row.field]) : roleOptions(draft()[row.field])"
+                  [value]="draft()[row.field]"
+                  [emptyLabel]="t(row.emptyKey)"
+                  [searchPlaceholder]="t('common.search')"
+                  [noMatchesLabel]="t('picker.noMatches')"
+                  [emptyOptionsLabel]="t('picker.empty')"
+                  [loading]="catalogLoading()"
+                  [ariaLabel]="t(row.labelKey)"
+                  (valueChange)="setDraft(row.field, $event)"
+                />
+              </div>
+            }
+          </section>
+
           <section class="apps-card" aria-labelledby="apps-panel">
             <h2 id="apps-panel" class="apps-card__title">{{ t('admin.applications.panelCardTitle') }}</h2>
             <p class="apps-card__hint">
@@ -715,6 +808,12 @@ export class AdminApplications {
   protected readonly loaded = computed(() => !this.loading());
   protected readonly isOpen = computed(() => this.draft().discord_applications_open === 'true');
   protected readonly pickerRows = PICKER_ROWS;
+  protected readonly trialPickerRows = TRIAL_PICKER_ROWS;
+  /** A typed length that is not 1–365 whole days; saving keeps the stored one instead. */
+  protected readonly trialDaysInvalid = computed(() => {
+    const typed = this.draft().trial_duration_days.trim();
+    return typed !== '' && trialDays(typed) === null;
+  });
   protected readonly canManage = computed(() => this.auth.hasPermission('admin.settings.manage'));
 
   protected t = (key: TranslationKey) => this.translate.t(key);
@@ -755,6 +854,10 @@ export class AdminApplications {
 
   protected async save(submit: SubmitEvent): Promise<void> {
     submit.preventDefault();
+    if (this.trialDaysInvalid()) {
+      this.toasts.error(this.t('admin.applications.trialDurationInvalid'));
+      return;
+    }
     this.saving.set(true);
     try {
       const draft = this.draft();
@@ -794,7 +897,11 @@ export class AdminApplications {
         discord_tickets_welcome_message: draft.discord_tickets_welcome_message.trim(),
         discord_tickets_closed_title: draft.discord_tickets_closed_title.trim(),
         discord_tickets_closed_message: draft.discord_tickets_closed_message.trim(),
+        trial_role_id: draft.trial_role_id.trim(),
+        discord_trials_channel_id: draft.discord_trials_channel_id.trim(),
       };
+      const days = trialDays(draft.trial_duration_days);
+      if (days !== null) body.trial_duration_days = days;
       const updated = await firstValueFrom(
         this.api.put<GuildSettingsView>('api/admin/settings', body),
       );
@@ -913,5 +1020,9 @@ function toDraft(settings: GuildSettingsView): ApplicationsDraft {
       'Descrivi qui il problema: un membro dello staff ti risponderà appena possibile.',
     discord_tickets_closed_title: settings.discord_tickets_closed_title ?? 'Ticket chiuso',
     discord_tickets_closed_message: settings.discord_tickets_closed_message ?? 'Questo ticket è stato chiuso.',
+    trial_role_id: settings.trial_role_id ?? '',
+    trial_duration_days:
+      settings.trial_duration_days == null ? '' : String(settings.trial_duration_days),
+    discord_trials_channel_id: settings.discord_trials_channel_id ?? '',
   };
 }

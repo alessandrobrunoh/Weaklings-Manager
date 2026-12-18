@@ -595,7 +595,57 @@ export interface GuildSettingsView {
   discord_tickets_closed_message?: string;
   discord_giveaways_channel_id?: string | null;
   discord_giveaways_role_id?: string | null;
+  /** Discord role added on top when accepting on trial. Older backends omit it. */
+  trial_role_id?: string | null;
+  /** Default trial length in days. Older backends omit it. */
+  trial_duration_days?: number | null;
+  /** Channel for "this trial is over" notices; no channel, no notices. Older backends omit it. */
+  discord_trials_channel_id?: string | null;
   default_split_fee: number | string;
+}
+
+/** What a member did while on trial (`GET /api/trials`). */
+export interface TrialStats {
+  events_total: number;
+  events_attended: number;
+  /** Percentage, 0–100. */
+  attendance_rate: number;
+  fights: number;
+  kills: number;
+  deaths: number;
+  kill_fame: number;
+  death_fame: number;
+  avg_item_power?: number | null;
+  last_fight_at?: string | null;
+  /** The Albion character the fights were matched on. */
+  character?: string | null;
+}
+
+export interface TrialView {
+  id: number;
+  discord_id: string;
+  user_id?: number | null;
+  application_id?: number | null;
+  username: string;
+  ingame_name?: string | null;
+  started_at: string;
+  ends_at: string;
+  status: 'active' | 'converted' | 'removed';
+  overdue: boolean;
+  ended_at?: string | null;
+  ended_by_discord_id?: string | null;
+  created_by_discord_id?: string | null;
+  notified_at?: string | null;
+  stats: TrialStats;
+}
+
+/** A decision on a trial and the Discord roles it changes. */
+export interface TrialDecisionView {
+  trial: TrialView;
+  trial_role_discord_id?: string | null;
+  member_role_discord_id?: string | null;
+  /** `false` when the backend could not change the roles: the bot changes them. */
+  roles_updated: boolean;
 }
 
 export type GiveawayStatus = 'open' | 'drawn' | 'cancelled' | 'expired_empty';

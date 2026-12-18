@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -86,7 +86,7 @@ describe('Users new member', () => {
     expect(compiled.textContent).toContain('users.create');
   });
 
-  it('shows server totals on the filter pills and provides a member link', async () => {
+  it('reads the directory total for the subtitle, filters in the shared bar and links each member', async () => {
     fixture.destroy();
     apiGet.mockReturnValue(of({
       items: [{ id: 9, username: 'Kay', email: 'kay@example.com', role: 'Member' }],
@@ -96,10 +96,12 @@ describe('Users new member', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    expect(apiGet).toHaveBeenCalledWith('api/users', { page: 1, limit: 1, role: 'Officer' });
-    const allPill = element.querySelector('.members-pill--active');
-    expect(allPill?.textContent).toContain('users.filter.all');
-    expect(allPill?.textContent).toContain('50');
+    expect(apiGet).toHaveBeenCalledWith('api/users', { page: 1, limit: 1 });
+    expect(element.textContent).toContain('users.officer.subtitle');
+    expect(element.querySelector('app-filter-bar')).not.toBeNull();
+    // No native select: the role filter is the shared multi-select.
+    expect(element.querySelector('select')).toBeNull();
+    expect(element.querySelector('app-searchable-select')).not.toBeNull();
     const link = element.querySelector('a[href="/users/9"]');
     expect(link?.textContent).toContain('Kay');
   });
@@ -366,10 +368,153 @@ describe('Users block action', () => {
     expect(apiDelete).toHaveBeenCalledWith('api/users/10/block');
   });
 
-  it('hides the status column and the actions without roles.manage', async () => {
+  it('hides the block actions and the blocked filter without roles.manage', async () => {
     allowed.clear();
     const element = await create();
     expect(element.textContent).not.toContain('users.block.action');
-    expect(element.textContent).not.toContain('users.status.active');
+    expect(element.textContent).not.toContain('users.filter.blocked');
+    // Guild membership is not gated: everyone sees who is still in.
+    expect(element.textContent).toContain('users.status.active');
+  });
+});
+
+describe('Users filters and stats', () => {
+  let fixture: ComponentFixture<Users>;
+  let apiGet: ReturnType<typeof vi.fn>;
+  let allowed: Set<string>;
+
+  const page = (items: unknown[]) =>
+    of({ items, total_items: items.length, total_pages: 1, current_page: 1, limit: 10 });
+
+  async function create(query: Record<string, string> = {}): Promise<HTMLElement> {
+    const queryParamMap = convertToParamMap(query);
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap }, queryParamMap: of(queryParamMap) },
+    });
+    fixture = TestBed.createComponent(Users);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  /** The last list request (not the `limit=1` total). */
+  const listParams = (): Record<string, unknown> =>
+    apiGet.mock.calls.filter(([path, params]) => path === 'api/users' && params?.limit !== 1).at(-1)?.[1];
+
+  beforeEach(async () => {
+    allowed = new Set();
+    apiGet = vi.fn().mockImplementation(() =>
+      page([
+        { id: 9, username: 'Kay', role: 'Member', blocked: false, active: true },
+        {
+          id: 10,
+          username: 'Ana',
+          role: 'Member',
+          blocked: false,
+          active: false,
+          left_at: '2026-11-02T10:00:00Z',
+          left_reason: 'left',
+        },
+        {
+          id: 11,
+          username: 'Tom',
+          role: 'Member',
+          blocked: false,
+          active: true,
+          trial_started_at: '2026-12-01T00:00:00Z',
+          trial_ends_at: '2026-12-15T00:00:00Z',
+          activity: {
+            events_total: 4,
+            events_attended: 3,
+            event_attendance_rate: 75,
+            fights_total: 10,
+            fights: 6,
+            fight_attendance_rate: 60,
+            kills: 12,
+            deaths: 4,
+            kd_ratio: 3,
+            kill_fame: 1_500_000,
+            avg_item_power: 1402.4,
+            last_fight_at: '2026-12-10T20:00:00Z',
+          },
+        },
+      ]),
+    );
+
+    await TestBed.configureTestingModule({
+      imports: [Users],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: ApiService, useValue: { get: apiGet, post: vi.fn(), delete: vi.fn() } },
+        {
+          provide: AuthService,
+          useValue: {
+            hasPermission: (perm: string) => allowed.has(perm),
+            profile: () => ({ user_id: 1 }),
+          },
+        },
+        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: TranslateService, useValue: { t: (key: string) => key, locale: () => 'en' } },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => fixture?.destroy());
+
+  it('shows who left and who is on trial', async () => {
+    allowed = new Set(['applications.manage']);
+    const element = await create();
+    const rows = [...element.querySelectorAll('tbody tr')];
+    expect(rows[0].textContent).toContain('users.status.active');
+    expect(rows[1].textContent).toContain('users.status.left');
+    expect(rows[1].textContent).not.toContain('users.status.active');
+    expect(rows[2].textContent).toContain('users.status.trial');
+  });
+
+  it('sends the membership, roles, trial and blocked filters from the URL, old links included', async () => {
+    allowed = new Set(['roles.manage']);
+    await create({ status: 'left', roles: 'Officer,Member', role: 'Admin', trial: 'true', blocked: 'true' });
+    expect(listParams()).toMatchObject({
+      status: 'left',
+      roles: 'Officer,Member,Admin',
+      trial: true,
+      blocked: true,
+    });
+  });
+
+  it('opens an old blocked-pill link as the blocked filter', async () => {
+    allowed = new Set(['roles.manage']);
+    await create({ status: 'blocked', role: 'Officer' });
+    expect(listParams()).toMatchObject({ status: undefined, roles: 'Officer', blocked: true });
+  });
+
+  it('drops the trial and blocked filters for viewers who cannot see them', async () => {
+    await create({ trial: 'true', blocked: 'true' });
+    expect(listParams()).toMatchObject({ trial: undefined, blocked: undefined });
+    expect(listParams()).not.toHaveProperty('stats');
+  });
+
+  it('asks for stats over the period and shows them to intel.report.view holders', async () => {
+    allowed = new Set(['intel.report.view']);
+    const element = await create({ sort: '-kills' });
+    expect(listParams()).toMatchObject({ stats: true, period: '30d', sort: 'kills', order: 'desc' });
+    expect(element.querySelector('app-intel-period')).not.toBeNull();
+    expect(element.textContent).toContain('users.col.fightAttendance');
+    const tom = element.querySelectorAll('tbody tr')[2];
+    expect(tom.textContent).toContain('6 / 10');
+    expect(tom.textContent).toContain('60%');
+    expect(tom.textContent).toContain('75% (3/4)');
+    expect(tom.textContent).toContain('3.00');
+    expect(tom.textContent).toContain('1,402');
+  });
+
+  it('never asks for stats or a stats sort without the permission', async () => {
+    const element = await create({ sort: '-kills' });
+    expect(listParams()).toMatchObject({ sort: undefined, order: undefined });
+    expect(element.querySelector('app-intel-period')).toBeNull();
+    expect(element.textContent).not.toContain('users.col.fightAttendance');
   });
 });

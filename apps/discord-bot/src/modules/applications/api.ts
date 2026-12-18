@@ -5,9 +5,11 @@ import type {
   ApplicationView,
   GuildSettingsView,
   TicketView,
+  TrialDecisionView,
+  TrialView,
 } from '../../api/types.js';
 
-export type { ApplicationView, GuildSettingsView, TicketView };
+export type { ApplicationView, GuildSettingsView, TicketView, TrialDecisionView, TrialView };
 
 /** The settings as the member reads them: the backend answers 403 without `admin.settings.manage`. */
 export function settingsAsMember(api: ActorApi): Promise<GuildSettingsView> {
@@ -73,6 +75,53 @@ export function createTicket(api: ActorApi, body: { thread_id: string; username:
 /** Closes a ticket: its author, or a member with `applications.manage`. */
 export function closeTicket(api: ActorApi, id: number): Promise<TicketView> {
   return api.post<TicketView>(`api/tickets/${id}/close`, {});
+}
+
+// ── On a member's behalf (staff) ────────────────────────────────────────────
+
+/** A member's open application; the backend requires `applications.manage`. */
+export function activeApplicationOf(api: ActorApi, discordId: string): Promise<ApplicationView | null> {
+  return api.get<ApplicationView | null>(`api/applications/members/${discordId}/active`);
+}
+
+/** Opens an application for a member, also while applications are closed (`applications.manage`). */
+export function createApplicationFor(
+  api: ActorApi,
+  discordId: string,
+  body: { channel_id: string; username: string; ingame_name: string | null },
+): Promise<ApplicationView> {
+  return api.post<ApplicationView>(`api/applications/members/${discordId}`, body);
+}
+
+export function activeTicketOf(api: ActorApi, discordId: string): Promise<TicketView | null> {
+  return api.get<TicketView | null>(`api/tickets/members/${discordId}/active`);
+}
+
+export function createTicketFor(api: ActorApi, discordId: string, body: { thread_id: string; username: string }): Promise<TicketView> {
+  return api.post<TicketView>(`api/tickets/members/${discordId}`, body);
+}
+
+// ── Trials ──────────────────────────────────────────────────────────────────
+
+export function listTrials(api: ActorApi, status: 'active' | 'ended' | 'all' = 'active'): Promise<TrialView[]> {
+  return api.get<TrialView[]>('api/trials', { status });
+}
+
+export function getTrial(api: ActorApi, id: number): Promise<TrialView> {
+  return api.get<TrialView>(`api/trials/${id}`);
+}
+
+export type TrialDecision = 'keep' | 'remove';
+
+/** Keep or do not keep the member; the backend takes the Discord roles away when it can. */
+export function decideTrial(api: ActorApi, id: number, decision: TrialDecision): Promise<TrialDecisionView> {
+  return decision === 'keep'
+    ? api.post<TrialDecisionView>(`api/trials/${id}/keep`, {})
+    : api.post<TrialDecisionView>(`api/trials/${id}/remove`, {});
+}
+
+export function extendTrial(api: ActorApi, id: number, days: number): Promise<TrialDecisionView> {
+  return api.post<TrialDecisionView>(`api/trials/${id}/extend`, { days });
 }
 
 // ── Albion link ─────────────────────────────────────────────────────────────

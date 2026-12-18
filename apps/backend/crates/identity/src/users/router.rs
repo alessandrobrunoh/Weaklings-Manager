@@ -37,6 +37,13 @@ pub struct ListUsersQuery {
     /// `true` lists only blocked members, `false` only members who are not blocked. Ignored for
     /// callers without `roles.manage`. Declared inline for the same reason as `page`/`limit`.
     pub blocked: Option<bool>,
+    /// `true` lists only members on an active trial, `false` everyone else. Ignored for callers
+    /// holding neither `applications.manage` nor `roles.manage`.
+    pub trial: Option<bool>,
+    /// `true` adds each member's `activity` (event and fight attendance, kills, deaths, K/D,
+    /// kill fame, average item power, last fight) over `period` / `from` / `to`. Needs
+    /// `intel.report.view`.
+    pub stats: Option<bool>,
     /// The filter query parameters.
     #[serde(flatten)]
     pub filters: UserFilters,
@@ -72,6 +79,13 @@ async fn can_see_member_emails(user: &UserContext, perms: &Permissions) -> bool 
         || user.has_permission(perms, Permission::RolesManage).await
 }
 
+/// Whether `user` may see who is on trial: the officers who run applications or manage roles.
+async fn can_see_trials(user: &UserContext, perms: &Permissions) -> bool {
+    user.has_permission(perms, Permission::ApplicationsManage)
+        .await
+        || user.has_permission(perms, Permission::RolesManage).await
+}
+
 /// Retrieve the profile of the currently authenticated user.
 ///
 /// Returns user profile details wrapped in a success envelope.
@@ -104,10 +118,8 @@ async fn get_my_profile(
         username,
         email: user.email,
         role: user.highest_role,
-        blocked: false,
-        blocked_at: None,
-        blocked_by: None,
-        blocked_reason: None,
+        active: true,
+        ..UserProfile::default()
     };
     Ok(Json(ApiResponse::new(profile)))
 }
@@ -154,18 +166,32 @@ async fn get_my_metrics(
         request form uses to populate its participant picker, and the only way to resolve a \
         username to the internal `user_id` needed by `POST /splits` or `POST /splits/{id}/participants`. \
         Supports filtering by `username`/display name (case-insensitive substring; linked Albion \
-        character names are included), or exact `role`, plus \
-        standard `page`/`limit` pagination (default `limit=10`). Page through results rather than \
-        requesting an oversized `limit`. Sort with `sort=username|role` and `order=asc|desc`; \
-        unknown `sort` values return 400. `email` is omitted from each item except the caller's \
-        own and for callers holding `users.create` or `roles.manage`; there is no email filter.",
+        character names are included), exact `role` or any of the comma-separated `roles`, and \
+        guild membership `status=in_guild|left|all` (each row carries `active`, and `left_at` / \
+        `left_reason` once the member left), plus standard `page`/`limit` pagination (default \
+        `limit=10`). Page through results rather than requesting an oversized `limit`. \
+        `trial=true|false` keeps only members on an active trial (or everyone else) and rows carry \
+        `trial_started_at` / `trial_ends_at`, for callers holding `applications.manage` or \
+        `roles.manage` (ignored otherwise). `stats=true` adds each member's `activity` over \
+        `period=7d|30d|90d|all` (default `30d`) or `from`/`to` (RFC 3339): event attendance, \
+        fights attended and fight attendance rate (against fights with a computed rollup, as on \
+        the Intel roster), kills, deaths, K/D, kill fame, average item power and last fight; it \
+        needs `intel.report.view`. Sort with `sort=username|role|left_at|trial_ends_at` or, with \
+        `intel.report.view`, by a stat (`fights`, `fight_attendance`, `event_attendance`, \
+        `kills`, `deaths`, `kd`, `kill_fame`, `avg_ip`, `last_fight`), and `order=asc|desc`; \
+        derived sorts are computed in memory and members without a figure sort last. Unknown \
+        `sort`, `status` or `period` values return 400. `email` is omitted from each item \
+        except the caller's own and for callers holding `users.create` or `roles.manage`; there \
+        is no email filter.",
     security(("session_cookie" = [])),
     params(
         ListUsersQuery
     ),
     responses(
         (status = 200, description = "List of users retrieved successfully", body = ApiResponse<PaginatedUserProfile>),
-        (status = 401, description = "Unauthorized - no active session", body = ProblemDetails)
+        (status = 400, description = "Unknown sort, status or period, or a malformed date", body = ProblemDetails),
+        (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
+        (status = 403, description = "Stats requested without intel.report.view", body = ProblemDetails)
     )
 )]
 async fn list_users(
@@ -177,9 +203,25 @@ async fn list_users(
     let service = UserService::new();
     let pagination = query.pagination();
     let can_manage_members = user.has_permission(&perms, Permission::RolesManage).await;
+    let can_see_trials = can_see_trials(&user, &perms).await;
     let mut filters = query.filters;
+    // Attendance and combat figures are the guild report's, behind the same permission.
+    let wants_stats =
+        query.stats == Some(true) || super::service::sort_needs_activity(filters.sort.as_deref());
+    if wants_stats {
+        user.require(&perms, Permission::IntelReportView).await?;
+    }
+    if super::service::sort_needs_trials(filters.sort.as_deref()) && !can_see_trials {
+        return Err(AppError::Forbidden(
+            "sorting by trial needs applications.manage or roles.manage".to_owned(),
+        ));
+    }
+    filters.stats = query.stats == Some(true);
     // Who is blocked is only for the officers who can block.
     filters.blocked = query.blocked.filter(|_| can_manage_members);
+    // Who is on trial is only for the officers who run applications or roles.
+    filters.trial = query.trial.filter(|_| can_see_trials);
+    filters.trial_details = can_see_trials;
     let mut paginated = service.list_users(&db, &pagination, &filters).await?;
     let can_see_emails = can_see_member_emails(&user, &perms).await;
     paginated.items = paginated
@@ -187,10 +229,15 @@ async fn list_users(
         .into_iter()
         .map(|profile| {
             let profile = profile.redacted_for(user.user_id, can_see_emails);
-            if can_manage_members {
+            let profile = if can_manage_members {
                 profile
             } else {
                 profile.without_block_details()
+            };
+            if can_see_trials {
+                profile
+            } else {
+                profile.without_trial_details()
             }
         })
         .collect();
@@ -215,7 +262,8 @@ async fn list_users(
     description = "Returns the same `UserProfile` shape as `GET /api/users`. Open to any \
         authenticated user so member detail pages can load without a full roster dump. `email` is \
         included only for the caller's own profile and for callers holding `users.create` or \
-        `roles.manage`.",
+        `roles.manage`. `trial_started_at` / `trial_ends_at` are present while the member is on \
+        an active trial, for callers holding `applications.manage` or `roles.manage`.",
     security(("session_cookie" = [])),
     params(("user_id" = u64, Path, description = "Internal user id")),
     responses(
@@ -240,6 +288,11 @@ pub async fn get_user(
         profile
     } else {
         profile.without_block_details()
+    };
+    let profile = if can_see_trials(&user, &perms).await {
+        service.with_active_trial(&db, profile).await?
+    } else {
+        profile
     };
     Ok(Json(ApiResponse::new(profile)))
 }
@@ -502,8 +555,10 @@ fn ensure_blockable(
     }
     if !actor.bypasses_priority() {
         let actor_max = super::member_roles::max_priority_for_names(&actor.roles, db_roles);
-        let target_max =
-            super::member_roles::max_priority_for_names(std::slice::from_ref(&target.role), db_roles);
+        let target_max = super::member_roles::max_priority_for_names(
+            std::slice::from_ref(&target.role),
+            db_roles,
+        );
         if target_max > actor_max {
             return Err(AppError::Forbidden(
                 "you cannot block a member whose role is above your own".to_owned(),

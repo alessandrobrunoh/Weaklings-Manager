@@ -1,7 +1,7 @@
-import type { APIModalInteractionResponseCallbackData } from 'discord.js';
+import type { APIComponentInContainer, APIModalInteractionResponseCallbackData } from 'discord.js';
 import type { Translator } from '../../copy/index.js';
 import type { CardInput, Kit, Tone, UiMessage } from '../../ui/index.js';
-import type { GuildSettingsView, LinkOutcome } from './api.js';
+import type { GuildSettingsView, LinkOutcome, TrialView } from './api.js';
 import { customText, statusRoleId } from './templates.js';
 
 type Settings = Partial<GuildSettingsView>;
@@ -197,6 +197,10 @@ export interface WelcomeInput {
   settings: Settings;
   manageId: string;
   closeId: string;
+  /** The drawn banner shown on top, when it could be drawn. */
+  banner?: APIComponentInContainer | null;
+  /** The staff member who opened it on the applicant's behalf. */
+  openedBy?: string | null;
 }
 
 const LINK_KEY = {
@@ -224,8 +228,10 @@ export function welcomeView(ui: Kit, input: WelcomeInput): UiMessage {
     if (character) lines.push(t('applications.welcome.character', { name: character }));
     lines.push(custom ?? t('applications.welcome.body'));
   }
+  if (input.openedBy) lines.push(t('applications.forced.openedBy', { by: ui.mention.user(input.openedBy), user }));
   return ui.card({
     tone: 'brand',
+    lead: input.banner ? [input.banner] : undefined,
     area: t('applications.welcome.area'),
     headerExtra: [`#${input.applicationId}`],
     ping: input.staffRoleId ? ui.mention.role(input.staffRoleId) : undefined,
@@ -296,6 +302,10 @@ export interface ResultInput {
   /** End of the trial, for a trial accept. */
   trialUntil?: string | null;
   settings: Settings;
+  /** The banner on top (accepts). */
+  banner?: APIComponentInContainer | null;
+  /** "Close thread": the staff archives the thread when the conversation is over. */
+  closeThreadId?: string | null;
 }
 
 const RESULT_TONE: Record<Outcome, Tone> = { accepted: 'success', trial: 'success', declined: 'denied', closed: 'info' };
@@ -343,14 +353,28 @@ export function resultView(ui: Kit, input: ResultInput): UiMessage {
   const lines = [line, ...(custom ? [custom] : []), ...(result ? [result] : [])];
   return ui.card({
     tone: RESULT_TONE[input.outcome],
+    lead: input.banner ? [input.banner] : undefined,
     area: t('applications.welcome.area'),
     headerExtra: [`#${input.applicationId}`],
     titleLevel: 2,
     title,
     body: lines.join('\n'),
+    actions: input.closeThreadId
+      ? [ui.row(ui.button({ label: t('applications.closeThread.button'), customId: input.closeThreadId, tone: 'secondary' }))]
+      : [],
     footer: t(input.outcome === 'closed' ? 'applications.result.closedBy' : 'applications.result.decidedBy', { by }),
     mentions: { users: [input.applicantId] },
   });
+}
+
+/** "Close thread" pressed: the result card without its button, and who closed the thread. */
+export function threadClosedNoteView(ui: Kit, closerId: string): UiMessage {
+  return ui.card({ tone: 'denied', body: ui.t('applications.closeThread.note', { by: ui.mention.user(closerId) }) });
+}
+
+export function threadClosedView(ui: Kit, applicationId: number): UiMessage {
+  const { t } = ui;
+  return reply(ui, 'success', t('applications.manage.area', { id: applicationId }), t('applications.closeThread.doneTitle'), t('applications.closeThread.doneBody'));
 }
 
 const DECIDED_TITLE = {
@@ -435,18 +459,28 @@ export function applicationArchiveView(
 
 export function ticketWelcomeView(
   ui: Kit,
-  input: { ticketId: number; authorId: string; staffRoleId: string | null; settings: Settings; closeId: string },
+  input: {
+    ticketId: number;
+    authorId: string;
+    staffRoleId: string | null;
+    settings: Settings;
+    closeId: string;
+    banner?: APIComponentInContainer | null;
+    openedBy?: string | null;
+  },
 ): UiMessage {
   const { t } = ui;
   const user = ui.mention.user(input.authorId);
+  const body = customText(input.settings, 'discord_tickets_welcome_message', { user }) ?? t('applications.ticket.body');
   return ui.card({
     tone: 'brand',
+    lead: input.banner ? [input.banner] : undefined,
     area: t('applications.ticket.area'),
     headerExtra: [`#${input.ticketId}`],
     ping: input.staffRoleId ? ui.mention.role(input.staffRoleId) : undefined,
     titleLevel: 2,
     title: customText(input.settings, 'discord_tickets_welcome_title', { user }) ?? t('applications.ticket.title', { user }),
-    body: customText(input.settings, 'discord_tickets_welcome_message', { user }) ?? t('applications.ticket.body'),
+    body: input.openedBy ? `${body}\n${t('applications.forced.openedBy', { by: ui.mention.user(input.openedBy), user })}` : body,
     actions: [ui.row(ui.button({ label: t('applications.ticket.close'), customId: input.closeId, tone: 'danger' }))],
     mentions: { users: [input.authorId], roles: input.staffRoleId ? [input.staffRoleId] : [] },
   });
@@ -504,4 +538,181 @@ export function ticketArchiveView(
     body: parts.join(' · '),
     actions: [ui.row(ui.linkButton(t('applications.ticket.open'), input.threadUrl))],
   });
+}
+
+// ── Opened on a member's behalf ─────────────────────────────────────────────
+
+export type ForcedKind = 'application' | 'ticket';
+
+export function forcedRefusedView(ui: Kit, reason: 'bot' | 'notMember', userId: string): UiMessage {
+  return reply(ui, 'warning', ui.t('applications.panel.area'), ui.t(`applications.forced.${reason}`, { user: ui.mention.user(userId) }));
+}
+
+export function forcedAlreadyOpenView(ui: Kit, kind: ForcedKind, userId: string, channelId: string): UiMessage {
+  const key = kind === 'application' ? 'applications.forced.alreadyApplication' : 'applications.forced.alreadyTicket';
+  return reply(ui, 'info', ui.t('applications.panel.area'), ui.t(key, { user: ui.mention.user(userId), channel: ui.mention.channel(channelId) }));
+}
+
+export function forcedOpenedView(ui: Kit, kind: ForcedKind, userId: string, channelId: string): UiMessage {
+  const user = ui.mention.user(userId);
+  const channel = ui.mention.channel(channelId);
+  return kind === 'application'
+    ? reply(ui, 'success', ui.t('applications.panel.area'), ui.t('applications.forced.applicationTitle', { user }), ui.t('applications.forced.applicationBody', { channel }))
+    : reply(ui, 'success', ui.t('applications.ticket.area'), ui.t('applications.forced.ticketTitle', { user }), ui.t('applications.forced.ticketBody', { channel }));
+}
+
+// ── Trials ──────────────────────────────────────────────────────────────────
+
+/** Kill/death ratio with one decimal; with no deaths, the kills. */
+function kd(kills: number, deaths: number): string {
+  return (deaths > 0 ? kills / deaths : kills).toFixed(1);
+}
+
+/** The member's record during the trial, as lines. */
+export function trialRecordLines(ui: Kit, trial: TrialView): string[] {
+  const { t } = ui;
+  const s = trial.stats;
+  const lines = [
+    t('applications.trials.record'),
+    t('applications.trials.attendance', { attended: s.events_attended, events: s.events_total, rate: ui.num(s.attendance_rate, 0) }),
+  ];
+  if (s.fights > 0) {
+    lines.push(t('applications.trials.fights', { fights: s.fights, kills: s.kills, deaths: s.deaths, kd: kd(s.kills, s.deaths) }));
+    lines.push(t('applications.trials.fame', { kill: ui.num(s.kill_fame), death: ui.num(s.death_fame) }));
+    if (s.avg_item_power) lines.push(t('applications.trials.ip', { ip: ui.num(s.avg_item_power, 0) }));
+    if (s.last_fight_at) lines.push(t('applications.trials.lastFight', { when: ui.ts(s.last_fight_at, 'R') }));
+  } else if (s.character) {
+    lines.push(t('applications.trials.noFights', { character: ui.plain(s.character, 64) }));
+  } else {
+    lines.push(t('applications.trials.noCharacterFights'));
+  }
+  return lines;
+}
+
+export interface TrialCardIds {
+  keep: string;
+  /** The extension select; its values are day counts. */
+  extend: string;
+  remove: string;
+}
+
+/** Day counts offered by the extension select. */
+export const EXTENSION_DAYS = [3, 7, 14, 30] as const;
+
+/**
+ * A trial with its record and the decision: Keep, Do not keep, and a select of extensions.
+ * `notice` is the "trial over" post in the trials channel; otherwise the private card.
+ */
+export function trialCardView(
+  ui: Kit,
+  trial: TrialView,
+  ids: TrialCardIds | null,
+  options: { notice?: boolean; staffRoleId?: string | null } = {},
+): UiMessage {
+  const { t } = ui;
+  const user = ui.mention.user(trial.discord_id);
+  const ends = ui.ts(trial.ends_at, 'R');
+  const head = options.notice
+    ? t('applications.trials.noticeBody', { user, ends })
+    : t('applications.trials.cardBody', { started: ui.ts(trial.started_at, 'D'), ends });
+  const ping = options.notice && options.staffRoleId ? options.staffRoleId : null;
+  const actions =
+    ids && trial.status === 'active'
+      ? [
+          ui.row(
+            ui.button({ label: t('applications.trials.keep'), customId: ids.keep, tone: 'success' }),
+            ui.button({ label: t('applications.trials.remove'), customId: ids.remove, tone: 'danger' }),
+            ui.linkButton(t('applications.trials.site'), ui.deepLink('/admin/trials')),
+          ),
+          ui.selectRow({
+            customId: ids.extend,
+            placeholder: t('applications.trials.extend'),
+            options: EXTENSION_DAYS.map((days) => ({ label: t('applications.trials.extendDays', { days }), value: String(days) })),
+          }),
+        ]
+      : [];
+  return ui.card({
+    tone: options.notice ? 'warning' : 'brand',
+    area: t('applications.trials.area'),
+    headerExtra: [`#${trial.id}`],
+    ping: ping ? ui.mention.role(ping) : undefined,
+    titleLevel: options.notice ? 2 : 3,
+    title: t(options.notice ? 'applications.trials.noticeTitle' : 'applications.trials.cardTitle', { user: ui.plain(trial.username, 64) }),
+    body: [head, ...trialRecordLines(ui, trial)].join('\n'),
+    blocks: [ui.separator()],
+    actions,
+    mentions: { users: [trial.discord_id], roles: ping ? [ping] : [] },
+  });
+}
+
+/** `/application trials`: who is on trial, the soonest deadline first, and a select to open one. */
+export function trialsListView(ui: Kit, trials: readonly TrialView[], pickId: string): UiMessage {
+  const { t } = ui;
+  const { shown, hidden } = ui.capOptions(trials, 10);
+  const lines = shown.flatMap((trial) => [
+    t(trial.overdue ? 'applications.trials.rowOverdue' : 'applications.trials.row', {
+      user: ui.mention.user(trial.discord_id),
+      character: trial.stats.character ? ui.plain(trial.stats.character, 64) : t('applications.trials.noCharacter'),
+      ends: ui.ts(trial.ends_at, 'R'),
+    }),
+    t('applications.trials.stats', {
+      attended: trial.stats.events_attended,
+      events: trial.stats.events_total,
+      rate: ui.num(trial.stats.attendance_rate, 0),
+      fights: trial.stats.fights,
+      kills: trial.stats.kills,
+      deaths: trial.stats.deaths,
+    }),
+  ]);
+  if (hidden > 0) lines.push(t('applications.trials.more', { count: hidden }));
+  const options = ui.capOptions(trials).shown.map((trial) => ({
+    label: trial.username,
+    value: String(trial.id),
+    ...(trial.stats.character ? { description: trial.stats.character } : {}),
+  }));
+  return ui.card({
+    tone: 'brand',
+    area: t('applications.trials.area'),
+    compact: true,
+    title: t('applications.trials.listTitle'),
+    body: lines.length > 0 ? lines.join('\n') : t('applications.trials.empty'),
+    actions: [
+      ...(options.length > 0 ? [ui.selectRow({ customId: pickId, placeholder: t('applications.trials.pick'), options })] : []),
+      ui.row(ui.linkButton(t('applications.trials.site'), ui.deepLink('/admin/trials'))),
+    ],
+  });
+}
+
+export type TrialOutcome = 'kept' | 'removed' | 'extended';
+
+const TRIAL_OUTCOME_TITLE = {
+  kept: 'applications.trials.keptTitle',
+  removed: 'applications.trials.removedTitle',
+  extended: 'applications.trials.extendedTitle',
+} as const;
+
+/** The card after a decision, in place of the buttons: who decided and what changed. */
+export function trialDecidedView(ui: Kit, trial: TrialView, outcome: TrialOutcome, deciderId: string, rolesFailed: boolean): UiMessage {
+  const { t } = ui;
+  const user = ui.mention.user(trial.discord_id);
+  const by = ui.mention.user(deciderId);
+  const body =
+    outcome === 'extended'
+      ? t('applications.trials.extendedBody', { ends: ui.ts(trial.ends_at, 'D'), by })
+      : t(outcome === 'kept' ? 'applications.trials.keptBody' : 'applications.trials.removedBody', { by });
+  return ui.card({
+    tone: outcome === 'removed' ? 'denied' : 'success',
+    area: t('applications.trials.area'),
+    headerExtra: [`#${trial.id}`],
+    title: t(TRIAL_OUTCOME_TITLE[outcome], { user: ui.plain(trial.username, 64) }),
+    body: [body, ...trialRecordLines(ui, trial), ...(rolesFailed ? [t('applications.trials.rolesFailed', { user })] : [])].join('\n'),
+  });
+}
+
+export function trialRemoveConfirmCopy(t: Translator, username: string): { title: string; body: string; confirmLabel: string } {
+  return {
+    title: t('applications.trials.removeConfirm.title', { user: username }),
+    body: t('applications.trials.removeConfirm.body'),
+    confirmLabel: t('applications.trials.removeConfirm.button'),
+  };
 }

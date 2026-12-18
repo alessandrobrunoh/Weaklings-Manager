@@ -690,7 +690,9 @@ impl BattlesService {
         sort: Option<&str>,
         order: SortOrder,
         outcome: Option<&str>,
+        ranges: &BattleRangeFilters,
     ) -> Result<PaginatedData<BattleSummary>, AppError> {
+        let ranges = ranges.resolve()?;
         let link = AlbionLinkService::new()
             .get_link_for_discord_user(db, discord_id)
             .await?
@@ -700,12 +702,9 @@ impl BattlesService {
                 )
             })?;
 
-        let matched = stored_battles_of_player(
-            db,
-            &link.albion_player_id,
-            &link.albion_player_name,
-        )
-        .await?;
+        let mut matched =
+            stored_battles_of_player(db, &link.albion_player_id, &link.albion_player_name).await?;
+        matched.retain(|battle| ranges.matches(battle));
         let mut page = filter_sort_page_battles(
             matched, &self.side, search, outcome, sort, order, pagination,
         )?;
@@ -876,8 +875,10 @@ async fn stored_battles_of_player(
     }
     if !player_name.is_empty() {
         by_id = by_id.add(
-            Expr::expr(Func::lower(Expr::col(battle_player_stat::Column::PlayerName)))
-                .eq(player_name),
+            Expr::expr(Func::lower(Expr::col(
+                battle_player_stat::Column::PlayerName,
+            )))
+            .eq(player_name),
         );
     }
     let lines = battle_player_stat::Entity::find()
@@ -929,8 +930,8 @@ async fn stored_battles_of_player(
             .all(db)
             .await?;
         for (battle_id, start, end, total_players, total_kills, total_fame, guilds_json) in rows {
-            let guilds = serde_json::from_str::<Vec<BattleGuildSummary>>(&guilds_json)
-                .unwrap_or_default();
+            let guilds =
+                serde_json::from_str::<Vec<BattleGuildSummary>>(&guilds_json).unwrap_or_default();
             let start_time = start.to_rfc3339();
             summaries.push(BattleSummary {
                 battle_id,
@@ -1026,6 +1027,81 @@ fn battle_matches_search(battle: &BattleSummary, query: &str) -> bool {
     })
 }
 
+/// Date and size bounds for a battle list, as the query string gives them.
+#[derive(Debug, Clone, Default)]
+pub struct BattleRangeFilters {
+    /// Earliest battle start, RFC 3339 (inclusive).
+    pub from: Option<String>,
+    /// Latest battle start, RFC 3339 (inclusive).
+    pub to: Option<String>,
+    pub min_players: Option<i64>,
+    pub max_players: Option<i64>,
+    pub min_kills: Option<i64>,
+    pub max_kills: Option<i64>,
+    pub min_fame: Option<i64>,
+    pub max_fame: Option<i64>,
+}
+
+/// [`BattleRangeFilters`] with the dates parsed.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ResolvedBattleRanges {
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    players: (Option<i64>, Option<i64>),
+    kills: (Option<i64>, Option<i64>),
+    fame: (Option<i64>, Option<i64>),
+}
+
+impl BattleRangeFilters {
+    /// Parses the dates.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Validation`] when `from` or `to` is not RFC 3339.
+    pub fn resolve(&self) -> Result<ResolvedBattleRanges, AppError> {
+        let parse = |value: Option<&str>, field: &str| {
+            value
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|raw| {
+                    chrono::DateTime::parse_from_rfc3339(raw).map_err(|_| {
+                        AppError::Validation(format!("`{field}` must be an RFC 3339 timestamp"))
+                    })
+                })
+                .transpose()
+        };
+        Ok(ResolvedBattleRanges {
+            from: parse(self.from.as_deref(), "from")?,
+            to: parse(self.to.as_deref(), "to")?,
+            players: (self.min_players, self.max_players),
+            kills: (self.min_kills, self.max_kills),
+            fame: (self.min_fame, self.max_fame),
+        })
+    }
+}
+
+impl ResolvedBattleRanges {
+    /// Whether `battle` falls inside every bound. A battle whose start does not parse fails any
+    /// date bound rather than slipping through it.
+    #[must_use]
+    pub fn matches(&self, battle: &BattleSummary) -> bool {
+        let within = |value: i64, (min, max): (Option<i64>, Option<i64>)| {
+            min.is_none_or(|min| value >= min) && max.is_none_or(|max| value <= max)
+        };
+        if self.from.is_some() || self.to.is_some() {
+            let Ok(start) = chrono::DateTime::parse_from_rfc3339(&battle.start_time) else {
+                return false;
+            };
+            if self.from.is_some_and(|from| start < from) || self.to.is_some_and(|to| start > to) {
+                return false;
+            }
+        }
+        within(battle.total_players, self.players)
+            && within(battle.total_kills, self.kills)
+            && within(battle.total_fame, self.fame)
+    }
+}
+
 fn filter_sort_page_battles(
     mut items: Vec<BattleSummary>,
     side: &FriendlySide,
@@ -1087,7 +1163,7 @@ fn filter_sort_page_battles(
 
 #[cfg(test)]
 mod filter_tests {
-    use super::{battle_outcome, filter_sort_page_battles};
+    use super::{BattleRangeFilters, battle_outcome, filter_sort_page_battles};
     use crate::battles::models::{BattleFightMetadata, BattleGuildSummary, BattleSummary};
     use crate::battles::outcome::BattleOutcome;
     use backend_core::albion_common::FriendlySide;
@@ -1134,6 +1210,60 @@ mod filter_tests {
             outcome: None,
             personal: None,
         }
+    }
+
+    #[test]
+    fn range_filters_bound_dates_and_totals() {
+        let early = battle(
+            1,
+            "2026-01-01T20:00:00Z",
+            100,
+            vec![guild("a", "A", 3, 1, 50, true)],
+        );
+        let late = battle(
+            2,
+            "2026-01-05T20:00:00Z",
+            900,
+            vec![guild("a", "A", 9, 1, 50, true)],
+        );
+        let ranges = |filters: BattleRangeFilters| filters.resolve().expect("valid bounds");
+
+        let since = ranges(BattleRangeFilters {
+            from: Some("2026-01-03T00:00:00Z".into()),
+            ..BattleRangeFilters::default()
+        });
+        assert!(!since.matches(&early));
+        assert!(since.matches(&late));
+
+        let until = ranges(BattleRangeFilters {
+            to: Some("2026-01-03T00:00:00Z".into()),
+            ..BattleRangeFilters::default()
+        });
+        assert!(until.matches(&early));
+        assert!(!until.matches(&late));
+
+        let small = ranges(BattleRangeFilters {
+            max_kills: Some(5),
+            max_fame: Some(500),
+            ..BattleRangeFilters::default()
+        });
+        assert!(small.matches(&early));
+        assert!(!small.matches(&late));
+
+        let crowded = ranges(BattleRangeFilters {
+            min_players: Some(21),
+            ..BattleRangeFilters::default()
+        });
+        assert!(!crowded.matches(&early));
+
+        assert!(
+            BattleRangeFilters {
+                from: Some("monday".into()),
+                ..BattleRangeFilters::default()
+            }
+            .resolve()
+            .is_err()
+        );
     }
 
     #[test]
@@ -1833,7 +1963,10 @@ mod stored_battle_tests {
         battles.sort_by_key(|battle| battle.battle_id);
 
         assert_eq!(
-            battles.iter().map(|battle| battle.battle_id).collect::<Vec<_>>(),
+            battles
+                .iter()
+                .map(|battle| battle.battle_id)
+                .collect::<Vec<_>>(),
             vec![1, 2]
         );
         assert_eq!(battles[0].personal.as_ref().map(|line| line.kills), Some(3));
@@ -1846,7 +1979,9 @@ mod stored_battle_tests {
         insert_snapshot(&db, 42, 100, 50, "[]").await;
 
         assert_eq!(
-            BattlesService::seed_missing_fights(&db, 10).await.expect("seed"),
+            BattlesService::seed_missing_fights(&db, 10)
+                .await
+                .expect("seed"),
             1
         );
         let segment = fight_battle::Entity::find()
@@ -1856,7 +1991,9 @@ mod stored_battle_tests {
             .expect("query");
         assert!(segment.is_some(), "the battle now belongs to a Fight");
         assert_eq!(
-            BattlesService::seed_missing_fights(&db, 10).await.expect("seed"),
+            BattlesService::seed_missing_fights(&db, 10)
+                .await
+                .expect("seed"),
             0
         );
     }
@@ -1891,13 +2028,25 @@ mod stored_battle_tests {
             "eu".to_string(),
         );
 
-        assert!(service.stored_final_detail(&db, 7).await.expect("read").is_none());
+        assert!(
+            service
+                .stored_final_detail(&db, 7)
+                .await
+                .expect("read")
+                .is_none()
+        );
         let served = service
             .stored_final_detail(&db, 8)
             .await
             .expect("read")
             .expect("served from storage");
         assert_eq!(served.kills.len(), 1);
-        assert!(service.stored_final_detail(&db, 9).await.expect("read").is_none());
+        assert!(
+            service
+                .stored_final_detail(&db, 9)
+                .await
+                .expect("read")
+                .is_none()
+        );
     }
 }

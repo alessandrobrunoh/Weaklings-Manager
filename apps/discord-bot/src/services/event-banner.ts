@@ -79,6 +79,14 @@ export function clearBannerCaches(): void {
   iconCache.clear();
 }
 
+/**
+ * The bytes of an icon (a server icon or a member's avatar) to draw in a banner's disc; `null`
+ * when it cannot be downloaded. Cached by `icon.key`.
+ */
+export function fetchBannerLogo(icon: ServerIcon | null): Promise<BannerLogo | null> {
+  return fetchIcon(icon);
+}
+
 /** The server icon's bytes. A failed download is not cached, so the next draw tries again. */
 async function fetchIcon(icon: ServerIcon | null): Promise<BannerLogo | null> {
   if (!icon) return null;

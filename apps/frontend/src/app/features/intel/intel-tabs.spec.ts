@@ -251,6 +251,29 @@ describe('IntelFightsPage', () => {
     expect(links.some((link) => link.getAttribute('href') === '/fights/9')).toBe(true);
   });
 
+  it('narrows the list client-side and asks the server for one member’s fights', async () => {
+    const fights = vi.fn().mockReturnValue(of(FIGHTS));
+    const f = await mount(IntelFightsPage, { fights });
+    const page = f.componentInstance as unknown as {
+      setFilter: (key: string, value: string) => void;
+      fights: () => unknown[];
+    };
+    expect(f.nativeElement.querySelector('app-filter-bar')).not.toBeNull();
+    const all = page.fights().length;
+    expect(all).toBeGreaterThan(0);
+
+    page.setFilter('q', 'no-such-guild');
+    await settle(f);
+    expect(page.fights()).toHaveLength(0);
+    expect(text(f)).toContain('No fight matches these filters.');
+
+    page.setFilter('q', '');
+    page.setFilter('member', '1');
+    await settle(f);
+    expect(fights).toHaveBeenLastCalledWith({ period: '30d', participant: 1 });
+    expect(page.fights()).toHaveLength(all);
+  });
+
   it('offers a retry when loading fails', async () => {
     const fights = vi.fn().mockReturnValue(throwError(() => new Error('offline')));
     const f = await mount(IntelFightsPage, { fights });

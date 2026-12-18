@@ -217,6 +217,20 @@ impl AdminService {
         if let Some(value) = &req.discord_applications_status_role_id {
             active.discord_applications_status_role_id = Set(normalize_discord_snowflake(value)?);
         }
+        if let Some(value) = &req.trial_role_id {
+            active.trial_role_id = Set(normalize_discord_snowflake(value)?);
+        }
+        if let Some(days) = req.trial_duration_days {
+            if !(1..=365).contains(&days) {
+                return Err(AppError::Validation(
+                    "trial_duration_days must be between 1 and 365".into(),
+                ));
+            }
+            active.trial_duration_days = Set(Some(days));
+        }
+        if let Some(value) = &req.discord_trials_channel_id {
+            active.discord_trials_channel_id = Set(normalize_discord_snowflake(value)?);
+        }
         if let Some(value) = &req.discord_locale {
             let locale = crate::admin::models::normalize_discord_locale(value)
                 .map_err(AppError::Validation)?;
@@ -446,6 +460,9 @@ impl AdminService {
                 "discord_applications_accepted_role_id": req.discord_applications_accepted_role_id,
                 "discord_applications_status_channel_id": req.discord_applications_status_channel_id,
                 "discord_applications_status_role_id": req.discord_applications_status_role_id,
+                "trial_role_id": req.trial_role_id,
+                "trial_duration_days": req.trial_duration_days,
+                "discord_trials_channel_id": req.discord_trials_channel_id,
                 "discord_locale": req.discord_locale,
                 "discord_applications_open": req.discord_applications_open,
                 "discord_applications_panel_title": req.discord_applications_panel_title,

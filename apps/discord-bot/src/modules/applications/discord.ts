@@ -169,6 +169,25 @@ export async function applyAcceptRoles(
   }
 }
 
+/**
+ * Takes roles away from a member after a trial decision. `false` when Discord refused one of them;
+ * a member who already left counts as done.
+ */
+export async function removeRoles(guild: Guild, memberId: string, roleIds: ReadonlyArray<string | null | undefined>, reason: string): Promise<boolean> {
+  const wanted = roleIds.filter((roleId): roleId is string => Boolean(roleId));
+  if (wanted.length === 0) return true;
+  const member = await guild.members.fetch(memberId).catch(() => null);
+  if (!member) return true;
+  try {
+    for (const roleId of wanted) {
+      if (member.roles.cache.has(roleId)) await member.roles.remove(roleId, reason);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The web link of a channel or thread, for a link button. */
 export function channelUrl(guildId: string, channelId: string): string {
   return `https://discord.com/channels/${guildId}/${channelId}`;

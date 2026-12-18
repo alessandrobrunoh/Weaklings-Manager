@@ -13,8 +13,8 @@ use chrono::{DateTime, Utc};
 
 use crate::alliance::IntelAlliance;
 use crate::analytics::insights::{
-    IntelFights, IntelKillboard, IntelMass, IntelRivals, build_fights, build_killboard,
-    build_mass, build_rivals,
+    IntelFights, IntelKillboard, IntelMass, IntelRivals, build_fights, build_killboard, build_mass,
+    build_rivals,
 };
 use crate::analytics::{
     IntelComps, IntelOverview, IntelPlayer, IntelRoster, PeriodParams, Window, build_alliance,
@@ -1066,30 +1066,61 @@ pub async fn roster_member(
         each with its row figures plus first blood (side of the first stored kill), healers and \
         tanks we lost, enemy healers we killed, distinct enemy guilds and duration. Also the \
         win factors (turnout and item power gap in wins versus defeats) and the kills of every \
-        fight pooled by minute since its start. Estimated silver lost needs \
-        `intel.report.view`.",
+        fight pooled by minute since its start. Each fight lists the enemy guild and alliance \
+        names it involved. `participant` (a member's user id) keeps only the fights that \
+        member took part in, before the cap; another member's fights need \
+        `intel.report.view`. Estimated silver lost needs `intel.report.view`.",
     security(("session_cookie" = ["intel.view"])),
-    params(PeriodParams),
+    params(IntelFightsParams),
     responses(
         (status = 200, description = "Fights computed", body = ApiResponse<IntelFights>),
         (status = 400, description = "Invalid period", body = ProblemDetails),
-        (status = 403, description = "Forbidden - lacks intel.view", body = ProblemDetails)
+        (status = 403, description = "Forbidden - lacks intel.view, or another member's fights without intel.report.view", body = ProblemDetails)
     )
 )]
 pub async fn fights(
     user: UserContext,
     Extension(perms): Extension<Permissions>,
     Extension(db): Extension<sea_orm::DatabaseConnection>,
-    Query(params): Query<PeriodParams>,
+    Query(params): Query<IntelFightsParams>,
 ) -> Result<Json<ApiResponse<IntelFights>>, AppError> {
     user.require(&perms, Permission::IntelView).await?;
     let financials = user
         .has_permission(&perms, Permission::IntelReportView)
         .await;
-    let window = Window::resolve(&params)?;
+    if params.participant.is_some_and(|id| id != user.user_id) {
+        user.require(&perms, Permission::IntelReportView).await?;
+    }
+    let window = Window::resolve(&params.period())?;
     Ok(Json(ApiResponse::new(
-        build_fights(&db, &window, financials).await?,
+        build_fights(&db, &window, financials, params.participant).await?,
     )))
+}
+
+/// Query parameters of `GET /api/intel/fights`: the period plus an optional member.
+///
+/// Declared inline rather than flattening [`PeriodParams`], because axum's query extractor
+/// cannot read a non-string field through a flattened struct.
+#[derive(Debug, Clone, serde::Deserialize, utoipa::IntoParams)]
+pub struct IntelFightsParams {
+    /// `7d`, `30d` (default), `90d` or `all`. Ignored when `from` or `to` is given.
+    pub period: Option<String>,
+    /// Custom window start, RFC 3339.
+    pub from: Option<String>,
+    /// Custom window end, RFC 3339. Defaults to now.
+    pub to: Option<String>,
+    /// Keep only the fights this member (app user id) took part in.
+    pub participant: Option<i64>,
+}
+
+impl IntelFightsParams {
+    fn period(&self) -> PeriodParams {
+        PeriodParams {
+            period: self.period.clone(),
+            from: self.from.clone(),
+            to: self.to.clone(),
+        }
+    }
 }
 
 /// When, how much and who masses over a period.

@@ -32,6 +32,42 @@ impl ApplicationService {
         ingame_name: Option<&str>,
     ) -> Result<Model, AppError> {
         Self::assert_open(db).await?;
+        Self::insert_open(db, discord_id, user_id, username, channel_id, ingame_name).await
+    }
+
+    /// Opens a ticket for a member on a manager's behalf, as if the member had pressed Apply.
+    ///
+    /// Managers use it for members whose Discord client cannot open the form. It works while
+    /// applications are closed: the manager decided to talk to this one member.
+    pub async fn create_on_behalf(
+        db: &DatabaseConnection,
+        discord_id: &str,
+        username: &str,
+        channel_id: &str,
+        ingame_name: Option<&str>,
+    ) -> Result<Model, AppError> {
+        let discord_id = discord_id.trim();
+        if discord_id.is_empty() || !discord_id.chars().all(|c| c.is_ascii_digit()) {
+            return Err(AppError::Validation(
+                "user_discord_id must be a Discord id".into(),
+            ));
+        }
+        let user_id = backend_entities::users::Entity::find()
+            .filter(backend_entities::users::Column::DiscordId.eq(discord_id))
+            .one(db)
+            .await?
+            .map(|user| user.id);
+        Self::insert_open(db, discord_id, user_id, username, channel_id, ingame_name).await
+    }
+
+    async fn insert_open(
+        db: &DatabaseConnection,
+        discord_id: &str,
+        user_id: Option<i64>,
+        username: &str,
+        channel_id: &str,
+        ingame_name: Option<&str>,
+    ) -> Result<Model, AppError> {
         if channel_id.trim().is_empty() {
             return Err(AppError::Validation("channel_id is required".into()));
         }
@@ -361,5 +397,36 @@ mod tests {
             .expect("some");
         assert_eq!(latest.id, first.id);
         assert_eq!(latest.status, "declined");
+    }
+
+    #[tokio::test]
+    async fn create_on_behalf_opens_a_ticket_while_applications_are_closed() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let error = ApplicationService::create(&db, "7", None, "seven", "chan-1", None)
+            .await
+            .expect_err("closed");
+        assert!(matches!(error, AppError::Conflict(_)));
+
+        let created =
+            ApplicationService::create_on_behalf(&db, "7", "seven", "chan-1", Some("Galvdon"))
+                .await
+                .expect("forced");
+        assert_eq!(created.user_discord_id, "7");
+        assert_eq!(created.status, "open");
+        assert_eq!(created.ingame_name.as_deref(), Some("Galvdon"));
+
+        let error = ApplicationService::create_on_behalf(&db, "7", "seven", "chan-2", None)
+            .await
+            .expect_err("already open");
+        assert!(matches!(error, AppError::Conflict(_)));
+    }
+
+    #[tokio::test]
+    async fn create_on_behalf_rejects_an_id_that_is_not_a_snowflake() {
+        let db = seed_db().await;
+        let error = ApplicationService::create_on_behalf(&db, "abc", "x", "chan-1", None)
+            .await
+            .expect_err("not a snowflake");
+        assert!(matches!(error, AppError::Validation(_)));
     }
 }

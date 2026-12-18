@@ -7,7 +7,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde::Serialize;
 
 use crate::trials::service::TrialService;
-use backend_core::errors::AppError;
+use backend_core::errors::{AppError, ProblemDetails};
 use backend_core::responses::ApiResponse;
 use backend_entities::auth::role;
 use backend_identity::auth::{BotDiscordUser, Permission, Permissions, UserContext};
@@ -16,7 +16,7 @@ use serde::Deserialize;
 use super::service::ApplicationService;
 use backend_entities::applications::{Column, Entity, Model};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ApplicationView {
     pub id: i64,
     pub user_discord_id: String,
@@ -27,6 +27,7 @@ pub struct ApplicationView {
     /// Discord role to add on top when the member was accepted as a Trial.
     pub trial_role_discord_id: Option<String>,
     /// When the trial is due; present only for a trial accept.
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub trial_ends_at: Option<sea_orm::prelude::DateTimeWithTimeZone>,
     /// Albion character the applicant gave when opening the ticket.
     pub ingame_name: Option<String>,
@@ -60,6 +61,125 @@ pub fn router() -> Router {
         .route("/{id}/accept", post(accept_application))
         .route("/{id}/decline", post(decline_application))
         .route("/{id}/close", post(close_application))
+        .route("/members/{discord_id}", post(create_application_for_member))
+        .route(
+            "/members/{discord_id}/active",
+            get(get_active_application_for_member),
+        )
+}
+
+/// Body of `POST /api/applications/members/{discord_id}`.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct CreateApplicationForMemberBody {
+    /// The private thread the bot opened for the member.
+    pub channel_id: String,
+    /// The member's Discord username at the time.
+    pub username: String,
+    /// Albion character, when the manager typed one.
+    #[serde(default)]
+    pub ingame_name: Option<String>,
+}
+
+/// `OpenAPI` wrapper of one application.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ApiResponseApplicationView {
+    #[schema(example = "success")]
+    pub status: String,
+    pub data: ApplicationView,
+}
+
+/// `OpenAPI` wrapper of an optional application.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ApiResponseOptionalApplicationView {
+    #[schema(example = "success")]
+    pub status: String,
+    pub data: Option<ApplicationView>,
+}
+
+/// Open an application for a member, as if they had pressed Apply.
+///
+/// For members whose Discord client cannot open the form. Works while applications are closed.
+///
+/// # Errors
+///
+/// Returns `403` without `applications.manage`, `409` when the member already has one open.
+#[utoipa::path(
+    post,
+    path = "/api/applications/members/{discord_id}",
+    tag = "applications",
+    summary = "Open an application on a member's behalf",
+    security(("bot_secret" = ["applications.manage"])),
+    params(("discord_id" = String, Path, description = "The member's Discord id")),
+    request_body = CreateApplicationForMemberBody,
+    responses(
+        (status = 200, description = "Application opened", body = ApiResponseApplicationView),
+        (status = 400, description = "Invalid payload", body = ProblemDetails),
+        (status = 403, description = "Forbidden", body = ProblemDetails),
+        (status = 409, description = "The member already has an open application", body = ProblemDetails)
+    )
+)]
+pub async fn create_application_for_member(
+    Path(discord_id): Path<String>,
+    actor: BotDiscordUser,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Json(body): Json<CreateApplicationForMemberBody>,
+) -> Result<Json<ApiResponse<ApplicationView>>, AppError> {
+    perms
+        .require(
+            actor.is_superadmin,
+            &actor.roles,
+            Permission::ApplicationsManage,
+        )
+        .await?;
+    let application = ApplicationService::create_on_behalf(
+        &db,
+        &discord_id,
+        &body.username,
+        &body.channel_id,
+        body.ingame_name.as_deref(),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(application.into())))
+}
+
+/// A member's open application, if any.
+///
+/// # Errors
+///
+/// Returns `403` without `applications.manage`.
+#[utoipa::path(
+    get,
+    path = "/api/applications/members/{discord_id}/active",
+    tag = "applications",
+    summary = "A member's open application",
+    security(("bot_secret" = ["applications.manage"])),
+    params(("discord_id" = String, Path, description = "The member's Discord id")),
+    responses(
+        (status = 200, description = "The open application, or null", body = ApiResponseOptionalApplicationView),
+        (status = 403, description = "Forbidden", body = ProblemDetails)
+    )
+)]
+pub async fn get_active_application_for_member(
+    Path(discord_id): Path<String>,
+    actor: BotDiscordUser,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+) -> Result<Json<ApiResponse<Option<ApplicationView>>>, AppError> {
+    perms
+        .require(
+            actor.is_superadmin,
+            &actor.roles,
+            Permission::ApplicationsManage,
+        )
+        .await?;
+    let application = Entity::find()
+        .filter(Column::UserDiscordId.eq(discord_id.trim()))
+        .filter(Column::Status.eq("open"))
+        .one(&db)
+        .await?
+        .map(Into::into);
+    Ok(Json(ApiResponse::new(application)))
 }
 
 #[derive(Debug, Deserialize)]

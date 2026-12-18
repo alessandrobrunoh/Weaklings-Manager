@@ -50,6 +50,8 @@ export interface CardInput {
   /** `###` (default) or `##` for a big figure such as a balance. */
   titleLevel?: 2 | 3;
   body?: string;
+  /** Components before the header line: a banner image. */
+  lead?: readonly APIComponentInContainer[];
   /** Components after the title block: sections, separators, more text, selects. */
   blocks?: readonly APIComponentInContainer[];
   /** Button or select rows at the bottom of the card. */
@@ -169,7 +171,7 @@ export function createKit(options: KitOptions): Kit {
     if (input.title) head.push(`${input.titleLevel === 2 ? '##' : '###'} ${input.title}`);
     if (input.body) head.push(input.body);
 
-    const inner: APIComponentInContainer[] = [];
+    const inner: APIComponentInContainer[] = [...(input.lead ?? [])];
     if (head.length > 0) inner.push(text(head.join('\n')));
     inner.push(...(input.blocks ?? []));
     inner.push(...(input.actions ?? []));

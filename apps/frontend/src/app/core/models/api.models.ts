@@ -315,6 +315,40 @@ export interface UserProfile {
   blocked_by?: string;
   /** The officer's optional note; never shown to the blocked member. */
   blocked_reason?: string;
+  /** False once the member left the Discord server. */
+  active?: boolean;
+  /** When the member left, RFC 3339; only while `active` is false. */
+  left_at?: string | null;
+  /** `left`, `absent_on_check`, `reconcile` or `not_joined`; only while `active` is false. */
+  left_reason?: string | null;
+  /** Active trial window, RFC 3339; only for `applications.manage`/`roles.manage` viewers. */
+  trial_started_at?: string | null;
+  trial_ends_at?: string | null;
+  /** Attendance and fight stats over the requested period; only with `stats=true`. */
+  activity?: MemberActivity | null;
+}
+
+/** `GET /api/users?stats=true`: one member's attendance and fight record over the period. */
+export interface MemberActivity {
+  /** Events scheduled in the period, cancelled ones excluded. */
+  events_total: number;
+  /** Of those, the events the member signed up for. */
+  events_attended: number;
+  /** Percentage 0..100; null without events. */
+  event_attendance_rate?: number | null;
+  /** Fights in the period with a computed rollup (the attendance base). */
+  fights_total: number;
+  /** Fights the member took part in. */
+  fights: number;
+  /** Percentage 0..100; null without fights. */
+  fight_attendance_rate?: number | null;
+  kills: number;
+  deaths: number;
+  kd_ratio?: number | null;
+  kill_fame: number;
+  avg_item_power?: number | null;
+  /** Start of the member's latest fight in the period, RFC 3339. */
+  last_fight_at?: string | null;
 }
 
 /** How well a member plays a weapon. UI labels are Main / Base (`basic` is shown as "Base"). */
@@ -3552,6 +3586,10 @@ export interface IntelFightInsight {
   healers_killed: number;
   /** Distinct enemy guilds in the fight. */
   enemy_guilds: number;
+  /** Names of those guilds, sorted. */
+  enemy_guild_names?: string[];
+  /** Distinct enemy alliances, sorted. */
+  enemy_alliances?: string[];
   /** From the start to the stored end (or the last kill); null when unknown. */
   duration_minutes: number | null;
 }
@@ -4016,6 +4054,12 @@ export interface GuildSettingsView {
   discord_tickets_welcome_message?: string;
   discord_tickets_closed_title?: string;
   discord_tickets_closed_message?: string;
+  /** Role given to members accepted on trial; removed when the trial is decided. */
+  trial_role_id?: string | null;
+  /** Default trial length in days (1–365). */
+  trial_duration_days?: number | null;
+  /** Channel where the bot posts "this trial is over" with the member's stats. */
+  discord_trials_channel_id?: string | null;
   discord_giveaways_channel_id?: string | null;
   discord_giveaways_role_id?: string | null;
   default_split_fee: number | string;
