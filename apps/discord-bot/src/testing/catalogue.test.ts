@@ -71,7 +71,7 @@ const COMPONENT_ONLY_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   bank: ['bank.withdraw.accept', 'bank.transactions.create', 'bank.transactions.edit', 'bank.transactions.delete'],
   // The event card's Manage panel (organizer or `events.manage`) and "Refresh calendars".
   events: ['events.manage', 'events.edit'],
-  // Status and participants change from the split card's selects (author or `splits.edit`).
+  // Status and participants change from the split card's selects (`splits.edit` only).
   splits: ['splits.edit'],
   // Scouting a battle is the battle report's "Scout" button (`POST /api/intel/scouts/from-battle`).
   intel: ['intel.create'],

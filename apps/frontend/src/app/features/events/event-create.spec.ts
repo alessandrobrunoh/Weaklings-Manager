@@ -71,6 +71,7 @@ describe('EventCreatePage', () => {
     }
   });
   const post = vi.fn((..._args: unknown[]) => of({ id: 42 }));
+  let granted: (permission: string) => boolean = () => true;
 
   async function render(): Promise<void> {
     fixture = TestBed.createComponent(EventCreatePage);
@@ -107,6 +108,7 @@ describe('EventCreatePage', () => {
     post.mockClear();
     islands = [];
     alliance = null;
+    granted = () => true;
     await TestBed.configureTestingModule({
       imports: [EventCreatePage],
       providers: [
@@ -116,7 +118,7 @@ describe('EventCreatePage', () => {
         {
           provide: AuthService,
           useValue: {
-            hasPermission: () => true,
+            hasPermission: (permission: string) => granted(permission),
             profile: () => ({ tenant_kind: 'guild', user_id: 100, username: 'Galvdon' }),
           },
         },
@@ -229,6 +231,18 @@ describe('EventCreatePage', () => {
     await submit();
     expect(post).not.toHaveBeenCalled();
     expect(el('#event-error-summary').textContent).toContain('Tab');
+  });
+
+  it('offers no loot split without splits.create and never asks for one', async () => {
+    islands = [{ id: 3, name: 'Main', kind: 'city', city: 'lymhurst', tabs: [{ id: 9, name: 'Loot' }] } as SplitIsland];
+    granted = (permission) => permission !== 'splits.create';
+    fixture.destroy();
+    await render();
+    expect(el('#event-island')).toBeNull();
+    pickComp('Castle core');
+    page().onIslandChange('3');
+    await submit();
+    expect(post).not.toHaveBeenCalledWith('api/events', expect.objectContaining({ create_split: true }));
   });
 
   it('offers only free tabs and hides a location whose tabs are all occupied', async () => {

@@ -63,7 +63,6 @@ import {
   redistributeWeights,
   upgradeLegacyUnitShares,
 } from './split-weights';
-import { canActOnSplit } from './split-access';
 import { BuffChips } from '../../shared/components/buff-chips/buff-chips';
 import {
   type BuffChipItem,
@@ -350,25 +349,12 @@ export class SplitDetailPage {
     () => !this.isAllianceTenant() && this.auth.hasPermission('alliance.share'),
   );
   protected readonly shareStatus = signal<AllianceShareStatus | null>(null);
+  /** Completing and closing need `splits.edit`; creating the split gives no right over it. */
   protected readonly canAct = computed(
-    () =>
-      !this.isReadOnly() &&
-      this.split() !== null &&
-      canActOnSplit(
-        this.split()!,
-        this.auth.profile()?.user_id,
-        this.auth.hasPermission('splits.edit'),
-      ),
+    () => !this.isReadOnly() && this.split() !== null && this.auth.hasPermission('splits.edit'),
   );
   protected readonly canDelete = computed(
-    () =>
-      !this.isReadOnly() &&
-      this.split() !== null &&
-      canActOnSplit(
-        this.split()!,
-        this.auth.profile()?.user_id,
-        this.auth.hasPermission('splits.delete'),
-      ),
+    () => !this.isReadOnly() && this.split() !== null && this.auth.hasPermission('splits.delete'),
   );
   protected readonly isCompletedSplit = computed(() => this.split()?.status === 'completed');
   protected readonly canEdit = computed(

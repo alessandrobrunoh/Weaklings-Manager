@@ -17,7 +17,7 @@ import {
   redistributeWeights,
   upgradeLegacyUnitShares,
 } from './split-weights';
-import { actionablePendingSplits, canActOnSplit } from './split-access';
+import { actionablePendingSplits } from './split-access';
 
 describe('split creation participants', () => {
   it('adds the authenticated user and redistributes everyone to a full share each', () => {
@@ -114,31 +114,22 @@ describe('linked event split actions', () => {
   });
 });
 
-describe('split action ownership', () => {
-  const owned = { created_by_id: 7 };
-  const stranger = { created_by_id: 8 };
+describe('split action permissions', () => {
+  const splits = [
+    { id: 1, status: 'pending' as const, origin_read_only: false, island_tab_id: 10 },
+    { id: 2, status: 'pending' as const, origin_read_only: false, island_tab_id: 10 },
+    { id: 3, status: 'awaiting_event' as const, origin_read_only: false, island_tab_id: 10 },
+    { id: 4, status: 'pending' as const, origin_read_only: true, island_tab_id: 10 },
+    { id: 5, status: 'pending' as const, origin_read_only: false, island_tab_id: null },
+  ];
 
-  it('allows the creator without a global edit permission and denies a stranger', () => {
-    expect(canActOnSplit(owned, 7, false)).toBe(true);
-    expect(canActOnSplit(stranger, 7, false)).toBe(false);
+  it('offers nothing to complete without splits.edit, even on a split the caller created', () => {
+    expect(actionablePendingSplits(splits, false, false)).toEqual([]);
   });
 
-  it('allows users with the global edit permission regardless of creator', () => {
-    expect(canActOnSplit(stranger, 7, true)).toBe(true);
-  });
-
-  it('selects only actionable rows in mixed batches and preserves alliance read-only behavior', () => {
-    const splits = [
-      { id: 1, created_by_id: 7, status: 'pending' as const, origin_read_only: false, island_tab_id: 10 },
-      { id: 2, created_by_id: 8, status: 'pending' as const, origin_read_only: false, island_tab_id: 10 },
-      { id: 3, created_by_id: 7, status: 'awaiting_event' as const, origin_read_only: false, island_tab_id: 10 },
-      { id: 4, created_by_id: 7, status: 'pending' as const, origin_read_only: true, island_tab_id: 10 },
-      { id: 5, created_by_id: 7, status: 'pending' as const, origin_read_only: false, island_tab_id: null },
-    ];
-
-    expect(actionablePendingSplits(splits, 7, false, false).map((split) => split.id)).toEqual([1]);
-    expect(actionablePendingSplits(splits, 7, true, false).map((split) => split.id)).toEqual([1, 2]);
-    expect(actionablePendingSplits(splits, 7, true, true)).toEqual([]);
+  it('selects pending splits stored in a tab for a splits.edit holder, never on an alliance', () => {
+    expect(actionablePendingSplits(splits, true, false).map((split) => split.id)).toEqual([1, 2]);
+    expect(actionablePendingSplits(splits, true, true)).toEqual([]);
   });
 });
 

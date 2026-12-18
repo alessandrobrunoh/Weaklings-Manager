@@ -114,21 +114,6 @@ export function getSplit(api: ActorApi, id: number): Promise<SplitDetail> {
   return api.get<SplitDetail>(`api/splits/${id}`);
 }
 
-/**
- * The author of a split, for the "author or `splits.edit`" rule (the site's `split-access.ts`).
- * A split the member cannot read has no author they could be.
- */
-export async function splitOwner(api: ActorApi, id: number | null): Promise<{ ownerUserId: number | null; ownerLabel?: string }> {
-  if (!id) return { ownerUserId: null };
-  try {
-    const split = await getSplit(api, id);
-    return { ownerUserId: split.created_by_id ?? null, ownerLabel: split.created_by_username };
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return { ownerUserId: null };
-    throw error;
-  }
-}
-
 export function closeSplit(api: ActorApi, id: number, status: ClosingStatus): Promise<SplitDetail> {
   switch (status) {
     case 'completed':
