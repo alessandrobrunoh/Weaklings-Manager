@@ -6,7 +6,6 @@ import {
   describe,
   int,
   oneOf,
-  ownerOr,
   perm,
   type AutocompleteCtx,
   type BaseCtx,
@@ -26,7 +25,6 @@ import {
   recentEvents,
   removeParticipant,
   splitChoices,
-  splitOwner,
   type ClosingStatus,
   type SplitDetail,
   type SplitStatus,
@@ -58,18 +56,16 @@ import {
 
 const VIEW = perm('splits.view');
 const CREATE = perm('splits.create');
-/** Who may change a split besides its author (the site's `canActOnSplit`). */
-const EDIT = 'splits.edit';
-const OWNER_HINT = { ownerHint: ['splits.create'] } as const;
+/**
+ * Changing a split (status, participants, weights) needs `splits.edit`, as on the site. Having
+ * created the split, by hand or through an event, gives no right over it.
+ */
+const EDIT_PERMISSION = 'splits.edit';
+const EDIT = perm(EDIT_PERMISSION);
 
-/** The author or `splits.edit`, for a component naming the split in its `id` param. */
-function ownerOrEdit<P extends { id: number }>() {
-  return ownerOr<P>(EDIT, ({ api, params }) => splitOwner(api, params.id), OWNER_HINT);
-}
-
-/** Whether the member may change this split: its author or `splits.edit`. */
-function canEdit(ctx: BaseCtx, split: Pick<SplitDetail, 'created_by_id'>): boolean {
-  return ctx.caps.has(EDIT) || split.created_by_id === ctx.caps.userId;
+/** Whether the member may change splits. */
+function canEdit(ctx: BaseCtx): boolean {
+  return ctx.caps.has(EDIT_PERMISSION);
 }
 
 /** The statuses a split can still move to from Discord (none once closed, archived or a copy). */
@@ -146,7 +142,7 @@ async function listMessage(ctx: BaseCtx, filter: ListFilter, page: number): Prom
 // ── Detail ──────────────────────────────────────────────────────────────────
 
 function detailMessage(ctx: BaseCtx, split: SplitDetail, notice?: string): UiMessage {
-  const editable = canEdit(ctx, split);
+  const editable = canEdit(ctx);
   const statuses = editable ? openStatuses(split) : [];
   return detailView(ctx.ui, {
     split,
@@ -172,7 +168,7 @@ export const splitShow = defineComponent({
 // ── Participants ────────────────────────────────────────────────────────────
 
 function participantsMessage(ctx: BaseCtx, split: SplitDetail, page: number, notice?: string): UiMessage {
-  const editable = canEdit(ctx, split) && rosterOpen(split);
+  const editable = canEdit(ctx) && rosterOpen(split);
   const id = split.id;
   return participantsView(ctx.ui, {
     split,
@@ -196,13 +192,13 @@ export const splitParticipants = defineComponent({
   run: async (ctx, { id }) => participantsMessage(ctx, await getSplit(ctx.api, id), 1),
 });
 
-/** "➕ Add participants" on a forum post without participants: the author or `splits.edit`. */
+/** "➕ Add participants" on a forum post without participants: `splits.edit`. */
 export const splitRoster = defineComponent({
   id: 'split:roster',
   module: 'splits',
   kind: 'button',
   params: { id: int() },
-  access: ownerOrEdit<{ id: number }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'reply',
   run: async (ctx, { id }) => participantsMessage(ctx, await getSplit(ctx.api, id), 1),
@@ -234,7 +230,7 @@ export const splitAdd = defineComponent({
   module: 'splits',
   kind: 'select',
   params: { id: int(), view: oneOf(['detail', 'members'] as const) },
-  access: ownerOrEdit<{ id: number; view: 'detail' | 'members' }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'update',
   run: async (ctx, { id, view }) => {
@@ -270,7 +266,7 @@ export const splitRemove = defineComponent({
   module: 'splits',
   kind: 'select',
   params: { id: int(), page: int() },
-  access: ownerOrEdit<{ id: number; page: number }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'update',
   run: async (ctx, { id, page }) => {
@@ -295,7 +291,7 @@ export const splitWeightPick = defineComponent({
   module: 'splits',
   kind: 'select',
   params: { id: int() },
-  access: ownerOrEdit<{ id: number }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'modal',
   run: async (ctx, { id }) => {
@@ -312,7 +308,7 @@ export const splitWeightForm = defineComponent({
   module: 'splits',
   kind: 'modal',
   params: { id: int(), user: int() },
-  access: ownerOrEdit<{ id: number; user: number }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'reply',
   run: async (ctx, { id, user }) => {
@@ -340,13 +336,13 @@ async function changeStatus(ctx: BaseCtx, id: number, status: ClosingStatus): Pr
   return statusDoneView(ctx.ui, await closeSplit(ctx.api, id, status));
 }
 
-/** "Change status…" on the detail: the author or `splits.edit`, after confirming. */
+/** "Change status…" on the detail: `splits.edit`, after confirming. */
 export const splitStatusPick = defineComponent({
   id: 'split:status-pick',
   module: 'splits',
   kind: 'select',
   params: { id: int() },
-  access: ownerOrEdit<{ id: number }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'reply',
   confirm: {
@@ -368,7 +364,7 @@ export const splitStatus = defineComponent({
   module: 'splits',
   kind: 'button',
   params: { id: int(), status: oneOf(CLOSING_STATUSES) },
-  access: ownerOrEdit<{ id: number; status: ClosingStatus }>(),
+  access: EDIT,
   deniedTitle: 'split.denied',
   ackMode: 'reply',
   confirm: { render: (ctx, { id, status }) => statusConfirmCopy(ctx.t, id, status) },

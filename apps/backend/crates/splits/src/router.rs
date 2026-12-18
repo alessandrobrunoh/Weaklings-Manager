@@ -34,21 +34,26 @@ fn split_service(kind: &CurrentTenantKind, control: &ControlDb, tenant_id: &str)
     SplitService::for_tenant(&kind.0).with_origin_scope(&control.0, tenant_id)
 }
 
-fn authorize_split_owner_or_global(
-    created_by: Option<i64>,
-    user_id: i64,
+/// Decides a change to an existing split: only the permission counts.
+///
+/// Creating a split (by hand, or through an event with `create_split`) gives no right over it:
+/// editing, completing and closing need `splits.edit`, deleting and (un)archiving
+/// `splits.delete`. A missing split is a 404 before the permission is looked at.
+fn authorize_split_action(
+    exists: bool,
     split_id: i64,
-    has_global_permission: bool,
-    global_permission: Permission,
+    has_permission: bool,
+    permission: Permission,
 ) -> Result<(), AppError> {
-    let created_by =
-        created_by.ok_or_else(|| AppError::NotFound(format!("Split {split_id} not found")))?;
-    if created_by == user_id || has_global_permission {
+    if !exists {
+        return Err(AppError::NotFound(format!("Split {split_id} not found")));
+    }
+    if has_permission {
         return Ok(());
     }
     Err(AppError::Forbidden(format!(
-        "must own split {split_id} or have {}",
-        global_permission.as_str()
+        "changing split {split_id} needs {}",
+        permission.as_str()
     )))
 }
 
@@ -57,17 +62,17 @@ async fn authorize_split_lifecycle(
     user: &UserContext,
     perms: &Permissions,
     split_id: i64,
-    global_permission: Permission,
+    permission: Permission,
 ) -> Result<(), AppError> {
-    let split = backend_entities::splits::split::Entity::find_by_id(split_id)
+    let exists = backend_entities::splits::split::Entity::find_by_id(split_id)
         .one(db)
-        .await?;
-    authorize_split_owner_or_global(
-        split.map(|row| row.created_by),
-        user.user_id,
+        .await?
+        .is_some();
+    authorize_split_action(
+        exists,
         split_id,
-        user.has_permission(perms, global_permission).await,
-        global_permission,
+        user.has_permission(perms, permission).await,
+        permission,
     )
 }
 
@@ -633,7 +638,7 @@ async fn complete_split(
     tag = "splits",
     summary = "Read alliance split distribution progress",
     description = "Returns per-guild recipient state, transaction ids, and the latest error. \
-        The split creator or a caller with `splits.edit` may read it.",
+        Requires `splits.edit`.",
     security(("session_cookie" = ["splits.edit"])),
     params(("id" = i64, Path, description = "Alliance split id")),
     responses(
@@ -831,8 +836,8 @@ async fn match_participants(
     path = "/api/splits/complete-batch",
     tag = "splits",
     summary = "Complete several splits at once",
-    description = "Pays out each listed split and credits its participants. The creator of a \
-        split or a caller with `splits.edit` may complete it. Splits are processed \
+    description = "Pays out each listed split and credits its participants. Requires \
+        `splits.edit`; creating a split gives no right to complete it. Splits are processed \
         independently: unauthorized, missing, or otherwise uncompletable entries are reported \
         in `failed` while authorized entries still go through.",
     security(("session_cookie" = ["splits.edit"])),
@@ -1198,7 +1203,7 @@ async fn delete_island_tab(
 
 #[cfg(test)]
 mod tests {
-    use super::{ListSplitsQuery, authorize_split_owner_or_global};
+    use super::{ListSplitsQuery, authorize_split_action};
     use backend_core::errors::AppError;
     use backend_identity::auth::Permission;
 
@@ -1211,93 +1216,30 @@ mod tests {
     }
 
     #[test]
-    fn lifecycle_authorization_allows_creator_or_global_permission_only() {
-        assert!(
-            authorize_split_owner_or_global(Some(17), 17, 1, false, Permission::SplitsEdit).is_ok()
-        );
+    fn missing_split_is_not_found_before_the_permission_is_checked() {
         assert!(matches!(
-            authorize_split_owner_or_global(Some(17), 18, 1, false, Permission::SplitsEdit),
-            Err(AppError::Forbidden(_))
-        ));
-        assert!(
-            authorize_split_owner_or_global(Some(17), 18, 1, true, Permission::SplitsEdit).is_ok()
-        );
-    }
-
-    #[test]
-    fn bot_user_context_uses_the_same_internal_creator_id() {
-        // Bot-authenticated UserContext is populated with the same internal users.id
-        // as a browser session, so ownership does not rely on the Discord snowflake.
-        let bot_context_user_id = 17;
-        assert!(
-            authorize_split_owner_or_global(
-                Some(17),
-                bot_context_user_id,
-                1,
-                false,
-                Permission::SplitsEdit
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn mixed_batch_authorization_selects_only_creator_or_global_authorized_records() {
-        let split_creators = [(1, 10), (2, 20), (3, 30)];
-        let caller_id = 20;
-        let mut authorized = Vec::new();
-        let mut denied = Vec::new();
-        for (id, creator) in split_creators {
-            if authorize_split_owner_or_global(
-                Some(creator),
-                caller_id,
-                id,
-                false,
-                Permission::SplitsEdit,
-            )
-            .is_ok()
-            {
-                authorized.push(id);
-            } else {
-                denied.push(id);
-            }
-        }
-        assert_eq!(authorized, vec![2]);
-        assert_eq!(denied, vec![1, 3]);
-        assert!(
-            authorize_split_owner_or_global(Some(30), caller_id, 3, true, Permission::SplitsEdit)
-                .is_ok()
-        );
-    }
-
-    #[test]
-    fn missing_split_is_not_found_instead_of_owner_authorized() {
-        assert!(matches!(
-            authorize_split_owner_or_global(None, 17, 404, true, Permission::SplitsEdit),
+            authorize_split_action(false, 404, true, Permission::SplitsEdit),
             Err(AppError::NotFound(_))
         ));
     }
 
     #[test]
-    fn split_lifecycle_matrix_creator_manager_and_unrelated_member() {
-        // Edit gate (update, participants, complete, close) and delete gate (archive, unarchive):
-        // the creator and a holder of the general permission pass, an unrelated member does not.
+    fn only_the_permission_opens_a_split_change() {
+        // Edit gate (update, participants, complete, close) and delete gate (delete, archive,
+        // unarchive). Whoever created the split, by hand or through an event, is not asked:
+        // without the permission the change is refused.
         for permission in [Permission::SplitsEdit, Permission::SplitsDelete] {
             let name = permission.as_str();
             assert!(
-                authorize_split_owner_or_global(Some(17), 17, 1, false, permission).is_ok(),
-                "{name}: creator"
-            );
-            assert!(
-                authorize_split_owner_or_global(Some(17), 18, 1, true, permission).is_ok(),
-                "{name}: manager"
+                authorize_split_action(true, 1, true, permission).is_ok(),
+                "{name}: holder"
             );
             assert!(
                 matches!(
-                    authorize_split_owner_or_global(Some(17), 18, 1, false, permission),
+                    authorize_split_action(true, 1, false, permission),
                     Err(AppError::Forbidden(_))
                 ),
-                "{name}: unrelated member"
+                "{name}: without the permission"
             );
         }
     }

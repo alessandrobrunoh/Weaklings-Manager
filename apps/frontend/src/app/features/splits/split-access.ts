@@ -1,13 +1,5 @@
 import type { SplitSummary } from '../../core/models/api.models';
 
-export function canActOnSplit(
-  split: Pick<SplitSummary, 'created_by_id'>,
-  currentUserId: number | undefined,
-  hasGlobalPermission: boolean,
-): boolean {
-  return hasGlobalPermission || (currentUserId !== undefined && split.created_by_id === currentUserId);
-}
-
 /** An open split with no tab yet: it can be requested, but not completed until it gets one. */
 export function needsTab(
   split: Pick<SplitSummary, 'status' | 'archived_at' | 'island_tab_id'>,
@@ -19,25 +11,19 @@ export function needsTab(
   );
 }
 
-/** Pending splits the caller can complete now: theirs (or any with `splits.edit`), stored in a tab. */
+/**
+ * Pending splits the caller can complete now, stored in a tab. Completing needs `splits.edit`:
+ * having created the split (by hand or through an event) gives no right over it.
+ */
 export function actionablePendingSplits<
-  T extends Pick<
-    SplitSummary,
-    'created_by_id' | 'status' | 'archived_at' | 'origin_read_only' | 'island_tab_id'
-  >,
->(
-  splits: readonly T[],
-  currentUserId: number | undefined,
-  hasGlobalPermission: boolean,
-  isAllianceTenant: boolean,
-): T[] {
+  T extends Pick<SplitSummary, 'status' | 'archived_at' | 'origin_read_only' | 'island_tab_id'>,
+>(splits: readonly T[], canEdit: boolean, isAllianceTenant: boolean): T[] {
+  if (!canEdit || isAllianceTenant) return [];
   return splits.filter(
     (split) =>
-      !isAllianceTenant &&
       !split.origin_read_only &&
       split.status === 'pending' &&
       !split.archived_at &&
-      !!split.island_tab_id &&
-      canActOnSplit(split, currentUserId, hasGlobalPermission),
+      !!split.island_tab_id,
   );
 }

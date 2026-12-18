@@ -1573,13 +1573,14 @@ async fn notify_roster_roles_changed(
 
 /// Creates a new event.
 ///
-/// Requires `events.create` permission.
+/// Requires `events.create` permission, and `splits.create` when it also creates a split.
 #[utoipa::path(
     post,
     path = "/api/events",
     tag = "events",
     summary = "Create an event",
-    description = "Creates a new event with a base composition. Requires `events.create` permission.",
+    description = "Creates a new event with a base composition. Requires `events.create` permission, \
+        and `splits.create` when `create_split` is true.",
     security(("session_cookie" = [])),
     request_body(content = CreateEventRequest, description = "Event details"),
     responses(
@@ -1601,6 +1602,10 @@ async fn create_event(
     Json(req): Json<CreateEventRequest>,
 ) -> Result<Json<ApiResponse<EventView>>, AppError> {
     user.require(&perms, Permission::EventsCreate).await?;
+    // The event's split is a split like any other: requesting one needs the split permission.
+    if req.create_split {
+        user.require(&perms, Permission::SplitsCreate).await?;
+    }
 
     if !req.discord_role_ids.is_empty() {
         let allowed_role_ids: HashSet<String> = AdminService::discord_roles(&cfg, &tenant.0)

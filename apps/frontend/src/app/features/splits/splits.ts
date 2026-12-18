@@ -46,7 +46,7 @@ import { Select, type SelectOption } from '../../shared/components/select/select
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { SummaryBand, type SummaryItem } from '../../shared/components/summary-band/summary-band';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
-import { actionablePendingSplits, canActOnSplit, needsTab } from './split-access';
+import { actionablePendingSplits, needsTab } from './split-access';
 import {
   locationKind,
   locationLabel as islandLocationLabel,
@@ -1072,7 +1072,6 @@ export class Splits {
   protected readonly actionablePendingSplits = computed(() =>
     actionablePendingSplits(
       this.splits(),
-      this.auth.profile()?.user_id,
       this.auth.hasPermission('splits.edit'),
       this.isAllianceTenant(),
     ),
@@ -1126,7 +1125,7 @@ export class Splits {
     return (
       !this.isAllianceTenant() &&
       !split.origin_read_only &&
-      canActOnSplit(split, this.auth.profile()?.user_id, this.auth.hasPermission('splits.edit'))
+      this.auth.hasPermission('splits.edit')
     );
   }
   protected readonly canDelete = computed(
@@ -1136,7 +1135,7 @@ export class Splits {
     return (
       !this.isAllianceTenant() &&
       !split.origin_read_only &&
-      canActOnSplit(split, this.auth.profile()?.user_id, this.auth.hasPermission('splits.delete'))
+      this.auth.hasPermission('splits.delete')
     );
   }
   protected readonly canCreate = computed(

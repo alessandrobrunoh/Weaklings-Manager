@@ -2513,7 +2513,7 @@ export interface paths {
         put?: never;
         /**
          * Create an event
-         * @description Creates a new event with a base composition. Requires `events.create` permission.
+         * @description Creates a new event with a base composition. Requires `events.create` permission, and `splits.create` when `create_split` is true.
          */
         post: operations["create_event"];
         delete?: never;
@@ -5684,7 +5684,7 @@ export interface paths {
         put?: never;
         /**
          * Complete several splits at once
-         * @description Pays out each listed split and credits its participants. The creator of a split or a caller with `splits.edit` may complete it. Splits are processed independently: unauthorized, missing, or otherwise uncompletable entries are reported in `failed` while authorized entries still go through.
+         * @description Pays out each listed split and credits its participants. Requires `splits.edit`; creating a split gives no right to complete it. Splits are processed independently: unauthorized, missing, or otherwise uncompletable entries are reported in `failed` while authorized entries still go through.
          */
         post: operations["complete_splits_batch"];
         delete?: never;
@@ -5958,7 +5958,7 @@ export interface paths {
         };
         /**
          * Read alliance split distribution progress
-         * @description Returns per-guild recipient state, transaction ids, and the latest error. The split creator or a caller with `splits.edit` may read it.
+         * @description Returns per-guild recipient state, transaction ids, and the latest error. Requires `splits.edit`.
          */
         get: operations["alliance_distribution_status"];
         put?: never;

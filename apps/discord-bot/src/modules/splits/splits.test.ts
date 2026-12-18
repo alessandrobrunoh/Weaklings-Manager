@@ -84,8 +84,8 @@ const viewSplit = (options: Record<string, string> = { split: '118' }) => fakeCo
 
 // ── Detail ──────────────────────────────────────────────────────────────────
 
-test('/split view split: the author gets the status select and the participant picker without splits.edit', async () => {
-  const { router } = testRouter({ api: splitApi({ created_by_id: AUTHOR }), caps: { permissions: ['splits.view'] } });
+test('/split view split: splits.edit gets the status select and the participant picker', async () => {
+  const { router } = testRouter({ api: splitApi(), caps: { permissions: ['splits.view', 'splits.edit'] } });
   const interaction = viewSplit();
   await router.dispatch(interaction);
   const text = textOf(interaction.of('editReply')[0]);
@@ -121,8 +121,15 @@ test('/split view: someone else sees no controls, splits.edit does', async () =>
   assert.match(textOf(officer.of('editReply')[0]), /v1:split:status-pick:118/);
 });
 
-test('a closed split offers no status select and no picker, even to its author', async () => {
-  const { router } = testRouter({ api: splitApi({ created_by_id: AUTHOR, status: 'completed' }), caps: { permissions: ['splits.view'] } });
+test('the author of a split (by hand or through an event) sees no controls without splits.edit', async () => {
+  const { router } = testRouter({ api: splitApi({ created_by_id: AUTHOR }), caps: { permissions: ['splits.view', 'splits.create'] } });
+  const interaction = viewSplit();
+  await router.dispatch(interaction);
+  assert.doesNotMatch(textOf(interaction.of('editReply')[0]), /v1:split:status-pick|v1:split:add/);
+});
+
+test('a closed split offers no status select and no picker, even to splits.edit', async () => {
+  const { router } = testRouter({ api: splitApi({ status: 'completed' }), caps: { permissions: ['splits.view', 'splits.edit'] } });
   const interaction = viewSplit();
   await router.dispatch(interaction);
   assert.doesNotMatch(textOf(interaction.of('editReply')[0]), /v1:split:status-pick|v1:split:add/);
@@ -130,22 +137,20 @@ test('a closed split offers no status select and no picker, even to its author',
 
 // ── Status ──────────────────────────────────────────────────────────────────
 
-test('the status select: neither author nor splits.edit is refused after reading only the author', async () => {
-  const api = splitApi();
+test('the status select without splits.edit is refused, even for the author, before any backend call', async () => {
+  const api = splitApi({ created_by_id: AUTHOR });
   const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.create'] } });
   const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['completed']) as Fake;
   await router.dispatch(pick);
-  assert.deepEqual(api.calls.map((c) => [c.method, c.path]), [['GET', 'api/splits/118']]);
+  assert.deepEqual(api.calls, []);
   const reply = pick.of('reply')[0];
   assert.ok(flagsOf(reply) & EPHEMERAL);
-  assert.match(textOf(reply), /You can't change this split/);
   assert.match(textOf(reply), /splits\.edit/);
-  assert.match(textOf(reply), /kaelthar/, 'names the author');
 });
 
-test('the status select: the author confirms, then the split is completed', async () => {
-  const api = splitApi({ created_by_id: AUTHOR });
-  const { router } = testRouter({ api, caps: { permissions: ['splits.create'] } });
+test('the status select: splits.edit confirms, then the split is completed', async () => {
+  const api = splitApi();
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['completed']) as Fake;
   await router.dispatch(pick);
   assert.equal(api.writes().length, 0, 'nothing before the confirmation');
@@ -169,8 +174,8 @@ test('splits.edit closes someone else\'s split from the select', async () => {
 });
 
 test('picking the current status changes nothing', async () => {
-  const api = splitApi({ created_by_id: AUTHOR });
-  const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
+  const api = splitApi();
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.edit'] } });
   const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['current']) as Fake;
   await router.dispatch(pick);
   assert.match(textOf(pick.of('reply')[0]), /Split #118 keeps its status/);
@@ -180,16 +185,16 @@ test('picking the current status changes nothing', async () => {
   assert.match(textOf(click.of('editReply')[0]), /🧾 ZvZ Wednesday/);
 });
 
-test('the status buttons of older detail cards still check the author and confirm', async () => {
-  const denied = splitApi();
+test('the status buttons of older detail cards still check splits.edit and confirm', async () => {
+  const denied = splitApi({ created_by_id: AUTHOR });
   const viewer = testRouter({ api: denied, caps: { permissions: ['splits.view'] } });
   const click = fakeButton(splitStatus.encode({ id: 118, status: 'lost' })) as Fake;
   await viewer.router.dispatch(click);
   assert.equal(denied.writes().length, 0);
   assert.match(textOf(click.of('reply')[0]), /🔒/);
 
-  const api = splitApi({ created_by_id: AUTHOR });
-  const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
+  const api = splitApi();
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.edit'] } });
   const own = fakeButton(splitStatus.encode({ id: 118, status: 'lost' })) as Fake;
   await router.dispatch(own);
   assert.match(textOf(own.of('reply')[0]), /Mark split #118 as lost\?/);
@@ -198,8 +203,8 @@ test('the status buttons of older detail cards still check the author and confir
 });
 
 test('a split that is already closed is not sent to the backend again', async () => {
-  const api = splitApi({ created_by_id: AUTHOR, status: 'lost' });
-  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const api = splitApi({ status: 'lost' });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const pick = fakeSelect(splitStatusPick.encode({ id: 118 }), ['completed']) as Fake;
   await router.dispatch(pick);
   const click = fakeButton(confirmIdOf(pick.of('reply')[0])) as Fake;
@@ -211,13 +216,12 @@ test('a split that is already closed is not sent to the backend again', async ()
 // ── Participants ────────────────────────────────────────────────────────────
 
 test('the participant picker adds new members at weight 1, skips those already in, and redraws in place', async () => {
-  const api = splitApi({ created_by_id: AUTHOR })
+  const api = splitApi()
     .on('POST', 'api/members/ensure', { user_id: 52, created: true, active: true })
     .on('POST', 'api/splits/{id}/participants', split({
-      created_by_id: AUTHOR,
       participants: [...split().participants, { user_id: 52, username: 'nyx', discord_id: NYX, weight: '1', share_amount: null }],
     }));
-  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const pick = fakeSelect(splitAdd.encode({ id: 118, view: 'detail' }), [FOXY, NYX]) as Fake;
   await router.dispatch(pick);
   assert.deepEqual(api.writes().map((c) => [c.path, c.body]), [
@@ -232,17 +236,17 @@ test('the participant picker adds new members at weight 1, skips those already i
 });
 
 test('from the participants card the picker redraws the card', async () => {
-  const api = splitApi({ created_by_id: AUTHOR })
+  const api = splitApi()
     .on('POST', 'api/members/ensure', { user_id: 52, created: false, active: true })
-    .on('POST', 'api/splits/{id}/participants', split({ created_by_id: AUTHOR }));
-  const { router } = testRouter({ api, caps: { permissions: [] } });
+    .on('POST', 'api/splits/{id}/participants', split());
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const pick = fakeSelect(splitAdd.encode({ id: 118, view: 'members' }), [NYX]) as Fake;
   await router.dispatch(pick);
   assert.match(textOf(pick.of('editReply')[0]), /👥 Participants · 2/);
 });
 
-test('someone else\'s split needs splits.edit to change its roster', async () => {
-  const api = splitApi();
+test('changing the roster needs splits.edit, even on a split the member created', async () => {
+  const api = splitApi({ created_by_id: AUTHOR });
   const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.create'] } });
   for (const interaction of [
     fakeSelect(splitAdd.encode({ id: 118, view: 'detail' }), [NYX]),
@@ -257,8 +261,8 @@ test('someone else\'s split needs splits.edit to change its roster', async () =>
 });
 
 test('the remove select takes the picked participants out and redraws the card', async () => {
-  const api = splitApi({ created_by_id: AUTHOR }).on('DELETE', 'api/splits/{id}/participants/{user_id}', null);
-  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const api = splitApi().on('DELETE', 'api/splits/{id}/participants/{user_id}', null);
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const pick = fakeSelect(splitRemove.encode({ id: 118, page: 1 }), ['41', '99']) as Fake;
   await router.dispatch(pick);
   assert.deepEqual(api.writes().map((c) => [c.method, c.path]), [
@@ -269,12 +273,12 @@ test('the remove select takes the picked participants out and redraws the card',
 });
 
 test('a weight is changed from the select and its form', async () => {
-  const api = splitApi({ created_by_id: AUTHOR }).on(
+  const api = splitApi().on(
     'POST',
     'api/splits/{id}/participants',
-    split({ created_by_id: AUTHOR, participants: [{ user_id: 41, username: 'foxy', discord_id: FOXY, weight: '1.5', share_amount: null }] }),
+    split({ participants: [{ user_id: 41, username: 'foxy', discord_id: FOXY, weight: '1.5', share_amount: null }] }),
   );
-  const { router } = testRouter({ api, caps: { permissions: [] } });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const pick = fakeSelect(splitWeightPick.encode({ id: 118 }), ['41:1']) as Fake;
   await router.dispatch(pick);
   const [form] = pick.of('showModal') as Array<{ custom_id: string }>;
@@ -312,8 +316,8 @@ test('Participants lists weights, shares and buffs privately, without controls f
 
 test('the participants card pages through Discord instead of the website', async () => {
   const many = Array.from({ length: 23 }, (_, i) => ({ user_id: 100 + i, username: `m${i}`, discord_id: null, weight: '1', share_amount: null }));
-  const api = splitApi({ created_by_id: AUTHOR, participants: many });
-  const { router } = testRouter({ api, caps: { permissions: ['splits.view'] } });
+  const api = splitApi({ participants: many });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.view', 'splits.edit'] } });
   const first = fakeButton(splitParticipants.encode({ id: 118 })) as Fake;
   await router.dispatch(first);
   const page1 = textOf(first.of('editReply')[0]);
@@ -329,9 +333,9 @@ test('the participants card pages through Discord instead of the website', async
   assert.match(page2, new RegExp(splitRemove.encode({ id: 118, page: 2 })));
 });
 
-test('"Add participants" on an empty forum post opens the roster privately for the author', async () => {
-  const api = splitApi({ created_by_id: AUTHOR, participants: [] });
-  const { router } = testRouter({ api, caps: { permissions: [] } });
+test('"Add participants" on an empty forum post opens the roster privately for splits.edit', async () => {
+  const api = splitApi({ participants: [] });
+  const { router } = testRouter({ api, caps: { permissions: ['splits.edit'] } });
   const click = fakeButton(splitRoster.encode({ id: 118 })) as Fake;
   await router.dispatch(click);
   assert.ok(flagsOf(click.of('deferReply')[0]) & EPHEMERAL);

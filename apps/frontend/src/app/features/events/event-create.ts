@@ -788,6 +788,7 @@ const COMP_SEARCH_THRESHOLD = 6;
             <span>{{ scheduleNote() }}</span>
           </p>
 
+          @if (canCreateSplit()) {
           <div class="ec-row-2">
             <div class="ec-field">
               <span id="event-island-label" class="ec-label ec-label-row">
@@ -838,6 +839,7 @@ const COMP_SEARCH_THRESHOLD = 6;
             </div>
           }
           <p id="event-split-hint" class="ec-hint">{{ t('events.createSplitHint') }}</p>
+          }
         </section>
 
         <!-- 3. Who -->
@@ -1234,6 +1236,9 @@ export class EventCreatePage {
     this.titleEdited() ? this.draftTitle() : this.suggestedTitle(),
   );
 
+  /** The event's split is a split like any other: offering one needs `splits.create`. */
+  protected readonly canCreateSplit = computed(() => this.auth.hasPermission('splits.create'));
+
   /** Locations with at least one free tab: an event's split needs a free one. */
   protected readonly freeIslands = computed(() =>
     this.islands().filter((island) => freeIslandTabs(island).length > 0),
@@ -1565,7 +1570,7 @@ export class EventCreatePage {
     if (!comp || !massAt || !startAt) return;
 
     const cap = this.draftPlayerCap().trim();
-    const createSplit = Boolean(this.draftIslandId());
+    const createSplit = this.canCreateSplit() && Boolean(this.draftIslandId());
     const request: CreateEventRequest = {
       title: this.effectiveTitle().trim(),
       comp_id: comp.id,

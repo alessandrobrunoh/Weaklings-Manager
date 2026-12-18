@@ -187,7 +187,7 @@ export interface ParticipantsInput {
   split: SplitDetail;
   page: number;
   pageId: (page: number) => string;
-  /** The roster controls, for the author or `splits.edit` while the split is open. */
+  /** The roster controls, for `splits.edit` while the split is open. */
   addId?: string;
   removeId?: string;
   weightId?: string;
