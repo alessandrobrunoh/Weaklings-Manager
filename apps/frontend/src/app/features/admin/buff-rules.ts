@@ -73,6 +73,19 @@ export function assignableDefinitions(
   );
 }
 
+/**
+ * System split rules an admin may switch off, by archiving them or setting them to 0 (the backend's
+ * `is_switchable_rule`): Caller's Cut and Certified Weapon.
+ */
+export const SWITCHABLE_SYSTEM_BUFFS: readonly string[] = ['callers_cut', 'certified_weapon'];
+
+/** Whether a definition may be archived (or restored): system buffs only when switchable. */
+export function canArchiveDefinition(definition: BuffDefinitionView): boolean {
+  if (definition.archived_at) return true;
+  if (!(definition.system || definition.key)) return true;
+  return definition.key != null && SWITCHABLE_SYSTEM_BUFFS.includes(definition.key);
+}
+
 /** Whether the user may edit or revoke this assignment (mirrors the backend's guards). */
 export function canChangeAssignment(
   assignment: BuffAssignmentView,

@@ -40,6 +40,7 @@ import {
   assignLimits,
   BUFF_STACKINGS,
   BUFF_TARGETS,
+  canArchiveDefinition,
   canChangeAssignment,
   createDefinitionRequest,
   type DefinitionDraft,
@@ -961,8 +962,8 @@ export class AdminBuffs {
   }
 
   protected canArchive(row: BuffDefinitionView): boolean {
-    // System buffs cannot be retired, except Caller's Cut (switched off by archiving it).
-    return !(row.system || row.key) || row.key === 'callers_cut' || !!row.archived_at;
+    // System buffs cannot be retired, except the split rules (switched off by archiving them).
+    return canArchiveDefinition(row);
   }
 
   // ------------------------------------------------------------------ filters

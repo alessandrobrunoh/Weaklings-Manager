@@ -680,6 +680,7 @@ dependencies = [
  "axum",
  "backend-bank",
  "backend-buffs",
+ "backend-combat",
  "backend-core",
  "backend-entities",
  "backend-identity",

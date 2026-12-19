@@ -27,14 +27,23 @@ pub const CALLERS_CUT: &str = "callers_cut";
 pub const LEGACY_XP_MULTIPLIER: &str = "legacy_xp_multiplier";
 /// Key of the XP debuff a warn applies.
 pub const WARN_XP_PENALTY: &str = "warn_xp_penalty";
+/// Key of the split bonus for playing a weapon an officer certified the member on.
+pub const CERTIFIED_WEAPON: &str = "certified_weapon";
 
-/// Whether a definition is driven by a rule (Caller's Cut, personal multiplier, warns) rather
-/// than assigned by hand. Seeded catalogue buffs also carry a key but stay assignable.
+/// Whether a definition is driven by a rule (Caller's Cut, Certified Weapon, personal multiplier,
+/// warns) rather than assigned by hand. Seeded catalogue buffs also carry a key but stay
+/// assignable.
 pub fn is_system(key: Option<&str>) -> bool {
     matches!(
         key,
-        Some(CALLERS_CUT | LEGACY_XP_MULTIPLIER | WARN_XP_PENALTY)
+        Some(CALLERS_CUT | CERTIFIED_WEAPON | LEGACY_XP_MULTIPLIER | WARN_XP_PENALTY)
     )
+}
+
+/// Whether a system definition is a split rule an admin may switch off, by setting its value to
+/// 0 or archiving it. The XP rules hold per-assignment values and must stay live.
+fn is_switchable_rule(key: Option<&str>) -> bool {
+    matches!(key, Some(CALLERS_CUT | CERTIFIED_WEAPON))
 }
 
 /// Largest magnitude any single buff may have, in percent.
@@ -113,9 +122,19 @@ pub async fn definition_by_key<C: ConnectionTrait>(
         .await?)
 }
 
-/// The Caller's Cut as an [`ActiveBuff`] for `user_id`, when the definition exists and is live.
+/// The Caller's Cut as an [`ActiveBuff`], when the definition exists and is live.
 pub async fn callers_cut<C: ConnectionTrait>(db: &C) -> Result<Option<ActiveBuff>, AppError> {
-    let Some(definition) = definition_by_key(db, CALLERS_CUT).await? else {
+    rule_buff(db, CALLERS_CUT).await
+}
+
+/// The Certified Weapon bonus as an [`ActiveBuff`], when the definition exists and is live.
+pub async fn certified_weapon<C: ConnectionTrait>(db: &C) -> Result<Option<ActiveBuff>, AppError> {
+    rule_buff(db, CERTIFIED_WEAPON).await
+}
+
+/// A rule-driven definition as an [`ActiveBuff`]; `None` when it is missing, archived or 0.
+async fn rule_buff<C: ConnectionTrait>(db: &C, key: &str) -> Result<Option<ActiveBuff>, AppError> {
+    let Some(definition) = definition_by_key(db, key).await? else {
         return Ok(None);
     };
     if definition.archived_at.is_some() || definition.value_percent.is_zero() {
@@ -364,7 +383,7 @@ pub async fn update_definition(
     }
     if let Some(value) = req.value_percent {
         let value = percent(value, "value_percent")?;
-        if value.is_zero() && existing.key.as_deref() != Some(CALLERS_CUT) {
+        if value.is_zero() && !is_switchable_rule(existing.key.as_deref()) {
             return Err(AppError::Validation("value_percent must not be 0".into()));
         }
         active.value_percent = Set(value);
@@ -400,7 +419,7 @@ pub async fn update_definition(
     if let Some(archived) = req.archived {
         if is_system(existing.key.as_deref())
             && archived
-            && existing.key.as_deref() != Some(CALLERS_CUT)
+            && !is_switchable_rule(existing.key.as_deref())
         {
             return Err(AppError::Validation(
                 "system buffs cannot be retired".into(),
@@ -969,6 +988,80 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn split_rules_can_be_switched_off_but_never_assigned() {
+        let db = migrated_sqlite().await;
+        insert_user(&db, 1).await;
+        insert_user(&db, 2).await;
+        let admin = Actor {
+            user_id: 1,
+            can_manage: true,
+        };
+        let certified = definition(&db, CERTIFIED_WEAPON).await;
+        assert!(is_system(certified.key.as_deref()));
+        assert!(!certified.officer_assignable);
+        assert_eq!(certified.value_percent, Decimal::from(2));
+        assert!(
+            assign(&db, admin, &request(2, certified.id, None))
+                .await
+                .is_err(),
+            "the rule applies it, nobody assigns it"
+        );
+        let bonus = certified_weapon(&db)
+            .await
+            .unwrap()
+            .expect("live by default");
+        assert_eq!(bonus.value_percent, Decimal::from(2));
+        assert_eq!(bonus.source, "rule");
+        assert_eq!(bonus.assignment_id, None);
+
+        let tuned = UpdateBuffDefinitionRequest {
+            value_percent: Some(0.0),
+            ..Default::default()
+        };
+        update_definition(&db, 1, certified.id, &tuned)
+            .await
+            .unwrap();
+        assert!(
+            certified_weapon(&db).await.unwrap().is_none(),
+            "0 switches it off"
+        );
+        let restored = UpdateBuffDefinitionRequest {
+            value_percent: Some(2.0),
+            ..Default::default()
+        };
+        update_definition(&db, 1, certified.id, &restored)
+            .await
+            .unwrap();
+        let archive = UpdateBuffDefinitionRequest {
+            archived: Some(true),
+            ..Default::default()
+        };
+        update_definition(&db, 1, certified.id, &archive)
+            .await
+            .unwrap();
+        assert!(certified_weapon(&db).await.unwrap().is_none(), "archived");
+        let assignable = UpdateBuffDefinitionRequest {
+            officer_assignable: Some(true),
+            ..Default::default()
+        };
+        assert!(matches!(
+            update_definition(&db, 1, certified.id, &assignable).await,
+            Err(AppError::Validation(_))
+        ));
+
+        // XP rules hold per-assignment values: they can be neither retired nor zeroed.
+        let warn = definition(&db, WARN_XP_PENALTY).await;
+        assert!(matches!(
+            update_definition(&db, 1, warn.id, &archive).await,
+            Err(AppError::Validation(_))
+        ));
+        assert!(matches!(
+            update_definition(&db, 1, warn.id, &tuned).await,
+            Err(AppError::Validation(_))
+        ));
     }
 
     #[tokio::test]

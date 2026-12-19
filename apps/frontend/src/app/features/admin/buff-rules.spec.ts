@@ -4,6 +4,7 @@ import type { BuffAssignmentView, BuffDefinitionView } from '../../core/models/a
 import {
   assignableDefinitions,
   assignLimits,
+  canArchiveDefinition,
   canChangeAssignment,
   createDefinitionRequest,
   draftFromDefinition,
@@ -108,6 +109,23 @@ describe('assignableDefinitions', () => {
 
   it('lets buffs.manage assign admin-only ones but never system or archived ones', () => {
     expect(assignableDefinitions(catalog, true).map((item) => item.id)).toEqual([1, 2]);
+  });
+
+  it('never offers the Certified Weapon rule', () => {
+    const certified = definition({ id: 5, key: 'certified_weapon', system: true, officer_assignable: false });
+    expect(assignableDefinitions([certified], true)).toEqual([]);
+  });
+});
+
+describe('canArchiveDefinition', () => {
+  it('lets the split rules be switched off but keeps the XP rules live', () => {
+    expect(canArchiveDefinition(definition())).toBe(true);
+    expect(canArchiveDefinition(definition({ key: 'callers_cut', system: true }))).toBe(true);
+    expect(canArchiveDefinition(definition({ key: 'certified_weapon', system: true }))).toBe(true);
+    expect(canArchiveDefinition(definition({ key: 'warn_xp_penalty', system: true }))).toBe(false);
+    expect(
+      canArchiveDefinition(definition({ key: 'warn_xp_penalty', system: true, archived_at: '2026-11-01T00:00:00Z' })),
+    ).toBe(true);
   });
 });
 
