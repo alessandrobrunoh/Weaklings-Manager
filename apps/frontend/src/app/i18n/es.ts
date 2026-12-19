@@ -2376,6 +2376,7 @@ export const es: TranslationDict = {
   'admin.buffs.definitions.hint': 'Archivar un buff impide nuevas asignaciones; las activas siguen hasta que terminan.',
   'admin.buffs.definitions.empty': 'Aún no hay definiciones.',
   'admin.buffs.definitions.showArchived': 'Mostrar archivados',
+  'admin.buffs.definitions.search': 'Buscar en el catálogo',
   'admin.buffs.definitions.archive': 'Archivar',
   'admin.buffs.definitions.restore': 'Restaurar',
   'admin.buffs.definitions.archived': 'Archivado',

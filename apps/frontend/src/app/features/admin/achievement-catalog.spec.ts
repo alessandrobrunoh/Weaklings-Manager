@@ -10,6 +10,8 @@ import {
   EMPTY_FILTERS,
   emptyDraft,
   filterCatalog,
+  filtersFromParams,
+  filtersToParams,
   metricsForScope,
   normalizeDraft,
   toCreateRequest,
@@ -86,6 +88,15 @@ describe('filterCatalog', () => {
     expect(activeFilterCount(EMPTY_FILTERS)).toBe(0);
     expect(activeFilterCount({ ...EMPTY_FILTERS, query: ' x ', kind: 'auto', showArchived: true })).toBe(3);
     expect(categoriesOf(rows)).toEqual(['combat', 'recognition']);
+  });
+
+  it('round-trips the filters through the URL and ignores unknown facet values', () => {
+    const filters = { query: 'slay', scope: 'seasonal', kind: 'manual', category: 'combat', showArchived: true } as const;
+    const params = filtersToParams(filters);
+    expect(params).toEqual({ search: 'slay', scope: 'seasonal', kind: 'manual', category: 'combat', archived: 'true' });
+    expect(filtersFromParams(new Map(Object.entries(params)) as unknown as { get(name: string): string | null })).toEqual(filters);
+    expect(filtersToParams(EMPTY_FILTERS)).toEqual({ search: null, scope: null, kind: null, category: null, archived: null });
+    expect(filtersFromParams({ get: (name) => (name === 'scope' ? 'bogus' : name === 'kind' ? 'other' : null) })).toEqual(EMPTY_FILTERS);
   });
 });
 

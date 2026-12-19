@@ -22720,6 +22720,8 @@ export interface components {
              * @description Battles this scout was observed in.
              */
             source_battle_count: number;
+            /** @description Sort direction: `asc` or `desc` (default). */
+            order?: string | null;
             /**
              * Format: int32
              * @description `losses * 2 + player_count`.

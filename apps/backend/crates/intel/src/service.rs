@@ -17,12 +17,23 @@ use crate::similarity::{CompProfile, similarity};
 use backend_battles::battles::roles::{RoleClassifier, normalize_item_id};
 use backend_core::albion_common::BattleLinkingContext;
 use backend_core::errors::AppError;
-use backend_core::pagination::{PaginatedData, PaginationParams};
+use backend_core::pagination::{PaginatedData, PaginationParams, SortOrder};
 use backend_entities::battles as snapshot_entity;
 use backend_entities::comps::{build, build_item, comp, comp_build};
 use backend_entities::intel::{scouted_comp, scouted_comp_battle};
 use backend_entities::status::comps::BuildSlot;
 use backend_entities::status::intel::IntelScoutCategory;
+
+/// Column and direction of the scout list: `sort` is `saved_at` (default, also for an unknown
+/// key), `threat` or `battles`; `order` is `asc` or `desc` (default).
+fn scout_sort(sort: Option<&str>, order: Option<&str>) -> (scouted_comp::Column, SortOrder) {
+    let column = match sort {
+        Some("threat") => scouted_comp::Column::ThreatScore,
+        Some("battles") => scouted_comp::Column::SourceBattleCount,
+        _ => scouted_comp::Column::SavedAt,
+    };
+    (column, SortOrder::from_query(order))
+}
 
 /// Persistence and orchestration for scouted enemy compositions.
 #[derive(Debug, Clone, Default)]
@@ -71,10 +82,14 @@ impl IntelService {
         }
 
         let query = scouted_comp::Entity::find().filter(condition);
-        let query = match filters.sort.as_deref() {
-            Some("threat") => query.order_by_desc(scouted_comp::Column::ThreatScore),
-            Some("battles") => query.order_by_desc(scouted_comp::Column::SourceBattleCount),
-            _ => query.order_by_desc(scouted_comp::Column::SavedAt),
+        let (column, order) = scout_sort(filters.sort.as_deref(), filters.order.as_deref());
+        let query = match order {
+            SortOrder::Asc => query
+                .order_by_asc(column)
+                .order_by_asc(scouted_comp::Column::Id),
+            SortOrder::Desc => query
+                .order_by_desc(column)
+                .order_by_desc(scouted_comp::Column::Id),
         };
 
         let limit = pagination.limit();
@@ -660,4 +675,36 @@ fn outcome_from_draft(
 fn to_json<T: serde::Serialize>(value: &T) -> Result<String, AppError> {
     serde_json::to_string(value)
         .map_err(|err| AppError::Internal(format!("failed to serialize intel payload: {err}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sort_of(sort: Option<&str>, order: Option<&str>) -> (String, SortOrder) {
+        let (column, order) = scout_sort(sort, order);
+        (format!("{column:?}"), order)
+    }
+
+    #[test]
+    fn scout_sort_defaults_to_newest_saved_first() {
+        assert_eq!(sort_of(None, None), ("SavedAt".to_owned(), SortOrder::Desc));
+        assert_eq!(sort_of(Some("bogus"), None), ("SavedAt".to_owned(), SortOrder::Desc));
+    }
+
+    #[test]
+    fn scout_sort_honours_key_and_direction() {
+        assert_eq!(
+            sort_of(Some("threat"), Some("asc")),
+            ("ThreatScore".to_owned(), SortOrder::Asc)
+        );
+        assert_eq!(
+            sort_of(Some("battles"), Some("desc")),
+            ("SourceBattleCount".to_owned(), SortOrder::Desc)
+        );
+        assert_eq!(
+            sort_of(Some("saved_at"), Some("ASC")),
+            ("SavedAt".to_owned(), SortOrder::Asc)
+        );
+    }
 }

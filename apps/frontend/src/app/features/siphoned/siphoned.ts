@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, type Params } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
@@ -52,6 +52,21 @@ function isBalanceStatus(value: string): value is BalanceStatus {
   return value === 'all' || value === 'debt' || value === 'credit';
 }
 
+type EntryReason = '' | 'Deposit' | 'Withdrawal';
+
+function toEntryReason(value: string | null | undefined): EntryReason {
+  return value === 'Deposit' || value === 'Withdrawal' ? value : '';
+}
+
+/**
+ * Each tab's table and filter bar keep their state in the URL under the tab's prefix
+ * (`balances.*`, `entries.*`, `batches.*`), so the tables never read each other's params.
+ * The entries reason is a filter-bar facet the table reads as `entries.reason`.
+ */
+const ENTRY_FILTER_KEYS: readonly string[] = ['reason'];
+const ENTRY_PAGE_SIZE = 10;
+const URL_SEARCH_DEBOUNCE_MS = 300;
+
 function emptyEntryDraft(): EntryDraft {
   return {
     occurred_at: '',
@@ -59,10 +74,6 @@ function emptyEntryDraft(): EntryDraft {
     reason: '',
     amount: '',
   };
-}
-
-function emptyPageChange(): DataTablePageChange {
-  return { page: 1, pageSize: 10, search: '', sort: null, columnFilters: {} };
 }
 
 /**
@@ -217,7 +228,7 @@ const INGEST_MAX_REASON = 64;
           [searchLabel]="t('common.search')"
           [query]="balanceSearch()"
           [activeCount]="balanceFilterCount()"
-          (queryChange)="balanceSearch.set($event)"
+          (queryChange)="onBalanceSearch($event)"
           (clear)="clearBalanceFilters()"
         >
           <app-tabs
@@ -240,6 +251,7 @@ const INGEST_MAX_REASON = 64;
           (retry)="load()"
           [trackBy]="trackBalance"
           [hideSearch]="true"
+          urlKey="balances"
           [pageSize]="10"
           [stickyFirstColumn]="true"
           [footerLabel]="t('common.total')"
@@ -286,6 +298,22 @@ const INGEST_MAX_REASON = 64;
           </ng-template>
         </app-data-table>
       } @else if (tab() === 'entries') {
+        <app-filter-bar
+          [searchLabel]="t('common.search')"
+          [query]="entrySearch()"
+          [activeCount]="entryFilterCount()"
+          (queryChange)="onEntrySearch($event)"
+          (clear)="clearEntryFilters()"
+        >
+          <app-tabs
+            filterPrimary
+            variant="segmented"
+            [ariaLabel]="t('siphoned.reason')"
+            [options]="entryReasonOptions()"
+            [active]="entryReason() || 'all'"
+            (activeChange)="onEntryReason($event)"
+          />
+        </app-filter-bar>
         <p class="hint">{{ t('siphoned.entriesHint') }}</p>
         <app-data-table
           [columns]="entryColumns()"
@@ -295,6 +323,9 @@ const INGEST_MAX_REASON = 64;
           (retry)="load()"
           [trackBy]="trackEntry"
           [serverMode]="true"
+          [hideSearch]="true"
+          urlKey="entries"
+          [urlFilterKeys]="ENTRY_FILTER_KEYS"
           [totalItems]="entryTotal()"
           [pageSize]="10"
           emptyIcon="activity"
@@ -328,6 +359,13 @@ const INGEST_MAX_REASON = 64;
           </ng-template>
         </app-data-table>
       } @else {
+        <app-filter-bar
+          [searchLabel]="t('common.search')"
+          [query]="batchSearch()"
+          [activeCount]="batchSearch().trim() ? 1 : 0"
+          (queryChange)="onBatchSearch($event)"
+          (clear)="onBatchSearch('', true)"
+        />
         <p class="hint">{{ t('siphoned.batchesHint') }}</p>
         <app-data-table
           [columns]="batchColumns()"
@@ -337,6 +375,8 @@ const INGEST_MAX_REASON = 64;
           [error]="loadFailed()"
           (retry)="load()"
           [trackBy]="trackBatch"
+          [hideSearch]="true"
+          urlKey="batches"
           [pageSize]="10"
           emptyIcon="activity"
         >
@@ -504,8 +544,11 @@ export class Siphoned {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly initialParams = this.route.snapshot.queryParamMap;
+  protected readonly ENTRY_FILTER_KEYS = ENTRY_FILTER_KEYS;
 
   protected readonly tab = signal<SiphonedTab>('balances');
   protected readonly tabOptions = computed<TabOption[]>(() => [
@@ -532,8 +575,29 @@ export class Siphoned {
   protected readonly batches = signal<SiphonedBatchSummary[]>([]);
   protected readonly lastUpdatedAt = signal<string | null>(null);
 
-  protected readonly balanceSearch = signal('');
-  protected readonly balanceStatus = signal<BalanceStatus>('all');
+  /**
+   * Filtered here (the totals row needs the filtered rows). The balances table also reads
+   * `balances.search`; its broader any-column match keeps every row this one keeps.
+   */
+  protected readonly balanceSearch = signal(this.initialParams.get('balances.search') ?? '');
+  protected readonly balanceStatus = signal<BalanceStatus>(
+    ((status) => (status && isBalanceStatus(status) ? status : 'all'))(this.initialParams.get('balances.status')),
+  );
+  /** Entries search box; the entries table reads the `entries.search` param it writes. */
+  protected readonly entrySearch = signal(this.initialParams.get('entries.search') ?? '');
+  protected readonly entryReason = signal<EntryReason>(toEntryReason(this.initialParams.get('entries.reason')));
+  protected readonly entryFilterCount = computed(
+    () => (this.entrySearch().trim() ? 1 : 0) + (this.entryReason() ? 1 : 0),
+  );
+  protected readonly entryReasonOptions = computed<TabOption[]>(() => [
+    { id: 'all', label: this.t('common.all') },
+    { id: 'Deposit', label: this.t('siphoned.deposited') },
+    { id: 'Withdrawal', label: this.t('siphoned.withdrawn') },
+  ]);
+  /** Batches search box; the batches table filters by the `batches.search` param it writes. */
+  protected readonly batchSearch = signal(this.initialParams.get('batches.search') ?? '');
+  /** Pending debounced URL writes of the search boxes, by query param. */
+  private readonly urlSearchTimers = new Map<string, ReturnType<typeof setTimeout>>();
   protected readonly balanceStatusOptions = computed<TabOption[]>(() => [
     { id: 'all', label: this.t('common.all') },
     { id: 'debt', label: this.t('siphoned.filter.debt') },
@@ -618,15 +682,89 @@ export class Siphoned {
     await Promise.all([this.refreshLastUpdated(), this.load()]);
   }
 
+  protected onBalanceSearch(text: string): void {
+    this.balanceSearch.set(text);
+    this.writeQueryLater('balances.search', text);
+  }
+
   protected onBalanceStatus(id: string): void {
     if (isBalanceStatus(id)) {
       this.balanceStatus.set(id);
+      // The status is filtered here, not by the table, so restart its paging explicitly.
+      this.writeQuery({ 'balances.status': id === 'all' ? null : id, 'balances.page': 1 });
     }
   }
 
   protected clearBalanceFilters(): void {
+    this.clearUrlSearchTimer('balances.search');
     this.balanceSearch.set('');
     this.balanceStatus.set('all');
+    this.writeQuery({ 'balances.search': null, 'balances.status': null, 'balances.page': 1 });
+  }
+
+  protected onEntrySearch(text: string): void {
+    this.entrySearch.set(text);
+    this.writeQueryLater('entries.search', text);
+  }
+
+  protected onEntryReason(id: string): void {
+    this.entryReason.set(toEntryReason(id));
+    this.writeQuery({ 'entries.reason': this.entryReason() || null });
+  }
+
+  protected clearEntryFilters(): void {
+    this.clearUrlSearchTimer('entries.search');
+    this.entrySearch.set('');
+    this.entryReason.set('');
+    this.writeQuery({ 'entries.search': null, 'entries.reason': null });
+  }
+
+  protected onBatchSearch(text: string, now = false): void {
+    this.batchSearch.set(text);
+    if (now) {
+      this.clearUrlSearchTimer('batches.search');
+      this.writeQuery({ 'batches.search': text.trim() || null });
+    } else {
+      this.writeQueryLater('batches.search', text);
+    }
+  }
+
+  /** Merges filter params into the URL, replacing the history entry. */
+  private writeQuery(queryParams: Params): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams,
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  private writeQueryLater(key: string, text: string): void {
+    this.clearUrlSearchTimer(key);
+    this.urlSearchTimers.set(
+      key,
+      setTimeout(() => {
+        this.urlSearchTimers.delete(key);
+        this.writeQuery({ [key]: text.trim() || null });
+      }, URL_SEARCH_DEBOUNCE_MS),
+    );
+  }
+
+  private clearUrlSearchTimer(key?: string): void {
+    for (const [timerKey, timer] of this.urlSearchTimers) {
+      if (key === undefined || key === timerKey) {
+        clearTimeout(timer);
+        this.urlSearchTimers.delete(timerKey);
+      }
+    }
+  }
+
+  private parseEntryQuery(): DataTablePageChange {
+    return parseDataTableQuery(this.route.snapshot.queryParamMap, {
+      prefix: 'entries',
+      defaultPageSize: ENTRY_PAGE_SIZE,
+      filterKeys: ENTRY_FILTER_KEYS,
+    });
   }
 
   protected balanceStatusKey(value: number | string): 'debt' | 'credit' | 'even' {
@@ -650,12 +788,7 @@ export class Siphoned {
   protected readonly trackEntry = (entry: SiphonedEntryView): unknown => entry.id;
   protected readonly trackBatch = (batch: SiphonedBatchSummary): unknown => batch.batch_id;
 
-  private readonly entryQuery = signal<DataTablePageChange>(
-    parseDataTableQuery(this.route.snapshot.queryParamMap, {
-      defaultPageSize: 10,
-      filterKeys: ['reason'],
-    }),
-  );
+  private readonly entryQuery = signal<DataTablePageChange>(this.parseEntryQuery());
 
   protected readonly canIngest = computed(() => this.auth.hasPermission('siphoned.ingest'));
   protected readonly canSettle = computed(() =>
@@ -763,10 +896,6 @@ export class Siphoned {
         sortable: true,
         searchable: true,
         accessor: (entry) => entry.reason,
-        filterOptions: [
-          { value: 'Deposit', label: this.t('siphoned.deposited') },
-          { value: 'Withdrawal', label: this.t('siphoned.withdrawn') },
-        ],
       },
       {
         key: 'amount',
@@ -827,6 +956,7 @@ export class Siphoned {
     this.translate.t(key, params);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearUrlSearchTimer());
     void this.refreshLastUpdated();
     void this.load();
   }
@@ -842,7 +972,7 @@ export class Siphoned {
   protected openEntryForm(): void {
     if (this.tab() !== 'entries') {
       this.tab.set('entries');
-      this.entryQuery.set(emptyPageChange());
+      this.entryQuery.set(this.parseEntryQuery());
       void this.load();
     }
     this.resetEntryDraft();
@@ -863,7 +993,8 @@ export class Siphoned {
       return;
     }
     this.tab.set(tab);
-    this.entryQuery.set(emptyPageChange());
+    // The entries table restores its `entries.*` params when it appears; load the same page.
+    this.entryQuery.set(this.parseEntryQuery());
     void this.load();
   }
 

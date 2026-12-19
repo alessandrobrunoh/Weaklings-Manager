@@ -150,6 +150,122 @@ describe('DataTable', () => {
     expect(header.getAttribute('aria-sort')).toBe('descending');
   });
 
+  it('reads filter-bar facets from the URL, renders no control for them and restarts paging', async () => {
+    const router = TestBed.inject(Router);
+    fixture.componentRef.setInput('columns', [columns()[0], { ...columns()[1], filterOptions: undefined }]);
+    fixture.componentRef.setInput('urlFilterKeys', ['status']);
+    fixture.componentRef.setInput('hideSearch', true);
+    fixture.componentRef.setInput('pageSize', 1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const changes: Array<{ page: number; columnFilters: Readonly<Record<string, string>> }> = [];
+    fixture.componentInstance.pageChange.subscribe((change) => changes.push(change));
+
+    await router.navigateByUrl('/?page=2');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(changes.at(-1)?.page).toBe(2);
+
+    await router.navigateByUrl('/?status=closed');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(changes.at(-1)).toEqual(expect.objectContaining({ page: 1, columnFilters: { status: 'closed' } }));
+    expect(root.querySelector('tbody')?.textContent).toContain('Bravo');
+    expect(root.querySelector('tbody')?.textContent).not.toContain('Alpha');
+    expect(root.querySelector('app-select.data-table__filter')).toBeNull();
+    // The filter bar owns clearing its facets; the table shows no second "clear filters".
+    expect(root.textContent).not.toContain('Clear filters');
+  });
+
+  it('warns in dev mode when two URL-synced tables share a urlKey', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const second = TestBed.createComponent(DataTable<Row>);
+    second.componentRef.setInput('columns', columns());
+    second.componentRef.setInput('rows', rows);
+    second.componentRef.setInput('trackBy', (row: Row) => row.id);
+    second.detectChanges();
+    await second.whenStable();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('share urlKey ""'));
+
+    warn.mockClear();
+    second.componentRef.setInput('urlKey', 'other');
+    second.detectChanges();
+    await second.whenStable();
+    expect(warn).not.toHaveBeenCalled();
+    second.destroy();
+    warn.mockRestore();
+  });
+
+  describe('client sort without a comparator', () => {
+    interface SortRow {
+      readonly id: number;
+      readonly name: string | null;
+      readonly amount: number | null;
+      readonly at: string;
+    }
+    const sortRows: readonly SortRow[] = [
+      { id: 1, name: 'item 10', amount: 1200, at: '2026-03-01T10:00:00Z' },
+      { id: 2, name: null, amount: null, at: '2025-12-31T23:00:00Z' },
+      { id: 3, name: 'Item 9', amount: 50, at: '2026-01-15T08:30:00+02:00' },
+      { id: 4, name: 'alpha', amount: 300, at: '2026-01-15T07:00:00Z' },
+    ];
+    const sortColumns: readonly DataTableColumn<SortRow>[] = [
+      { key: 'name', label: 'common.name', sortable: true, accessor: (row) => row.name },
+      { key: 'amount', label: 'common.status', sortable: true, accessor: (row) => row.amount },
+      { key: 'at', label: 'common.date', sortable: true, accessor: (row) => row.at },
+    ];
+
+    async function sortBy(
+      table: ComponentFixture<DataTable<SortRow>>,
+      columnIndex: number,
+      clicks: number,
+    ): Promise<number[]> {
+      const button = (table.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        'th button',
+      )[columnIndex];
+      for (let i = 0; i < clicks; i++) {
+        button.click();
+        table.detectChanges();
+        await table.whenStable();
+      }
+      return [...(table.nativeElement as HTMLElement).querySelectorAll('tbody tr')].map(
+        (row) => sortRows.find((candidate) => row.textContent?.includes(candidate.at))?.id ?? -1,
+      );
+    }
+
+    let table: ComponentFixture<DataTable<SortRow>>;
+    beforeEach(async () => {
+      table = TestBed.createComponent(DataTable<SortRow>);
+      table.componentRef.setInput('columns', sortColumns);
+      table.componentRef.setInput('rows', sortRows);
+      table.componentRef.setInput('trackBy', (row: SortRow) => row.id);
+      table.componentRef.setInput('syncUrl', false);
+      table.detectChanges();
+      await table.whenStable();
+    });
+    afterEach(() => table.destroy());
+
+    it('sorts numbers numerically with empty values last in both directions', async () => {
+      expect(await sortBy(table, 1, 1)).toEqual([3, 4, 1, 2]);
+      expect(await sortBy(table, 1, 1)).toEqual([1, 4, 3, 2]);
+    });
+
+    it('sorts strings case-insensitively and numeric-aware, empty last', async () => {
+      expect(await sortBy(table, 0, 1)).toEqual([4, 3, 1, 2]);
+      expect(await sortBy(table, 0, 1)).toEqual([1, 3, 4, 2]);
+    });
+
+    it('sorts ISO dates chronologically across time zones', async () => {
+      expect(await sortBy(table, 2, 1)).toEqual([2, 3, 4, 1]);
+    });
+
+    it('restores the source order when the sort is cleared', async () => {
+      expect(await sortBy(table, 1, 3)).toEqual([1, 2, 3, 4]);
+    });
+  });
+
   it('emits rowClick when the row body is activated, not when a nested button is clicked', async () => {
     fixture.componentRef.setInput('rowClickable', true);
     fixture.detectChanges();

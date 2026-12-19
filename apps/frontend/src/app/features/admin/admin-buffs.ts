@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, type Params } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type {
@@ -60,6 +61,10 @@ type ExpiryMode = 'default' | 'date' | 'permanent';
 
 /** Pause after the last keystroke before a member search hits the server. */
 const MEMBER_SEARCH_DEBOUNCE_MS = 250;
+/** Pause after the last keystroke before a filter-bar search is written to the URL. */
+const URL_SEARCH_DEBOUNCE_MS = 300;
+/** Query-param prefix of the catalog table, so it does not share keys with the assignments filters. */
+const CATALOG_URL_KEY = 'catalog';
 
 /**
  * Buffs and debuffs admin (`/admin/buffs`).
@@ -70,6 +75,9 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
  * limit; nobody can pick themselves. "Catalog" (`buffs.manage` only): create, edit, archive and
  * restore definitions. Effects read as an XP-style multiplier tag ("XP ×1.25"), green for a buff and
  * red for a debuff.
+ *
+ * Both filter bars are mirrored to the URL: `search`, `status=all`, `member`, `definition` for the
+ * assignments, and `catalog.search` (read by the catalog table) and `catalog.archived` for the catalog.
  */
 @Component({
   selector: 'app-admin-buffs',
@@ -143,7 +151,7 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           [searchPlaceholder]="t('admin.buffs.filter.searchPlaceholder')"
           [query]="search()"
           [activeCount]="activeFilterCount()"
-          (queryChange)="search.set($event)"
+          (queryChange)="onSearch($event)"
           (clear)="clearFilters()"
         >
           <label class="filter-field">
@@ -272,18 +280,27 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
               <p class="hint">{{ t('admin.buffs.definitions.hint') }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-              <app-checkbox
-                inputId="buff-definitions-archived"
-                [label]="t('admin.buffs.definitions.showArchived')"
-                [checked]="showArchived()"
-                (checkedChange)="showArchived.set($event)"
-              />
               <button type="button" class="btn btn--soft" (click)="openDefinition(null)">
                 <app-icon name="plus" size="1rem" />
                 {{ t('admin.buffs.definitions.create') }}
               </button>
             </div>
           </div>
+
+        <app-filter-bar
+          [searchLabel]="t('admin.buffs.definitions.search')"
+          [query]="catalogSearch()"
+          [activeCount]="catalogFilterCount()"
+          (queryChange)="onCatalogSearch($event)"
+          (clear)="clearCatalogFilters()"
+        >
+          <app-checkbox
+            inputId="buff-definitions-archived"
+            [label]="t('admin.buffs.definitions.showArchived')"
+            [checked]="showArchived()"
+            (checkedChange)="onShowArchived($event)"
+          />
+        </app-filter-bar>
 
         <app-data-table
           [columns]="definitionColumns"
@@ -292,7 +309,8 @@ const MEMBER_SEARCH_DEBOUNCE_MS = 250;
           [error]="definitionsFailed()"
           (retry)="loadDefinitions()"
           [trackBy]="trackById"
-          [syncUrl]="false"
+          [hideSearch]="true"
+          [urlKey]="CATALOG_URL_KEY"
           [pageSize]="25"
           [mobileLayout]="'stack'"
           [ariaLabel]="t('admin.buffs.tab.definitions')"
@@ -707,7 +725,11 @@ export class AdminBuffs {
   private readonly auth = inject(AuthService);
   private readonly toasts = inject(ToastService);
   private readonly i18n = inject(TranslateService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly initialParams = this.route.snapshot.queryParamMap;
 
+  protected readonly CATALOG_URL_KEY = CATALOG_URL_KEY;
   protected readonly targets = BUFF_TARGETS;
   protected readonly stackings = BUFF_STACKINGS;
 
@@ -719,7 +741,12 @@ export class AdminBuffs {
   protected readonly definitions = signal<BuffDefinitionView[]>([]);
   protected readonly definitionsLoading = signal(true);
   protected readonly definitionsFailed = signal(false);
-  protected readonly showArchived = signal(false);
+  protected readonly showArchived = signal(this.initialParams.get(`${CATALOG_URL_KEY}.archived`) === 'true');
+  /** Catalog search box; the catalog table filters by the `catalog.search` param it writes. */
+  protected readonly catalogSearch = signal(this.initialParams.get(`${CATALOG_URL_KEY}.search`) ?? '');
+  protected readonly catalogFilterCount = computed(
+    () => Number(this.showArchived()) + Number(!!this.catalogSearch().trim()),
+  );
   protected readonly visibleDefinitions = computed(() =>
     this.showArchived() ? this.definitions() : this.definitions().filter((definition) => !definition.archived_at),
   );
@@ -729,10 +756,10 @@ export class AdminBuffs {
   protected readonly assignments = signal<BuffAssignmentView[]>([]);
   protected readonly assignmentsLoading = signal(true);
   protected readonly assignmentsFailed = signal(false);
-  protected readonly activeOnly = signal(true);
-  protected readonly search = signal('');
-  protected readonly filterDefinitionId = signal<number | null>(null);
-  protected readonly filterMemberId = signal('');
+  protected readonly activeOnly = signal(this.initialParams.get('status') !== 'all');
+  protected readonly search = signal(this.initialParams.get('search') ?? '');
+  protected readonly filterDefinitionId = signal<number | null>(positiveIdParam(this.initialParams.get('definition')));
+  protected readonly filterMemberId = signal(String(positiveIdParam(this.initialParams.get('member')) ?? ''));
   private readonly filterMemberResults = signal<SearchableSelectOption[]>([]);
   private readonly filterMemberPicked = signal<SearchableSelectOption | null>(null);
   protected readonly filterMemberOptions = computed(() => withPicked(this.filterMemberResults(), this.filterMemberPicked()));
@@ -888,7 +915,7 @@ export class AdminBuffs {
   ];
 
   protected readonly definitionColumns: DataTableColumn<BuffDefinitionView>[] = [
-    { key: 'name', label: 'admin.buffs.def.name', sortable: true, accessor: (row) => row.name },
+    { key: 'name', label: 'admin.buffs.def.name', sortable: true, searchable: true, accessor: (row) => row.name },
     {
       key: 'value',
       label: 'admin.buffs.col.effect',
@@ -911,6 +938,7 @@ export class AdminBuffs {
     inject(DestroyRef).onDestroy(() => {
       if (this.filterSearchTimer) clearTimeout(this.filterSearchTimer);
       if (this.assignSearchTimer) clearTimeout(this.assignSearchTimer);
+      this.clearUrlSearchTimer();
     });
     void this.loadDefinitions();
     void this.loadAssignments();
@@ -968,18 +996,43 @@ export class AdminBuffs {
 
   // ------------------------------------------------------------------ filters
 
+  protected onSearch(text: string): void {
+    this.search.set(text);
+    this.writeQueryLater('search', text);
+  }
+
+  protected onCatalogSearch(text: string): void {
+    this.catalogSearch.set(text);
+    this.writeQueryLater(`${CATALOG_URL_KEY}.search`, text);
+  }
+
+  protected onShowArchived(checked: boolean): void {
+    this.showArchived.set(checked);
+    this.writeQuery({ [`${CATALOG_URL_KEY}.archived`]: checked ? 'true' : null });
+  }
+
+  protected clearCatalogFilters(): void {
+    this.clearUrlSearchTimer(`${CATALOG_URL_KEY}.search`);
+    this.catalogSearch.set('');
+    this.showArchived.set(false);
+    this.writeQuery({ [`${CATALOG_URL_KEY}.search`]: null, [`${CATALOG_URL_KEY}.archived`]: null });
+  }
+
   protected onStatusFilter(value: string): void {
     this.activeOnly.set(value !== 'all');
+    this.writeQuery({ status: this.activeOnly() ? null : 'all' });
     void this.loadAssignments();
   }
 
   protected onDefinitionFilter(value: string): void {
     this.filterDefinitionId.set(value ? Number(value) : null);
+    this.writeQuery({ definition: value || null });
   }
 
   protected onFilterMember(id: string): void {
     this.filterMemberId.set(id);
     this.filterMemberPicked.set(this.filterMemberOptions().find((option) => option.id === id) ?? null);
+    this.writeQuery({ member: id || null });
     void this.loadAssignments();
   }
 
@@ -992,12 +1045,47 @@ export class AdminBuffs {
 
   protected clearFilters(): void {
     const reload = !this.activeOnly() || !!this.filterMemberId();
+    this.clearUrlSearchTimer('search');
     this.search.set('');
     this.filterDefinitionId.set(null);
     this.filterMemberId.set('');
     this.filterMemberPicked.set(null);
     this.activeOnly.set(true);
+    this.writeQuery({ search: null, status: null, definition: null, member: null });
     if (reload) void this.loadAssignments();
+  }
+
+  /** Mirrors filter state to the URL (replacing the entry), so a shared link restores the view. */
+  private writeQuery(queryParams: Params): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams,
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  /** Pending debounced URL writes of the search boxes, by query param. */
+  private readonly urlSearchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  private writeQueryLater(key: string, text: string): void {
+    this.clearUrlSearchTimer(key);
+    this.urlSearchTimers.set(
+      key,
+      setTimeout(() => {
+        this.urlSearchTimers.delete(key);
+        this.writeQuery({ [key]: text.trim() || null });
+      }, URL_SEARCH_DEBOUNCE_MS),
+    );
+  }
+
+  private clearUrlSearchTimer(key?: string): void {
+    for (const [timerKey, timer] of this.urlSearchTimers) {
+      if (key === undefined || key === timerKey) {
+        clearTimeout(timer);
+        this.urlSearchTimers.delete(timerKey);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ assign
@@ -1218,6 +1306,11 @@ export class AdminBuffs {
         }),
       );
       this.assignments.set(rows);
+      // A shared link names the member by id only; take the picker's label from their rows.
+      const holder = memberId && !this.filterMemberPicked() ? rows.find((row) => String(row.user_id) === memberId) : null;
+      if (holder) {
+        this.filterMemberPicked.set({ id: memberId, label: holder.username });
+      }
     } catch {
       this.assignmentsFailed.set(true);
     } finally {
@@ -1249,6 +1342,12 @@ function withPicked(
 ): SearchableSelectOption[] {
   if (!picked || results.some((option) => option.id === picked.id)) return [...results];
   return [picked, ...results];
+}
+
+/** A positive integer id from a query param, or `null`. */
+function positiveIdParam(raw: string | null): number | null {
+  const id = Number(raw);
+  return raw && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 /** Permanent assignments sort after every dated one. */

@@ -2131,6 +2131,7 @@ export const en = {
   'admin.buffs.definitions.hint': 'Archiving a buff stops new assignments; the live ones run until they end.',
   'admin.buffs.definitions.empty': 'No definitions yet.',
   'admin.buffs.definitions.showArchived': 'Show archived',
+  'admin.buffs.definitions.search': 'Search the catalog',
   'admin.buffs.definitions.archive': 'Archive',
   'admin.buffs.definitions.restore': 'Restore',
   'admin.buffs.definitions.archived': 'Archived',

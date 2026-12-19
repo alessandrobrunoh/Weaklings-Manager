@@ -2062,6 +2062,7 @@ export const fr: TranslationDict = {
   'admin.buffs.definitions.hint': 'Archiver un buff bloque les nouvelles attributions ; celles en cours continuent jusqu’à leur fin.',
   'admin.buffs.definitions.empty': 'Aucune définition pour l’instant.',
   'admin.buffs.definitions.showArchived': 'Afficher les archivés',
+  'admin.buffs.definitions.search': 'Rechercher dans le catalogue',
   'admin.buffs.definitions.archive': 'Archiver',
   'admin.buffs.definitions.restore': 'Restaurer',
   'admin.buffs.definitions.archived': 'Archivé',

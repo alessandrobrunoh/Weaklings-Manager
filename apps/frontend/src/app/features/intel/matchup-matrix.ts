@@ -32,6 +32,7 @@ import { IntelFormat } from './intel-format';
       (retry)="load()"
       [trackBy]="trackRow"
       [pageSize]="25"
+      urlKey="matchups"
       emptyIcon="swords"
       [emptyLabel]="'intel.noMatchups'"
     >
@@ -78,7 +79,7 @@ export class MatchupMatrix {
     { key: 'enemy', label: 'intel.enemy', searchable: true, accessor: (r) => this.scoutName(r.scouted_comp_id) },
     { key: 'fights', label: 'intel.fights', sortable: true, accessor: (r) => r.wins + r.losses, align: 'right' },
     { key: 'record', label: 'intel.record', accessor: (r) => r.wins - r.losses, align: 'right' },
-    { key: 'win_rate', label: 'intel.winRate', sortable: true, accessor: (r) => this.winRate(r) ?? -1, align: 'right' },
+    { key: 'win_rate', label: 'intel.winRate', sortable: true, accessor: (r) => this.winRate(r) ?? null, align: 'right' },
   ]);
 
   protected readonly coverageText = computed(() => {

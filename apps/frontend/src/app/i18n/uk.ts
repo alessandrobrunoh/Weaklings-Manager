@@ -2058,6 +2058,7 @@ export const uk: TranslationDict = {
   'admin.buffs.definitions.hint': 'Архівування бафу зупиняє нові призначення; чинні діють до свого завершення.',
   'admin.buffs.definitions.empty': 'Визначень ще немає.',
   'admin.buffs.definitions.showArchived': 'Показати архівні',
+  'admin.buffs.definitions.search': 'Пошук у каталозі',
   'admin.buffs.definitions.archive': 'Архівувати',
   'admin.buffs.definitions.restore': 'Відновити',
   'admin.buffs.definitions.archived': 'В архіві',

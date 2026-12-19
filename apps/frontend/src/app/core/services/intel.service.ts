@@ -33,6 +33,7 @@ export interface ScoutListParams {
   guild_id?: string;
   include_archived?: boolean;
   sort?: 'saved_at' | 'threat' | 'battles';
+  order?: 'asc' | 'desc';
   page?: number;
   limit?: number;
 }

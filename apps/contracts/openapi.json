@@ -32161,6 +32161,13 @@
                 "type": "array"
               },
               "recommended_counter": {
+          "order": {
+            "description": "Sort direction: `asc` or `desc` (default).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
                 "oneOf": [
                   {
                     "type": "null"

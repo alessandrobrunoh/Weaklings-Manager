@@ -75,6 +75,30 @@ export const EMPTY_FILTERS: CatalogFilters = {
   showArchived: false,
 };
 
+/** Reads the catalog filters from the page URL (`search`, `scope`, `kind`, `category`, `archived`). */
+export function filtersFromParams(params: { get(name: string): string | null }): CatalogFilters {
+  const scope = params.get('scope');
+  const kind = params.get('kind');
+  return {
+    query: params.get('search') ?? '',
+    scope: scope === 'seasonal' || scope === 'permanent' ? scope : '',
+    kind: kind === 'auto' || kind === 'manual' ? kind : '',
+    category: params.get('category') ?? '',
+    showArchived: params.get('archived') === 'true',
+  };
+}
+
+/** The catalog filters as query params to merge into the URL; `null` drops a key that is unset. */
+export function filtersToParams(filters: CatalogFilters): Record<string, string | null> {
+  return {
+    search: filters.query.trim() || null,
+    scope: filters.scope || null,
+    kind: filters.kind || null,
+    category: filters.category || null,
+    archived: filters.showArchived ? 'true' : null,
+  };
+}
+
 /** Facets in force, for the filter bar badge and its clear button. */
 export function activeFilterCount(filters: CatalogFilters): number {
   return (
