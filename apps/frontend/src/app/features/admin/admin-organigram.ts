@@ -143,11 +143,12 @@ interface RoleRemoval {
         background: color-mix(in oklab, var(--unit-tone) 20%, transparent);
         color: var(--unit-tone);
       }
+      /* Name · lead · role · remove on one line, the duty underneath at full width. */
       .org-unit-member {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(6.5rem, 9rem) auto;
         align-items: center;
-        gap: 0.5rem 0.75rem;
+        gap: 0.5rem;
         padding: 0.625rem 0;
         border-top: 1px solid var(--color-border);
       }
@@ -155,17 +156,19 @@ interface RoleRemoval {
         color: var(--color-text-secondary);
       }
       .org-unit-member__name {
-        display: inline-flex;
-        flex: 1 1 10rem;
+        display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem;
+        gap: 0.25rem 0.5rem;
         min-width: 0;
         font-weight: 600;
+        overflow-wrap: anywhere;
       }
       .org-unit-member__role {
-        flex: 0 1 10rem;
-        min-width: 8.5rem;
+        min-width: 0;
+      }
+      .org-unit-member__duty {
+        grid-column: 1 / -1;
       }
       .org-lead[aria-pressed='true'] {
         background: color-mix(in oklab, var(--color-warning) 16%, transparent);
@@ -505,6 +508,19 @@ interface RoleRemoval {
                     >
                       <app-icon name="close" size="1rem" />
                     </button>
+                    <input
+                      class="input input--sm org-unit-member__duty"
+                      type="text"
+                      maxlength="60"
+                      autocomplete="off"
+                      [value]="member.duty ?? ''"
+                      [disabled]="busy()"
+                      [placeholder]="t('admin.organigram.dutyPlaceholder')"
+                      [attr.aria-label]="
+                        t('admin.organigram.dutyOf', { name: member.display_name })
+                      "
+                      (change)="onMemberDuty(unit, member, $event)"
+                    />
                   </div>
                 }
                 <div class="org-add">
@@ -1083,6 +1099,20 @@ export class AdminOrganigram {
           } satisfies UpdateLogisticsMemberRequest,
         ),
       member.is_lead ? 'admin.organigram.leadRemoved' : 'admin.organigram.leadSet',
+    );
+  }
+
+  /** Saves what the member handles when the field is left; an empty one clears it. */
+  protected onMemberDuty(unit: LogisticsView, member: LogisticsMemberView, event: Event): void {
+    const duty = (event.target as HTMLInputElement).value.trim();
+    if (duty === (member.duty ?? '')) return;
+    void this.mutate(
+      () =>
+        this.api.patch<OrganigramView>(
+          `api/admin/organigram/logistics/${unit.id}/members/${member.user_id}`,
+          { role_id: member.role_id, duty } satisfies UpdateLogisticsMemberRequest,
+        ),
+      'admin.organigram.dutySaved',
     );
   }
 

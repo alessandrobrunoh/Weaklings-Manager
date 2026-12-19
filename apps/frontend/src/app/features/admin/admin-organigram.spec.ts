@@ -39,6 +39,7 @@ function view(overrides: Partial<OrganigramView> = {}): OrganigramView {
           active: true,
           blocked: false,
           is_lead: false,
+          duty: null,
           role_id: 'officer',
           role_name: 'Officer',
         },
@@ -200,6 +201,26 @@ describe('AdminOrganigram', () => {
       is_lead: true,
     });
     expect(toasts.success).toHaveBeenCalledWith('admin.organigram.leadSet');
+  });
+
+  it('saves what a member handles when the field is left', async () => {
+    const { fixture, el, api, toasts } = await render(view());
+    const input = el.querySelector<HTMLInputElement>(
+      'input[aria-label="admin.organigram.dutyOf {\\"name\\":\\"Keeper\\"}"]',
+    );
+    expect(input).not.toBeNull();
+    if (!input) return;
+    // Unchanged: nothing is sent.
+    input.dispatchEvent(new Event('change'));
+    expect(api.patch).not.toHaveBeenCalled();
+    input.value = '  Hideout energy ';
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(api.patch).toHaveBeenCalledWith('api/admin/organigram/logistics/11/members/2', {
+      role_id: 'officer',
+      duty: 'Hideout energy',
+    });
+    expect(toasts.success).toHaveBeenCalledWith('admin.organigram.dutySaved');
   });
 
   it('removes a stale staff role after a confirmation', async () => {

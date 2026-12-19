@@ -3971,6 +3971,8 @@ export interface LogisticsMemberView extends OrganigramMemberView {
   active: boolean;
   /** Runs the unit: the person to ask first. Leads come first in the list. */
   is_lead: boolean;
+  /** What the member handles ("Silver withdrawals"); also a topic members can ask about. */
+  duty: string | null;
   /** The gestionale role the member holds in this unit; `null` until one is set. */
   role_id: string | null;
   role_name: string | null;
@@ -4028,10 +4030,14 @@ export interface AddLogisticsMemberRequest {
   is_lead?: boolean;
 }
 
-/** `role_id` is always applied (`null` or empty clears it); `is_lead` only when sent. */
+/**
+ * `role_id` is always applied (`null` or empty clears it); `is_lead` and `duty` only when sent
+ * (an empty `duty` clears it).
+ */
 export interface UpdateLogisticsMemberRequest {
   role_id: string | null;
   is_lead?: boolean;
+  duty?: string;
 }
 
 export interface DiscordRoleView {

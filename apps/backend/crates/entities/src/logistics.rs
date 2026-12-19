@@ -47,6 +47,8 @@ pub mod member {
         pub created_at: DateTimeWithTimeZone,
         /// Runs the unit: listed first and marked as the person to ask.
         pub is_lead: bool,
+        /// What the member handles in the unit, up to 60 characters ("Silver withdrawals").
+        pub duty: Option<String>,
     }
 
     #[derive(Copy, Clone, Debug, DeriveRelation, EnumIter)]

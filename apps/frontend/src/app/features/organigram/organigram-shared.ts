@@ -78,12 +78,72 @@ export function contactsOf(unit: Pick<LogisticsView, 'members'>): LogisticsMembe
   return leads.length > 0 ? leads : unit.members;
 }
 
-/** Case- and accent-insensitive "contains". */
-export function matchesQuery(text: string, query: string): boolean {
-  const fold = (value: string) =>
-    value
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLowerCase();
-  return fold(text).includes(fold(query.trim()));
+/** Someone to ask about a topic: a member of a unit whose duty it is. */
+export interface HelpTarget {
+  readonly unitId: number;
+  readonly unitName: string;
+  readonly userId: number;
+  readonly name: string;
+}
+
+/** A question members can pick ("Silver withdrawals") and who handles it. */
+export interface HelpTopic {
+  /** The folded duty, so "Regears" and "regears " are one topic. */
+  readonly key: string;
+  readonly label: string;
+  readonly targets: readonly HelpTarget[];
+}
+
+function fold(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+/** The duties of the units' members as topics, in unit then member order. */
+export function helpTopics(units: readonly LogisticsView[]): HelpTopic[] {
+  const topics = new Map<string, { label: string; targets: HelpTarget[] }>();
+  for (const unit of units) {
+    for (const member of unit.members) {
+      const label = member.duty?.trim();
+      if (!label) continue;
+      const key = fold(label);
+      const topic = topics.get(key) ?? { label, targets: [] };
+      topic.targets.push({
+        unitId: unit.id,
+        unitName: unit.name,
+        userId: member.user_id,
+        name: member.display_name,
+      });
+      topics.set(key, topic);
+    }
+  }
+  return [...topics].map(([key, topic]) => ({ key, ...topic }));
+}
+
+/**
+ * Which halves of the line joining the units are on the highlighted path. The line runs under
+ * the leadership box, whose stem meets it at the middle of the row; unit `index` (of `count`)
+ * owns the half to its left and the half to its right, and a half is lit when it lies between
+ * the stem and one of the `targets` (unit indexes).
+ */
+export function busHalves(
+  index: number,
+  count: number,
+  targets: readonly number[],
+): { left: boolean; right: boolean } {
+  const centre = (count - 1) / 2;
+  const lit = (from: number, to: number) =>
+    targets.some((target) => {
+      const low = Math.min(centre, target);
+      const high = Math.max(centre, target);
+      return from >= low - 1e-9 && to <= high + 1e-9;
+    });
+  return {
+    left: index > 0 && lit(index - 0.5, index),
+    right: index < count - 1 && lit(index, index + 0.5),
+  };
 }

@@ -30,6 +30,8 @@ const MAX_NAME_CHARS: usize = 60;
 const MAX_DESCRIPTION_CHARS: usize = 280;
 /// Longest icon name accepted.
 const MAX_ICON_CHARS: usize = 40;
+/// Longest member duty accepted.
+const MAX_DUTY_CHARS: usize = 60;
 /// Most members added to a unit in one request.
 const MAX_MEMBERS_PER_ADD: usize = 25;
 
@@ -147,6 +149,7 @@ impl OrganigramService {
                             active: user.active,
                             blocked: user.blocked_at.is_some(),
                             is_lead: a.is_lead,
+                            duty: a.duty.clone(),
                             role_id: a.role_id.clone(),
                             role_name: a
                                 .role_id
@@ -444,7 +447,8 @@ impl OrganigramService {
     ///
     /// # Errors
     ///
-    /// `NotFound` for an unknown unit or assignment; `Validation` for an unknown role.
+    /// `NotFound` for an unknown unit or assignment; `Validation` for an unknown role or a duty
+    /// over 60 characters.
     pub async fn update_member(
         db: &DatabaseConnection,
         editor_user_id: i64,
@@ -462,10 +466,15 @@ impl OrganigramService {
         let role_id = parse_role_id(db, req.role_id.as_deref()).await?;
 
         let is_lead = req.is_lead.unwrap_or(existing.is_lead);
+        let duty = match req.duty.as_deref() {
+            Some(raw) => normalize_duty(raw)?,
+            None => existing.duty.clone(),
+        };
 
         let mut active: member::ActiveModel = existing.into();
         active.role_id = Set(role_id.clone());
         active.is_lead = Set(is_lead);
+        active.duty = Set(duty.clone());
         active.update(db).await?;
 
         audit(
@@ -473,7 +482,12 @@ impl OrganigramService {
             "LOGISTICS_MEMBER_UPDATE",
             Some(unit.id),
             editor_user_id,
-            serde_json::json!({ "user_id": user_id, "role_id": role_id, "is_lead": is_lead }),
+            serde_json::json!({
+                "user_id": user_id,
+                "role_id": role_id,
+                "is_lead": is_lead,
+                "duty": duty,
+            }),
         )
         .await;
         Self::view(db).await
@@ -675,6 +689,20 @@ fn normalize_description(raw: Option<&str>) -> Result<Option<String>, AppError> 
         )));
     }
     Ok(Some(text.to_string()))
+}
+
+/// Trims a member's duty; an empty one clears it.
+fn normalize_duty(raw: &str) -> Result<Option<String>, AppError> {
+    let text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.chars().count() > MAX_DUTY_CHARS {
+        return Err(AppError::Validation(format!(
+            "a duty must be at most {MAX_DUTY_CHARS} characters"
+        )));
+    }
+    Ok(Some(text))
 }
 
 /// An empty role id means "no role"; any other must be an existing gestionale role.
@@ -1007,6 +1035,7 @@ mod tests {
             &UpdateLogisticsMemberRequest {
                 role_id: Some("nope".into()),
                 is_lead: None,
+                duty: None,
             },
         )
         .await;
@@ -1026,6 +1055,66 @@ mod tests {
         assert!(view.logistics[0].members.is_empty());
         let missing = OrganigramService::remove_member(&db, 1, unit, officer).await;
         assert!(matches!(missing, Err(AppError::NotFound(_))));
+    }
+
+    #[tokio::test]
+    async fn a_member_duty_is_tidied_kept_when_not_sent_and_capped() {
+        let db = seed_db().await;
+        let banker = insert_user(&db, "banker", "Member", true).await;
+        let view = OrganigramService::create_logistics(
+            &db,
+            1,
+            &CreateLogisticsRequest {
+                name: "Treasury".into(),
+                description: None,
+                icon: None,
+            },
+        )
+        .await
+        .expect("create");
+        let unit = view.logistics[0].id;
+        OrganigramService::add_member(
+            &db,
+            1,
+            unit,
+            &AddLogisticsMemberRequest {
+                user_ids: vec![banker],
+                role_id: None,
+                is_lead: false,
+            },
+        )
+        .await
+        .expect("add");
+        let update = |duty: Option<String>| UpdateLogisticsMemberRequest {
+            role_id: None,
+            is_lead: None,
+            duty,
+        };
+        let duty_of = |view: &OrganigramView| view.logistics[0].members[0].duty.clone();
+
+        let set = OrganigramService::update_member(
+            &db,
+            1,
+            unit,
+            banker,
+            &update(Some("  Silver   withdrawals ".into())),
+        )
+        .await
+        .expect("set");
+        assert_eq!(duty_of(&set).as_deref(), Some("Silver withdrawals"));
+        let kept = OrganigramService::update_member(&db, 1, unit, banker, &update(None))
+            .await
+            .expect("keep");
+        assert_eq!(duty_of(&kept).as_deref(), Some("Silver withdrawals"));
+        let long =
+            OrganigramService::update_member(&db, 1, unit, banker, &update(Some("x".repeat(61))))
+                .await;
+        assert!(matches!(long, Err(AppError::Validation(_))));
+        let cleared =
+            OrganigramService::update_member(&db, 1, unit, banker, &update(Some(" ".into())))
+                .await
+                .expect("clear");
+        assert_eq!(duty_of(&cleared), None);
     }
 
     #[tokio::test]
@@ -1081,6 +1170,7 @@ mod tests {
             &UpdateLogisticsMemberRequest {
                 role_id: None,
                 is_lead: Some(true),
+                duty: None,
             },
         )
         .await

@@ -63,6 +63,9 @@ pub struct LogisticsMemberView {
     pub blocked: bool,
     /// Runs the unit: the person to ask first.
     pub is_lead: bool,
+    /// What the member handles in the unit ("Silver withdrawals"); members pick a topic from
+    /// these to find whom to ask.
+    pub duty: Option<String>,
     /// The gestionale role the member holds in this unit; `null` until one is set.
     pub role_id: Option<String>,
     pub role_name: Option<String>,
@@ -122,10 +125,14 @@ pub struct AddLogisticsMemberRequest {
 }
 
 /// Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always
-/// applied: `null` or an empty string clears it. `is_lead` changes only when sent.
+/// applied: `null` or an empty string clears it. `is_lead` and `duty` change only when sent; an
+/// empty `duty` clears it.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateLogisticsMemberRequest {
     pub role_id: Option<String>,
     #[serde(default)]
     pub is_lead: Option<bool>,
+    /// What the member handles, up to 60 characters.
+    #[serde(default)]
+    pub duty: Option<String>,
 }

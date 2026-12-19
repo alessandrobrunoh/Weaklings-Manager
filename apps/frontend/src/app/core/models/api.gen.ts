@@ -18567,6 +18567,11 @@ export interface components {
             /** @description Blocked from the panel; left out of the members' view. */
             blocked: boolean;
             display_name: string;
+            /**
+             * @description What the member handles in the unit ("Silver withdrawals"); members pick a topic from
+             *     these to find whom to ask.
+             */
+            duty?: string | null;
             /** @description Runs the unit: the person to ask first. */
             is_lead: boolean;
             /** @description The gestionale role the member holds in this unit; `null` until one is set. */
@@ -23902,9 +23907,12 @@ export interface components {
         };
         /**
          * @description Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always
-         *     applied: `null` or an empty string clears it. `is_lead` changes only when sent.
+         *     applied: `null` or an empty string clears it. `is_lead` and `duty` change only when sent; an
+         *     empty `duty` clears it.
          */
         UpdateLogisticsMemberRequest: {
+            /** @description What the member handles, up to 60 characters. */
+            duty?: string | null;
             is_lead?: boolean | null;
             role_id?: string | null;
         };

@@ -24002,6 +24002,13 @@
           "display_name": {
             "type": "string"
           },
+          "duty": {
+            "description": "What the member handles in the unit (\"Silver withdrawals\"); members pick a topic from\nthese to find whom to ask.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "is_lead": {
             "description": "Runs the unit: the person to ask first.",
             "type": "boolean"
@@ -35182,8 +35189,15 @@
         "type": "object"
       },
       "UpdateLogisticsMemberRequest": {
-        "description": "Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always\napplied: `null` or an empty string clears it. `is_lead` changes only when sent.",
+        "description": "Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always\napplied: `null` or an empty string clears it. `is_lead` and `duty` change only when sent; an\nempty `duty` clears it.",
         "properties": {
+          "duty": {
+            "description": "What the member handles, up to 60 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "is_lead": {
             "type": [
               "boolean",

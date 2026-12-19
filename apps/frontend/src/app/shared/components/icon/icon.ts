@@ -73,6 +73,7 @@ export type IconName =
   | 'handshake'
   | 'history'
   | 'award'
+  | 'crown'
   | 'circle'
   | 'circle-check'
   | 'languages'
@@ -496,6 +497,10 @@ export type IconName =
         @case ('award') {
           <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
           <circle cx="12" cy="8" r="6" />
+        }
+        @case ('crown') {
+          <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
+          <path d="M5 21h14" />
         }
         @case ('circle') {
           <circle cx="12" cy="12" r="10" />

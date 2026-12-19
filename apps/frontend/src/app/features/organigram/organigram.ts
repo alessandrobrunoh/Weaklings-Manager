@@ -4,7 +4,6 @@ import { firstValueFrom } from 'rxjs';
 import type {
   LogisticsMemberView,
   LogisticsView,
-  OrganigramRoleView,
   OrganigramView,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
@@ -15,29 +14,34 @@ import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
-import { contactsOf, logisticsIcon, matchesQuery, unitTone } from './organigram-shared';
+import { busHalves, contactsOf, helpTopics, logisticsIcon, unitTone } from './organigram-shared';
 
-/** A staff tier as shown: the role and the members left after the search filter. */
-interface TierView {
-  readonly role: OrganigramRoleView;
-  readonly members: OrganigramRoleView['members'];
-  /** 0 for the top of the chain. */
-  readonly rank: number;
+/** Someone in the leadership box. */
+interface Leader {
+  readonly userId: number;
+  readonly name: string;
+  readonly role: string;
+  /** Holds the top staff role: gold ring and crown. */
+  readonly top: boolean;
 }
 
-/** A unit as shown: its contacts (leads, else everyone) and the rest of its members. */
-interface UnitCard {
+/** A unit column under the leadership box. */
+interface Branch {
   readonly unit: LogisticsView;
   readonly tone: string;
-  readonly contacts: LogisticsMemberView[];
-  readonly others: LogisticsMemberView[];
-  readonly hasLeads: boolean;
+  /** Shown in the card: the leads, or everyone when the unit has none. */
+  readonly contacts: readonly LogisticsMemberView[];
+  /** Listed under the card. */
+  readonly others: readonly LogisticsMemberView[];
+  readonly onPath: boolean;
+  readonly goldLeft: boolean;
+  readonly goldRight: boolean;
 }
 
 /**
- * The guild organigram for every member: the chain of command (staff roles, top first) and the
- * logistics units with whom to ask, so anyone knows where to turn. Read-only; the officers edit it
- * on `/admin/organigram`.
+ * The guild structure for every member: the leadership on top, one column per logistics unit
+ * under it, and "I need help with" topics (the members' duties) that light the path to whom to
+ * ask. Read-only; the officers edit it on `/admin/organigram`.
  */
 @Component({
   selector: 'app-organigram',
@@ -45,243 +49,177 @@ interface UnitCard {
   imports: [Avatar, EmptyState, ErrorState, Icon, Loading],
   styles: `
     :host {
+      --path: var(--color-warning);
+      --line: var(--color-border-strong);
       display: block;
     }
     p,
     h1,
     h2,
-    h3 {
+    h3,
+    ul {
       margin: 0;
+    }
+    ul {
+      padding: 0;
+      list-style: none;
     }
     .page {
       display: flex;
       flex-direction: column;
-      gap: 2.5rem;
+      gap: 1.5rem;
       width: 100%;
       max-width: 90rem;
       margin-inline: auto;
       padding-block: 0.5rem 3rem;
     }
 
-    /* ---- Hero ---- */
-    .hero {
-      position: relative;
+    /* ---- Header ---- */
+    .head {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 1.5rem 2rem;
-      padding: clamp(1.5rem, 3vw, 2.5rem);
-      overflow: hidden;
-      border-radius: var(--radius-panels);
-      background:
-        radial-gradient(
-          120% 140% at 100% 0%,
-          color-mix(in oklab, var(--color-warning) 14%, transparent) 0%,
-          transparent 55%
-        ),
-        var(--color-surface);
-    }
-    .emblem {
-      display: grid;
-      flex: 0 0 auto;
-      place-items: center;
-      width: 5.5rem;
-      height: 5.5rem;
-      border: 0.25rem solid var(--color-warning);
-      border-radius: var(--radius-dialogs);
-      background: color-mix(in oklab, var(--color-warning) 12%, var(--color-surface-2));
-      color: var(--color-warning);
-      transform: rotate(-4deg);
-    }
-    .hero__text {
-      display: flex;
-      flex: 1 1 18rem;
       flex-direction: column;
-      gap: 0.5rem;
-      min-width: 0;
+      align-items: flex-start;
+      gap: 0.75rem;
     }
-    .hero__title {
+    .tally {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.25rem 0.625rem;
+      border-radius: var(--radius-pills);
+      background: var(--color-surface-2);
+      color: var(--color-text-secondary);
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .title {
       color: var(--color-text);
       font-size: clamp(2rem, 5vw, 2.75rem);
       font-weight: 800;
       line-height: 1.1;
     }
-    .hero__subtitle {
-      max-width: 40rem;
+    .subtitle {
       color: var(--color-text-secondary);
-      font-size: 1.0625rem;
-      font-weight: 500;
+      font-size: 1rem;
     }
-    .stats {
+
+    /* ---- I need help with ---- */
+    .help {
       display: flex;
       flex-wrap: wrap;
-      gap: 1rem 2rem;
-      margin: 0;
+      align-items: center;
+      gap: 0.75rem 1rem;
     }
-    .stat {
-      display: flex;
-      flex-direction: column-reverse;
-      gap: 0.125rem;
-    }
-    .stat dd {
-      margin: 0;
-      color: var(--color-text);
-      font-size: 1.75rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      line-height: 1.1;
-    }
-    .stat dt {
+    .help__label {
       color: var(--color-text-secondary);
-      font-size: 0.8125rem;
-      font-weight: 600;
+      font-size: 0.875rem;
     }
-
-    /* ---- Search ---- */
-    .search {
-      position: relative;
-      max-width: 32rem;
-    }
-    .search app-icon {
-      position: absolute;
-      top: 50%;
-      left: 1rem;
-      color: var(--color-text-tertiary);
-      transform: translateY(-50%);
-      pointer-events: none;
-    }
-    .search .input {
-      width: 100%;
-      padding-left: 2.75rem;
-    }
-
-    /* ---- Sections ---- */
-    .section {
+    .help__chips {
       display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-      min-width: 0;
+      flex: 1 1 24rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
     }
-    .section__head {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-    }
-    .section__title {
-      display: flex;
-      align-items: center;
-      gap: 0.625rem;
-      color: var(--color-text);
-      font-size: 1.5rem;
-      font-weight: 800;
-    }
-    .section__hint {
-      color: var(--color-text-secondary);
-      font-size: 0.9375rem;
-    }
-
-    /* ---- Chain of command ---- */
-    .chain {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .tier {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 1rem;
-      padding: 1.5rem;
-      border-radius: var(--radius-panels);
-      background: var(--color-surface);
-      text-align: center;
-    }
-    .tier + .tier {
-      margin-top: 2rem;
-    }
-    /* The link between two tiers: the chain reads top-down. */
-    .tier + .tier::before {
-      content: '';
-      position: absolute;
-      top: -2rem;
-      left: 50%;
-      width: 0.25rem;
-      height: 2rem;
-      border-radius: var(--radius-full);
-      background: color-mix(in oklab, var(--tier-tone) 45%, var(--color-surface-3));
-      transform: translateX(-50%);
-    }
-    .tier--top {
-      background:
-        linear-gradient(
-          180deg,
-          color-mix(in oklab, var(--color-warning) 12%, transparent),
-          transparent 70%
-        ),
-        var(--color-surface);
-      box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-warning) 55%, transparent);
-    }
-    .tier__head {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.625rem;
-    }
-    .tier__badge {
-      display: grid;
-      place-items: center;
-      width: 2.25rem;
-      height: 2.25rem;
-      border-radius: var(--radius-lg);
-      background: color-mix(in oklab, var(--tier-tone) 18%, transparent);
-      color: var(--tier-tone);
-    }
-    .tier__name {
-      color: var(--color-text);
-      font-size: 1.25rem;
-      font-weight: 800;
-    }
-    .tier__count {
-      padding: 0.125rem 0.625rem;
+    .topic {
+      padding: 0.375rem 0.75rem;
+      border: 1px solid var(--color-border);
       border-radius: var(--radius-pills);
       background: var(--color-surface-2);
-      color: var(--color-text-secondary);
+      color: var(--color-text);
+      font: inherit;
       font-size: 0.8125rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      cursor: pointer;
     }
-    .people {
+    .topic:hover {
+      border-color: var(--line);
+    }
+    .topic:focus-visible {
+      outline: 2px solid var(--path);
+      outline-offset: 2px;
+    }
+    .topic[aria-pressed='true'] {
+      border-color: var(--path);
+      background: color-mix(in oklab, var(--path) 18%, transparent);
+    }
+    .help__answer {
+      flex: 0 1 auto;
+      margin-left: auto;
+      color: var(--color-text-secondary);
+      font-size: 0.875rem;
+      text-align: right;
+    }
+    .help__answer strong {
+      color: var(--path);
+      font-weight: 700;
+    }
+
+    /* ---- Board ---- */
+    .board {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: clamp(1rem, 3vw, 2rem);
+      overflow-x: auto;
+      border-radius: var(--radius-panels);
+      background: var(--color-surface);
+    }
+
+    /* Leadership box */
+    .council {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-width: 100%;
+      padding: 1rem 1.25rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-cards);
+      background: var(--color-surface-2);
+    }
+    .label {
+      color: var(--color-text-secondary);
+      font-size: 0.6875rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .council__people {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 1rem 1.25rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
+      gap: 0.75rem 1.5rem;
     }
-    .person {
+    .leader {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      min-width: 0;
+      padding: 0.25rem;
+    }
+    .leader--top {
+      padding: 0.25rem 0.875rem 0.25rem 0.25rem;
+      border: 1px solid color-mix(in oklab, var(--path) 55%, transparent);
+      border-radius: var(--radius-pills);
+      background: color-mix(in oklab, var(--path) 10%, transparent);
+    }
+    .ring {
+      display: inline-flex;
+      flex: 0 0 auto;
+      border-radius: var(--radius-full);
+    }
+    .leader--top .ring {
+      box-shadow: 0 0 0 2px var(--path);
+    }
+    .who {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 0.5rem;
-      width: 7.5rem;
       min-width: 0;
+      line-height: 1.25;
     }
-    .person__ring {
-      padding: 0.1875rem;
-      border-radius: var(--radius-full);
-      background: var(--tier-tone);
-    }
-    .person__ring app-avatar {
-      display: block;
-      border: 0.1875rem solid var(--color-surface);
-      border-radius: var(--radius-full);
-    }
-    .person__name {
-      max-width: 100%;
+    .who__name {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
       overflow: hidden;
       color: var(--color-text);
       font-size: 0.9375rem;
@@ -289,181 +227,226 @@ interface UnitCard {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .tier__empty {
+    .who__name app-icon {
+      color: var(--path);
+    }
+    .who__sub {
+      overflow: hidden;
       color: var(--color-text-secondary);
-      font-size: 0.875rem;
+      font-size: 0.75rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .leader--top .who__sub {
+      color: var(--path);
+      font-weight: 600;
     }
 
-    /* ---- Logistics ---- */
-    .units {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-      gap: 1rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
+    /* The stem from the leadership box down to the line joining the units. */
+    .trunk {
+      width: 2px;
+      height: 1.75rem;
+      background: var(--line);
     }
+    .board--path .trunk {
+      background: var(--path);
+    }
+
+    /* Unit columns: each owns half of the joining line on each side. */
+    .branches {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+    .branch {
+      position: relative;
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      min-width: 13rem;
+      max-width: 20rem;
+      padding-inline: 0.5rem;
+    }
+    .branches--rooted .branch::before,
+    .branches--rooted .branch::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      width: 50%;
+      border-top: 2px solid var(--line);
+    }
+    .branches--rooted .branch::before {
+      left: 0;
+    }
+    .branches--rooted .branch::after {
+      right: 0;
+    }
+    .branches--rooted .branch:first-child::before,
+    .branches--rooted .branch:last-child::after {
+      display: none;
+    }
+    .branches--rooted .branch--gold-left::before,
+    .branches--rooted .branch--gold-right::after {
+      border-top-color: var(--path);
+    }
+    .branch__drop {
+      display: none;
+      align-self: center;
+      width: 2px;
+      height: 1.5rem;
+      background: var(--line);
+    }
+    .branches--rooted .branch__drop {
+      display: block;
+    }
+    .branch--path .branch__drop {
+      background: var(--path);
+    }
+
+    /* Unit card */
     .unit {
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
-      min-width: 0;
-      padding: 1.5rem;
-      border-radius: var(--radius-panels);
-      background:
-        linear-gradient(
-          160deg,
-          color-mix(in oklab, var(--unit-tone) 12%, transparent) 0%,
-          transparent 45%
-        ),
-        var(--color-surface);
+      gap: 0.5rem;
+      padding: 0.875rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-cards);
+      background: var(--color-surface-2);
+    }
+    .branch--path .unit {
+      border-color: var(--path);
+      box-shadow: 0 0 0 1px var(--path);
     }
     .unit__head {
       display: flex;
-      align-items: flex-start;
-      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
     }
-    .unit__icon {
-      display: grid;
-      flex: 0 0 auto;
-      place-items: center;
-      width: 3.25rem;
-      height: 3.25rem;
-      border-radius: var(--radius-xl);
-      background: color-mix(in oklab, var(--unit-tone) 20%, transparent);
+    .unit__name {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-width: 0;
       color: var(--unit-tone);
-    }
-    .unit__title {
-      color: var(--color-text);
-      font-size: 1.1875rem;
-      font-weight: 800;
-      line-height: 1.25;
-    }
-    .unit__desc {
-      margin-top: 0.25rem;
-      color: var(--color-text-secondary);
-      font-size: 0.875rem;
-      line-height: 1.35;
-    }
-    .label {
-      color: var(--color-text-tertiary);
       font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      font-weight: 800;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
     }
-    .contacts,
-    .crew {
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .contact {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      min-width: 0;
-      padding: 0.625rem 0.75rem;
-      border-radius: var(--radius-lg);
-      background: var(--color-surface-2);
-    }
-    .contact__text {
-      display: flex;
-      flex: 1 1 auto;
-      flex-direction: column;
-      min-width: 0;
-    }
-    .contact__name {
-      overflow: hidden;
-      color: var(--color-text);
-      font-size: 0.9375rem;
-      font-weight: 700;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .contact__role {
-      color: var(--color-text-secondary);
-      font-size: 0.8125rem;
-    }
-    .lead-tag {
-      display: inline-flex;
+    .unit__count {
       flex: 0 0 auto;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.125rem 0.5rem;
-      border-radius: var(--radius-pills);
-      background: color-mix(in oklab, var(--color-warning) 16%, transparent);
-      color: var(--color-text);
-      font-size: 0.75rem;
-      font-weight: 700;
-    }
-    .lead-tag app-icon {
-      color: var(--color-warning);
-    }
-    .crew {
-      flex-direction: row;
-      flex-wrap: wrap;
-    }
-    .crew__member {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      max-width: 100%;
-      padding: 0.25rem 0.75rem 0.25rem 0.25rem;
-      border-radius: var(--radius-pills);
-      background: var(--color-surface-2);
-      font-size: 0.8125rem;
-      font-weight: 600;
-    }
-    .crew__member span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .crew__role {
       color: var(--color-text-secondary);
-      font-weight: 500;
+      font-size: 0.75rem;
+    }
+    .unit__desc {
+      color: var(--color-text-secondary);
+      font-size: 0.8125rem;
+      line-height: 1.35;
     }
     .unit__empty {
       color: var(--color-text-secondary);
-      font-size: 0.875rem;
+      font-size: 0.8125rem;
+    }
+    .people {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .person {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      min-width: 0;
+      padding: 0.375rem;
+      border-radius: var(--radius-item);
+    }
+    .person--target {
+      background: color-mix(in oklab, var(--path) 16%, transparent);
+    }
+    .person--target .ring {
+      box-shadow: 0 0 0 2px var(--path);
+    }
+    .person--target .who__name {
+      color: var(--path);
     }
 
-    @media (max-width: 40rem) {
-      .emblem {
-        width: 4.25rem;
-        height: 4.25rem;
+    /* The team under the card, hanging from a rail. */
+    .crew {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin: 0.5rem 0 0 1.25rem;
+      padding-left: 0.75rem;
+    }
+    .crew::before {
+      content: '';
+      position: absolute;
+      top: -0.5rem;
+      bottom: 1.25rem;
+      left: 0;
+      width: 2px;
+      background: var(--line);
+    }
+    .crew .person {
+      position: relative;
+    }
+    .crew .person::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: -0.75rem;
+      width: 0.75rem;
+      border-top: 2px solid var(--line);
+    }
+    .crew .person--target::before {
+      border-top-color: var(--path);
+    }
+
+    /* Narrow screens: the units stack under the leadership box. */
+    @media (max-width: 48rem) {
+      .branches {
+        flex-direction: column;
+        gap: 1rem;
       }
-      .person {
-        width: 6rem;
+      .branch {
+        min-width: 0;
+        max-width: none;
+        padding-inline: 0;
+      }
+      .branches--rooted .branch::before,
+      .branches--rooted .branch::after,
+      .branches--rooted .branch__drop {
+        display: none;
+      }
+      .trunk {
+        height: 1rem;
+      }
+      .help__answer {
+        margin-left: 0;
+        text-align: left;
+      }
+    }
+    @media (forced-colors: active) {
+      .person--target,
+      .topic[aria-pressed='true'],
+      .branch--path .unit {
+        outline: 2px solid Highlight;
       }
     }
   `,
   template: `
     <div class="page">
-      <header class="hero">
-        <div class="emblem" aria-hidden="true">
-          <app-icon name="landmark" size="2.5rem" />
-        </div>
-        <div class="hero__text">
-          <h1 class="hero__title">{{ t('organigram.title') }}</h1>
-          <p class="hero__subtitle">{{ t('organigram.subtitle') }}</p>
-        </div>
-        @if (view(); as v) {
-          <dl class="stats">
-            <div class="stat">
-              <dt>{{ t('organigram.stats.staff') }}</dt>
-              <dd>{{ staffCount() }}</dd>
-            </div>
-            <div class="stat">
-              <dt>{{ t('organigram.stats.logistics') }}</dt>
-              <dd>{{ v.logistics.length }}</dd>
-            </div>
-          </dl>
+      <header class="head">
+        @if (view()) {
+          <p class="tally">
+            <app-icon name="users" size="0.875rem" />
+            {{ summary() }}
+          </p>
         }
+        <h1 class="title">{{ t('organigram.title') }}</h1>
+        <p class="subtitle">{{ t('organigram.subtitle') }}</p>
       </header>
 
       @if (state() === 'loading') {
@@ -474,177 +457,149 @@ interface UnitCard {
           [retryLabel]="t('common.retry')"
           (retry)="load()"
         />
+      } @else if (leaders().length === 0 && branches().length === 0) {
+        <app-empty-state icon="users" [message]="t('organigram.empty')" />
       } @else {
-        <div class="search" role="search">
-          <app-icon name="search" size="1.125rem" />
-          <label class="sr-only" for="organigram-search">{{ t('organigram.search') }}</label>
-          <input
-            id="organigram-search"
-            class="input"
-            type="search"
-            autocomplete="off"
-            [placeholder]="t('organigram.search')"
-            [value]="query()"
-            (input)="onQuery($event)"
-          />
-        </div>
-
-        @if (query().trim() && tiers().length === 0 && units().length === 0) {
-          <app-empty-state
-            icon="search"
-            [message]="t('organigram.noMatches')"
-            [hint]="t('organigram.noMatchesHint')"
-          />
+        @if (topics().length > 0) {
+          <div class="help">
+            <span id="organigram-help" class="help__label">{{ t('organigram.needHelp') }}</span>
+            <div class="help__chips" role="group" aria-labelledby="organigram-help">
+              @for (topic of topics(); track topic.key) {
+                <button
+                  type="button"
+                  class="topic"
+                  [attr.aria-pressed]="selected() === topic.key"
+                  (click)="pick(topic.key)"
+                >
+                  {{ topic.label }}
+                </button>
+              }
+            </div>
+            <p class="help__answer" aria-live="polite" data-testid="help-answer">
+              @if (answer(); as text) {
+                <strong>{{ text }}</strong> · {{ t('organigram.pathHint') }}
+              } @else {
+                {{ t('organigram.pickTopic') }}
+              }
+            </p>
+          </div>
         }
 
-        @if (!query().trim() || tiers().length > 0) {
-          <section class="section" aria-labelledby="organigram-command">
-            <div class="section__head">
-              <h2 id="organigram-command" class="section__title">
-                <app-icon name="award" size="1.375rem" />
-                {{ t('organigram.command') }}
-              </h2>
-              <p class="section__hint">{{ t('organigram.commandHint') }}</p>
-            </div>
-            @if (tiers().length === 0) {
-              <app-empty-state icon="users" [message]="t('organigram.commandEmpty')" />
-            } @else {
-              <ol class="chain">
-                @for (tier of tiers(); track tier.role.role_id) {
-                  <li
-                    class="tier"
-                    [class.tier--top]="tier.rank === 0"
-                    [style.--tier-tone]="tierTone(tier.rank)"
-                    [attr.data-role]="tier.role.role_id"
-                  >
-                    <div class="tier__head">
-                      <span class="tier__badge" aria-hidden="true">
-                        <app-icon [name]="tier.rank === 0 ? 'award' : 'shield'" size="1.125rem" />
-                      </span>
-                      <h3 class="tier__name">{{ tier.role.role_name }}</h3>
-                      <span class="tier__count">
-                        <span class="sr-only">{{ t('organigram.memberCount') }}:</span>
-                        {{ tier.members.length }}
-                      </span>
-                    </div>
-                    @if (tier.members.length === 0) {
-                      <p class="tier__empty">{{ t('organigram.roleVacant') }}</p>
-                    } @else {
-                      <ul class="people">
-                        @for (member of tier.members; track member.user_id) {
-                          <li class="person">
-                            <span class="person__ring">
-                              <app-avatar
-                                [userId]="member.user_id"
-                                [username]="member.display_name"
-                                [size]="tier.rank === 0 ? 'xl' : 'lg'"
-                              />
-                            </span>
-                            <span class="person__name" [title]="member.display_name">
-                              {{ member.display_name }}
-                            </span>
-                          </li>
+        <section
+          class="board"
+          [class.board--path]="selected()"
+          [attr.aria-label]="t('organigram.title')"
+        >
+          @if (leaders().length > 0) {
+            <div class="council">
+              <h2 id="organigram-leadership" class="label">{{ t('organigram.leadership') }}</h2>
+              <ul class="council__people" aria-labelledby="organigram-leadership">
+                @for (leader of leaders(); track leader.userId) {
+                  <li class="leader" [class.leader--top]="leader.top">
+                    <span class="ring">
+                      <app-avatar [userId]="leader.userId" [username]="leader.name" size="md" />
+                    </span>
+                    <span class="who">
+                      <span class="who__name">
+                        {{ leader.name }}
+                        @if (leader.top) {
+                          <app-icon name="crown" size="0.875rem" />
                         }
-                      </ul>
-                    }
+                      </span>
+                      <span class="who__sub">{{ leader.role }}</span>
+                    </span>
                   </li>
                 }
-              </ol>
-            }
-          </section>
-        }
-
-        @if (!query().trim() || units().length > 0) {
-          <section class="section" aria-labelledby="organigram-logistics">
-            <div class="section__head">
-              <h2 id="organigram-logistics" class="section__title">
-                <app-icon name="blocks" size="1.375rem" />
-                {{ t('organigram.logistics') }}
-              </h2>
-              <p class="section__hint">{{ t('organigram.logisticsHint') }}</p>
+              </ul>
             </div>
-            @if (units().length === 0) {
-              <app-empty-state icon="building" [message]="t('organigram.logisticsEmpty')" />
-            } @else {
-              <ul class="units">
-                @for (card of units(); track card.unit.id) {
-                  <li class="unit" [style.--unit-tone]="card.tone" [attr.data-unit]="card.unit.id">
-                    <div class="unit__head">
-                      <span class="unit__icon" aria-hidden="true">
-                        <app-icon [name]="icon(card.unit)" size="1.5rem" />
-                      </span>
-                      <div>
-                        <h3 class="unit__title">{{ card.unit.name }}</h3>
-                        @if (card.unit.description) {
-                          <p class="unit__desc">{{ card.unit.description }}</p>
-                        }
-                      </div>
-                    </div>
+            @if (branches().length > 0) {
+              <div class="trunk" aria-hidden="true"></div>
+            }
+          }
 
-                    @if (card.contacts.length === 0) {
+          @if (branches().length > 0) {
+            <ul
+              class="branches"
+              [class.branches--rooted]="leaders().length > 0"
+              [attr.aria-label]="t('organigram.logistics')"
+            >
+              @for (branch of branches(); track branch.unit.id) {
+                <li
+                  class="branch"
+                  [class.branch--path]="branch.onPath"
+                  [class.branch--gold-left]="branch.goldLeft"
+                  [class.branch--gold-right]="branch.goldRight"
+                  [style.--unit-tone]="branch.tone"
+                  [attr.data-unit]="branch.unit.id"
+                >
+                  <span class="branch__drop" aria-hidden="true"></span>
+                  <article
+                    class="unit"
+                    [attr.aria-labelledby]="'organigram-unit-' + branch.unit.id"
+                  >
+                    <div class="unit__head">
+                      <h3 class="unit__name" [id]="'organigram-unit-' + branch.unit.id">
+                        <app-icon [name]="icon(branch.unit)" size="1rem" />
+                        {{ branch.unit.name }}
+                      </h3>
+                      <span class="unit__count">{{ peopleLabel(branch.unit.members.length) }}</span>
+                    </div>
+                    @if (branch.unit.description) {
+                      <p class="unit__desc">{{ branch.unit.description }}</p>
+                    }
+                    @if (branch.contacts.length === 0) {
                       <p class="unit__empty">{{ t('organigram.unitEmpty') }}</p>
                     } @else {
-                      <div class="contacts-block">
-                        <p class="label" [id]="'unit-ask-' + card.unit.id">
-                          {{ t(card.hasLeads ? 'organigram.askFirst' : 'organigram.members') }}
-                        </p>
-                        <ul
-                          class="contacts mt-2"
-                          [attr.aria-labelledby]="'unit-ask-' + card.unit.id"
-                        >
-                          @for (member of card.contacts; track member.user_id) {
-                            <li class="contact">
+                      <ul class="people contacts">
+                        @for (member of branch.contacts; track member.user_id) {
+                          <li class="person" [class.person--target]="isTarget(branch.unit, member)">
+                            <span class="ring">
                               <app-avatar
                                 [userId]="member.user_id"
                                 [username]="member.display_name"
                                 size="md"
                               />
-                              <span class="contact__text">
-                                <span class="contact__name">{{ member.display_name }}</span>
-                                @if (member.role_name) {
-                                  <span class="contact__role">{{ member.role_name }}</span>
-                                }
-                              </span>
-                              @if (member.is_lead) {
-                                <span class="lead-tag">
-                                  <app-icon name="award" size="0.875rem" />
-                                  {{ t('organigram.lead') }}
-                                </span>
+                            </span>
+                            <span class="who">
+                              <span class="who__name">{{ member.display_name }}</span>
+                              @if (contactLine(member); as line) {
+                                <span class="who__sub">{{ line }}</span>
                               }
-                            </li>
-                          }
-                        </ul>
-                      </div>
+                            </span>
+                          </li>
+                        }
+                      </ul>
                     }
-
-                    @if (card.others.length > 0) {
-                      <div>
-                        <p class="label" [id]="'unit-crew-' + card.unit.id">
-                          {{ t('organigram.crew') }}
-                        </p>
-                        <ul class="crew mt-2" [attr.aria-labelledby]="'unit-crew-' + card.unit.id">
-                          @for (member of card.others; track member.user_id) {
-                            <li class="crew__member">
-                              <app-avatar
-                                [userId]="member.user_id"
-                                [username]="member.display_name"
-                                size="sm"
-                              />
-                              <span>{{ member.display_name }}</span>
-                              @if (member.role_name) {
-                                <span class="crew__role">· {{ member.role_name }}</span>
-                              }
-                            </li>
-                          }
-                        </ul>
-                      </div>
-                    }
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-        }
+                  </article>
+                  @if (branch.others.length > 0) {
+                    <ul
+                      class="crew"
+                      [attr.aria-label]="t('organigram.crewOf', { unit: branch.unit.name })"
+                    >
+                      @for (member of branch.others; track member.user_id) {
+                        <li class="person" [class.person--target]="isTarget(branch.unit, member)">
+                          <span class="ring">
+                            <app-avatar
+                              [userId]="member.user_id"
+                              [username]="member.display_name"
+                              size="sm"
+                            />
+                          </span>
+                          <span class="who">
+                            <span class="who__name">{{ member.display_name }}</span>
+                            @if (member.duty || member.role_name; as line) {
+                              <span class="who__sub">{{ line }}</span>
+                            }
+                          </span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
       }
     </div>
   `,
@@ -655,66 +610,88 @@ export class Organigram {
 
   protected readonly view = signal<OrganigramView | null>(null);
   protected readonly state = signal<'loading' | 'error' | 'ready'>('loading');
-  protected readonly query = signal('');
+  /** The picked help topic's key. */
+  protected readonly selected = signal<string | null>(null);
 
-  /** Distinct people holding a staff role. */
-  protected readonly staffCount = computed(() => {
-    const ids = new Set<number>();
-    for (const role of this.view()?.roles ?? []) {
-      for (const member of role.members) ids.add(member.user_id);
-    }
-    return ids.size;
+  protected readonly topics = computed(() => helpTopics(this.view()?.logistics ?? []));
+
+  private readonly selectedTopic = computed(
+    () => this.topics().find((topic) => topic.key === this.selected()) ?? null,
+  );
+
+  /** `unitId:userId` of the people to ask about the picked topic. */
+  private readonly targets = computed(
+    () =>
+      new Set(
+        (this.selectedTopic()?.targets ?? []).map((target) => `${target.unitId}:${target.userId}`),
+      ),
+  );
+
+  /** "N people · 1 Guild Master · 2 Council · …" */
+  protected readonly summary = computed(() => {
+    const v = this.view();
+    if (!v) return '';
+    const people = new Set<number>();
+    for (const role of v.roles) for (const member of role.members) people.add(member.user_id);
+    for (const unit of v.logistics) for (const member of unit.members) people.add(member.user_id);
+    const roles = v.roles
+      .filter((role) => role.members.length > 0)
+      .map((role) => `${role.members.length} ${role.role_name}`);
+    return [this.peopleLabel(people.size), ...roles].join(' · ');
   });
 
-  /** Staff tiers, top first. While searching, only tiers with a matching member or role. */
-  protected readonly tiers = computed<TierView[]>(() => {
-    const roles = this.view()?.roles ?? [];
-    const query = this.query().trim();
-    const all = roles.map((role, rank) => ({ role, members: role.members, rank }));
-    if (!query) return all;
-    return all
-      .map((tier) =>
-        matchesQuery(tier.role.role_name, query)
-          ? tier
-          : {
-              ...tier,
-              members: tier.members.filter((member) => matchesQuery(member.display_name, query)),
-            },
-      )
-      .filter((tier) => tier.members.length > 0);
-  });
-
-  /** Unit cards in display order. While searching, a unit matches by name, note or member. */
-  protected readonly units = computed<UnitCard[]>(() => {
-    const units = this.view()?.logistics ?? [];
-    const query = this.query().trim();
-    const cards: UnitCard[] = [];
-    units.forEach((unit, index) => {
-      let members = unit.members;
-      if (query) {
-        const unitHit =
-          matchesQuery(unit.name, query) || matchesQuery(unit.description ?? '', query);
-        if (!unitHit) {
-          members = members.filter(
-            (member) =>
-              matchesQuery(member.display_name, query) ||
-              matchesQuery(member.role_name ?? '', query),
-          );
-          if (members.length === 0) return;
-        }
+  /**
+   * The staff who run no unit, top role first, each once under their highest role. Whoever holds
+   * the top role stays here even when they also run a unit.
+   */
+  protected readonly leaders = computed<Leader[]>(() => {
+    const v = this.view();
+    if (!v) return [];
+    const inUnits = new Set(v.logistics.flatMap((unit) => unit.members.map((m) => m.user_id)));
+    const seen = new Set<number>();
+    const leaders: Leader[] = [];
+    v.roles.forEach((role, rank) => {
+      for (const member of role.members) {
+        if (seen.has(member.user_id)) continue;
+        seen.add(member.user_id);
+        if (rank > 0 && inUnits.has(member.user_id)) continue;
+        leaders.push({
+          userId: member.user_id,
+          name: member.display_name,
+          role: role.role_name,
+          top: rank === 0,
+        });
       }
-      const shown = { ...unit, members };
-      const contacts = contactsOf(shown);
-      const hasLeads = members.some((member) => member.is_lead);
-      cards.push({
+    });
+    return leaders;
+  });
+
+  protected readonly branches = computed<Branch[]>(() => {
+    const units = this.view()?.logistics ?? [];
+    const lit = new Set((this.selectedTopic()?.targets ?? []).map((target) => target.unitId));
+    const litIndexes = units.flatMap((unit, index) => (lit.has(unit.id) ? [index] : []));
+    return units.map((unit, index) => {
+      const contacts = contactsOf(unit);
+      const halves = busHalves(index, units.length, litIndexes);
+      return {
         unit,
         tone: unitTone(index),
         contacts,
-        others: hasLeads ? members.filter((member) => !member.is_lead) : [],
-        hasLeads,
-      });
+        others: unit.members.filter((member) => !contacts.includes(member)),
+        onPath: lit.has(unit.id),
+        goldLeft: halves.left,
+        goldRight: halves.right,
+      };
     });
-    return cards;
+  });
+
+  /** "Ask Aurik in Treasury", or several joined with "or". */
+  protected readonly answer = computed(() => {
+    const topic = this.selectedTopic();
+    if (!topic) return null;
+    return topic.targets
+      .map((target) => this.t('organigram.askIn', { name: target.name, unit: target.unitName }))
+      .join(` ${this.t('organigram.or')} `);
   });
 
   constructor() {
@@ -726,15 +703,24 @@ export class Organigram {
 
   protected icon = logisticsIcon;
 
-  /** Gold for the top of the chain, then the brand red, then neutral. */
-  protected tierTone(rank: number): string {
-    if (rank === 0) return 'var(--color-warning)';
-    if (rank === 1) return 'var(--color-primary)';
-    return 'var(--color-text-secondary)';
+  protected peopleLabel(count: number): string {
+    return count === 1
+      ? this.t('organigram.people.one')
+      : this.t('organigram.people.other', { count });
   }
 
-  protected onQuery(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+  /** Role and duty under a name in a unit card. */
+  protected contactLine(member: LogisticsMemberView): string {
+    return [member.role_name, member.duty].filter(Boolean).join(' · ');
+  }
+
+  protected isTarget(unit: LogisticsView, member: LogisticsMemberView): boolean {
+    return this.targets().has(`${unit.id}:${member.user_id}`);
+  }
+
+  /** Picks a topic; picking it again clears it. */
+  protected pick(key: string): void {
+    this.selected.update((current) => (current === key ? null : key));
   }
 
   async load(): Promise<void> {

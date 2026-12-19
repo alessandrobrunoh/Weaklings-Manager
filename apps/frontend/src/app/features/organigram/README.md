@@ -6,20 +6,23 @@
 
 ## Interface
 
-- The page reads `api/organigram` once and shows:
-  - a hero with the Staff and Logistics counts;
-  - a search box;
-  - "Chain of command": the staff roles top first as connected tiers, the top one in gold, vacant roles marked;
-  - "Logistics": one card per unit with its icon, the leads under "Ask first" (or every member under "Members" when the unit has no lead) and the rest as a "Team" chip list.
-- `organigram-shared.ts` holds the helpers the admin page shares:
-  - the icon set, `logisticsIcon` and `suggestLogisticsIcon` (the icon guessed from a unit name);
-  - `unitTone`, `contactsOf`, and `matchesQuery` (case- and accent-insensitive).
+- The page reads `api/organigram` once and draws a tree:
+  - a tally ("12 people · 1 Guild Master · 2 Council") and the title;
+  - "I need help with": one chip per member duty (the same duty held by several people is one topic). Picking a chip lights the path from the leadership box to the people who handle it and names them ("Ask Aurik in Treasury"); picking it again clears it;
+  - the leadership box: the staff who run no unit, each under their highest role. The top role's holders always stay there, with a gold ring and a crown;
+  - one column per logistics unit, joined to the box by connector lines. The card holds the leads, or every member when the unit has none, with "role · duty" under the name. The rest of the team hangs below on a rail, with their duty (else their role).
+- `organigram-shared.ts` holds the helpers:
+  - the icon set, `logisticsIcon` and `suggestLogisticsIcon` (the icon guessed from a unit name), which the admin page also uses;
+  - `unitTone` and `contactsOf`;
+  - `helpTopics`, which turns duties into topics;
+  - `busHalves`, which decides which halves of the joining line are lit for the picked topic.
 
 ## Invariants
 
 - The server already hides blocked members and members who left. The page never shows them and has no edit controls.
-- Search keeps a staff tier when its role name matches (all holders), else only the matching holders. It keeps a unit when its name or description matches, else only the members whose name or role matches.
-- Colour only separates the cards; the name and icon identify a unit.
+- A staff member who also sits in a unit is shown once, in the unit (except the top role).
+- Below 48rem the columns stack and the connector lines are hidden; the lit card and person still mark the answer.
+- Colour only separates the cards; the name and icon identify a unit. The picked chip is `aria-pressed`, and the answer is a polite live region.
 
 ## Side Effects
 
