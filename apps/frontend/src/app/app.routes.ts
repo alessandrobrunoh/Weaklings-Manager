@@ -31,6 +31,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {
+        path: 'organigram',
+        loadComponent: () => import('./features/organigram/organigram').then((m) => m.Organigram),
+      },
+      {
         path: 'season',
         canActivate: [guildOnlyGuard],
         loadComponent: () =>

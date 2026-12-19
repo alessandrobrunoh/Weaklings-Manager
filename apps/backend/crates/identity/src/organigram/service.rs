@@ -1,7 +1,8 @@
-//! The organigram behind `/api/admin/organigram`: the staff roles with the members holding
-//! them, the logistics units in the order the guild wants, and who staffs each unit with which
-//! role. Everything here is a view over the existing roles and members plus two small tables;
-//! it never changes a Discord role.
+//! The organigram behind `/api/admin/organigram` (officers) and `/api/organigram` (members): the
+//! staff roles with the members holding them, the logistics units in the order the guild wants,
+//! and who staffs (or leads) each unit with which role. Everything here is a view over the
+//! existing roles and members plus two small tables; it never adds a Discord role. The Discord
+//! check (`verify`) only reads roles, and clears the local ones of members who left the server.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,48 +18,68 @@ use sea_orm::{
 
 use super::models::{
     AddLogisticsMemberRequest, CreateLogisticsRequest, LogisticsMemberView, LogisticsView,
-    OrganigramMemberView, OrganigramRoleView, OrganigramView, UpdateLogisticsMemberRequest,
-    UpdateLogisticsRequest,
+    OrganigramMemberView, OrganigramRoleView, OrganigramVerifyView, OrganigramView,
+    UpdateLogisticsMemberRequest, UpdateLogisticsRequest,
 };
 use crate::users::display_name;
+use crate::users::member_roles::{self, DiscordMemberApi};
 
 /// Longest logistics name accepted.
 const MAX_NAME_CHARS: usize = 60;
 /// Longest logistics description accepted.
 const MAX_DESCRIPTION_CHARS: usize = 280;
+/// Longest icon name accepted.
+const MAX_ICON_CHARS: usize = 40;
+/// Most members added to a unit in one request.
+const MAX_MEMBERS_PER_ADD: usize = 25;
 
 /// Reads and edits the organigram. Every write returns the whole organigram so the page replaces
 /// its state with one payload.
 #[derive(Clone, Copy, Debug)]
 pub struct OrganigramService;
 
+/// Who reads the organigram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Audience {
+    /// The officer page: blocked and departed members stay listed (flagged) so they can be
+    /// cleaned up.
+    Officers,
+    /// The members' page: only active, unblocked members.
+    Members,
+}
+
 impl OrganigramService {
-    /// The staff roles with their holders and the logistics units with their members.
+    /// The officer view: the staff roles with their holders and the logistics units with their
+    /// members, blocked and departed members included.
     ///
     /// # Errors
     ///
     /// Returns [`AppError::Database`] when a table cannot be read.
     pub async fn view(db: &DatabaseConnection) -> Result<OrganigramView, AppError> {
+        Self::view_for(db, Audience::Officers).await
+    }
+
+    /// The organigram as `audience` sees it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Database`] when a table cannot be read.
+    pub async fn view_for(
+        db: &DatabaseConnection,
+        audience: Audience,
+    ) -> Result<OrganigramView, AppError> {
         let all_roles = role::Entity::find().all(db).await?;
         let role_names: HashMap<&str, &str> = all_roles
             .iter()
             .map(|r| (r.id.as_str(), r.name.as_str()))
             .collect();
+        let staff = staff_roles(&all_roles);
 
-        let mut staff: Vec<&role::Model> = all_roles
-            .iter()
-            .filter(|r| !r.is_default && !r.is_staff)
-            .collect();
-        staff.sort_by(|a, b| {
-            b.priority
-                .cmp(&a.priority)
-                .then_with(|| a.name.cmp(&b.name))
-        });
-
-        let active = UserEntity::find()
-            .filter(UserColumn::Active.eq(true))
-            .all(db)
-            .await?;
+        let mut holders = UserEntity::find().filter(UserColumn::Active.eq(true));
+        if audience == Audience::Members {
+            holders = holders.filter(UserColumn::BlockedAt.is_null());
+        }
+        let active = holders.all(db).await?;
         let active_names = display_name::resolve_for_users(db, &active).await?;
 
         let roles = staff
@@ -71,6 +92,7 @@ impl OrganigramService {
                         user_id: u.id,
                         username: u.username.clone(),
                         display_name: display_of(u, &active_names),
+                        blocked: u.blocked_at.is_some(),
                     })
                     .collect();
                 members.sort_by(|a, b| {
@@ -110,21 +132,21 @@ impl OrganigramService {
 
         let logistics = units
             .into_iter()
-            .map(|unit| LogisticsView {
-                id: unit.id,
-                name: unit.name,
-                description: unit.description,
-                position: unit.position,
-                members: assignments
+            .map(|unit| {
+                let mut members: Vec<LogisticsMemberView> = assignments
                     .iter()
                     .filter(|a| a.logistics_id == unit.id)
                     .filter_map(|a| {
                         let user = users.get(&a.user_id)?;
-                        Some(LogisticsMemberView {
+                        let listed = audience == Audience::Officers
+                            || (user.active && user.blocked_at.is_none());
+                        listed.then(|| LogisticsMemberView {
                             user_id: user.id,
                             username: user.username.clone(),
                             display_name: display_of(user, &names),
                             active: user.active,
+                            blocked: user.blocked_at.is_some(),
+                            is_lead: a.is_lead,
                             role_id: a.role_id.clone(),
                             role_name: a
                                 .role_id
@@ -133,7 +155,17 @@ impl OrganigramService {
                                 .map(str::to_string),
                         })
                     })
-                    .collect(),
+                    .collect();
+                // Stable: leads first, each group keeps the order members were added in.
+                members.sort_by_key(|m| !m.is_lead);
+                LogisticsView {
+                    id: unit.id,
+                    name: unit.name,
+                    description: unit.description,
+                    icon: unit.icon,
+                    position: unit.position,
+                    members,
+                }
             })
             .collect();
 
@@ -152,11 +184,13 @@ impl OrganigramService {
     ) -> Result<OrganigramView, AppError> {
         let name = normalize_name(&req.name)?;
         let description = normalize_description(req.description.as_deref())?;
+        let icon = normalize_icon(req.icon.as_deref())?;
         ensure_name_available(db, &name, None).await?;
 
         let inserted = unit::ActiveModel {
             name: Set(name),
             description: Set(description),
+            icon: Set(icon),
             position: Set(next_position(
                 unit::Entity::find()
                     .order_by_desc(unit::Column::Position)
@@ -174,7 +208,11 @@ impl OrganigramService {
             "LOGISTICS_CREATE",
             Some(inserted.id),
             editor_user_id,
-            serde_json::json!({ "name": inserted.name, "description": inserted.description }),
+            serde_json::json!({
+                "name": inserted.name,
+                "description": inserted.description,
+                "icon": inserted.icon,
+            }),
         )
         .await;
         Self::view(db).await
@@ -205,10 +243,15 @@ impl OrganigramService {
             Some(raw) => normalize_description(Some(raw))?,
             None => existing.description.clone(),
         };
+        let next_icon = match &req.icon {
+            Some(raw) => normalize_icon(Some(raw))?,
+            None => existing.icon.clone(),
+        };
 
         let mut active: unit::ActiveModel = existing.clone().into();
         active.name = Set(next_name.clone());
         active.description = Set(next_description.clone());
+        active.icon = Set(next_icon.clone());
         active.update(db).await?;
 
         audit(
@@ -216,7 +259,11 @@ impl OrganigramService {
             "LOGISTICS_UPDATE",
             Some(existing.id),
             editor_user_id,
-            serde_json::json!({ "name": next_name, "description": next_description }),
+            serde_json::json!({
+                "name": next_name,
+                "description": next_description,
+                "icon": next_icon,
+            }),
         )
         .await;
         Self::view(db).await
@@ -299,12 +346,13 @@ impl OrganigramService {
         Self::view(db).await
     }
 
-    /// Adds a member to a unit, at the end of its list.
+    /// Adds one or more members to a unit, at the end of its list, all with the same role and
+    /// lead flag. Members already in the unit are skipped.
     ///
     /// # Errors
     ///
-    /// `NotFound` for an unknown unit or member; `Validation` for an unknown role; `Conflict`
-    /// when the member already staffs the unit.
+    /// `NotFound` for an unknown unit or member; `Validation` for an empty or too long list or an
+    /// unknown role; `Conflict` when every member already staffs the unit.
     pub async fn add_member(
         db: &DatabaseConnection,
         editor_user_id: i64,
@@ -312,54 +360,87 @@ impl OrganigramService {
         req: &AddLogisticsMemberRequest,
     ) -> Result<OrganigramView, AppError> {
         let unit = require_unit(db, logistics_id).await?;
-        let user = UserEntity::find_by_id(req.user_id)
-            .one(db)
+        let mut wanted: Vec<i64> = Vec::with_capacity(req.user_ids.len());
+        for id in &req.user_ids {
+            if !wanted.contains(id) {
+                wanted.push(*id);
+            }
+        }
+        if wanted.is_empty() || wanted.len() > MAX_MEMBERS_PER_ADD {
+            return Err(AppError::Validation(format!(
+                "pick between 1 and {MAX_MEMBERS_PER_ADD} members"
+            )));
+        }
+        let found: HashSet<i64> = UserEntity::find()
+            .filter(UserColumn::Id.is_in(wanted.clone()))
+            .all(db)
             .await?
-            .ok_or_else(|| AppError::NotFound(format!("user {} not found", req.user_id)))?;
+            .into_iter()
+            .map(|user| user.id)
+            .collect();
+        if let Some(missing) = wanted.iter().find(|id| !found.contains(id)) {
+            return Err(AppError::NotFound(format!("user {missing} not found")));
+        }
         let role_id = parse_role_id(db, req.role_id.as_deref()).await?;
 
-        let duplicate = member::Entity::find()
+        let already: HashSet<i64> = member::Entity::find()
             .filter(member::Column::LogisticsId.eq(unit.id))
-            .filter(member::Column::UserId.eq(user.id))
-            .one(db)
+            .all(db)
             .await?
-            .is_some();
-        if duplicate {
+            .into_iter()
+            .map(|row| row.user_id)
+            .collect();
+        let added: Vec<i64> = wanted
+            .into_iter()
+            .filter(|id| !already.contains(id))
+            .collect();
+        if added.is_empty() {
             return Err(AppError::Conflict(format!(
-                "{} already staffs {}",
-                user.username, unit.name
+                "every member picked already staffs {}",
+                unit.name
             )));
         }
 
-        member::ActiveModel {
-            logistics_id: Set(unit.id),
-            user_id: Set(user.id),
-            role_id: Set(role_id.clone()),
-            position: Set(next_position(
-                member::Entity::find()
-                    .filter(member::Column::LogisticsId.eq(unit.id))
-                    .order_by_desc(member::Column::Position)
-                    .one(db)
-                    .await?
-                    .map(|row| row.position),
-            )),
-            ..Default::default()
+        let mut position = next_position(
+            member::Entity::find()
+                .filter(member::Column::LogisticsId.eq(unit.id))
+                .order_by_desc(member::Column::Position)
+                .one(db)
+                .await?
+                .map(|row| row.position),
+        );
+        let txn = db.begin().await?;
+        for user_id in &added {
+            member::ActiveModel {
+                logistics_id: Set(unit.id),
+                user_id: Set(*user_id),
+                role_id: Set(role_id.clone()),
+                position: Set(position),
+                is_lead: Set(req.is_lead),
+                ..Default::default()
+            }
+            .insert(&txn)
+            .await?;
+            position += 1;
         }
-        .insert(db)
-        .await?;
+        txn.commit().await?;
 
         audit(
             db,
             "LOGISTICS_MEMBER_ADD",
             Some(unit.id),
             editor_user_id,
-            serde_json::json!({ "user_id": user.id, "role_id": role_id }),
+            serde_json::json!({
+                "user_ids": added,
+                "role_id": role_id,
+                "is_lead": req.is_lead,
+            }),
         )
         .await;
         Self::view(db).await
     }
 
-    /// Sets or clears the role a member holds in a unit.
+    /// Sets or clears the role a member holds in a unit, and their lead flag when sent.
     ///
     /// # Errors
     ///
@@ -380,8 +461,11 @@ impl OrganigramService {
             .ok_or_else(|| AppError::NotFound(format!("user {user_id} is not in {}", unit.name)))?;
         let role_id = parse_role_id(db, req.role_id.as_deref()).await?;
 
+        let is_lead = req.is_lead.unwrap_or(existing.is_lead);
+
         let mut active: member::ActiveModel = existing.into();
         active.role_id = Set(role_id.clone());
+        active.is_lead = Set(is_lead);
         active.update(db).await?;
 
         audit(
@@ -389,7 +473,7 @@ impl OrganigramService {
             "LOGISTICS_MEMBER_UPDATE",
             Some(unit.id),
             editor_user_id,
-            serde_json::json!({ "user_id": user_id, "role_id": role_id }),
+            serde_json::json!({ "user_id": user_id, "role_id": role_id, "is_lead": is_lead }),
         )
         .await;
         Self::view(db).await
@@ -429,6 +513,105 @@ impl OrganigramService {
         .await;
         Self::view(db).await
     }
+}
+
+impl OrganigramService {
+    /// Checks every active staff holder and unit member against Discord. Members who left the
+    /// server are deactivated and lose their roles (so a departed Officer drops off the staff
+    /// list); the others get their cached highest role refreshed from their Discord roles.
+    ///
+    /// # Errors
+    ///
+    /// `Database` when a table cannot be read; `UpstreamService` when Discord cannot be reached.
+    pub async fn verify(
+        db: &DatabaseConnection,
+        discord: &impl DiscordMemberApi,
+        editor_user_id: i64,
+    ) -> Result<OrganigramVerifyView, AppError> {
+        let all_roles = role::Entity::find().all(db).await?;
+        let staff_names: HashSet<&str> = staff_roles(&all_roles)
+            .iter()
+            .map(|r| r.name.as_str())
+            .collect();
+        let unit_members: HashSet<i64> = member::Entity::find()
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|row| row.user_id)
+            .collect();
+        let mut targets: Vec<UserModel> = UserEntity::find()
+            .filter(UserColumn::Active.eq(true))
+            .filter(UserColumn::DiscordId.is_not_null())
+            .all(db)
+            .await?
+            .into_iter()
+            .filter(|u| staff_names.contains(u.role.as_str()) || unit_members.contains(&u.id))
+            .collect();
+        targets.sort_by_key(|u| u.id);
+        let names = display_name::resolve_for_users(db, &targets).await?;
+
+        let mut departed = Vec::new();
+        for user in &targets {
+            if !member_roles::refresh_from_discord(db, discord, user.id, &all_roles).await? {
+                departed.push(display_of(user, &names));
+            }
+        }
+        let checked = u32::try_from(targets.len()).unwrap_or(u32::MAX);
+
+        audit(
+            db,
+            "ORGANIGRAM_VERIFY",
+            None,
+            editor_user_id,
+            serde_json::json!({ "checked": checked, "departed": departed }),
+        )
+        .await;
+        Ok(OrganigramVerifyView {
+            organigram: Self::view(db).await?,
+            checked,
+            departed,
+        })
+    }
+}
+
+/// The roles listed as staff: the ones flagged staff-eligible (`grants_staff`), or, when none is
+/// flagged yet, every role except the default fallback and the generic staff ping role. Highest
+/// priority first.
+fn staff_roles(all: &[role::Model]) -> Vec<&role::Model> {
+    let flagged: Vec<&role::Model> = all
+        .iter()
+        .filter(|r| r.grants_staff && !r.is_default && !r.is_staff)
+        .collect();
+    let mut staff = if flagged.is_empty() {
+        all.iter()
+            .filter(|r| !r.is_default && !r.is_staff)
+            .collect()
+    } else {
+        flagged
+    };
+    staff.sort_by(|a, b| {
+        b.priority
+            .cmp(&a.priority)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    staff
+}
+
+/// Trims the icon name; an empty one clears it. Only lowercase letters, digits and dashes.
+fn normalize_icon(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(icon) = raw.map(str::trim).filter(|icon| !icon.is_empty()) else {
+        return Ok(None);
+    };
+    let valid = icon.len() <= MAX_ICON_CHARS
+        && icon
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !valid {
+        return Err(AppError::Validation(format!(
+            "icon must be up to {MAX_ICON_CHARS} lowercase letters, digits or dashes"
+        )));
+    }
+    Ok(Some(icon.to_string()))
 }
 
 fn display_of(user: &UserModel, names: &HashMap<i64, String>) -> String {
@@ -601,6 +784,96 @@ mod tests {
         assert!(view.logistics.is_empty());
     }
 
+    async fn flag_staff(db: &DatabaseConnection, id: &str, discord_role_id: &str) {
+        let row = role::Entity::find_by_id(id.to_string())
+            .one(db)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut active: role::ActiveModel = row.into();
+        active.grants_staff = Set(true);
+        active.discord_role_id = Set(Some(discord_role_id.to_string()));
+        active.update(db).await.expect("flag");
+    }
+
+    async fn set_discord(db: &DatabaseConnection, user_id: i64, discord_id: &str) {
+        let row = UserEntity::find_by_id(user_id)
+            .one(db)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut active: UserActiveModel = row.into();
+        active.discord_id = Set(Some(discord_id.to_string()));
+        active.update(db).await.expect("discord id");
+    }
+
+    #[tokio::test]
+    async fn flagged_staff_roles_win_and_members_never_see_blocked_or_departed_people() {
+        let db = seed_db().await;
+        insert_role(&db, "gm", "Guild Master", 100).await;
+        insert_role(&db, "officer", "Officer", 50).await;
+        insert_role(&db, "member", "Member", 0).await;
+        flag_staff(&db, "gm", "900").await;
+        flag_staff(&db, "officer", "901").await;
+        insert_user(&db, "boss", "Guild Master", true).await;
+        let blocked = insert_user(&db, "banned", "Officer", true).await;
+        let row = UserEntity::find_by_id(blocked)
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut active: UserActiveModel = row.into();
+        active.blocked_at = Set(Some(chrono::Utc::now().fixed_offset()));
+        active.update(&db).await.unwrap();
+
+        let officers = OrganigramService::view(&db).await.expect("view");
+        let names: Vec<&str> = officers
+            .roles
+            .iter()
+            .map(|r| r.role_name.as_str())
+            .collect();
+        assert_eq!(names, ["Guild Master", "Officer"]);
+        assert!(officers.roles[1].members[0].blocked);
+
+        let members = OrganigramService::view_for(&db, Audience::Members)
+            .await
+            .expect("members view");
+        assert!(members.roles[1].members.is_empty());
+    }
+
+    #[tokio::test]
+    async fn verify_drops_staff_who_left_discord_and_refreshes_the_others() {
+        let db = seed_db().await;
+        insert_role(&db, "officer", "Officer", 50).await;
+        flag_staff(&db, "officer", "901").await;
+        let stays = insert_user(&db, "stays", "Officer", true).await;
+        let quits = insert_user(&db, "quits", "Officer", true).await;
+        set_discord(&db, stays, "1001").await;
+        set_discord(&db, quits, "1002").await;
+        let discord = member_roles::FakeDiscord::new();
+        discord.join("1001", &["901"]);
+        discord.leave("1002");
+
+        let result = OrganigramService::verify(&db, &discord, 1)
+            .await
+            .expect("verify");
+        assert_eq!(result.checked, 2);
+        assert_eq!(result.departed, ["quits"]);
+        let officers: Vec<&str> = result.organigram.roles[0]
+            .members
+            .iter()
+            .map(|m| m.username.as_str())
+            .collect();
+        assert_eq!(officers, ["stays"]);
+        let gone = UserEntity::find_by_id(quits)
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!gone.active);
+        assert_ne!(gone.role, "Officer");
+    }
+
     #[tokio::test]
     async fn units_are_created_in_order_and_reordered_by_id_list() {
         let db = seed_db().await;
@@ -610,6 +883,7 @@ mod tests {
             &CreateLogisticsRequest {
                 name: "  Hideout Logistics ".into(),
                 description: Some(" Food and upkeep ".into()),
+                icon: Some("home".into()),
             },
         )
         .await
@@ -619,6 +893,18 @@ mod tests {
             first.logistics[0].description.as_deref(),
             Some("Food and upkeep")
         );
+        assert_eq!(first.logistics[0].icon.as_deref(), Some("home"));
+        let bad_icon = OrganigramService::create_logistics(
+            &db,
+            1,
+            &CreateLogisticsRequest {
+                name: "Bad".into(),
+                description: None,
+                icon: Some("<script>".into()),
+            },
+        )
+        .await;
+        assert!(matches!(bad_icon, Err(AppError::Validation(_))));
 
         let second = OrganigramService::create_logistics(
             &db,
@@ -626,6 +912,7 @@ mod tests {
             &CreateLogisticsRequest {
                 name: "Crafting Logistics".into(),
                 description: None,
+                icon: None,
             },
         )
         .await
@@ -645,6 +932,7 @@ mod tests {
             &CreateLogisticsRequest {
                 name: "hideout logistics".into(),
                 description: None,
+                icon: None,
             },
         )
         .await;
@@ -673,6 +961,7 @@ mod tests {
             &CreateLogisticsRequest {
                 name: "Economy Logistics".into(),
                 description: None,
+                icon: None,
             },
         )
         .await
@@ -684,8 +973,9 @@ mod tests {
             1,
             unit,
             &AddLogisticsMemberRequest {
-                user_id: officer,
+                user_ids: vec![officer],
                 role_id: Some("officer".into()),
+                is_lead: false,
             },
         )
         .await
@@ -701,8 +991,9 @@ mod tests {
             1,
             unit,
             &AddLogisticsMemberRequest {
-                user_id: officer,
+                user_ids: vec![officer],
                 role_id: None,
+                is_lead: false,
             },
         )
         .await;
@@ -715,6 +1006,7 @@ mod tests {
             officer,
             &UpdateLogisticsMemberRequest {
                 role_id: Some("nope".into()),
+                is_lead: None,
             },
         )
         .await;
@@ -734,6 +1026,84 @@ mod tests {
         assert!(view.logistics[0].members.is_empty());
         let missing = OrganigramService::remove_member(&db, 1, unit, officer).await;
         assert!(matches!(missing, Err(AppError::NotFound(_))));
+    }
+
+    #[tokio::test]
+    async fn several_members_are_added_at_once_and_leads_come_first() {
+        let db = seed_db().await;
+        let officer = insert_user(&db, "keeper", "Officer", true).await;
+        let view = OrganigramService::create_logistics(
+            &db,
+            1,
+            &CreateLogisticsRequest {
+                name: "PvE Logistics".into(),
+                description: None,
+                icon: None,
+            },
+        )
+        .await
+        .expect("create");
+        let unit = view.logistics[0].id;
+        OrganigramService::add_member(
+            &db,
+            1,
+            unit,
+            &AddLogisticsMemberRequest {
+                user_ids: vec![officer],
+                role_id: None,
+                is_lead: false,
+            },
+        )
+        .await
+        .expect("add");
+
+        // The one already in the unit is skipped, duplicates collapse.
+        let helper = insert_user(&db, "helper", "Member", true).await;
+        let chief = insert_user(&db, "chief", "Member", true).await;
+        let view = OrganigramService::add_member(
+            &db,
+            1,
+            unit,
+            &AddLogisticsMemberRequest {
+                user_ids: vec![officer, helper, chief, helper],
+                role_id: None,
+                is_lead: false,
+            },
+        )
+        .await
+        .expect("add several");
+        assert_eq!(view.logistics[0].members.len(), 3);
+        let view = OrganigramService::update_member(
+            &db,
+            1,
+            unit,
+            chief,
+            &UpdateLogisticsMemberRequest {
+                role_id: None,
+                is_lead: Some(true),
+            },
+        )
+        .await
+        .expect("lead");
+        let order: Vec<&str> = view.logistics[0]
+            .members
+            .iter()
+            .map(|m| m.username.as_str())
+            .collect();
+        assert_eq!(order, ["chief", "keeper", "helper"]);
+        assert!(view.logistics[0].members[0].is_lead);
+        let too_many = OrganigramService::add_member(
+            &db,
+            1,
+            unit,
+            &AddLogisticsMemberRequest {
+                user_ids: Vec::new(),
+                role_id: None,
+                is_lead: false,
+            },
+        )
+        .await;
+        assert!(matches!(too_many, Err(AppError::Validation(_))));
 
         let view = OrganigramService::update_logistics(
             &db,
@@ -742,6 +1112,7 @@ mod tests {
             &UpdateLogisticsRequest {
                 name: Some("Economy".into()),
                 description: None,
+                icon: None,
             },
         )
         .await

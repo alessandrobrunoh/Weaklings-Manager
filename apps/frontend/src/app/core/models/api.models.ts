@@ -3953,6 +3953,8 @@ export interface OrganigramMemberView {
   username: string;
   /** Linked Albion character name, else the username. */
   display_name: string;
+  /** Blocked from the panel. Only the officer view lists blocked members. */
+  blocked: boolean;
 }
 
 /** A staff role and the active members whose highest role it is. */
@@ -3967,6 +3969,8 @@ export interface OrganigramRoleView {
 export interface LogisticsMemberView extends OrganigramMemberView {
   /** `false` once the member left the guild; the assignment stays until it is removed. */
   active: boolean;
+  /** Runs the unit: the person to ask first. Leads come first in the list. */
+  is_lead: boolean;
   /** The gestionale role the member holds in this unit; `null` until one is set. */
   role_id: string | null;
   role_name: string | null;
@@ -3977,6 +3981,8 @@ export interface LogisticsView {
   id: number;
   name: string;
   description: string | null;
+  /** Icon name from `LOGISTICS_ICONS`; `null` shows a generic one. */
+  icon: string | null;
   /** Display order, lowest first. */
   position: number;
   members: LogisticsMemberView[];
@@ -3988,15 +3994,26 @@ export interface OrganigramView {
   logistics: LogisticsView[];
 }
 
+/** Result of the Discord check of the organigram. */
+export interface OrganigramVerifyView {
+  organigram: OrganigramView;
+  checked: number;
+  /** Display names of the members who left the Discord server (deactivated, roles dropped). */
+  departed: string[];
+}
+
 export interface CreateLogisticsRequest {
   name: string;
   description?: string | null;
+  icon?: string | null;
 }
 
 export interface UpdateLogisticsRequest {
   name?: string;
   /** An empty string clears the description. */
   description?: string | null;
+  /** An empty string clears the icon. */
+  icon?: string | null;
 }
 
 /** Every unit id, in the wanted order. */
@@ -4004,14 +4021,17 @@ export interface ReorderLogisticsRequest {
   ids: number[];
 }
 
+/** One to 25 members, added with the same role; members already in the unit are skipped. */
 export interface AddLogisticsMemberRequest {
-  user_id: number;
+  user_ids: number[];
   role_id?: string | null;
+  is_lead?: boolean;
 }
 
-/** `null` or an empty string clears the role. */
+/** `role_id` is always applied (`null` or empty clears it); `is_lead` only when sent. */
 export interface UpdateLogisticsMemberRequest {
-  role_id?: string | null;
+  role_id: string | null;
+  is_lead?: boolean;
 }
 
 export interface DiscordRoleView {

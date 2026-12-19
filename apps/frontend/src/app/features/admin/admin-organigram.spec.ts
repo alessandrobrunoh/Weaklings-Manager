@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { type Observable, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { LogisticsView, OrganigramView } from '../../core/models/api.models';
@@ -16,7 +16,7 @@ function unit(
   position: number,
   members: LogisticsView['members'] = [],
 ): LogisticsView {
-  return { id, name, description: null, position, members };
+  return { id, name, description: null, icon: null, position, members };
 }
 
 function view(overrides: Partial<OrganigramView> = {}): OrganigramView {
@@ -26,7 +26,7 @@ function view(overrides: Partial<OrganigramView> = {}): OrganigramView {
         role_id: 'gm',
         role_name: 'Guild Master',
         priority: 100,
-        members: [{ user_id: 1, username: 'boss', display_name: 'BossAlbion' }],
+        members: [{ user_id: 1, username: 'boss', display_name: 'BossAlbion', blocked: false }],
       },
       { role_id: 'officer', role_name: 'Officer', priority: 50, members: [] },
     ],
@@ -37,6 +37,8 @@ function view(overrides: Partial<OrganigramView> = {}): OrganigramView {
           username: 'keeper',
           display_name: 'Keeper',
           active: true,
+          blocked: false,
+          is_lead: false,
           role_id: 'officer',
           role_name: 'Officer',
         },
@@ -63,7 +65,10 @@ async function render(initial: OrganigramView) {
   let current = initial;
   const api = {
     get: vi.fn(() => of(current)),
-    post: vi.fn((_path: string, _body: unknown) => {
+    post: vi.fn((path: string, _body: unknown): Observable<unknown> => {
+      if (path === 'api/admin/organigram/verify') {
+        return of({ organigram: current, checked: 3, departed: ['Gone'] });
+      }
       current = view({
         logistics: [...current.logistics, unit(13, 'Economy Logistics', current.logistics.length)],
       });
@@ -173,12 +178,49 @@ describe('AdminOrganigram', () => {
       ?.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
     await fixture.whenStable();
     fixture.detectChanges();
+    // The name suggests the coins icon until another one is picked.
     expect(api.post).toHaveBeenCalledWith('api/admin/organigram/logistics', {
       name: 'Economy Logistics',
       description: '',
+      icon: 'coins',
     });
     expect(toasts.success).toHaveBeenCalledWith('admin.organigram.created');
     const names = Array.from(el.querySelectorAll('article h3')).map((h) => h.textContent?.trim());
     expect(names).toEqual(['Hideout Logistics', 'Crafting Logistics', 'Economy Logistics']);
+  });
+
+  it('makes a member the lead of a unit, keeping their role', async () => {
+    const { fixture, el, api, toasts } = await render(view());
+    const lead = button(el, 'admin.organigram.toggleLead {"name":"Keeper"}');
+    expect(lead?.getAttribute('aria-pressed')).toBe('false');
+    lead?.click();
+    await fixture.whenStable();
+    expect(api.patch).toHaveBeenCalledWith('api/admin/organigram/logistics/11/members/2', {
+      role_id: 'officer',
+      is_lead: true,
+    });
+    expect(toasts.success).toHaveBeenCalledWith('admin.organigram.leadSet');
+  });
+
+  it('removes a stale staff role after a confirmation', async () => {
+    const { fixture, el, api } = await render(view());
+    button(el, 'admin.organigram.removeRole {"name":"BossAlbion","role":"Guild Master"}')?.click();
+    fixture.detectChanges();
+    expect(api.delete).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('[data-testid="confirm-remove-role"]')?.click();
+    await fixture.whenStable();
+    expect(api.delete).toHaveBeenCalledWith('api/users/1/roles/gm');
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks the organigram on Discord and names who left', async () => {
+    const { fixture, el, api } = await render(view());
+    el.querySelector<HTMLButtonElement>('[data-testid="verify"]')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.post).toHaveBeenCalledWith('api/admin/organigram/verify', {});
+    const banner = el.querySelector('[data-testid="verify-result"]');
+    expect(banner?.textContent).toContain('admin.organigram.verifyDeparted');
+    expect(banner?.textContent).toContain('Gone');
   });
 });

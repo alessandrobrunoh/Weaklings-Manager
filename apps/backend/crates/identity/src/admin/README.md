@@ -14,7 +14,13 @@ The router documents its API under `/api/admin` and provides:
 - Settings, branding, and autorole read/update operations.
 - Tenant feature read/update operations.
 - The organigram (`organigram/`): the staff roles with their holders, the logistics units and
-  who staffs them, under `/api/admin/organigram` (`roles.manage`).
+  who staffs them, under `/api/admin/organigram` (`roles.manage`). The staff roles are those
+  flagged `grants_staff`, or, when none is flagged, every role except the default fallback and
+  the generic staff role. Units carry an optional icon and members a lead flag (leads listed
+  first); several members can be added in one call (up to 25). `POST /verify` checks every staff
+  holder and unit member on Discord, refreshes their cached role and marks those who left. The
+  officers' view flags blocked and departed members; the members' view (`organigram/public.rs`,
+  `GET /api/organigram`, any signed-in member) hides them.
 
 (Details pending/documentation failed) Request/response shapes and routes beyond the bounded router-registration excerpt require review.
 

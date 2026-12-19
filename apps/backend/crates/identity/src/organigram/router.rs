@@ -10,16 +10,21 @@ use backend_core::errors::{AppError, ProblemDetails};
 use backend_core::responses::ApiResponse;
 use sea_orm::DatabaseConnection;
 
+use backend_core::config::Config;
+
 use super::models::{
-    AddLogisticsMemberRequest, CreateLogisticsRequest, OrganigramView, ReorderLogisticsRequest,
-    UpdateLogisticsMemberRequest, UpdateLogisticsRequest,
+    AddLogisticsMemberRequest, CreateLogisticsRequest, OrganigramVerifyView, OrganigramView,
+    ReorderLogisticsRequest, UpdateLogisticsMemberRequest, UpdateLogisticsRequest,
 };
 use super::service::OrganigramService;
 use crate::auth::{Permission, Permissions, UserContext};
+use crate::tenant::CurrentTenantId;
+use crate::users::member_roles::LiveDiscord;
 
 pub fn router() -> Router {
     Router::new()
         .route("/", get(get_organigram))
+        .route("/verify", post(verify_organigram))
         .route("/logistics", post(create_logistics))
         .route("/logistics/order", put(reorder_logistics))
         .route(
@@ -46,9 +51,10 @@ type Perms = Extension<Permissions>;
     path = "/api/admin/organigram",
     tag = "admin",
     summary = "Read the organigram",
-    description = "Returns the staff roles (every gestionale role except the default fallback and \
-        the generic staff ping role) with the active members whose highest role each is, and the \
-        logistics units in display order with the members staffing them and the role each holds \
+    description = "Returns the staff roles (the staff-eligible ones, or every role except the \
+        default fallback and the generic staff ping role when none is flagged) with the active \
+        members whose highest role each is, blocked ones flagged, and the logistics units in \
+        display order with the members staffing them, their lead flag and the role each holds \
         there. Requires `roles.manage`.",
     security(("session_cookie" = ["roles.manage"])),
     responses(
@@ -63,6 +69,41 @@ pub async fn get_organigram(
 ) -> Result<Json<ApiResponse<OrganigramView>>, AppError> {
     user.require(&perms, Permission::RolesManage).await?;
     Ok(Json(ApiResponse::new(OrganigramService::view(&db).await?)))
+}
+
+/// Check the staff and unit members against Discord.
+///
+/// # Errors
+///
+/// Returns `403` without `roles.manage`, `502` when Discord cannot be reached.
+#[utoipa::path(
+    post,
+    path = "/api/admin/organigram/verify",
+    tag = "admin",
+    summary = "Check the organigram against Discord",
+    description = "Reads the Discord roles of every active staff holder and logistics member. \
+        Members who left the server are deactivated and lose their roles, so they drop off the \
+        staff list; the others get their highest role refreshed. Never adds a Discord role. \
+        Requires `roles.manage`.",
+    security(("session_cookie" = ["roles.manage"])),
+    responses(
+        (status = 200, description = "Organigram after the check", body = ApiResponse<OrganigramVerifyView>),
+        (status = 403, description = "Forbidden - lacks roles.manage", body = ProblemDetails),
+        (status = 502, description = "Discord API unavailable", body = ProblemDetails)
+    )
+)]
+pub async fn verify_organigram(
+    user: UserContext,
+    perms: Perms,
+    db: Db,
+    Extension(cfg): Extension<Config>,
+    Extension(tenant): Extension<CurrentTenantId>,
+) -> Result<Json<ApiResponse<OrganigramVerifyView>>, AppError> {
+    user.require(&perms, Permission::RolesManage).await?;
+    let discord = LiveDiscord::for_guild(&cfg, &tenant.0)?;
+    Ok(Json(ApiResponse::new(
+        OrganigramService::verify(&db, &discord, user.user_id).await?,
+    )))
 }
 
 /// Create a logistics unit at the end of the order.
@@ -195,22 +236,25 @@ pub async fn reorder_logistics(
 ///
 /// # Errors
 ///
-/// Returns `400` for an unknown role, `403` without `roles.manage`, `404` for an unknown unit or
-/// member, `409` when the member already staffs the unit.
+/// Returns `400` for an unknown role or an empty or too long list, `403` without
+/// `roles.manage`, `404` for an unknown unit or member, `409` when every member already staffs
+/// the unit.
 #[utoipa::path(
     post,
     path = "/api/admin/organigram/logistics/{id}/members",
     tag = "admin",
-    summary = "Add a member to a logistics unit",
+    summary = "Add members to a logistics unit",
+    description = "Adds 1 to 25 members with the same role and lead flag. Members already in the \
+        unit are skipped. Requires `roles.manage`.",
     security(("session_cookie" = ["roles.manage"])),
     params(("id" = i64, Path, description = "Logistics unit id")),
     request_body = AddLogisticsMemberRequest,
     responses(
-        (status = 200, description = "Organigram with the member", body = ApiResponse<OrganigramView>),
-        (status = 400, description = "Unknown role", body = ProblemDetails),
+        (status = 200, description = "Organigram with the members", body = ApiResponse<OrganigramView>),
+        (status = 400, description = "Unknown role or bad member list", body = ProblemDetails),
         (status = 403, description = "Forbidden - lacks roles.manage", body = ProblemDetails),
         (status = 404, description = "Unit or member not found", body = ProblemDetails),
-        (status = 409, description = "Already in the unit", body = ProblemDetails)
+        (status = 409, description = "Everyone picked is already in the unit", body = ProblemDetails)
     )
 )]
 pub async fn add_member(

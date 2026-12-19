@@ -170,7 +170,7 @@ export interface paths {
         };
         /**
          * Read the organigram
-         * @description Returns the staff roles (every gestionale role except the default fallback and the generic staff ping role) with the active members whose highest role each is, and the logistics units in display order with the members staffing them and the role each holds there. Requires `roles.manage`.
+         * @description Returns the staff roles (the staff-eligible ones, or every role except the default fallback and the generic staff ping role when none is flagged) with the active members whose highest role each is, blocked ones flagged, and the logistics units in display order with the members staffing them, their lead flag and the role each holds there. Requires `roles.manage`.
          */
         get: operations["get_organigram"];
         put?: never;
@@ -264,11 +264,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Add a member to a logistics unit
-         * @description # Errors
-         *
-         *     Returns `400` for an unknown role, `403` without `roles.manage`, `404` for an unknown unit or
-         *     member, `409` when the member already staffs the unit.
+         * Add members to a logistics unit
+         * @description Adds 1 to 25 members with the same role and lead flag. Members already in the unit are skipped. Requires `roles.manage`.
          */
         post: operations["add_member"];
         delete?: never;
@@ -304,6 +301,26 @@ export interface paths {
          *     not in the unit.
          */
         patch: operations["update_member"];
+        trace?: never;
+    };
+    "/api/admin/organigram/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the organigram against Discord
+         * @description Reads the Discord roles of every active staff holder and logistics member. Members who left the server are deactivated and lose their roles, so they drop off the staff list; the others get their highest role refreshed. Never adds a Discord role. Requires `roles.manage`.
+         */
+        post: operations["verify_organigram"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/permissions": {
@@ -4514,6 +4531,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/organigram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the guild organigram
+         * @description Returns the staff roles with the active, unblocked members holding each, and the logistics units in display order with their active, unblocked members, leads first. Any signed-in member.
+         */
+        get: operations["get_public_organigram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/admins": {
         parameters: {
             query?: never;
@@ -7200,12 +7237,17 @@ export interface components {
              */
             user_id: number;
         };
-        /** @description Body of `POST /api/admin/organigram/logistics/{id}/members`. */
+        /**
+         * @description Body of `POST /api/admin/organigram/logistics/{id}/members`: one or more members to add with
+         *     the same role. Members already in the unit are skipped.
+         */
         AddLogisticsMemberRequest: {
-            /** @description Role the member holds in the unit; omitted or empty for none yet. */
+            /** @description Add them as leads of the unit. */
+            is_lead?: boolean;
+            /** @description Role the members hold in the unit; omitted or empty for none yet. */
             role_id?: string | null;
-            /** Format: int64 */
-            user_id: number;
+            /** @description Members to add, 1–25. */
+            user_ids: number[];
         };
         /** @description Body of `POST /api/progression/users/{id}/adjust`. */
         AdjustProgressionRequest: {
@@ -10304,6 +10346,30 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_OrganigramVerifyView: {
+            /** @description Result of `POST /api/admin/organigram/verify`. */
+            data: {
+                /**
+                 * Format: int32
+                 * @description How many members were checked against Discord.
+                 */
+                checked: number;
+                /**
+                 * @description Display names of the members Discord no longer knows. They were deactivated and lost their
+                 *     roles.
+                 */
+                departed: string[];
+                /** @description The organigram after the check. */
+                organigram: components["schemas"]["OrganigramView"];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_OrganigramView: {
             /**
              * @description The whole organigram: the staff roles with the members holding them, and the logistics units
@@ -10313,8 +10379,9 @@ export interface components {
                 /** @description Logistics units in display order. */
                 logistics: components["schemas"]["LogisticsView"][];
                 /**
-                 * @description Roles in rank order (highest priority first), each with the active members whose highest
-                 *     role it is. The default fallback role and the generic staff ping role are left out.
+                 * @description Staff roles in rank order (highest priority first), each with the active members whose
+                 *     highest role it is. Staff roles are the ones flagged "staff-eligible" (`grants_staff`); when
+                 *     none is flagged, every role except the default fallback and the generic staff ping role.
                  */
                 roles: components["schemas"]["OrganigramRoleView"][];
             };
@@ -14760,6 +14827,8 @@ export interface components {
         CreateLogisticsRequest: {
             /** @description Optional note, up to 280 characters. */
             description?: string | null;
+            /** @description Optional icon name (lowercase letters, digits and dashes, up to 40 characters). */
+            icon?: string | null;
             /** @description Unit name, 1–60 characters, unique in the guild. */
             name: string;
         };
@@ -18490,9 +18559,16 @@ export interface components {
         };
         /** @description One member of a logistics unit, with the role they hold there. */
         LogisticsMemberView: {
-            /** @description `false` once the member left the guild; the assignment stays until an officer removes it. */
+            /**
+             * @description `false` once the member left the guild; the assignment stays until an officer removes it.
+             *     The members' view leaves such members out.
+             */
             active: boolean;
+            /** @description Blocked from the panel; left out of the members' view. */
+            blocked: boolean;
             display_name: string;
+            /** @description Runs the unit: the person to ask first. */
+            is_lead: boolean;
             /** @description The gestionale role the member holds in this unit; `null` until one is set. */
             role_id?: string | null;
             role_name?: string | null;
@@ -18503,8 +18579,11 @@ export interface components {
         /** @description One logistics unit with the members staffing it. */
         LogisticsView: {
             description?: string | null;
+            /** @description Icon name from the page's curated list; `null` shows a generic one. */
+            icon?: string | null;
             /** Format: int64 */
             id: number;
+            /** @description Leads first, then in the order they were added. */
             members: components["schemas"]["LogisticsMemberView"][];
             name: string;
             /**
@@ -19427,6 +19506,11 @@ export interface components {
         };
         /** @description A member as shown on the organigram. */
         OrganigramMemberView: {
+            /**
+             * @description Blocked from the panel. Only the officer view lists blocked members, so their stale role
+             *     can be removed; the members' view leaves them out.
+             */
+            blocked: boolean;
             /** @description Linked Albion character name, else the username. */
             display_name: string;
             /** Format: int64 */
@@ -19441,6 +19525,21 @@ export interface components {
             role_id: string;
             role_name: string;
         };
+        /** @description Result of `POST /api/admin/organigram/verify`. */
+        OrganigramVerifyView: {
+            /**
+             * Format: int32
+             * @description How many members were checked against Discord.
+             */
+            checked: number;
+            /**
+             * @description Display names of the members Discord no longer knows. They were deactivated and lost their
+             *     roles.
+             */
+            departed: string[];
+            /** @description The organigram after the check. */
+            organigram: components["schemas"]["OrganigramView"];
+        };
         /**
          * @description The whole organigram: the staff roles with the members holding them, and the logistics units
          *     with their members.
@@ -19449,8 +19548,9 @@ export interface components {
             /** @description Logistics units in display order. */
             logistics: components["schemas"]["LogisticsView"][];
             /**
-             * @description Roles in rank order (highest priority first), each with the active members whose highest
-             *     role it is. The default fallback role and the generic staff ping role are left out.
+             * @description Staff roles in rank order (highest priority first), each with the active members whose
+             *     highest role it is. Staff roles are the ones flagged "staff-eligible" (`grants_staff`); when
+             *     none is flagged, every role except the default fallback and the generic staff ping role.
              */
             roles: components["schemas"]["OrganigramRoleView"][];
         };
@@ -23801,18 +23901,20 @@ export interface components {
             sort_order?: number | null;
         };
         /**
-         * @description Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `null` or an empty
-         *     string clears the role.
+         * @description Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always
+         *     applied: `null` or an empty string clears it. `is_lead` changes only when sent.
          */
         UpdateLogisticsMemberRequest: {
+            is_lead?: boolean | null;
             role_id?: string | null;
         };
         /**
          * @description Body of `PATCH /api/admin/organigram/logistics/{id}`. Only the fields sent change; an empty
-         *     `description` clears it.
+         *     `description` or `icon` clears it.
          */
         UpdateLogisticsRequest: {
             description?: string | null;
+            icon?: string | null;
             name?: string | null;
         };
         /** @description Replaces the caller's declared weapons. */
@@ -25431,7 +25533,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Organigram with the member */
+            /** @description Organigram with the members */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -25440,7 +25542,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_OrganigramView"];
                 };
             };
-            /** @description Unknown role */
+            /** @description Unknown role or bad member list */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25467,7 +25569,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Already in the unit */
+            /** @description Everyone picked is already in the unit */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25568,6 +25670,44 @@ export interface operations {
             };
             /** @description Member not in the unit */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    verify_organigram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram after the check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramVerifyView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Discord API unavailable */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37155,6 +37295,35 @@ export interface operations {
             };
             /** @description Bundled catalog error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_public_organigram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
