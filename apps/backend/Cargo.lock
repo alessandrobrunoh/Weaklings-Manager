@@ -589,6 +589,7 @@ name = "backend-progression"
 version = "0.0.3"
 dependencies = [
  "axum",
+ "backend-bank",
  "backend-buffs",
  "backend-core",
  "backend-entities",
@@ -680,6 +681,7 @@ dependencies = [
  "axum",
  "backend-bank",
  "backend-buffs",
+ "backend-combat",
  "backend-core",
  "backend-entities",
  "backend-identity",

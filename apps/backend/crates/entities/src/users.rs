@@ -51,6 +51,9 @@ pub struct Model {
     pub blocked_by: Option<i64>,
     /// Optional note the officer gave when blocking. Visible to `roles.manage` holders only.
     pub blocked_reason: Option<String>,
+    /// When the member finished or skipped the first-login tutorial. `None` means the shell
+    /// still shows it.
+    pub onboarding_completed_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Copy, Clone, Debug, DeriveRelation, EnumIter)]

@@ -65,6 +65,10 @@ pub fn router() -> Router {
     Router::new()
         .route("/me", get(get_my_profile))
         .route("/me/metrics", get(get_my_metrics))
+        .route(
+            "/me/onboarding",
+            post(super::onboarding::complete_onboarding),
+        )
         .route("/", get(list_users).post(create_user))
         .route("/{user_id}", get(get_user))
         .route("/{user_id}/roles", get(get_user_roles).post(post_user_role))
@@ -718,6 +722,7 @@ mod tests {
             blocked_at: None,
             blocked_by: None,
             blocked_reason: None,
+            onboarding_completed_at: None,
         }
     }
 

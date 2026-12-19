@@ -647,22 +647,30 @@
         "type": "object"
       },
       "AddLogisticsMemberRequest": {
-        "description": "Body of `POST /api/admin/organigram/logistics/{id}/members`.",
+        "description": "Body of `POST /api/admin/organigram/logistics/{id}/members`: one or more members to add with\nthe same role. Members already in the unit are skipped.",
         "properties": {
+          "is_lead": {
+            "description": "Add them as leads of the unit.",
+            "type": "boolean"
+          },
           "role_id": {
-            "description": "Role the member holds in the unit; omitted or empty for none yet.",
+            "description": "Role the members hold in the unit; omitted or empty for none yet.",
             "type": [
               "string",
               "null"
             ]
           },
-          "user_id": {
-            "format": "int64",
-            "type": "integer"
+          "user_ids": {
+            "description": "Members to add, 1–25.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "user_id"
+          "user_ids"
         ],
         "type": "object"
       },
@@ -5677,6 +5685,47 @@
         ],
         "type": "object"
       },
+      "ApiResponse_GrantSeasonRewardsView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "What granting the rewards of a season did.",
+            "properties": {
+              "already_granted": {
+                "description": "Members who already had the reward.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "granted": {
+                "description": "Rewards newly handed out (one per member and reward).",
+                "format": "int64",
+                "type": "integer"
+              },
+              "rewards": {
+                "items": {
+                  "$ref": "#/components/schemas/SeasonRewardView"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "granted",
+              "already_granted",
+              "rewards"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_GuildReport": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -7003,6 +7052,123 @@
         ],
         "type": "object"
       },
+      "ApiResponse_InventoryItemView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "One inventory item.",
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "delivered_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "delivered_by_name": {
+                "description": "Officer who handed it over.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "display_name": {
+                "description": "Owner's display name.",
+                "type": "string"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "item_identifier": {
+                "description": "Albion item identifier, for the icon.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "`silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`.",
+                "type": "string"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quantity": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "requested_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "season_id": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "silver_amount": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "source": {
+                "description": "`pass_level`, `season_end` or `admin`.",
+                "type": "string"
+              },
+              "status": {
+                "description": "`available`, `requested` or `delivered`.",
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "user_id": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "user_id",
+              "display_name",
+              "kind",
+              "title",
+              "quantity",
+              "status",
+              "source",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_MatchupReport": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -7024,6 +7190,41 @@
             "required": [
               "rows",
               "coverage"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_MemberLeftView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Result of `POST /api/members/left`.",
+            "properties": {
+              "changed": {
+                "description": "The row was deactivated or had roles cleared by this call.",
+                "type": "boolean"
+              },
+              "user_id": {
+                "description": "Local `users.id`, when this tenant knew the member.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "changed"
             ],
             "type": "object"
           },
@@ -7097,6 +7298,106 @@
         ],
         "type": "object"
       },
+      "ApiResponse_MyInventoryView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "`GET /api/progression/inventory/me`.",
+            "properties": {
+              "items": {
+                "description": "Newest first, delivered items last.",
+                "items": {
+                  "$ref": "#/components/schemas/InventoryItemView"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_OnboardingStatus": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Where the caller stands with the first-login tutorial.",
+            "properties": {
+              "completed_at": {
+                "description": "When the member finished or skipped the tutorial.",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "completed_at"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_OrganigramVerifyView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Result of `POST /api/admin/organigram/verify`.",
+            "properties": {
+              "checked": {
+                "description": "How many members were checked against Discord.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "departed": {
+                "description": "Display names of the members Discord no longer knows. They were deactivated and lost their\nroles.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "organigram": {
+                "$ref": "#/components/schemas/OrganigramView",
+                "description": "The organigram after the check."
+              }
+            },
+            "required": [
+              "organigram",
+              "checked",
+              "departed"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_OrganigramView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -7111,7 +7412,7 @@
                 "type": "array"
               },
               "roles": {
-                "description": "Roles in rank order (highest priority first), each with the active members whose highest\nrole it is. The default fallback role and the generic staff ping role are left out.",
+                "description": "Staff roles in rank order (highest priority first), each with the active members whose\nhighest role it is. Staff roles are the ones flagged \"staff-eligible\" (`grants_staff`); when\nnone is flagged, every role except the default fallback and the generic staff ping role.",
                 "items": {
                   "$ref": "#/components/schemas/OrganigramRoleView"
                 },
@@ -7623,6 +7924,13 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "item_identifier": {
+                "description": "Albion item identifier, for the icon.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "kind": {
                 "description": "`title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.",
                 "type": "string"
@@ -7631,12 +7939,24 @@
                 "format": "int32",
                 "type": "integer"
               },
+              "quantity": {
+                "format": "int32",
+                "type": "integer"
+              },
               "season_id": {
                 "format": "int64",
                 "type": "integer"
               },
+              "silver_amount": {
+                "description": "Silver credited to the wallet when a `silver` reward is claimed.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
               "state": {
-                "description": "For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.\n`None` in the admin list.",
+                "description": "For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),\n`delivered` or `skipped`. `None` in the admin list.",
                 "type": [
                   "string",
                   "null"
@@ -7652,6 +7972,7 @@
               "level",
               "title",
               "kind",
+              "quantity",
               "automatic"
             ],
             "type": "object"
@@ -7938,19 +8259,30 @@
                   "null"
                 ]
               },
+              "inventory": {
+                "$ref": "#/components/schemas/PassInventoryCountView"
+              },
               "levels": {
-                "description": "Every level from 1 to `max_level` with its cumulative XP.",
+                "description": "Levels from 1 with their cumulative XP. With no last level the list stops a few levels past\nthe furthest member and the highest reward.",
                 "items": {
                   "$ref": "#/components/schemas/LevelThresholdView"
                 },
                 "type": "array"
               },
               "max_level": {
+                "description": "Highest level; `0` when the track has no last level.",
                 "format": "int32",
                 "type": "integer"
               },
               "me": {
                 "$ref": "#/components/schemas/PassMeView"
+              },
+              "members": {
+                "description": "Every member the Pass counts, best first.",
+                "items": {
+                  "$ref": "#/components/schemas/PassMemberView"
+                },
+                "type": "array"
               },
               "ranks": {
                 "items": {
@@ -7985,6 +8317,17 @@
                   "number",
                   "null"
                 ]
+              },
+              "season_rewards": {
+                "description": "What the season pays when it ends, with who would get it today.",
+                "items": {
+                  "$ref": "#/components/schemas/SeasonRewardView"
+                },
+                "type": "array"
+              },
+              "week": {
+                "$ref": "#/components/schemas/PassWeekView",
+                "description": "The caller's last seven days."
               }
             },
             "required": [
@@ -7993,7 +8336,11 @@
               "ranks",
               "rates",
               "rewards",
-              "me"
+              "me",
+              "members",
+              "week",
+              "season_rewards",
+              "inventory"
             ],
             "type": "object"
           },
@@ -8036,7 +8383,7 @@
                 "type": "array"
               },
               "max_level": {
-                "description": "Highest reachable level.",
+                "description": "Highest reachable level; `0` when the track has no last level.",
                 "format": "int32",
                 "type": "integer"
               },
@@ -8056,6 +8403,27 @@
                 "description": "Minimum message length for message XP.",
                 "format": "int32",
                 "type": "integer"
+              },
+              "pass_exempt_role_ids": {
+                "description": "Gestionale role ids whose holders are exempt from the Guild Pass.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "pass_exempt_users": {
+                "description": "Members exempt from the Guild Pass one by one.",
+                "items": {
+                  "$ref": "#/components/schemas/PassExemptUserView"
+                },
+                "type": "array"
+              },
+              "pass_role_options": {
+                "description": "Every gestionale role, highest priority first, for the exemption picker.",
+                "items": {
+                  "$ref": "#/components/schemas/PassRoleOptionView"
+                },
+                "type": "array"
               },
               "vod_forum_channel_id": {
                 "description": "Discord forum channel id for VOD threads.",
@@ -8119,7 +8487,10 @@
               "warn_threshold",
               "message_channel_deny_list",
               "level_preview",
-              "guild_ranks"
+              "guild_ranks",
+              "pass_exempt_role_ids",
+              "pass_exempt_users",
+              "pass_role_options"
             ],
             "type": "object"
           },
@@ -9108,6 +9479,10 @@
                 "description": "Highest held gestionale role name after matching Discord roles.",
                 "type": "string"
               },
+              "in_guild": {
+                "description": "`false` when Discord says the member is not in the server anymore. The row is then\ndeactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.",
+                "type": "boolean"
+              },
               "roles": {
                 "description": "Every gestionale role, with hold/assignable flags.",
                 "items": {
@@ -9118,7 +9493,8 @@
             },
             "required": [
               "highest_role",
-              "roles"
+              "roles",
+              "in_guild"
             ],
             "type": "object"
           },
@@ -10234,6 +10610,126 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_InventoryItemView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One inventory item.",
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "delivered_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "delivered_by_name": {
+                  "description": "Officer who handed it over.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "display_name": {
+                  "description": "Owner's display name.",
+                  "type": "string"
+                },
+                "id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "item_identifier": {
+                  "description": "Albion item identifier, for the icon.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "`silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`.",
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "requested_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "season_id": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "silver_amount": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "`pass_level`, `season_end` or `admin`.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "`available`, `requested` or `delivered`.",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "user_id",
+                "display_name",
+                "kind",
+                "title",
+                "quantity",
+                "status",
+                "source",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_PassDeliveryQueueItem": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -10363,6 +10859,13 @@
                   "format": "int64",
                   "type": "integer"
                 },
+                "item_identifier": {
+                  "description": "Albion item identifier, for the icon.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "kind": {
                   "description": "`title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.",
                   "type": "string"
@@ -10371,12 +10874,24 @@
                   "format": "int32",
                   "type": "integer"
                 },
+                "quantity": {
+                  "format": "int32",
+                  "type": "integer"
+                },
                 "season_id": {
                   "format": "int64",
                   "type": "integer"
                 },
+                "silver_amount": {
+                  "description": "Silver credited to the wallet when a `silver` reward is claimed.",
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
                 "state": {
-                  "description": "For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.\n`None` in the admin list.",
+                  "description": "For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),\n`delivered` or `skipped`. `None` in the admin list.",
                   "type": [
                     "string",
                     "null"
@@ -10392,6 +10907,7 @@
                 "level",
                 "title",
                 "kind",
+                "quantity",
                 "automatic"
               ],
               "type": "object"
@@ -10549,6 +11065,137 @@
                 "weapon_sample_size",
                 "merged",
                 "already_linked"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_SeasonRewardView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One season-end reward with who qualifies for it today.",
+              "properties": {
+                "buff_definition_id": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "buff_duration_days": {
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "buff_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "granted_count": {
+                  "description": "How many members already received it.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "holder_count": {
+                  "description": "How many members qualify today.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "holders": {
+                  "description": "Members who qualify today, best first (at most 8 for a level reward).",
+                  "items": {
+                    "$ref": "#/components/schemas/SeasonRewardHolderView"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "item_identifier": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "`silver`, `item`, `regear`, `build`, `buff`, `title` or `other`.",
+                  "type": "string"
+                },
+                "min_level": {
+                  "description": "Paid to everyone at or above this level; set instead of a rank range.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "rank_from": {
+                  "description": "First rank paid; set with `rank_to` for a rank reward.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "rank_to": {
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "season_id": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "silver_amount": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "season_id",
+                "title",
+                "kind",
+                "quantity",
+                "holders",
+                "holder_count",
+                "granted_count"
               ],
               "type": "object"
             },
@@ -14752,6 +15399,20 @@
         ],
         "type": "object"
       },
+      "ClaimPassRewardsRequest": {
+        "description": "Body of `POST /api/progression/pass/claim`.",
+        "properties": {
+          "reward_ids": {
+            "description": "Rewards to claim; omitted or empty claims every unlocked one.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "CombatDatasetView": {
         "description": "What the bundled dataset contains, and where it came from.",
         "example": {
@@ -16309,6 +16970,63 @@
         ],
         "type": "object"
       },
+      "CreateInventoryItemRequest": {
+        "description": "Body to add an item to one or more inventories.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_identifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "silver_amount": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "user_ids": {
+            "description": "Members who receive the item; each gets their own row.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_ids",
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      },
       "CreateIslandRequest": {
         "description": "Request body to add an island and its initial tabs.",
         "example": {
@@ -16382,6 +17100,13 @@
         "properties": {
           "description": {
             "description": "Optional note, up to 280 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "description": "Optional icon name (lowercase letters, digits and dashes, up to 40 characters).",
             "type": [
               "string",
               "null"
@@ -17392,6 +18117,11 @@
           "is_tenant_owner": {
             "description": "True only for the original owner of the currently selected guild tenant.\nDistinct from platform administration and recomputed on `/auth/me`.",
             "example": true,
+            "type": "boolean"
+          },
+          "onboarding_pending": {
+            "description": "True while the member has not finished or skipped the first-login tutorial in the\nselected tenant. `/api/auth/me` recomputes it from `users.onboarding_completed_at`;\n`false` without a tenant row.",
+            "example": false,
             "type": "boolean"
           },
           "permissions": {
@@ -21641,6 +22371,33 @@
         ],
         "type": "object"
       },
+      "GrantSeasonRewardsView": {
+        "description": "What granting the rewards of a season did.",
+        "properties": {
+          "already_granted": {
+            "description": "Members who already had the reward.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "granted": {
+            "description": "Rewards newly handed out (one per member and reward).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rewards": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonRewardView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "granted",
+          "already_granted",
+          "rewards"
+        ],
+        "type": "object"
+      },
       "GroupRecord": {
         "description": "Fights and results of a group of fights.",
         "properties": {
@@ -23213,6 +23970,109 @@
         ],
         "type": "string"
       },
+      "InventoryItemView": {
+        "description": "One inventory item.",
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivered_by_name": {
+            "description": "Officer who handed it over.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "description": "Owner's display name.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "item_identifier": {
+            "description": "Albion item identifier, for the icon.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`.",
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "requested_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "silver_amount": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "`pass_level`, `season_end` or `admin`.",
+            "type": "string"
+          },
+          "status": {
+            "description": "`available`, `requested` or `delivered`.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "display_name",
+          "kind",
+          "title",
+          "quantity",
+          "status",
+          "source",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "IpBucket": {
         "description": "Kills in one item power gap bucket (killer minus victim).",
         "properties": {
@@ -23895,11 +24755,26 @@
         "description": "One member of a logistics unit, with the role they hold there.",
         "properties": {
           "active": {
-            "description": "`false` once the member left the guild; the assignment stays until an officer removes it.",
+            "description": "`false` once the member left the guild; the assignment stays until an officer removes it.\nThe members' view leaves such members out.",
+            "type": "boolean"
+          },
+          "blocked": {
+            "description": "Blocked from the panel; left out of the members' view.",
             "type": "boolean"
           },
           "display_name": {
             "type": "string"
+          },
+          "duty": {
+            "description": "What the member handles in the unit (\"Silver withdrawals\"); members pick a topic from\nthese to find whom to ask.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_lead": {
+            "description": "Runs the unit: the person to ask first.",
+            "type": "boolean"
           },
           "role_id": {
             "description": "The gestionale role the member holds in this unit; `null` until one is set.",
@@ -23926,7 +24801,9 @@
           "user_id",
           "username",
           "display_name",
-          "active"
+          "active",
+          "blocked",
+          "is_lead"
         ],
         "type": "object"
       },
@@ -23939,11 +24816,19 @@
               "null"
             ]
           },
+          "icon": {
+            "description": "Icon name from the page's curated list; `null` shows a generic one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
           },
           "members": {
+            "description": "Leads first, then in the order they were added.",
             "items": {
               "$ref": "#/components/schemas/LogisticsMemberView"
             },
@@ -24463,6 +25348,40 @@
         ],
         "type": "object"
       },
+      "MemberLeftRequest": {
+        "description": "Body of `POST /api/members/left`.",
+        "properties": {
+          "discord_id": {
+            "description": "Discord snowflake of a member who left, was kicked or was banned from this server.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "discord_id"
+        ],
+        "type": "object"
+      },
+      "MemberLeftView": {
+        "description": "Result of `POST /api/members/left`.",
+        "properties": {
+          "changed": {
+            "description": "The row was deactivated or had roles cleared by this call.",
+            "type": "boolean"
+          },
+          "user_id": {
+            "description": "Local `users.id`, when this tenant knew the member.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "MemberLifetime": {
         "description": "A member's lifetime statistics as Albion reports them.",
         "properties": {
@@ -24957,6 +25876,22 @@
         ],
         "type": "object"
       },
+      "MyInventoryView": {
+        "description": "`GET /api/progression/inventory/me`.",
+        "properties": {
+          "items": {
+            "description": "Newest first, delivered items last.",
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "NavEntry": {
         "description": "One navigation entry. Presentation (icon, label, path) stays in the client.",
         "properties": {
@@ -25174,6 +26109,20 @@
         "required": [
           "text",
           "lines"
+        ],
+        "type": "object"
+      },
+      "OnboardingStatus": {
+        "description": "Where the caller stands with the first-login tutorial.",
+        "properties": {
+          "completed_at": {
+            "description": "When the member finished or skipped the tutorial.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "completed_at"
         ],
         "type": "object"
       },
@@ -25670,6 +26619,10 @@
       "OrganigramMemberView": {
         "description": "A member as shown on the organigram.",
         "properties": {
+          "blocked": {
+            "description": "Blocked from the panel. Only the officer view lists blocked members, so their stale role\ncan be removed; the members' view leaves them out.",
+            "type": "boolean"
+          },
           "display_name": {
             "description": "Linked Albion character name, else the username.",
             "type": "string"
@@ -25685,7 +26638,8 @@
         "required": [
           "user_id",
           "username",
-          "display_name"
+          "display_name",
+          "blocked"
         ],
         "type": "object"
       },
@@ -25717,6 +26671,34 @@
         ],
         "type": "object"
       },
+      "OrganigramVerifyView": {
+        "description": "Result of `POST /api/admin/organigram/verify`.",
+        "properties": {
+          "checked": {
+            "description": "How many members were checked against Discord.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "departed": {
+            "description": "Display names of the members Discord no longer knows. They were deactivated and lost their\nroles.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "organigram": {
+            "$ref": "#/components/schemas/OrganigramView",
+            "description": "The organigram after the check."
+          }
+        },
+        "required": [
+          "organigram",
+          "checked",
+          "departed"
+        ],
+        "type": "object"
+      },
       "OrganigramView": {
         "description": "The whole organigram: the staff roles with the members holding them, and the logistics units\nwith their members.",
         "properties": {
@@ -25728,7 +26710,7 @@
             "type": "array"
           },
           "roles": {
-            "description": "Roles in rank order (highest priority first), each with the active members whose highest\nrole it is. The default fallback role and the generic staff ping role are left out.",
+            "description": "Staff roles in rank order (highest priority first), each with the active members whose\nhighest role it is. Staff roles are the ones flagged \"staff-eligible\" (`grants_staff`); when\nnone is flagged, every role except the default fallback and the generic staff ping role.",
             "items": {
               "$ref": "#/components/schemas/OrganigramRoleView"
             },
@@ -27258,11 +28240,52 @@
         ],
         "type": "object"
       },
+      "PassExemptUserView": {
+        "description": "A member exempt from the Guild Pass, with a name to show.",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name"
+        ],
+        "type": "object"
+      },
+      "PassInventoryCountView": {
+        "description": "What the caller's inventory holds, for the header badge.",
+        "properties": {
+          "available": {
+            "description": "Items waiting to be requested.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "requested": {
+            "description": "Items requested and not handed over yet.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "requested"
+        ],
+        "type": "object"
+      },
       "PassMeView": {
         "description": "The caller's place on the track.",
         "properties": {
           "albion_linked": {
             "description": "Whether the caller has a linked Albion character (needed for fight XP).",
+            "type": "boolean"
+          },
+          "exempt": {
+            "description": "The caller is exempt from the Guild Pass: no XP, no rank, nothing to claim.",
             "type": "boolean"
           },
           "guild_rank": {
@@ -27348,7 +28371,41 @@
           "multiplier",
           "pace_window_days",
           "albion_linked",
-          "lifetime_xp"
+          "lifetime_xp",
+          "exempt"
+        ],
+        "type": "object"
+      },
+      "PassMemberView": {
+        "description": "One ranked member of the season, for the track and the standings.",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rank": {
+            "description": "1-based rank among the members the Pass counts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "xp": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "level",
+          "xp",
+          "rank"
         ],
         "type": "object"
       },
@@ -27452,6 +28509,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "item_identifier": {
+            "description": "Albion item identifier, for the icon.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "description": "`title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.",
             "type": "string"
@@ -27460,12 +28524,24 @@
             "format": "int32",
             "type": "integer"
           },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
           "season_id": {
             "format": "int64",
             "type": "integer"
           },
+          "silver_amount": {
+            "description": "Silver credited to the wallet when a `silver` reward is claimed.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "state": {
-            "description": "For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.\n`None` in the admin list.",
+            "description": "For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),\n`delivered` or `skipped`. `None` in the admin list.",
             "type": [
               "string",
               "null"
@@ -27481,7 +28557,50 @@
           "level",
           "title",
           "kind",
+          "quantity",
           "automatic"
+        ],
+        "type": "object"
+      },
+      "PassRoleOptionView": {
+        "description": "A gestionale role the Guild Pass can exempt.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PassWeekView": {
+        "description": "The caller's last seven days.",
+        "properties": {
+          "events": {
+            "description": "Events organised or completed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rank_change": {
+            "description": "Places gained (positive) or lost (negative) over the week.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "xp": {
+            "description": "XP earned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events",
+          "xp",
+          "rank_change"
         ],
         "type": "object"
       },
@@ -28604,19 +29723,30 @@
               "null"
             ]
           },
+          "inventory": {
+            "$ref": "#/components/schemas/PassInventoryCountView"
+          },
           "levels": {
-            "description": "Every level from 1 to `max_level` with its cumulative XP.",
+            "description": "Levels from 1 with their cumulative XP. With no last level the list stops a few levels past\nthe furthest member and the highest reward.",
             "items": {
               "$ref": "#/components/schemas/LevelThresholdView"
             },
             "type": "array"
           },
           "max_level": {
+            "description": "Highest level; `0` when the track has no last level.",
             "format": "int32",
             "type": "integer"
           },
           "me": {
             "$ref": "#/components/schemas/PassMeView"
+          },
+          "members": {
+            "description": "Every member the Pass counts, best first.",
+            "items": {
+              "$ref": "#/components/schemas/PassMemberView"
+            },
+            "type": "array"
           },
           "ranks": {
             "items": {
@@ -28651,6 +29781,17 @@
               "number",
               "null"
             ]
+          },
+          "season_rewards": {
+            "description": "What the season pays when it ends, with who would get it today.",
+            "items": {
+              "$ref": "#/components/schemas/SeasonRewardView"
+            },
+            "type": "array"
+          },
+          "week": {
+            "$ref": "#/components/schemas/PassWeekView",
+            "description": "The caller's last seven days."
           }
         },
         "required": [
@@ -28659,7 +29800,11 @@
           "ranks",
           "rates",
           "rewards",
-          "me"
+          "me",
+          "members",
+          "week",
+          "season_rewards",
+          "inventory"
         ],
         "type": "object"
       },
@@ -28688,7 +29833,7 @@
             "type": "array"
           },
           "max_level": {
-            "description": "Highest reachable level.",
+            "description": "Highest reachable level; `0` when the track has no last level.",
             "format": "int32",
             "type": "integer"
           },
@@ -28708,6 +29853,27 @@
             "description": "Minimum message length for message XP.",
             "format": "int32",
             "type": "integer"
+          },
+          "pass_exempt_role_ids": {
+            "description": "Gestionale role ids whose holders are exempt from the Guild Pass.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pass_exempt_users": {
+            "description": "Members exempt from the Guild Pass one by one.",
+            "items": {
+              "$ref": "#/components/schemas/PassExemptUserView"
+            },
+            "type": "array"
+          },
+          "pass_role_options": {
+            "description": "Every gestionale role, highest priority first, for the exemption picker.",
+            "items": {
+              "$ref": "#/components/schemas/PassRoleOptionView"
+            },
+            "type": "array"
           },
           "vod_forum_channel_id": {
             "description": "Discord forum channel id for VOD threads.",
@@ -28771,7 +29937,10 @@
           "warn_threshold",
           "message_channel_deny_list",
           "level_preview",
-          "guild_ranks"
+          "guild_ranks",
+          "pass_exempt_role_ids",
+          "pass_exempt_users",
+          "pass_role_options"
         ],
         "type": "object"
       },
@@ -31180,6 +32349,147 @@
           "role",
           "role_inferred",
           "item_power"
+        ],
+        "type": "object"
+      },
+      "SeasonRewardHolderView": {
+        "description": "A member who would get (or got) a season-end reward.",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rank": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "level",
+          "rank"
+        ],
+        "type": "object"
+      },
+      "SeasonRewardView": {
+        "description": "One season-end reward with who qualifies for it today.",
+        "properties": {
+          "buff_definition_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "granted_count": {
+            "description": "How many members already received it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "holder_count": {
+            "description": "How many members qualify today.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "holders": {
+            "description": "Members who qualify today, best first (at most 8 for a level reward).",
+            "items": {
+              "$ref": "#/components/schemas/SeasonRewardHolderView"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "item_identifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`silver`, `item`, `regear`, `build`, `buff`, `title` or `other`.",
+            "type": "string"
+          },
+          "min_level": {
+            "description": "Paid to everyone at or above this level; set instead of a rank range.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rank_from": {
+            "description": "First rank paid; set with `rank_to` for a rank reward.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank_to": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "season_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "silver_amount": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "season_id",
+          "title",
+          "kind",
+          "quantity",
+          "holders",
+          "holder_count",
+          "granted_count"
         ],
         "type": "object"
       },
@@ -34940,6 +36250,63 @@
         },
         "type": "object"
       },
+      "UpdateInventoryItemRequest": {
+        "description": "Body to edit an item. Absent fields stay as they are; an empty string clears a text field.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_identifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "silver_amount": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`available`, `requested` or `delivered`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "UpdateIslandRequest": {
         "description": "Request body to rename a location, move it to another city, or change its kind.",
         "properties": {
@@ -35000,8 +36367,21 @@
         "type": "object"
       },
       "UpdateLogisticsMemberRequest": {
-        "description": "Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `null` or an empty\nstring clears the role.",
+        "description": "Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always\napplied: `null` or an empty string clears it. `is_lead` and `duty` change only when sent; an\nempty `duty` clears it.",
         "properties": {
+          "duty": {
+            "description": "What the member handles, up to 60 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_lead": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "role_id": {
             "type": [
               "string",
@@ -35012,9 +36392,15 @@
         "type": "object"
       },
       "UpdateLogisticsRequest": {
-        "description": "Body of `PATCH /api/admin/organigram/logistics/{id}`. Only the fields sent change; an empty\n`description` clears it.",
+        "description": "Body of `PATCH /api/admin/organigram/logistics/{id}`. Only the fields sent change; an empty\n`description` or `icon` clears it.",
         "properties": {
           "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
             "type": [
               "string",
               "null"
@@ -35066,7 +36452,7 @@
             ]
           },
           "max_level": {
-            "description": "New cap. Must be ≥ 1.",
+            "description": "New cap. Must be ≥ 1, or `0` for a track with no last level.",
             "format": "int32",
             "type": [
               "integer",
@@ -35096,6 +36482,27 @@
             "format": "int32",
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "pass_exempt_role_ids": {
+            "description": "Replacement list of gestionale role ids exempt from the Guild Pass.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pass_exempt_user_ids": {
+            "description": "Replacement list of user ids exempt from the Guild Pass.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -35680,6 +37087,13 @@
               "null"
             ]
           },
+          "item_identifier": {
+            "description": "Albion item identifier such as `T8_CAPEITEM_MORGANA`, for the icon.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "type": "string"
           },
@@ -35687,12 +37101,105 @@
             "format": "int32",
             "type": "integer"
           },
+          "quantity": {
+            "description": "How many; `1` when omitted.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "silver_amount": {
+            "description": "Silver a `silver` reward credits to the wallet when claimed.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "title": {
             "type": "string"
           }
         },
         "required": [
           "level",
+          "title",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "UpsertSeasonRewardRequest": {
+        "description": "Body to create or replace a season-end reward. Give either `rank_from` and `rank_to`, or\n`min_level`.",
+        "properties": {
+          "buff_definition_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buff_duration_days": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_identifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "min_level": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank_from": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank_to": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "silver_amount": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
           "title",
           "kind"
         ],
@@ -36232,6 +37739,10 @@
             "description": "Highest held gestionale role name after matching Discord roles.",
             "type": "string"
           },
+          "in_guild": {
+            "description": "`false` when Discord says the member is not in the server anymore. The row is then\ndeactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.",
+            "type": "boolean"
+          },
           "roles": {
             "description": "Every gestionale role, with hold/assignable flags.",
             "items": {
@@ -36242,7 +37753,8 @@
         },
         "required": [
           "highest_role",
-          "roles"
+          "roles",
+          "in_guild"
         ],
         "type": "object"
       },
@@ -37466,7 +38978,7 @@
     },
     "/api/admin/organigram": {
       "get": {
-        "description": "Returns the staff roles (every gestionale role except the default fallback and the generic staff ping role) with the active members whose highest role each is, and the logistics units in display order with the members staffing them and the role each holds there. Requires `roles.manage`.",
+        "description": "Returns the staff roles (the staff-eligible ones, or every role except the default fallback and the generic staff ping role when none is flagged) with the active members whose highest role each is, blocked ones flagged, and the logistics units in display order with the members staffing them, their lead flag and the role each holds there. Requires `roles.manage`.",
         "operationId": "get_organigram",
         "responses": {
           "200": {
@@ -37783,7 +39295,7 @@
     },
     "/api/admin/organigram/logistics/{id}/members": {
       "post": {
-        "description": "# Errors\n\nReturns `400` for an unknown role, `403` without `roles.manage`, `404` for an unknown unit or\nmember, `409` when the member already staffs the unit.",
+        "description": "Adds 1 to 25 members with the same role and lead flag. Members already in the unit are skipped. Requires `roles.manage`.",
         "operationId": "add_member",
         "parameters": [
           {
@@ -37816,7 +39328,7 @@
                 }
               }
             },
-            "description": "Organigram with the member"
+            "description": "Organigram with the members"
           },
           "400": {
             "content": {
@@ -37826,7 +39338,7 @@
                 }
               }
             },
-            "description": "Unknown role"
+            "description": "Unknown role or bad member list"
           },
           "403": {
             "content": {
@@ -37856,7 +39368,7 @@
                 }
               }
             },
-            "description": "Already in the unit"
+            "description": "Everyone picked is already in the unit"
           }
         },
         "security": [
@@ -37866,7 +39378,7 @@
             ]
           }
         ],
-        "summary": "Add a member to a logistics unit",
+        "summary": "Add members to a logistics unit",
         "tags": [
           "admin"
         ]
@@ -38027,6 +39539,55 @@
           }
         ],
         "summary": "Set the role a member holds in a unit",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/organigram/verify": {
+      "post": {
+        "description": "Reads the Discord roles of every active staff holder and logistics member. Members who left the server are deactivated and lose their roles, so they drop off the staff list; the others get their highest role refreshed. Never adds a Discord role. Requires `roles.manage`.",
+        "operationId": "verify_organigram",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OrganigramVerifyView"
+                }
+              }
+            },
+            "description": "Organigram after the check"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks roles.manage"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Discord API unavailable"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "roles.manage"
+            ]
+          }
+        ],
+        "summary": "Check the organigram against Discord",
         "tags": [
           "admin"
         ]
@@ -54943,6 +56504,58 @@
         ]
       }
     },
+    "/api/members/left": {
+      "post": {
+        "description": "Requires the configured X-Bot-Secret and X-Guild-Id. Idempotent; an unknown member is a no-op.",
+        "operationId": "member_left",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberLeftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MemberLeftView"
+                }
+              }
+            },
+            "description": "Member marked as left"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid Discord id"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid or missing bot secret"
+          }
+        },
+        "summary": "Deactivate a member who left this server",
+        "tags": [
+          "members"
+        ]
+      }
+    },
     "/api/notifications": {
       "get": {
         "description": "# Errors\n\n`401` without a session.",
@@ -55709,6 +57322,43 @@
         "summary": "Get per-enchantment, per-quality-tier combat stats for one weapon",
         "tags": [
           "openalbion"
+        ]
+      }
+    },
+    "/api/organigram": {
+      "get": {
+        "description": "Returns the staff roles with the active, unblocked members holding each, and the logistics units in display order with their active, unblocked members, leads first. Any signed-in member.",
+        "operationId": "get_public_organigram",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OrganigramView"
+                }
+              }
+            },
+            "description": "Organigram"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          }
+        ],
+        "summary": "Read the guild organigram",
+        "tags": [
+          "members"
         ]
       }
     },
@@ -57371,6 +59021,430 @@
         ]
       }
     },
+    "/api/progression/inventory/items": {
+      "get": {
+        "description": "Items of every member (or one), requested ones first. At most 500 rows. Requires `progression.rewards.deliver`.",
+        "operationId": "list_inventory_items",
+        "parameters": [
+          {
+            "description": "Only this member's items.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only items in this status.",
+            "in": "path",
+            "name": "status",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_InventoryItemView"
+                }
+              }
+            },
+            "description": "Items"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.rewards.deliver"
+            ]
+          }
+        ],
+        "summary": "List inventory items",
+        "tags": [
+          "progression"
+        ]
+      },
+      "post": {
+        "description": "Adds the same item to each listed member's inventory. Requires `progression.rewards.deliver`.",
+        "operationId": "create_inventory_items",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInventoryItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_InventoryItemView"
+                }
+              }
+            },
+            "description": "Created items"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid item"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.rewards.deliver"
+            ]
+          }
+        ],
+        "summary": "Add an item to inventories",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/inventory/items/{item_id}": {
+      "delete": {
+        "description": "Requires `progression.rewards.deliver`.",
+        "operationId": "delete_inventory_item",
+        "parameters": [
+          {
+            "description": "Item id",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_bool"
+                }
+              }
+            },
+            "description": "Removed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.rewards.deliver"
+            ]
+          }
+        ],
+        "summary": "Remove an inventory item",
+        "tags": [
+          "progression"
+        ]
+      },
+      "patch": {
+        "description": "Changes the listed fields; `status: delivered` records the officer who handed it over. Requires `progression.rewards.deliver`.",
+        "operationId": "update_inventory_item",
+        "parameters": [
+          {
+            "description": "Item id",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInventoryItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InventoryItemView"
+                }
+              }
+            },
+            "description": "Item"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid change"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.rewards.deliver"
+            ]
+          }
+        ],
+        "summary": "Edit an inventory item",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/inventory/items/{item_id}/cancel-request": {
+      "post": {
+        "description": "The owner withdraws a request no officer has handled yet.",
+        "operationId": "cancel_inventory_request",
+        "parameters": [
+          {
+            "description": "Item id",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InventoryItemView"
+                }
+              }
+            },
+            "description": "Item"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not the caller's item"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not requested"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Withdraw an inventory request",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/inventory/items/{item_id}/request": {
+      "post": {
+        "description": "The owner asks for an available item; an officer sends it in game and marks it delivered.",
+        "operationId": "request_inventory_item",
+        "parameters": [
+          {
+            "description": "Item id",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InventoryItemView"
+                }
+              }
+            },
+            "description": "Item"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not the caller's item"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Already requested or delivered"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Request an inventory item",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/inventory/me": {
+      "get": {
+        "description": "Everything the caller owns from the Guild Pass, season-end rewards and officers, newest first, delivered items last.",
+        "operationId": "get_my_inventory",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MyInventoryView"
+                }
+              }
+            },
+            "description": "Inventory"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Get the caller's inventory",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
     "/api/progression/leaderboard": {
       "get": {
         "description": "# Errors\n\nReturns `403` without `progression.view`.",
@@ -57566,6 +59640,65 @@
           }
         ],
         "summary": "Get the caller's Guild Pass",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/pass/claim": {
+      "post": {
+        "description": "Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet. Buff and achievement rewards are granted automatically and are never claimed. Returns the updated Pass.",
+        "operationId": "claim_pass_rewards",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimPassRewardsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProgressionPassView"
+                }
+              }
+            },
+            "description": "Pass"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No season, or the caller is exempt"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.view"
+            ]
+          }
+        ],
+        "summary": "Claim Guild Pass rewards",
         "tags": [
           "progression"
         ]
@@ -57840,6 +59973,146 @@
           }
         ],
         "summary": "Record a Guild Pass delivery",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/season-rewards/{reward_id}": {
+      "delete": {
+        "description": "Items already granted stay in the inventories. Returns the season's rewards. Requires `progression.settings.edit`.",
+        "operationId": "delete_season_reward",
+        "parameters": [
+          {
+            "description": "Reward id",
+            "in": "path",
+            "name": "reward_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_SeasonRewardView"
+                }
+              }
+            },
+            "description": "Rewards"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Delete a season-end reward",
+        "tags": [
+          "progression"
+        ]
+      },
+      "put": {
+        "description": "Returns the season's rewards. Requires `progression.settings.edit`.",
+        "operationId": "update_season_reward",
+        "parameters": [
+          {
+            "description": "Reward id",
+            "in": "path",
+            "name": "reward_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertSeasonRewardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_SeasonRewardView"
+                }
+              }
+            },
+            "description": "Rewards"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid reward"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Edit a season-end reward",
         "tags": [
           "progression"
         ]
@@ -58328,6 +60601,207 @@
           }
         ],
         "summary": "Copy Guild Pass rewards from another season",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/seasons/{season_id}/season-rewards": {
+      "get": {
+        "description": "Rank rewards first, then level rewards, each with who qualifies today and how many already received it. Requires `progression.settings.edit`.",
+        "operationId": "list_season_rewards",
+        "parameters": [
+          {
+            "description": "Season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_SeasonRewardView"
+                }
+              }
+            },
+            "description": "Rewards"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "List season-end rewards",
+        "tags": [
+          "progression"
+        ]
+      },
+      "post": {
+        "description": "A reward for a final rank range or for everyone at a minimum level. Returns the season's rewards. Requires `progression.settings.edit`.",
+        "operationId": "create_season_reward",
+        "parameters": [
+          {
+            "description": "Season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertSeasonRewardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_SeasonRewardView"
+                }
+              }
+            },
+            "description": "Rewards"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid reward"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Add a season-end reward",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/seasons/{season_id}/season-rewards/grant": {
+      "post": {
+        "description": "Once the season has ended, puts each reward in the inventory of every member who qualifies by the final standings (silver is credited, buffs are applied). Running it again only reaches members who did not get a reward yet. Requires `progression.settings.edit`.",
+        "operationId": "grant_season_rewards",
+        "parameters": [
+          {
+            "description": "Season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_GrantSeasonRewardsView"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The season is still running"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Grant season-end rewards",
         "tags": [
           "progression"
         ]
@@ -63462,6 +65936,53 @@
           }
         ],
         "summary": "Get the caller's user metrics",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/me/onboarding": {
+      "post": {
+        "description": "Stores when the caller finished or skipped the first-login tutorial, so `GET /api/auth/me` reports `onboarding_pending: false` from then on. Calling it again keeps the first time.",
+        "operationId": "complete_onboarding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OnboardingStatus"
+                }
+              }
+            },
+            "description": "Tutorial closed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No member row for the caller"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          }
+        ],
+        "summary": "Mark the first-login tutorial as done",
         "tags": [
           "users"
         ]

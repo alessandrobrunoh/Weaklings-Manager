@@ -15,7 +15,80 @@ use backend_entities::users::Entity as UserEntity;
 
 /// Creates the members router.
 pub fn router() -> Router {
-    Router::new().route("/ensure", post(ensure_member))
+    Router::new()
+        .route("/ensure", post(ensure_member))
+        .route("/left", post(member_left))
+}
+
+/// Checks a Discord snowflake sent by the bot.
+fn snowflake(raw: &str) -> Result<&str, AppError> {
+    let discord_id = raw.trim();
+    if discord_id.is_empty()
+        || discord_id.len() > 25
+        || !discord_id.chars().all(|c| c.is_ascii_digit())
+    {
+        return Err(AppError::Validation(
+            "discord_id must be a Discord snowflake".to_string(),
+        ));
+    }
+    Ok(discord_id)
+}
+
+/// Body of `POST /api/members/left`.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MemberLeftRequest {
+    /// Discord snowflake of a member who left, was kicked or was banned from this server.
+    pub discord_id: String,
+}
+
+/// Result of `POST /api/members/left`.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MemberLeftView {
+    /// Local `users.id`, when this tenant knew the member.
+    pub user_id: Option<i64>,
+    /// The row was deactivated or had roles cleared by this call.
+    pub changed: bool,
+}
+
+/// Records that a member left this server.
+///
+/// The bot calls it on Discord's member-remove event. The row is deactivated, loses its Discord
+/// roles and falls back to the default role, so a departed Officer stops being listed as one.
+/// History (splits, bank, events) stays. Joining again reactivates the row through `/ensure` or
+/// the next login.
+#[utoipa::path(
+    post,
+    path = "/api/members/left",
+    tag = "members",
+    summary = "Deactivate a member who left this server",
+    description = "Requires the configured X-Bot-Secret and X-Guild-Id. Idempotent; an unknown \
+        member is a no-op.",
+    request_body = MemberLeftRequest,
+    responses(
+        (status = 200, description = "Member marked as left", body = ApiResponse<MemberLeftView>),
+        (status = 400, description = "Invalid Discord id", body = ProblemDetails),
+        (status = 401, description = "Invalid or missing bot secret", body = ProblemDetails)
+    )
+)]
+pub async fn member_left(
+    _bot: BotSecret,
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(control): Extension<ControlDb>,
+    Extension(tenant): Extension<CurrentTenantId>,
+    Json(req): Json<MemberLeftRequest>,
+) -> Result<Json<ApiResponse<MemberLeftView>>, AppError> {
+    let discord_id = snowflake(&req.discord_id)?;
+    let user_id = identity::user_id_for_discord_id(&db, discord_id).await?;
+    let changed = match user_id {
+        Some(id) => {
+            identity::mark_left(&db, id, identity::LEFT_REASON_LEFT, chrono::Utc::now()).await?
+        }
+        None => false,
+    };
+    if !tenant.0.trim().is_empty() {
+        PlatformService::forget_membership(&control.0, discord_id, &tenant.0).await?;
+    }
+    Ok(Json(ApiResponse::new(MemberLeftView { user_id, changed })))
 }
 
 /// Body of `POST /api/members/ensure`.
@@ -65,15 +138,7 @@ pub async fn ensure_member(
     Extension(tenant): Extension<CurrentTenantId>,
     Json(req): Json<EnsureMemberRequest>,
 ) -> Result<Json<ApiResponse<EnsureMemberView>>, AppError> {
-    let discord_id = req.discord_id.trim();
-    if discord_id.is_empty()
-        || discord_id.len() > 25
-        || !discord_id.chars().all(|c| c.is_ascii_digit())
-    {
-        return Err(AppError::Validation(
-            "discord_id must be a Discord snowflake".to_string(),
-        ));
-    }
+    let discord_id = snowflake(&req.discord_id)?;
     let username = req
         .username
         .as_deref()
@@ -171,6 +236,80 @@ mod tests {
             .expect("row");
         assert_eq!(stored.provisioned_via, "bot");
         assert_eq!(stored.username, "Nouveau");
+    }
+
+    #[tokio::test]
+    async fn left_deactivates_the_member_and_drops_a_stale_role_and_join_brings_them_back() {
+        let db = tenant_db().await;
+        let tenant = CurrentTenantId(String::new());
+        let ensured = ensure_member(
+            BotSecret,
+            Extension(db.clone()),
+            Extension(control().await),
+            Extension(tenant.clone()),
+            Json(request("5150")),
+        )
+        .await
+        .expect("ensure")
+        .0
+        .data;
+        crate::users::identity::set_role(&db, ensured.user_id, "Officer")
+            .await
+            .expect("role");
+
+        let left = member_left(
+            BotSecret,
+            Extension(db.clone()),
+            Extension(control().await),
+            Extension(tenant.clone()),
+            Json(MemberLeftRequest {
+                discord_id: "5150".into(),
+            }),
+        )
+        .await
+        .expect("left")
+        .0
+        .data;
+        assert_eq!(left.user_id, Some(ensured.user_id));
+        assert!(left.changed);
+        let row = UserEntity::find_by_id(ensured.user_id)
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!row.active);
+        assert_ne!(row.role, "Officer");
+        assert_eq!(row.left_reason.as_deref(), Some("left"));
+
+        // Unknown members are a no-op.
+        let unknown = member_left(
+            BotSecret,
+            Extension(db.clone()),
+            Extension(control().await),
+            Extension(tenant.clone()),
+            Json(MemberLeftRequest {
+                discord_id: "999".into(),
+            }),
+        )
+        .await
+        .expect("unknown")
+        .0
+        .data;
+        assert_eq!(unknown.user_id, None);
+        assert!(!unknown.changed);
+
+        let back = ensure_member(
+            BotSecret,
+            Extension(db.clone()),
+            Extension(control().await),
+            Extension(tenant),
+            Json(request("5150")),
+        )
+        .await
+        .expect("rejoin")
+        .0
+        .data;
+        assert!(back.active);
     }
 
     #[tokio::test]

@@ -18,8 +18,8 @@ use super::curve::{apply_multiplier, level_for_xp, threshold, xp_to_next};
 use super::models::{
     AdjustProgressionRequest, AwardMessageRequest, AwardMessageView, AwardOutcome, AwardSpec,
     CreateSeasonRequest, GuildRankView, LeaderboardEntryView, LevelThresholdView, NextRewardView,
-    ProgressionMeView, ProgressionSettingsView, SeasonView, UpdateProgressionSettingsRequest,
-    UpdateSeasonRequest, XpLedgerEntryView,
+    PassExemptUserView, PassRoleOptionView, ProgressionMeView, ProgressionSettingsView, SeasonView,
+    UpdateProgressionSettingsRequest, UpdateSeasonRequest, XpLedgerEntryView,
 };
 use backend_entities::progression::{
     ProgressionAccountActiveModel, ProgressionAccountColumn, ProgressionAccountEntity,
@@ -173,11 +173,15 @@ impl ProgressionService {
         if base_amount <= 0 {
             return Ok(AwardOutcome::SkippedRate);
         }
-        let eligible = UserEntity::find_by_id(spec.user_id)
+        let user = UserEntity::find_by_id(spec.user_id)
             .one(db)
             .await?
-            .is_some_and(|user| user.active && user.blocked_at.is_none());
-        if !eligible {
+            .filter(|user| user.active && user.blocked_at.is_none());
+        let Some(user) = user else {
+            return Ok(AwardOutcome::Ineligible);
+        };
+        // Exempt members are outside the Guild Pass: no XP, so no level and no rewards.
+        if super::exempt::is_exempt(db, &settings, &user).await? {
             return Ok(AwardOutcome::Ineligible);
         }
 
@@ -315,7 +319,7 @@ impl ProgressionService {
         db: &DatabaseConnection,
     ) -> Result<ProgressionSettingsView, AppError> {
         let settings = load_settings(db).await?;
-        Ok(settings_view(&settings))
+        settings_view(db, &settings).await
     }
 
     /// Partial-updates the singleton settings. Changing the curve recalculates levels
@@ -383,6 +387,20 @@ impl ProgressionService {
             }
             active.discord_achievements_channel_id = Set(value);
         }
+        let (exempt_roles, exempt_users) = super::exempt::validate(
+            db,
+            req.pass_exempt_role_ids.as_deref(),
+            req.pass_exempt_user_ids.as_deref(),
+        )
+        .await?;
+        if let Some(ids) = exempt_roles {
+            active.pass_exempt_role_ids_json = Set(serde_json::to_string(&ids)
+                .map_err(|err| AppError::Internal(format!("serialize exempt roles: {err}")))?);
+        }
+        if let Some(ids) = exempt_users {
+            active.pass_exempt_user_ids_json = Set(serde_json::to_string(&ids)
+                .map_err(|err| AppError::Internal(format!("serialize exempt members: {err}")))?);
+        }
         if let Some(value) = &req.vod_forum_channel_id {
             active.vod_forum_channel_id = Set(normalize_optional(value));
         }
@@ -398,7 +416,7 @@ impl ProgressionService {
                 exponent: req
                     .xp_exponent
                     .unwrap_or_else(|| settings_before.xp_exponent.to_f64().unwrap_or(1.5)),
-                max_level: req.max_level.unwrap_or(settings_before.max_level).max(1),
+                max_level: effective_max_level(req.max_level.unwrap_or(settings_before.max_level)),
             };
             let ranks = normalize_ranks(ranks.clone(), &curve);
             validate_guild_ranks(&ranks, curve.max_level)?;
@@ -423,7 +441,7 @@ impl ProgressionService {
         )
         .await;
 
-        Ok(settings_view(&updated))
+        settings_view(db, &updated).await
     }
 
     /// Every season, newest start first.
@@ -795,8 +813,10 @@ impl ProgressionService {
 
         let limit = pagination.limit();
         let page = pagination.offset_page();
+        let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
         let paginator = ProgressionAccountEntity::find()
             .filter(ProgressionAccountColumn::SeasonId.eq(season.id))
+            .filter(ProgressionAccountColumn::UserId.is_not_in(exempt))
             .order_by_desc(ProgressionAccountColumn::Xp)
             .order_by_asc(ProgressionAccountColumn::UserId)
             .paginate(db, limit);
@@ -1027,8 +1047,26 @@ impl Curve {
         Self {
             base: f64::from(settings.xp_base),
             exponent: settings.xp_exponent.to_f64().unwrap_or(1.5),
-            max_level: settings.max_level.max(1),
+            max_level: effective_max_level(settings.max_level),
         }
+    }
+
+    /// Whether the track has no last level.
+    pub(crate) fn unlimited(&self) -> bool {
+        self.max_level >= UNLIMITED_LEVEL
+    }
+}
+
+/// Internal cap standing in for "no last level" (`max_level = 0` in the settings). The curve
+/// grows faster than any season's XP, so `level_for_xp` stops long before it.
+pub(crate) const UNLIMITED_LEVEL: i32 = 100_000;
+
+/// The cap the curve uses: the stored `max_level`, or [`UNLIMITED_LEVEL`] when it is `0`.
+pub(crate) fn effective_max_level(stored: i32) -> i32 {
+    if stored == 0 {
+        UNLIMITED_LEVEL
+    } else {
+        stored.max(1)
     }
 }
 
@@ -1106,13 +1144,17 @@ pub(crate) async fn rank_for(
     user_id: i64,
     xp: i64,
 ) -> Result<i64, AppError> {
+    // Exempt members are not ranked, so they push nobody down.
+    let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
     let ahead = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
+        .filter(ProgressionAccountColumn::UserId.is_not_in(exempt.iter().copied()))
         .filter(ProgressionAccountColumn::Xp.gt(xp))
         .count(db)
         .await?;
     let tied_lower_id = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
+        .filter(ProgressionAccountColumn::UserId.is_not_in(exempt))
         .filter(ProgressionAccountColumn::Xp.eq(xp))
         .filter(ProgressionAccountColumn::UserId.lt(user_id))
         .count(db)
@@ -1238,9 +1280,11 @@ fn validate_settings_update(req: &UpdateProgressionSettingsRequest) -> Result<()
         return Err(AppError::Validation("xp_exponent must be >= 1".into()));
     }
     if let Some(value) = req.max_level
-        && value < 1
+        && value < 0
     {
-        return Err(AppError::Validation("max_level must be >= 1".into()));
+        return Err(AppError::Validation(
+            "max_level must be >= 1, or 0 for no last level".into(),
+        ));
     }
     if let Some(value) = req.max_level
         && value > MAX_LEVEL_CAP
@@ -1272,7 +1316,20 @@ fn validate_settings_update(req: &UpdateProgressionSettingsRequest) -> Result<()
     Ok(())
 }
 
-fn settings_view(settings: &ProgressionSettingModel) -> ProgressionSettingsView {
+async fn settings_view(
+    db: &DatabaseConnection,
+    settings: &ProgressionSettingModel,
+) -> Result<ProgressionSettingsView, AppError> {
+    let exemptions = super::exempt::Exemptions::from_settings(settings);
+    let names = display_name::resolve_by_ids(db, &exemptions.user_ids).await?;
+    let pass_exempt_users = exemptions
+        .user_ids
+        .iter()
+        .map(|id| PassExemptUserView {
+            user_id: *id,
+            display_name: names.get(id).cloned().unwrap_or_else(|| format!("#{id}")),
+        })
+        .collect();
     let curve = Curve::from_settings(settings);
     let preview_cap = curve.max_level.min(20);
     let level_preview = (2..=preview_cap)
@@ -1283,7 +1340,18 @@ fn settings_view(settings: &ProgressionSettingModel) -> ProgressionSettingsView 
         .collect();
     let deny_list = serde_json::from_str(&settings.message_channel_deny_list_json)
         .unwrap_or_else(|_| Vec::new());
-    ProgressionSettingsView {
+    let pass_role_options = backend_entities::auth::role::Entity::find()
+        .order_by_desc(backend_entities::auth::role::Column::Priority)
+        .order_by_asc(backend_entities::auth::role::Column::Name)
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|role| PassRoleOptionView {
+            role_id: role.id,
+            name: role.name,
+        })
+        .collect();
+    Ok(ProgressionSettingsView {
         xp_base: settings.xp_base,
         xp_exponent: settings.xp_exponent,
         max_level: settings.max_level,
@@ -1300,7 +1368,10 @@ fn settings_view(settings: &ProgressionSettingModel) -> ProgressionSettingsView 
         message_channel_deny_list: deny_list,
         level_preview,
         guild_ranks: guild_ranks(settings),
-    }
+        pass_exempt_role_ids: exemptions.role_ids,
+        pass_exempt_users,
+        pass_role_options,
+    })
 }
 
 /// The configured guild ranks anchored to levels, with `min_xp` derived from the current curve.

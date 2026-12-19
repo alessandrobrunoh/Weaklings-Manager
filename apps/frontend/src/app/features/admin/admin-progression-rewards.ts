@@ -33,6 +33,9 @@ import {
   type AchievementDefinition,
   AUTOMATIC_REWARD_KINDS,
   type BuffDefinition,
+  ITEM_REWARD_KINDS,
+  isItemId,
+  normalizeItemId,
   PASS_REWARD_KINDS,
   type PassReward,
   type PassRewardKind,
@@ -51,13 +54,18 @@ interface RewardDialog {
   buff_definition_id: string;
   buff_duration_days: string;
   achievement_definition_id: string;
+  item_identifier: string;
+  quantity: string;
+  silver_amount: string;
 }
 
-const KIND_LABELS: Record<PassRewardKind, TranslationKey> = {
+export const KIND_LABELS: Record<string, TranslationKey> = {
   title: 'admin.progression.rewardKindTitle',
   discord_role: 'admin.progression.rewardKindDiscordRole',
   silver: 'admin.progression.rewardKindSilver',
   item: 'admin.progression.rewardKindItem',
+  regear: 'admin.progression.rewardKindRegear',
+  build: 'admin.progression.rewardKindBuild',
   buff: 'admin.progression.rewardKindBuff',
   achievement: 'admin.progression.rewardKindAchievement',
   other: 'admin.progression.rewardKindOther',
@@ -176,10 +184,14 @@ function isKind(value: string): value is PassRewardKind {
                 {{ t('admin.progression.level') }}
                 <span style="color: var(--color-error)" aria-hidden="true">*</span>
               </span>
-              <input class="input mono" type="number" min="1" [max]="maxLevel()" step="1" required
+              <input class="input mono" type="number" min="1" [attr.max]="maxLevel() > 0 ? maxLevel() : null" step="1" required
                 aria-describedby="reward-level-hint"
                 [value]="d.level" (input)="patchDialog('level', $event)" />
-              <span id="reward-level-hint" class="hint">{{ t('admin.progression.rewardLevelHint', { max: maxLevel() }) }}</span>
+              <span id="reward-level-hint" class="hint">
+                {{ maxLevel() > 0
+                  ? t('admin.progression.rewardLevelHint', { max: maxLevel() })
+                  : t('admin.progression.rewardLevelHintUnlimited') }}
+              </span>
             </label>
             <div class="grid content-start gap-1.5">
               <span id="reward-kind-label" class="label">
@@ -195,7 +207,9 @@ function isKind(value: string): value is PassRewardKind {
                 (valueChange)="setKind($event)"
               />
               <span id="reward-kind-hint" class="hint">
-                {{ t(isAutomatic(d.kind) ? 'admin.progression.rewardAutomaticHint' : 'admin.progression.rewardManualHint') }}
+                {{ t(isAutomatic(d.kind)
+                  ? 'admin.progression.rewardAutomaticHint'
+                  : d.kind === 'silver' ? 'admin.progression.rewardSilverHint' : 'admin.progression.rewardClaimHint') }}
               </span>
             </div>
           </div>
@@ -212,6 +226,35 @@ function isKind(value: string): value is PassRewardKind {
             <textarea class="input min-h-20" maxlength="280"
               [value]="d.description" (input)="patchDialog('description', $event)"></textarea>
           </label>
+
+          @if (isItemKind(d.kind)) {
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="grid content-start gap-1.5">
+                <span class="label">{{ t('admin.progression.rewardItemId') }}</span>
+                <input class="input mono" type="text" maxlength="80" autocomplete="off" spellcheck="false"
+                  placeholder="T8_CAPEITEM_MORGANA@1"
+                  aria-describedby="reward-item-hint"
+                  [attr.aria-invalid]="itemIdInvalid(d.item_identifier) ? 'true' : null"
+                  [value]="d.item_identifier" (input)="patchDialog('item_identifier', $event)" />
+                <span id="reward-item-hint" class="hint">{{ t('admin.progression.rewardItemIdHint') }}</span>
+              </label>
+              <label class="grid content-start gap-1.5">
+                <span class="label">{{ t('admin.progression.rewardQuantity') }}</span>
+                <input class="input mono" type="number" min="1" max="9999" step="1"
+                  [value]="d.quantity" (input)="patchDialog('quantity', $event)" />
+              </label>
+            </div>
+          }
+
+          @if (d.kind === 'silver') {
+            <label class="grid gap-1.5">
+              <span class="label">{{ t('admin.progression.rewardSilverAmount') }}</span>
+              <input class="input mono" type="number" min="1" step="1"
+                aria-describedby="reward-silver-hint"
+                [value]="d.silver_amount" (input)="patchDialog('silver_amount', $event)" />
+              <span id="reward-silver-hint" class="hint">{{ t('admin.progression.rewardSilverAmountHint') }}</span>
+            </label>
+          }
 
           @if (d.kind === 'discord_role') {
             <div class="grid gap-1.5">
@@ -334,7 +377,7 @@ export class AdminProgressionRewards {
   /** Season whose rewards are shown; the parent owns it so the delivery queue can follow. */
   readonly seasonId = input<number | null>(null);
   readonly seasonIdChange = output<number>();
-  /** Saved max level: the backend rejects reward levels above it. */
+  /** Saved max level: the backend rejects reward levels above it. `0` = no last level. */
   readonly maxLevel = input(50);
   readonly discordRoles = input<readonly DiscordRoleView[]>([]);
   /** Emitted after any change that can move the delivery queue. */
@@ -482,6 +525,15 @@ export class AdminProgressionRewards {
     return AUTOMATIC_REWARD_KINDS.includes(kind);
   }
 
+  protected isItemKind(kind: string): boolean {
+    return ITEM_REWARD_KINDS.includes(kind);
+  }
+
+  protected itemIdInvalid(value: string): boolean {
+    const id = normalizeItemId(value);
+    return id !== '' && !isItemId(id);
+  }
+
   protected hasRole(roleId: string): boolean {
     return this.discordRoles().some((role) => role.id === roleId);
   }
@@ -495,6 +547,12 @@ export class AdminProgressionRewards {
     }
     if (row.kind === 'achievement') {
       return row.achievement_name ?? `#${row.achievement_definition_id ?? '?'}`;
+    }
+    if (row.kind === 'silver' && row.silver_amount) {
+      return this.t('pass.pop.silver', { amount: row.silver_amount.toLocaleString() });
+    }
+    if (row.item_identifier) {
+      return `${row.item_identifier} ×${row.quantity}`;
     }
     if (row.discord_role_id) {
       return this.discordRoles().find((role) => role.id === row.discord_role_id)?.name ?? row.discord_role_id;
@@ -525,20 +583,27 @@ export class AdminProgressionRewards {
         achievement_definition_id: reward.achievement_definition_id
           ? String(reward.achievement_definition_id)
           : '',
+        item_identifier: reward.item_identifier ?? '',
+        quantity: String(reward.quantity ?? 1),
+        silver_amount: reward.silver_amount ? String(reward.silver_amount) : '',
       });
       return;
     }
     const lastLevel = this.rewards().at(-1)?.level ?? 0;
+    const next = lastLevel + 1;
     this.dialog.set({
       id: null,
-      level: String(Math.min(this.maxLevel(), lastLevel + 1)),
+      level: String(this.maxLevel() > 0 ? Math.min(this.maxLevel(), next) : next),
       title: '',
       description: '',
-      kind: 'title',
+      kind: 'item',
       discord_role_id: '',
       buff_definition_id: '',
       buff_duration_days: '',
       achievement_definition_id: '',
+      item_identifier: '',
+      quantity: '1',
+      silver_amount: '',
     });
   }
 
@@ -573,6 +638,11 @@ export class AdminProgressionRewards {
       this.toasts.error(this.t('admin.progression.snowflakeInvalid'));
       return;
     }
+    const itemId = this.isItemKind(dialog.kind) ? normalizeItemId(dialog.item_identifier) : '';
+    if (itemId && !isItemId(itemId)) {
+      this.toasts.error(this.t('admin.progression.rewardItemIdInvalid'));
+      return;
+    }
     const body: PassRewardUpsert = {
       level: Number(dialog.level),
       title: dialog.title.trim(),
@@ -588,6 +658,9 @@ export class AdminProgressionRewards {
       achievement_definition_id: dialog.kind === 'achievement' && dialog.achievement_definition_id
         ? Number(dialog.achievement_definition_id)
         : null,
+      item_identifier: itemId || null,
+      quantity: this.isItemKind(dialog.kind) && dialog.quantity ? Number(dialog.quantity) : 1,
+      silver_amount: dialog.kind === 'silver' && dialog.silver_amount ? Number(dialog.silver_amount) : null,
     };
     this.saving.set(true);
     try {

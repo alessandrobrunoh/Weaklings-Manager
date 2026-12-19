@@ -32,6 +32,7 @@ pub fn router() -> Router {
         .route("/users/{id}/ledger", get(get_user_ledger))
         .route("/users/{id}/adjust", post(adjust_user))
         .merge(super::routes::router())
+        .merge(super::inventory_routes::router())
         .nest("/buffs", backend_buffs::router())
 }
 

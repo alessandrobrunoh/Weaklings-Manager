@@ -6385,6 +6385,297 @@ mod tests {
         assert_eq!(frozen.buff_delta, caller_row.buff_delta);
     }
 
+    /// A build whose main weapon is the catalog item `identifier` (for example
+    /// `T8_2H_POLEHAMMER`, weapon key `weapon:2H_POLEHAMMER`).
+    async fn build_with_weapon(db: &DatabaseConnection, creator: i64, identifier: &str) -> i64 {
+        let category = backend_entities::comps::build_category::ActiveModel {
+            name: Set(format!("builds {identifier}")),
+            slug: Set(format!("builds-{}", identifier.to_lowercase())),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+        let build = backend_entities::comps::build::ActiveModel {
+            name: Set(identifier.to_string()),
+            role: Set("dps".to_string()),
+            category_id: Set(category.id),
+            created_by: Set(creator),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+        backend_entities::comps::build_item::ActiveModel {
+            build_id: Set(build.id),
+            loadout: Set("main".to_string()),
+            slot: Set("weapon".to_string()),
+            openalbion_item_type: Set("weapon".to_string()),
+            openalbion_item_id: Set(0),
+            openalbion_item_name: Set(identifier.to_string()),
+            openalbion_item_icon: Set(Some(format!(
+                "https://render.albiononline.com/v1/item/{identifier}.png?quality=1&size=64"
+            ))),
+            openalbion_item_tier: Set(Some("8".to_string())),
+            openalbion_item_quality: Set(4),
+            openalbion_item_enchantment: Set(0),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+        build.id
+    }
+
+    async fn signup_with_build(db: &DatabaseConnection, event_id: i64, user_id: i64, build: i64) {
+        backend_entities::events::event_participation::ActiveModel {
+            event_id: Set(event_id),
+            user_id: Set(user_id),
+            primary_build_id: Set(Some(build)),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+    }
+
+    async fn seat(db: &DatabaseConnection, event_id: i64, user_id: i64, build: i64, officer: i64) {
+        let key = backend_combat::seats::EventSeatKey {
+            party_id: 1,
+            build_id: build,
+            ordinal: 1,
+        };
+        backend_entities::events::event_roster_assignment::ActiveModel {
+            event_id: Set(event_id),
+            user_id: Set(user_id),
+            seat_key: Set(key.render()),
+            assigned_by: Set(officer),
+            assigned_at: Set(chrono::Utc::now().into()),
+            updated_at: Set(chrono::Utc::now().into()),
+        }
+        .insert(db)
+        .await
+        .unwrap();
+    }
+
+    async fn certify(db: &DatabaseConnection, user_id: i64, weapon_key: &str, locked: bool) {
+        backend_identity::users::weapons::ActiveModel {
+            user_id: Set(user_id),
+            weapon_key: Set(weapon_key.to_string()),
+            proficiency: Set(None),
+            locked: Set(locked),
+            certified: Set(true),
+            updated_at: Set(chrono::Utc::now().into()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .unwrap();
+    }
+
+    /// An event called by a creator who is not on the roster, so Caller's Cut stays out of the
+    /// way, with five signed-up members:
+    ///
+    /// * `seated`: seated on the polehammer build, certified on the polehammer: bonus.
+    /// * `primary`: no seat, signed up with the polehammer, certified on it: bonus.
+    /// * `seat_wins`: signed up with the polehammer (certified) but seated on the sword: none.
+    /// * `locked`: signed up with the polehammer, certified but locked on it: none.
+    /// * `other_weapon`: signed up with the polehammer, certified on the sword only: none.
+    struct CertifiedFixture {
+        creator: i64,
+        event: i64,
+        seated: i64,
+        primary: i64,
+        seat_wins: i64,
+        locked: i64,
+        other_weapon: i64,
+    }
+
+    impl CertifiedFixture {
+        fn roster(&self) -> Vec<i64> {
+            vec![
+                self.seated,
+                self.primary,
+                self.seat_wins,
+                self.locked,
+                self.other_weapon,
+            ]
+        }
+    }
+
+    async fn certified_fixture(db: &DatabaseConnection) -> CertifiedFixture {
+        let creator = insert_user(db, "creator", "creator@example.com").await;
+        let mut members = Vec::new();
+        for name in ["seated", "primary", "seatwins", "locked", "otherweapon"] {
+            members.push(insert_user(db, name, &format!("{name}@example.com")).await);
+        }
+        let [seated, primary, seat_wins, locked, other_weapon] = members[..] else {
+            unreachable!()
+        };
+        let polehammer = build_with_weapon(db, creator, "T8_2H_POLEHAMMER").await;
+        let sword = build_with_weapon(db, creator, "T8_MAIN_SWORD").await;
+        let event = event_with_signup(db, creator, "certified", "stopped", seated).await;
+        seat(db, event, seated, polehammer, creator).await;
+        signup_with_build(db, event, primary, polehammer).await;
+        signup_with_build(db, event, seat_wins, polehammer).await;
+        seat(db, event, seat_wins, sword, creator).await;
+        signup_with_build(db, event, locked, polehammer).await;
+        signup_with_build(db, event, other_weapon, polehammer).await;
+        for user in [seated, primary, seat_wins] {
+            certify(db, user, "weapon:2H_POLEHAMMER", false).await;
+        }
+        certify(db, locked, "weapon:2H_POLEHAMMER", true).await;
+        certify(db, other_weapon, "weapon:MAIN_SWORD", false).await;
+        CertifiedFixture {
+            creator,
+            event,
+            seated,
+            primary,
+            seat_wins,
+            locked,
+            other_weapon,
+        }
+    }
+
+    fn buffed_users(buffs: &crate::buffs::ParticipantBuffs) -> Vec<i64> {
+        let mut users: Vec<i64> = buffs.keys().copied().collect();
+        users.sort_unstable();
+        users
+    }
+
+    /// Only members who played a weapon they are certified on get the bonus; the played build is
+    /// the seat's, else the primary sign-up's. Splits without an event and a switched-off
+    /// definition give nothing.
+    #[tokio::test]
+    async fn certified_weapon_bonus_follows_the_played_build() {
+        let db = seed_db().await;
+        let fixture = certified_fixture(&db).await;
+        let roster = fixture.roster();
+
+        let linked = crate::buffs::live_for_event(&db, Some(fixture.event), &roster)
+            .await
+            .unwrap();
+        let mut expected = vec![fixture.seated, fixture.primary];
+        expected.sort_unstable();
+        assert_eq!(buffed_users(&linked), expected);
+        for user in &expected {
+            let view = crate::buffs::views(&linked, *user);
+            assert_eq!(view.len(), 1);
+            assert_eq!(view[0].name, "Certified Weapon");
+            assert_eq!(view[0].percent, Decimal::from(2));
+            assert_eq!(view[0].source, "rule");
+        }
+        for user in [fixture.seat_wins, fixture.locked, fixture.other_weapon] {
+            assert!(!linked.contains_key(&user), "user {user} has no bonus");
+        }
+
+        let unlinked = crate::buffs::live_for_event(&db, None, &roster)
+            .await
+            .unwrap();
+        assert!(
+            unlinked.is_empty(),
+            "a split without an event has no rule buffs"
+        );
+
+        db.execute_unprepared(
+            "UPDATE buff_definitions SET archived_at = CURRENT_TIMESTAMP \
+             WHERE key = 'certified_weapon'",
+        )
+        .await
+        .unwrap();
+        let archived = crate::buffs::live_for_event(&db, Some(fixture.event), &roster)
+            .await
+            .unwrap();
+        assert!(archived.is_empty(), "an archived definition pays nothing");
+    }
+
+    /// The certified bonus is paid like Caller's Cut: preview, open detail and credits agree to
+    /// the cent, the others pay it and the net is unchanged; the paid split keeps the chip.
+    #[tokio::test]
+    async fn certified_weapon_bonus_is_paid_by_the_others_as_previewed() {
+        let db = seed_db().await;
+        let fixture = certified_fixture(&db).await;
+        let tab_id = seed_tab(&db).await;
+        let roster: Vec<UpsertParticipantRequest> = fixture
+            .roster()
+            .into_iter()
+            .map(|user_id| UpsertParticipantRequest {
+                user_id,
+                weight: Decimal::from(100),
+            })
+            .collect();
+        let mut req = located(request("1000000.00", "0.00", "0.00", roster), tab_id);
+        req.event_id = Some(fixture.event);
+        let service = SplitService::new();
+
+        let preview = service.preview_split(&db, &req, true).await.unwrap();
+        let net = preview.net_value;
+        assert_eq!(net, Decimal::from(1_000_000));
+        let previewed: HashMap<i64, Decimal> = preview
+            .participants
+            .iter()
+            .map(|p| (p.user_id, p.share_amount))
+            .collect();
+        for participant in &preview.participants {
+            let certified =
+                participant.user_id == fixture.seated || participant.user_id == fixture.primary;
+            let delta = participant.buff_delta.unwrap_or(Decimal::ZERO);
+            if certified {
+                assert_eq!(participant.effective_weight, Decimal::from(102));
+                assert_eq!(participant.buffs.len(), 1);
+                assert!(delta > Decimal::ZERO, "certified members gain");
+            } else {
+                assert_eq!(participant.effective_weight, Decimal::from(100));
+                assert!(participant.buffs.is_empty());
+                assert!(delta < Decimal::ZERO, "the others pay the bonus");
+            }
+        }
+        assert_eq!(previewed.values().copied().sum::<Decimal>(), net);
+        let moved: Decimal = preview
+            .participants
+            .iter()
+            .filter_map(|p| p.buff_delta)
+            .sum();
+        assert_eq!(moved, Decimal::ZERO, "the bonus is zero-sum");
+
+        let created = service
+            .create_split(&db, fixture.creator, req)
+            .await
+            .unwrap();
+        service
+            .complete_split(&db, created.summary.id, fixture.creator)
+            .await
+            .unwrap();
+        let credits = TransactionEntity::find()
+            .filter(TransactionColumn::SplitId.eq(created.summary.id))
+            .all(&db)
+            .await
+            .unwrap();
+        assert_eq!(credits.len(), 5);
+        for credit in &credits {
+            assert_eq!(Some(&credit.amount), previewed.get(&credit.to_user_id));
+        }
+        assert_eq!(credits.iter().map(|c| c.amount).sum::<Decimal>(), net);
+
+        // Paid splits read the frozen snapshot: archiving the rule changes nothing any more.
+        db.execute_unprepared(
+            "UPDATE buff_definitions SET archived_at = CURRENT_TIMESTAMP \
+             WHERE key = 'certified_weapon'",
+        )
+        .await
+        .unwrap();
+        let detail = service.get_split(&db, created.summary.id).await.unwrap();
+        let seated = detail
+            .participants
+            .iter()
+            .find(|p| p.user_id == fixture.seated)
+            .expect("seated member in detail");
+        assert_eq!(seated.effective_weight, Decimal::from(102));
+        assert_eq!(seated.buffs.len(), 1);
+        assert_eq!(seated.buffs[0].name, "Certified Weapon");
+        assert_eq!(seated.share_amount, previewed.get(&fixture.seated).copied());
+    }
+
     /// Without `splits.fees.edit` the routes drop the typed fee and market tax, so the split
     /// takes the guild settings; with it the typed values are kept.
     #[tokio::test]

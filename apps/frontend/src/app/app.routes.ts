@@ -31,6 +31,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {
+        path: 'organigram',
+        loadComponent: () => import('./features/organigram/organigram').then((m) => m.Organigram),
+      },
+      {
         path: 'season',
         canActivate: [guildOnlyGuard],
         loadComponent: () =>
@@ -39,6 +43,16 @@ export const routes: Routes = [
       {
         path: 'leaderboards',
         redirectTo: 'season',
+      },
+      {
+        path: 'pass',
+        canActivate: [guildOnlyGuard],
+        loadComponent: () => import('./features/pass/guild-pass').then((m) => m.GuildPass),
+      },
+      {
+        path: 'inventory',
+        canActivate: [guildOnlyGuard],
+        loadComponent: () => import('./features/pass/inventory').then((m) => m.Inventory),
       },
       // The guild report's sections live in Intel now (overview, members, comps, opponents).
       {
@@ -377,6 +391,12 @@ export const routes: Routes = [
             canActivate: [guildOnlyGuard, permissionGuardTo('/admin', 'progression.settings.manage')],
             loadComponent: () =>
               import('./features/admin/admin-progression').then((m) => m.AdminProgression),
+          },
+          {
+            path: 'inventory',
+            canActivate: [guildOnlyGuard, permissionGuardTo('/admin', 'progression.rewards.deliver')],
+            loadComponent: () =>
+              import('./features/admin/admin-inventory').then((m) => m.AdminInventory),
           },
           {
             path: 'achievements',

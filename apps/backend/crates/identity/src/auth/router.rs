@@ -970,6 +970,7 @@ pub async fn get_me(
         // stale or email-collided cookie cannot show another member's name, splits, or bank.
         if let Some(row) = crate::users::identity::find_by_discord_id(db, &profile.id).await? {
             profile.user_id = row.id;
+            profile.onboarding_pending = row.onboarding_completed_at.is_none();
             // A block takes effect on the next page load even on a live, cached session.
             if !profile.is_superadmin && !profile.is_tenant_owner {
                 crate::users::block::ensure_not_blocked(&row)?;

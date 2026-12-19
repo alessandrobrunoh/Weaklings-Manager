@@ -191,6 +191,11 @@ pub mod m20261210_000001_event_participation_tertiary_build;
 pub mod m20261210_000002_seed_split_fees_permission;
 pub mod m20261217_000001_trial_notifications;
 pub mod m20261218_000001_create_logistics;
+pub mod m20261219_000001_seed_certified_weapon_buff;
+pub mod m20261219_000002_logistics_icon_and_lead;
+pub mod m20261219_000003_guild_pass_inventory;
+pub mod m20261219_000003_logistics_member_duty;
+pub mod m20261220_000001_user_onboarding;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -378,6 +383,11 @@ impl MigratorTrait for Migrator {
             Box::new(m20261210_000002_seed_split_fees_permission::Migration),
             Box::new(m20261217_000001_trial_notifications::Migration),
             Box::new(m20261218_000001_create_logistics::Migration),
+            Box::new(m20261219_000001_seed_certified_weapon_buff::Migration),
+            Box::new(m20261219_000002_logistics_icon_and_lead::Migration),
+            Box::new(m20261219_000003_guild_pass_inventory::Migration),
+            Box::new(m20261219_000003_logistics_member_duty::Migration),
+            Box::new(m20261220_000001_user_onboarding::Migration),
         ]
     }
 }

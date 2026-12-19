@@ -27,7 +27,6 @@ import { SeasonBoard } from './season-board';
 import { SeasonEarnCard } from './season-earn-card';
 import { SeasonHero } from './season-hero';
 import { type BoardRow, rivalFor } from './season-pass';
-import { SeasonPassPanel } from './season-pass-panel';
 
 /** Identifier matching every supported Intel leaderboard. */
 type IntelLeaderboardKey =
@@ -93,7 +92,7 @@ const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
 /**
  * Season (`/season`): the season name with the time left, the caller's hero (level ring, season
  * XP, pace, guild position and rank), the leaderboard as a podium plus list with a category
- * picker, how XP is earned, the season totals, and the Guild Pass track.
+ * picker, how XP is earned, the season totals, and a link to the Guild Pass (`/pass`).
  *
  * Intel boards and the report are scoped to the active season's window. When no season is known
  * the backend default (the last 30 days) applies, and the page says so.
@@ -110,7 +109,6 @@ const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
     SeasonBoard,
     SeasonEarnCard,
     SeasonHero,
-    SeasonPassPanel,
     Select,
   ],
   template: `
@@ -250,8 +248,15 @@ const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
       </aside>
     </div>
 
-    @if (passState() === 'ready' && pass(); as p) {
-      <app-season-pass-panel [pass]="p" />
+    @if (passState() === 'ready' && pass()?.season) {
+      <div class="pass-link">
+        <app-icon name="trophy" size="1.125rem" class="pass-link__icon" />
+        <div class="notice__body">
+          <p class="notice__title">{{ t('season.passLink.title') }}</p>
+          <p class="hint">{{ t('season.passLink.body') }}</p>
+        </div>
+        <a class="btn btn--soft btn--sm" routerLink="/pass">{{ t('season.passLink.action') }}</a>
+      </div>
     }
   `,
   styles: [
@@ -336,6 +341,21 @@ const ERROR_STATE: TabState = { entries: [], isLoading: false, hasError: true };
       .notice__body {
         flex: 1 1 12rem;
         min-width: 0;
+      }
+
+      .pass-link {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+        padding: 1.25rem 1.5rem;
+        border-radius: var(--radius-panels);
+        background: var(--color-surface);
+      }
+
+      .pass-link__icon {
+        flex-shrink: 0;
+        color: var(--color-warning);
       }
 
       .notice__title {

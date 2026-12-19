@@ -1,7 +1,9 @@
 //! Split-weight buffs: a participant's weight is multiplied by `1 + Σbuffs` before the net is
 //! divided, so a buff is always paid by the other participants and never by the guild.
 //!
-//! While a split is open the buffs are read live (plus Caller's Cut for the event caller). When
+//! While a split is open the buffs are read live, plus two rules for splits linked to an event:
+//! Caller's Cut for the event caller and Certified Weapon for every participant who played a
+//! weapon an officer certified them on. When
 //! it is paid they are frozen into `split_participant_buffs`, so a later revoke never rewrites a
 //! paid split, and amendments of a completed split keep using the frozen values.
 
@@ -16,9 +18,12 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use backend_buffs::resolver::{self, ActiveBuff, Resolved, Stacking, Target};
+use backend_combat::seats::{EventSeatKey, main_weapon_keys};
 use backend_core::errors::AppError;
 use backend_entities::buffs::split_participant_buff;
+use backend_entities::events::{event_participation, event_roster_assignment};
 use backend_entities::splits::split::Model as SplitModel;
+use backend_identity::users::weapons::load_sets_for_users;
 
 /// One buff on a split participant, as the split page and the bot show it.
 #[derive(Debug, Clone, Serialize, ToSchema, PartialEq, Eq)]
@@ -48,7 +53,8 @@ pub async fn for_split<C: ConnectionTrait>(
     }
 }
 
-/// Live buffs: every active `split_weight` assignment plus Caller's Cut for the event caller.
+/// Live buffs: every active `split_weight` assignment plus the event rules (Caller's Cut,
+/// Certified Weapon).
 pub async fn live<C: ConnectionTrait>(
     db: &C,
     split: &SplitModel,
@@ -66,21 +72,82 @@ pub async fn live_for_event<C: ConnectionTrait>(
 ) -> Result<ParticipantBuffs, AppError> {
     let now: DateTime<FixedOffset> = Utc::now().into();
     let mut active = backend_buffs::service::active_buffs(db, user_ids, now).await?;
-    if let Some(event_id) = event_id
-        && let Some(event) = backend_entities::events::event::Entity::find_by_id(event_id)
+    if let Some(event_id) = event_id {
+        if let Some(event) = backend_entities::events::event::Entity::find_by_id(event_id)
             .one(db)
             .await?
-        && let Some(caller) = event.caller_user_id.or(Some(event.created_by))
-        && user_ids.contains(&caller)
-        && let Some(cut) = backend_buffs::service::callers_cut(db).await?
-    {
-        active.entry(caller).or_default().push(cut);
+            && let Some(caller) = event.caller_user_id.or(Some(event.created_by))
+            && user_ids.contains(&caller)
+            && let Some(cut) = backend_buffs::service::callers_cut(db).await?
+        {
+            active.entry(caller).or_default().push(cut);
+        }
+        if let Some(bonus) = backend_buffs::service::certified_weapon(db).await? {
+            for user in certified_players(db, event_id, user_ids).await? {
+                active.entry(user).or_default().push(bonus.clone());
+            }
+        }
     }
     Ok(active
         .into_iter()
         .map(|(user, buffs)| (user, resolver::resolve(&buffs, Target::SplitWeight)))
         .filter(|(_, resolved)| !resolved.counted.is_empty())
         .collect())
+}
+
+/// Members of `user_ids` who played, at `event_id`, a weapon an officer certified them on (and
+/// did not lock since). The played build is the one of the roster seat the member holds, else
+/// their primary sign-up build; its weapon is the main loadout's weapon. A member with neither,
+/// or whose build has no weapon, gets nothing. Four queries whatever the roster size.
+async fn certified_players<C: ConnectionTrait>(
+    db: &C,
+    event_id: i64,
+    user_ids: &[i64],
+) -> Result<Vec<i64>, AppError> {
+    if user_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut played: HashMap<i64, i64> = event_roster_assignment::Entity::find()
+        .filter(event_roster_assignment::Column::EventId.eq(event_id))
+        .filter(event_roster_assignment::Column::UserId.is_in(user_ids.iter().copied()))
+        .all(db)
+        .await?
+        .into_iter()
+        .filter_map(|seat| {
+            EventSeatKey::parse(&seat.seat_key).map(|key| (seat.user_id, key.build_id))
+        })
+        .collect();
+    let signups = event_participation::Entity::find()
+        .filter(event_participation::Column::EventId.eq(event_id))
+        .filter(event_participation::Column::UserId.is_in(user_ids.iter().copied()))
+        .all(db)
+        .await?;
+    for signup in signups {
+        if let Some(build_id) = signup.primary_build_id {
+            played.entry(signup.user_id).or_insert(build_id);
+        }
+    }
+    if played.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut build_ids: Vec<i64> = played.values().copied().collect();
+    build_ids.sort_unstable();
+    build_ids.dedup();
+    let weapons = main_weapon_keys(db, &build_ids).await?;
+    let players: Vec<i64> = played.keys().copied().collect();
+    let sets = load_sets_for_users(db, &players).await?;
+    let mut certified: Vec<i64> = played
+        .into_iter()
+        .filter(|(user, build)| {
+            weapons
+                .get(build)
+                .zip(sets.get(user))
+                .is_some_and(|(weapon, set)| set.is_certified(weapon))
+        })
+        .map(|(user, _)| user)
+        .collect();
+    certified.sort_unstable();
+    Ok(certified)
 }
 
 /// The snapshot written when the split was paid.

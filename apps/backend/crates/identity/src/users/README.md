@@ -26,10 +26,11 @@ Key types include `UserProfile`, `MemberActivity`, `UserMetrics`, `CreateUserReq
 - Certifying a weapon (`PUT /api/users/{user_id}/weapons/certification`) needs `users.weapons.certify` (granted to Officer and Admin, and to `users.weapons.manage` holders, by the migration). Only the tenant owner and platform admins may certify themselves. A locked weapon cannot be certified, locking a certified weapon withdraws the certification, and neither weapons replace deletes a certified row. An undeclared certified weapon counts as Base. Certify and withdraw are audited (`USER_WEAPON_CERTIFIED`, `USER_WEAPON_UNCERTIFIED`).
 - Role assignment/removal rejects the generic staff role and roles without a Discord link. Editors who do not bypass priority (`UserContext::bypasses_priority`: platform admins and the tenant owner) cannot act on higher-priority roles than their own highest named-role priority.
 - The generic staff role is derived from held, linked roles marked `grants_staff`.
+- A member who is no longer in the Discord server is marked as left by `identity::mark_left` (`active=false`, `left_at`/`left_reason`, no Discord roles, the fallback role cached). Three paths reach it: the bot's leave event (`POST /api/members/left`, reason `left`), and reading or removing the roles of a member Discord reports as gone (reason `absent_on_check`). Removing a role from a departed member succeeds and clears it; adding one is refused. `UserRolesView.in_guild` says whether the member was found. `mark_left` is idempotent and respects the `member_event_at` guard, so a late leave never undoes a newer join.
 
 ## Side Effects
 
-`create_linked_member` inserts a user and Albion link in a database transaction. Role add/remove calls the Discord API, reconciles the derived staff role, refreshes cached highest role, and attempts an audit log. Role listing may query Discord for held role IDs.
+`create_linked_member` inserts a user and Albion link in a database transaction. Role add/remove calls the Discord API, reconciles the derived staff role, refreshes cached highest role, and attempts an audit log (`USER_ROLE_REMOVE` records `in_guild`). Role listing queries Discord for held role IDs, refreshes the cached highest role, and marks a missing member as left.
 
 ## Verification
 

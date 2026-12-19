@@ -128,7 +128,7 @@ pub struct ProgressionSettingsView {
     /// Curve exponent.
     #[schema(value_type = String, example = "1.5")]
     pub xp_exponent: Decimal,
-    /// Highest reachable level.
+    /// Highest reachable level; `0` when the track has no last level.
     pub max_level: i32,
     /// XP per eligible Discord message.
     pub xp_message: i32,
@@ -156,6 +156,26 @@ pub struct ProgressionSettingsView {
     pub guild_ranks: Vec<GuildRankView>,
     /// Discord channel where rare achievement unlocks are announced.
     pub discord_achievements_channel_id: Option<String>,
+    /// Gestionale role ids whose holders are exempt from the Guild Pass.
+    pub pass_exempt_role_ids: Vec<String>,
+    /// Members exempt from the Guild Pass one by one.
+    pub pass_exempt_users: Vec<PassExemptUserView>,
+    /// Every gestionale role, highest priority first, for the exemption picker.
+    pub pass_role_options: Vec<PassRoleOptionView>,
+}
+
+/// A gestionale role the Guild Pass can exempt.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct PassRoleOptionView {
+    pub role_id: String,
+    pub name: String,
+}
+
+/// A member exempt from the Guild Pass, with a name to show.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct PassExemptUserView {
+    pub user_id: i64,
+    pub display_name: String,
 }
 
 /// Partial update of [`ProgressionSettingsView`]. Absent fields are left unchanged.
@@ -165,7 +185,7 @@ pub struct UpdateProgressionSettingsRequest {
     pub xp_base: Option<i32>,
     /// New curve exponent. Must be ≥ 1.
     pub xp_exponent: Option<f64>,
-    /// New cap. Must be ≥ 1.
+    /// New cap. Must be ≥ 1, or `0` for a track with no last level.
     pub max_level: Option<i32>,
     /// Message XP rate. Must be ≥ 0.
     pub xp_message: Option<i32>,
@@ -191,6 +211,10 @@ pub struct UpdateProgressionSettingsRequest {
     pub guild_ranks: Option<Vec<GuildRankView>>,
     /// Achievement announcement channel id. Empty string clears.
     pub discord_achievements_channel_id: Option<String>,
+    /// Replacement list of gestionale role ids exempt from the Guild Pass.
+    pub pass_exempt_role_ids: Option<Vec<String>>,
+    /// Replacement list of user ids exempt from the Guild Pass.
+    pub pass_exempt_user_ids: Option<Vec<i64>>,
 }
 
 /// Body to open a new season.

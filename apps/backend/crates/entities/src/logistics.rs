@@ -17,6 +17,8 @@ pub mod unit {
         /// Display order, lowest first. Kept gapless by the service.
         pub position: i32,
         pub created_at: DateTimeWithTimeZone,
+        /// Icon name from the page's curated list; `None` shows a generic one.
+        pub icon: Option<String>,
     }
 
     #[derive(Copy, Clone, Debug, DeriveRelation, EnumIter)]
@@ -43,6 +45,10 @@ pub mod member {
         /// Display order inside the unit, lowest first.
         pub position: i32,
         pub created_at: DateTimeWithTimeZone,
+        /// Runs the unit: listed first and marked as the person to ask.
+        pub is_lead: bool,
+        /// What the member handles in the unit, up to 60 characters ("Silver withdrawals").
+        pub duty: Option<String>,
     }
 
     #[derive(Copy, Clone, Debug, DeriveRelation, EnumIter)]

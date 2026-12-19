@@ -954,10 +954,13 @@ async fn final_rank_candidates(
         .filter(ProgressionSeasonColumn::EndsAt.lte(now))
         .all(db)
         .await?;
+    let settings = super::service::load_settings(db).await?;
+    let exempt = super::exempt::exempt_user_ids(db, &settings).await?;
     let mut out = Vec::new();
     for season in seasons {
         let top = ProgressionAccountEntity::find()
             .filter(ProgressionAccountColumn::SeasonId.eq(season.id))
+            .filter(ProgressionAccountColumn::UserId.is_not_in(exempt.iter().copied()))
             .filter(ProgressionAccountColumn::Xp.gt(0))
             .order_by_desc(ProgressionAccountColumn::Xp)
             .order_by_asc(ProgressionAccountColumn::UserId)

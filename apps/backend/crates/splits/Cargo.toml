@@ -19,6 +19,7 @@ backend-identity.workspace = true
 backend-runtime.workspace = true
 backend-bank.workspace = true
 backend-buffs.workspace = true
+backend-combat.workspace = true
 
 [dev-dependencies]
 serde_urlencoded.workspace = true

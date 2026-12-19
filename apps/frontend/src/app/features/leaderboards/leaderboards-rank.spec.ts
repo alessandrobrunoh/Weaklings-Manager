@@ -181,45 +181,10 @@ describe('SeasonOverview', () => {
     expect(hero.textContent).toContain('season.me.etaAfterEnd|75');
   }, 20_000);
 
-  it('centres the track on the current level and expands it on demand', async () => {
+  it('links to the Guild Pass while a season runs', async () => {
     const { fixture } = await mount();
-    const el = fixture.nativeElement as HTMLElement;
-
-    const levels = () =>
-      [...el.querySelectorAll('.milestone .milestone__level')].map((node) => node.textContent?.trim());
-    // Milestones: 1, 2, 4, 6, 7, 8, 10 (you), 12, 14, 20, 30 -> window of six around level 10.
-    expect(levels()).toEqual([
-      'season.pass.level|7',
-      'season.pass.level|8',
-      'season.pass.level|10',
-      'season.pass.level|12',
-      'season.pass.level|14',
-      'season.pass.level|20',
-    ]);
-    expect(el.querySelector('.milestone--current')?.getAttribute('aria-current')).toBe('step');
-
-    const toggle = el.querySelector('.track__toggle') as HTMLButtonElement;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.textContent).toContain('season.pass.showAll|11');
-    toggle.click();
-    fixture.detectChanges();
-
-    expect(levels()).toHaveLength(11);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  }, 20_000);
-
-  it('labels every reward state with text, not colour alone', async () => {
-    const { fixture } = await mount();
-    const el = fixture.nativeElement as HTMLElement;
-    (el.querySelector('.track__toggle') as HTMLButtonElement).click();
-    fixture.detectChanges();
-
-    const text = el.querySelector('.track')?.textContent ?? '';
-    expect(text).toContain('season.pass.state.delivered');
-    expect(text).toContain('season.pass.state.unlocked');
-    expect(text).toContain('season.pass.awaiting');
-    expect(text).toContain('season.pass.state.skipped');
-    expect(text).toContain('season.pass.state.locked');
+    const link = fixture.nativeElement.querySelector('.pass-link a') as HTMLAnchorElement | null;
+    expect(link?.getAttribute('href')).toBe('/pass');
   }, 20_000);
 
   it('lists only XP sources that pay and asks to link Albion when battles pay XP', async () => {
@@ -241,16 +206,16 @@ describe('SeasonOverview', () => {
     const { fixture } = await mount({ passFails: true });
     const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.querySelector('app-season-pass-panel')).toBeNull();
+    expect(el.querySelector('.pass-link')).toBeNull();
     expect(el.querySelector('app-error-state')?.textContent).toContain('season.pass.loadError');
   }, 20_000);
 
-  it('explains the pass is closed without a season', async () => {
+  it('drops the hero and the Guild Pass link without a season', async () => {
     const { fixture } = await mount({ pass: passFixture({ rest: { season: null, rewards: [] } }) });
     const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.querySelector('.track')).toBeNull();
-    expect(el.textContent).toContain('season.pass.noSeason');
+    expect(el.querySelector('app-season-hero')).toBeNull();
+    expect(el.querySelector('.pass-link')).toBeNull();
   }, 20_000);
 
   it('scopes the Intel boards and report to the active season window', async () => {

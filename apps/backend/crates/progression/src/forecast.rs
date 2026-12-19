@@ -93,7 +93,13 @@ pub async fn activity(
         .filter(ProgressionAccountColumn::SeasonId.eq(season.id))
         .all(db)
         .await?;
-    let user_ids: Vec<i64> = accounts.iter().map(|row| row.user_id).collect();
+    let exempt =
+        super::exempt::exempt_user_ids(db, &super::service::load_settings(db).await?).await?;
+    let user_ids: Vec<i64> = accounts
+        .iter()
+        .map(|row| row.user_id)
+        .filter(|id| !exempt.contains(id))
+        .collect();
     let active: HashSet<i64> = if user_ids.is_empty() {
         HashSet::new()
     } else {

@@ -18,6 +18,10 @@ pub fn router() -> Router {
             backend_identity::users::router().merge(backend_combat::user_weapons::router()),
         )
         .nest("/members", backend_identity::members::router())
+        .nest(
+            "/organigram",
+            backend_identity::organigram::public::router(),
+        )
         .nest("/auth", backend_identity::auth::router())
         .nest("/bank", backend_bank::router())
         .nest("/splits", backend_splits::router())

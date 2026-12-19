@@ -48,6 +48,10 @@ pub mod progression_setting {
         pub guild_ranks_json: String,
         /// Discord channel where rare achievement unlocks are announced.
         pub discord_achievements_channel_id: Option<String>,
+        /// JSON array of gestionale role ids whose holders are exempt from the Guild Pass.
+        pub pass_exempt_role_ids_json: String,
+        /// JSON array of user ids exempt from the Guild Pass.
+        pub pass_exempt_user_ids_json: String,
         /// Last admin edit.
         pub updated_at: DateTimeWithTimeZone,
         /// Last admin editor.
@@ -206,6 +210,12 @@ pub mod progression_pass_reward {
         pub buff_duration_days: Option<i32>,
         /// Achievement granted automatically for `achievement` rewards.
         pub achievement_definition_id: Option<i64>,
+        /// Albion item identifier (e.g. `T8_CAPEITEM_MORGANA`) for `item` rewards, for the icon.
+        pub item_identifier: Option<String>,
+        /// How many of the item (or regears) the reward pays; `1` by default.
+        pub quantity: i32,
+        /// Silver paid by a `silver` reward, credited to the wallet when claimed.
+        pub silver_amount: Option<i64>,
         /// Last edit.
         pub updated_at: DateTimeWithTimeZone,
         /// Who edited it last.
@@ -234,7 +244,7 @@ pub mod progression_pass_delivery {
         pub reward_id: i64,
         /// Member who received it.
         pub user_id: i64,
-        /// `delivered` or `skipped`.
+        /// `delivered`, `skipped` or `claimed` (the member moved it to their inventory).
         pub status: String,
         /// Optional officer note.
         pub note: Option<String>,
@@ -250,6 +260,96 @@ pub mod progression_pass_delivery {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
+/// A reward paid when a season ends, to a rank range or to everyone above a level.
+pub mod progression_season_reward {
+    use super::{
+        ActiveModelBehavior, DateTimeWithTimeZone, DeriveEntityModel, DerivePrimaryKey,
+        DeriveRelation, Deserialize, EnumIter, PrimaryKeyTrait, Serialize,
+    };
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
+    #[sea_orm(table_name = "progression_season_rewards")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Season the reward belongs to (cascade on delete).
+        pub season_id: i64,
+        /// First final rank paid (inclusive); set together with `rank_to`.
+        pub rank_from: Option<i32>,
+        /// Last final rank paid (inclusive).
+        pub rank_to: Option<i32>,
+        /// Paid to everyone who reached this level; used instead of a rank range.
+        pub min_level: Option<i32>,
+        pub title: String,
+        pub description: Option<String>,
+        /// `silver`, `item`, `regear`, `build`, `buff`, `title` or `other`.
+        pub kind: String,
+        pub item_identifier: Option<String>,
+        pub quantity: i32,
+        pub silver_amount: Option<i64>,
+        pub buff_definition_id: Option<i64>,
+        pub buff_duration_days: Option<i32>,
+        pub updated_at: DateTimeWithTimeZone,
+        pub updated_by_user_id: Option<i64>,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+/// Something a member owns and can ask an officer to hand over in game.
+pub mod inventory_item {
+    use super::{
+        ActiveModelBehavior, DateTimeWithTimeZone, DeriveEntityModel, DerivePrimaryKey,
+        DeriveRelation, Deserialize, EnumIter, PrimaryKeyTrait, Serialize,
+    };
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
+    #[sea_orm(table_name = "inventory_items")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Owner.
+        pub user_id: i64,
+        /// `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`.
+        pub kind: String,
+        pub title: String,
+        pub description: Option<String>,
+        /// Albion item identifier, for the icon.
+        pub item_identifier: Option<String>,
+        pub quantity: i32,
+        pub silver_amount: Option<i64>,
+        /// `available`, `requested` or `delivered`.
+        pub status: String,
+        /// `pass_level`, `season_end` or `admin`.
+        pub source: String,
+        /// The reward row that produced the item; `None` for items an officer added.
+        pub source_id: Option<i64>,
+        pub season_id: Option<i64>,
+        /// Officer note (why it was added, how it was sent).
+        pub note: Option<String>,
+        pub created_by_user_id: Option<i64>,
+        pub created_at: DateTimeWithTimeZone,
+        pub updated_at: DateTimeWithTimeZone,
+        /// When the owner asked for it.
+        pub requested_at: Option<DateTimeWithTimeZone>,
+        /// When an officer handed it over.
+        pub delivered_at: Option<DateTimeWithTimeZone>,
+        pub delivered_by_user_id: Option<i64>,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub use inventory_item::{
+    ActiveModel as InventoryItemActiveModel, Column as InventoryItemColumn,
+    Entity as InventoryItemEntity, Model as InventoryItemModel,
+};
 pub use progression_account::{
     ActiveModel as ProgressionAccountActiveModel, Column as ProgressionAccountColumn,
     Entity as ProgressionAccountEntity, Model as ProgressionAccountModel,
@@ -265,6 +365,10 @@ pub use progression_pass_reward::{
 pub use progression_season::{
     ActiveModel as ProgressionSeasonActiveModel, Column as ProgressionSeasonColumn,
     Entity as ProgressionSeasonEntity, Model as ProgressionSeasonModel,
+};
+pub use progression_season_reward::{
+    ActiveModel as ProgressionSeasonRewardActiveModel, Column as ProgressionSeasonRewardColumn,
+    Entity as ProgressionSeasonRewardEntity, Model as ProgressionSeasonRewardModel,
 };
 pub use progression_setting::{
     ActiveModel as ProgressionSettingActiveModel, Entity as ProgressionSettingEntity,

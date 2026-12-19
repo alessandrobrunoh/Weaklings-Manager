@@ -215,6 +215,62 @@ pub async fn set_role(db: &DatabaseConnection, user_id: i64, role: &str) -> Resu
     Ok(())
 }
 
+/// `left_reason` when the bot saw the member leave (or get kicked or banned from) the server.
+pub const LEFT_REASON_LEFT: &str = "left";
+/// `left_reason` when a Discord lookup found the member missing from the server.
+pub const LEFT_REASON_ABSENT: &str = "absent_on_check";
+
+/// Marks a member as gone from this tenant's Discord server.
+///
+/// The row is deactivated (history stays), its Discord role snapshot is emptied, and the cached
+/// highest role falls back to the default role, so a departed Officer stops showing as one on
+/// the organigram and wherever `users.role` is read. An event older than the last membership
+/// event applied to the row is ignored. Returns `true` when the row changed.
+///
+/// # Errors
+///
+/// Returns `AppError::Database` if a read or write fails.
+pub async fn mark_left(
+    db: &DatabaseConnection,
+    user_id: i64,
+    reason: &str,
+    event_at: DateTime<Utc>,
+) -> Result<bool, AppError> {
+    let Some(existing) = UserEntity::find_by_id(user_id).one(db).await? else {
+        return Ok(false);
+    };
+    if existing
+        .member_event_at
+        .is_some_and(|at| event_at < at.with_timezone(&Utc))
+    {
+        return Ok(false);
+    }
+    let db_roles = backend_entities::auth::role::Entity::find().all(db).await?;
+    let (_, fallback_role) = crate::auth::service::resolve_linked_roles(&[], &db_roles);
+    let empty_roles = roles_json(Some(&[]));
+    if !existing.active
+        && existing.role == fallback_role
+        && existing.discord_role_ids == empty_roles
+    {
+        return Ok(false);
+    }
+
+    let now = event_at.fixed_offset();
+    let was_active = existing.active;
+    let mut active: user_entities::ActiveModel = existing.into();
+    active.active = Set(false);
+    if was_active {
+        active.left_at = Set(Some(now));
+        active.left_reason = Set(Some(reason.to_string()));
+    }
+    active.discord_role_ids = Set(empty_roles);
+    active.roles_checked_at = Set(Some(now));
+    active.role = Set(fallback_role);
+    active.member_event_at = Set(Some(now));
+    active.update(db).await?;
+    Ok(true)
+}
+
 /// Deprecated wrapper over [`ensure_member`] for legacy fan-out callers.
 ///
 /// The address argument is ignored: fan-out placeholders are no longer stored, and the row is
