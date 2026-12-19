@@ -3924,6 +3924,8 @@ export interface UserRolesView {
   discord_id: string | null;
   highest_role: string;
   roles: UserRoleAssignmentView[];
+  /** `false` when the member left the Discord server: deactivated, no roles held. */
+  in_guild: boolean;
 }
 
 export interface AssignUserRoleRequest {

@@ -96,7 +96,8 @@ async function main(): Promise<void> {
     ],
     // Delivers MessageDelete for messages that are not cached (sent before a restart), so a
     // photo removed from a split's Forum post also leaves the website's gallery.
-    partials: [Partials.Message],
+    // GuildMember: delivers GuildMemberRemove for members not cached since the last restart.
+    partials: [Partials.Message, Partials.GuildMember],
   });
 
   // ── Interaction handler ──────────────────────────────────────────────────
@@ -170,6 +171,20 @@ async function main(): Promise<void> {
     if (before.partial || roles(before) !== roles(after)) {
       capabilities.forgetMember(after.guild.id, after.id);
     }
+  });
+
+  // Leaving, a kick or a ban: the backend deactivates the member and drops their roles, so a
+  // departed Officer stops showing as one on the organigram.
+  client.on(Events.GuildMemberRemove, (member) => {
+    const guildId = member.guild.id;
+    capabilities.forgetMember(guildId, member.id);
+    void (async () => {
+      const status = await fetchTenantStatus(api, guildId);
+      if (!status.registered) return;
+      await api.withGuild(guildId).post("api/members/left", { discord_id: member.id });
+    })().catch((err: unknown) => {
+      console.error("[Bot] Member leave sync failed:", err);
+    });
   });
 
   client.on(Events.GuildMemberAdd, (member) => {

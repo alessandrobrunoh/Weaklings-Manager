@@ -4264,6 +4264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/left": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a member who left this server
+         * @description Requires the configured X-Bot-Secret and X-Guild-Id. Idempotent; an unknown member is a no-op.
+         */
+        post: operations["member_left"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -10232,6 +10252,25 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_MemberLeftView: {
+            /** @description Result of `POST /api/members/left`. */
+            data: {
+                /** @description The row was deactivated or had roles cleared by this call. */
+                changed: boolean;
+                /**
+                 * Format: int64
+                 * @description Local `users.id`, when this tenant knew the member.
+                 */
+                user_id?: number | null;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_MirrorRequestStatus: {
             /** @description Operator-visible state of a guild event's alliance mirror request. */
             data: {
@@ -11184,6 +11223,11 @@ export interface components {
                 discord_id?: string | null;
                 /** @description Highest held gestionale role name after matching Discord roles. */
                 highest_role: string;
+                /**
+                 * @description `false` when Discord says the member is not in the server anymore. The row is then
+                 *     deactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.
+                 */
+                in_guild: boolean;
                 /** @description Every gestionale role, with hold/assignable flags. */
                 roles: components["schemas"]["UserRoleAssignmentView"][];
             };
@@ -18727,6 +18771,21 @@ export interface components {
             /** @description Weapons that killed the member, most frequent first, capped. */
             weapons: components["schemas"]["WeaponShare"][];
         };
+        /** @description Body of `POST /api/members/left`. */
+        MemberLeftRequest: {
+            /** @description Discord snowflake of a member who left, was kicked or was banned from this server. */
+            discord_id: string;
+        };
+        /** @description Result of `POST /api/members/left`. */
+        MemberLeftView: {
+            /** @description The row was deactivated or had roles cleared by this call. */
+            changed: boolean;
+            /**
+             * Format: int64
+             * @description Local `users.id`, when this tenant knew the member.
+             */
+            user_id?: number | null;
+        };
         /** @description A member's lifetime statistics as Albion reports them. */
         MemberLifetime: {
             /** Format: int64 */
@@ -24379,6 +24438,11 @@ export interface components {
             discord_id?: string | null;
             /** @description Highest held gestionale role name after matching Discord roles. */
             highest_role: string;
+            /**
+             * @description `false` when Discord says the member is not in the server anymore. The row is then
+             *     deactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.
+             */
+            in_guild: boolean;
             /** @description Every gestionale role, with hold/assignable flags. */
             roles: components["schemas"]["UserRoleAssignmentView"][];
         };
@@ -36589,6 +36653,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Invalid Discord id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Invalid or missing bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    member_left: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberLeftRequest"];
+            };
+        };
+        responses: {
+            /** @description Member marked as left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MemberLeftView"];
+                };
             };
             /** @description Invalid Discord id */
             400: {

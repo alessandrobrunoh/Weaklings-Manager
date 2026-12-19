@@ -114,6 +114,7 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 ## Side Effects
 
 - The process communicates with Discord and the backend API, registers slash commands, and runs recurring guild polling. It creates event voice channels at Mass/Start and periodically removes old, empty orphan channels in the configured category.
+- When a member leaves a registered guild (`GuildMemberRemove`, with the `GuildMember` partial so uncached members count too), the bot drops their cached capabilities and posts `api/members/left`, which marks them as left and clears their cached roles, so a departed officer no longer shows as staff.
 - Poller checkpoints are stored per guild beneath `POLLER_STATE_DIR` (default `/app/data`). The provided Compose file mounts a persistent `discord_bot_data` volume there; other launch configurations must provide equivalent persistence.
 - The container runs `node dist/index.js` as a non-root user and exposes no inbound port.
 

@@ -7038,6 +7038,41 @@
         ],
         "type": "object"
       },
+      "ApiResponse_MemberLeftView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Result of `POST /api/members/left`.",
+            "properties": {
+              "changed": {
+                "description": "The row was deactivated or had roles cleared by this call.",
+                "type": "boolean"
+              },
+              "user_id": {
+                "description": "Local `users.id`, when this tenant knew the member.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "changed"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_MirrorRequestStatus": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -9108,6 +9143,10 @@
                 "description": "Highest held gestionale role name after matching Discord roles.",
                 "type": "string"
               },
+              "in_guild": {
+                "description": "`false` when Discord says the member is not in the server anymore. The row is then\ndeactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.",
+                "type": "boolean"
+              },
               "roles": {
                 "description": "Every gestionale role, with hold/assignable flags.",
                 "items": {
@@ -9118,7 +9157,8 @@
             },
             "required": [
               "highest_role",
-              "roles"
+              "roles",
+              "in_guild"
             ],
             "type": "object"
           },
@@ -24463,6 +24503,40 @@
         ],
         "type": "object"
       },
+      "MemberLeftRequest": {
+        "description": "Body of `POST /api/members/left`.",
+        "properties": {
+          "discord_id": {
+            "description": "Discord snowflake of a member who left, was kicked or was banned from this server.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "discord_id"
+        ],
+        "type": "object"
+      },
+      "MemberLeftView": {
+        "description": "Result of `POST /api/members/left`.",
+        "properties": {
+          "changed": {
+            "description": "The row was deactivated or had roles cleared by this call.",
+            "type": "boolean"
+          },
+          "user_id": {
+            "description": "Local `users.id`, when this tenant knew the member.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "MemberLifetime": {
         "description": "A member's lifetime statistics as Albion reports them.",
         "properties": {
@@ -36232,6 +36306,10 @@
             "description": "Highest held gestionale role name after matching Discord roles.",
             "type": "string"
           },
+          "in_guild": {
+            "description": "`false` when Discord says the member is not in the server anymore. The row is then\ndeactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.",
+            "type": "boolean"
+          },
           "roles": {
             "description": "Every gestionale role, with hold/assignable flags.",
             "items": {
@@ -36242,7 +36320,8 @@
         },
         "required": [
           "highest_role",
-          "roles"
+          "roles",
+          "in_guild"
         ],
         "type": "object"
       },
@@ -54938,6 +55017,58 @@
           }
         },
         "summary": "Create or reactivate a member the bot verified is in this server",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/members/left": {
+      "post": {
+        "description": "Requires the configured X-Bot-Secret and X-Guild-Id. Idempotent; an unknown member is a no-op.",
+        "operationId": "member_left",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberLeftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MemberLeftView"
+                }
+              }
+            },
+            "description": "Member marked as left"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid Discord id"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid or missing bot secret"
+          }
+        },
+        "summary": "Deactivate a member who left this server",
         "tags": [
           "members"
         ]
