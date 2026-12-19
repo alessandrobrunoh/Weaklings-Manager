@@ -7,6 +7,7 @@ import { join, relative, resolve } from 'node:path';
  * - Discord tokens are the only token layer: no leftover workbench overrides and no
  *   Plex-family fonts.
  * - Radii come from `--radius-*` tokens; literal lengths are forbidden outside them.
+ * - Fills are flat: no gradients outside the seasonal overlay and the logo.
  * - Text tokens meet WCAG AA (4.5:1) on the shell, rail, sidebar and card surfaces,
  *   in both light and dark. This is the token-level contrast check; the rendered AXE
  *   run is FE-8.
@@ -102,6 +103,52 @@ describe('design system: radii come from tokens', () => {
     ).toEqual([]);
     expect(radiusViolations('x.ts', 'class="rounded-[var(--radius-cards)]"')).toEqual([]);
     expect(radiusViolations('x.ts', 'class="rounded-[6px]"')).toHaveLength(1);
+  });
+});
+
+/* --------------------------------------------------------------- gradients */
+
+/**
+ * Gradient sources: CSS gradient functions, canvas gradients, SVG gradient elements and
+ * ECharts gradient fills (`colorStops`).
+ */
+const GRADIENT_PATTERN =
+  /\b(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(|\bcreate(?:Linear|Radial|Conic)Gradient\s*\(|<(?:linear|radial)Gradient\b|\bcolorStops\b/g;
+
+/** Files allowed to draw gradients: the seasonal Christmas overlay and the brand logo. */
+const GRADIENT_ALLOWLIST = [
+  /^app\/layout\/christmas-decorations\.css$/,
+  /^app\/layout\/christmas-engine\.ts$/,
+  /^app\/shared\/components\/weaklings-logo\/weaklings-logo\.ts$/,
+];
+
+function gradientViolations(file: string, source: string): string[] {
+  const path = relativeToSrc(file).split('\\').join('/');
+  if (GRADIENT_ALLOWLIST.some((allowed) => allowed.test(path))) {
+    return [];
+  }
+  return [...source.matchAll(GRADIENT_PATTERN)].map((match) => `${path}: ${match[0]}`);
+}
+
+describe('design system: fills are flat, never gradients', () => {
+  it('forbids gradients outside the seasonal overlay and the logo', () => {
+    const violations = sourceFiles(SRC_DIR).flatMap((file) =>
+      gradientViolations(file, readFileSync(file, 'utf8')),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it('flags gradients (self-check of the rule)', () => {
+    const file = join(SRC_DIR, 'app/x.ts');
+    expect(gradientViolations(file, 'background: linear-gradient(red, blue);')).toHaveLength(1);
+    expect(gradientViolations(file, 'background: radial-gradient(red, blue);')).toHaveLength(1);
+    expect(gradientViolations(file, 'repeating-linear-gradient(45deg, red)')).toHaveLength(1);
+    expect(gradientViolations(file, 'ctx.createLinearGradient(0, 0, 1, 1)')).toHaveLength(1);
+    expect(gradientViolations(file, '{ type: "linear", colorStops: [] }')).toHaveLength(1);
+    expect(gradientViolations(file, 'background: var(--color-surface-2);')).toEqual([]);
+    expect(
+      gradientViolations(join(SRC_DIR, 'app/layout/christmas-engine.ts'), 'createRadialGradient('),
+    ).toEqual([]);
   });
 });
 

@@ -504,11 +504,10 @@ const MAGNET_PX = 6;
       border-color: var(--color-error);
     }
     .legend-swatch--cooldown {
-      background-image: repeating-linear-gradient(
-        45deg,
-        color-mix(in oklab, var(--color-text) 25%, transparent) 0 2px,
-        transparent 2px 4px
-      );
+      /* Cooldown reads as a faint fill with a dashed edge, distinct from active time. */
+      background-color: color-mix(in oklab, var(--color-text) 12%, transparent);
+      border-style: dashed;
+      border-color: color-mix(in oklab, var(--color-text) 45%, transparent);
     }
     .timeline-gutter--orphan {
       border-left-color: var(--color-warning);
@@ -622,11 +621,10 @@ const MAGNET_PX = 6;
       top: 25%;
       height: 50%;
       pointer-events: none;
-      background-image: repeating-linear-gradient(
-        45deg,
-        color-mix(in oklab, var(--color-text) 12%, transparent) 0 4px,
-        transparent 4px 8px
-      );
+      box-sizing: border-box;
+      background-color: color-mix(in oklab, var(--color-text) 6%, transparent);
+      border: 1px dashed color-mix(in oklab, var(--color-text) 30%, transparent);
+      border-left: none;
     }
     .subrows {
       display: grid;

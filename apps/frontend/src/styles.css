@@ -188,12 +188,6 @@ html.dark {
   --color-primary-text: color-mix(in oklab, var(--color-primary) 72%, #fff);
   --color-on-primary: #ffffff;
   --color-logo-glow: color-mix(in oklab, var(--color-primary) 26%, transparent);
-  --gradient-brand: linear-gradient(
-    135deg,
-    var(--color-primary) 0%,
-    var(--color-secondary) 58%,
-    var(--color-tertiary) 100%
-  );
 
   /* Status colours: one meaning each, everywhere */
   --color-success: #4ade80;
@@ -489,7 +483,10 @@ html.light {
 
   input[type='radio']:checked {
     border-color: var(--color-primary);
-    background: radial-gradient(circle, var(--color-primary) 0 42%, transparent 46%);
+    /* Flat dot: the padding leaves a transparent gap between ring and fill. */
+    padding: 0.1875rem;
+    background: var(--color-primary);
+    background-clip: content-box;
   }
 
   :focus-visible {
@@ -2174,13 +2171,7 @@ html.light {
     align-items: center;
     justify-content: center;
     padding: 1.5rem;
-    background:
-      radial-gradient(
-        900px 520px at 50% -10%,
-        color-mix(in oklab, var(--color-primary) 16%, transparent),
-        transparent 65%
-      ),
-      var(--color-bg);
+    background: var(--color-bg);
   }
 
   .auth-card {

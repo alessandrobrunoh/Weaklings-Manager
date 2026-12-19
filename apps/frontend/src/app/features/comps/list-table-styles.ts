@@ -229,22 +229,16 @@ export const LIST_TABLE_STYLES = `
     display: block;
     height: 0.75rem;
     border-radius: var(--radius-sm);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-2) 25%,
-      var(--color-surface-3) 50%,
-      var(--color-surface-2) 75%
-    );
-    background-size: 200% 100%;
-    animation: lt-shimmer 1.4s linear infinite;
+    background: var(--color-surface-3);
+    animation: lt-pulse 1.4s ease-in-out infinite;
   }
   .lt-skel--icon {
     width: 1.75rem;
     height: 1.75rem;
   }
-  @keyframes lt-shimmer {
-    to {
-      background-position: -200% 0;
+  @keyframes lt-pulse {
+    50% {
+      opacity: 0.5;
     }
   }
   @media (prefers-reduced-motion: reduce) {

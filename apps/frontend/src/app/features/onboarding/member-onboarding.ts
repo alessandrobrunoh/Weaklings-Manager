@@ -426,13 +426,7 @@ type TryState = 'idle' | 'joining' | 'joined' | 'needsGuild' | 'error';
         display: grid;
         place-items: center;
         padding: 1rem;
-        background:
-          radial-gradient(
-            60rem 40rem at 15% 0%,
-            color-mix(in oklab, var(--color-primary) 22%, transparent),
-            transparent 70%
-          ),
-          color-mix(in oklab, black 78%, transparent);
+        background: color-mix(in oklab, black 78%, transparent);
         backdrop-filter: blur(6px);
       }
 
@@ -491,12 +485,7 @@ type TryState = 'idle' | 'joining' | 'joined' | 'needsGuild' | 'error';
         display: block;
         height: 100%;
         border-radius: inherit;
-        background: linear-gradient(
-          90deg,
-          var(--color-primary),
-          color-mix(in oklab, var(--color-primary) 55%, var(--color-warning))
-        );
-        box-shadow: 0 0 0.75rem color-mix(in oklab, var(--color-primary) 60%, transparent);
+        background: var(--color-primary);
         transition: width 300ms ease;
       }
 
@@ -584,15 +573,8 @@ type TryState = 'idle' | 'joining' | 'joined' | 'needsGuild' | 'error';
         width: 3.5rem;
         height: 3.5rem;
         border-radius: var(--radius-xl);
-        background:
-          radial-gradient(
-            circle at 30% 25%,
-            color-mix(in oklab, white 25%, transparent),
-            transparent 60%
-          ),
-          var(--color-primary);
+        background: var(--color-primary);
         color: var(--color-on-primary);
-        box-shadow: 0 0.5rem 1.5rem color-mix(in oklab, var(--color-primary) 45%, transparent);
       }
 
       .ob-title {
