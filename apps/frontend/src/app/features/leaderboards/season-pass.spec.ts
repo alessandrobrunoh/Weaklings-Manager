@@ -28,6 +28,7 @@ const reward = (id: number, level: number, state = 'locked'): PassRewardView => 
   kind: 'title',
   quantity: 1,
   automatic: false,
+  delivery: 'manual',
   state,
 });
 

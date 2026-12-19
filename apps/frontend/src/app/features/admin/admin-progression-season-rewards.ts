@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import type { ProgressionSeasonView } from '../../core/models/api.models';
+import type { DiscordRoleView, ProgressionSeasonView } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
@@ -23,19 +23,26 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Loading } from '../../shared/components/loading/loading';
 import { Menu, type MenuItem } from '../../shared/components/menu/menu';
 import { Select, type SelectOption } from '../../shared/components/select/select';
+import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import { KIND_LABELS } from './admin-progression-rewards';
 import {
+  AUTO_APPLY_KINDS,
   type BuffDefinition,
+  defaultDelivery,
   type GrantSeasonRewards,
   ITEM_REWARD_KINDS,
   isItemId,
+  isSnowflake,
   normalizeItemId,
+  type RewardDelivery,
   SEASON_REWARD_KINDS,
   type SeasonReward,
   type SeasonRewardUpsert,
+  toDelivery,
 } from './progression-admin.models';
+import { RewardDeliveryField } from './reward-delivery-field';
 
 type TierMode = 'rank' | 'level';
 
@@ -49,12 +56,23 @@ interface SeasonRewardDialog {
   title: string;
   description: string;
   kind: string;
+  /** Chosen delivery; sent only for the kinds that offer the choice. */
+  delivery: RewardDelivery;
+  /** The officer picked the delivery, so picking a role no longer changes it. */
+  deliveryTouched: boolean;
+  discord_role_id: string;
   item_identifier: string;
   quantity: string;
   silver_amount: string;
   buff_definition_id: string;
   buff_duration_days: string;
 }
+
+/** Dialog fields typed as text. */
+type DialogTextField = Exclude<
+  keyof SeasonRewardDialog,
+  'id' | 'mode' | 'kind' | 'delivery' | 'deliveryTouched'
+>;
 
 /**
  * Season-end rewards of one season: paid by final rank range or to everyone at a minimum level.
@@ -65,7 +83,17 @@ interface SeasonRewardDialog {
   selector: 'app-admin-progression-season-rewards',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [COMPACT_FEATURE_STYLES, ADMIN_ACTIVITY_STYLES],
-  imports: [DataTable, DataTableCell, Dialog, ErrorState, Loading, Menu, Select],
+  imports: [
+    DataTable,
+    DataTableCell,
+    Dialog,
+    ErrorState,
+    Loading,
+    Menu,
+    RewardDeliveryField,
+    Select,
+    StatusChip,
+  ],
   template: `
     <section class="act-panel" aria-labelledby="progression-season-rewards-title">
       <div class="act-panel__head">
@@ -116,6 +144,13 @@ interface SeasonRewardDialog {
               <span class="num font-semibold">{{ tierLabel(row) }}</span>
             </ng-template>
             <ng-template dataTableCell="kind" let-row>{{ kindLabel(row.kind) }}</ng-template>
+            <ng-template dataTableCell="delivery" let-row>
+              @if (row.delivery === 'automatic') {
+                <app-status-chip value="automatic" toneOverride="info" [label]="t('admin.progression.rewardAutomatic')" />
+              } @else {
+                <app-status-chip value="manual" [label]="t('admin.progression.rewardManual')" />
+              }
+            </ng-template>
             <ng-template dataTableCell="holders" let-row>
               <span class="num">{{ row.holder_count }}</span>
             </ng-template>
@@ -200,10 +235,19 @@ interface SeasonRewardDialog {
                 [value]="d.kind"
                 [required]="true"
                 ariaLabelledBy="season-reward-kind-label"
-                (valueChange)="setValue('kind', $event)"
+                (valueChange)="setKind($event)"
               />
             </div>
           </div>
+          <app-reward-delivery-field
+            fieldId="season-reward-delivery"
+            [kind]="d.kind"
+            [delivery]="d.delivery"
+            [quantity]="+d.quantity || 1"
+            manualHint="admin.progression.seasonRewardManualHint"
+            alwaysAutomaticHint="admin.progression.seasonRewardAutoHint"
+            (deliveryChange)="setDelivery($event)"
+          />
           <label class="grid gap-1.5">
             <span class="label">{{ t('admin.progression.rewardDescription') }}</span>
             <textarea class="input min-h-20" maxlength="280" [value]="d.description" (input)="patch('description', $event)"></textarea>
@@ -211,19 +255,36 @@ interface SeasonRewardDialog {
 
           @if (isItemKind(d.kind)) {
             <div class="grid gap-4 sm:grid-cols-2">
+              @if (d.kind === 'item') {
+                <label class="grid content-start gap-1.5">
+                  <span class="label">{{ t('admin.progression.rewardItemId') }}</span>
+                  <input class="input mono" type="text" maxlength="80" autocomplete="off" spellcheck="false"
+                    placeholder="T8_MOUNT_ARMORED_HORSE"
+                    aria-describedby="season-reward-item-hint"
+                    [value]="d.item_identifier" (input)="patch('item_identifier', $event)" />
+                  <span id="season-reward-item-hint" class="hint">{{ t('admin.progression.rewardItemIdHint') }}</span>
+                </label>
+              }
               <label class="grid content-start gap-1.5">
-                <span class="label">{{ t('admin.progression.rewardItemId') }}</span>
-                <input class="input mono" type="text" maxlength="80" autocomplete="off" spellcheck="false"
-                  placeholder="T8_MOUNT_ARMORED_HORSE"
-                  aria-describedby="season-reward-item-hint"
-                  [value]="d.item_identifier" (input)="patch('item_identifier', $event)" />
-                <span id="season-reward-item-hint" class="hint">{{ t('admin.progression.rewardItemIdHint') }}</span>
-              </label>
-              <label class="grid content-start gap-1.5">
-                <span class="label">{{ t('admin.progression.rewardQuantity') }}</span>
+                <span class="label">
+                  {{ t(d.kind === 'regear' ? 'admin.progression.rewardRegearCount' : 'admin.progression.rewardQuantity') }}
+                </span>
                 <input class="input mono" type="number" min="1" max="9999" step="1"
                   [value]="d.quantity" (input)="patch('quantity', $event)" />
               </label>
+            </div>
+          }
+          @if (d.kind === 'discord_role') {
+            <div class="grid gap-1.5">
+              <label class="label" for="season-reward-role">{{ t('admin.progression.rankDiscordRole') }}</label>
+              <app-select
+                inputId="season-reward-role"
+                [options]="roleOptions()"
+                [value]="d.discord_role_id"
+                ariaDescribedBy="season-reward-role-hint"
+                (valueChange)="setRole($event)"
+              />
+              <span id="season-reward-role-hint" class="hint">{{ t('admin.progression.rewardRoleHint') }}</span>
             </div>
           }
           @if (d.kind === 'silver') {
@@ -304,6 +365,8 @@ export class AdminProgressionSeasonRewards {
   readonly seasons = input<readonly ProgressionSeasonView[]>([]);
   /** Season shown; the parent shares it with the Guild Pass rewards. */
   readonly seasonId = input<number | null>(null);
+  /** Discord roles a `discord_role` reward can assign. */
+  readonly discordRoles = input<readonly DiscordRoleView[]>([]);
 
   protected readonly rewards = signal<SeasonReward[]>([]);
   protected readonly loading = signal(false);
@@ -327,6 +390,7 @@ export class AdminProgressionSeasonRewards {
     { key: 'tier', label: 'admin.progression.seasonRewardTier' },
     { key: 'title', label: 'admin.progression.rewardTitle', accessor: (row) => row.title },
     { key: 'kind', label: 'admin.progression.rewardKind' },
+    { key: 'delivery', label: 'admin.progression.rewardDelivery' },
     { key: 'holders', label: 'admin.progression.seasonRewardHolders', align: 'right' },
     { key: 'granted', label: 'admin.progression.seasonRewardGranted', align: 'right' },
     { key: 'actions', label: 'common.actions', align: 'right' },
@@ -347,6 +411,20 @@ export class AdminProgressionSeasonRewards {
   protected readonly kindOptions = computed<SelectOption[]>(() =>
     SEASON_REWARD_KINDS.map((kind) => ({ value: kind, label: this.kindLabel(kind) })),
   );
+
+  /** Discord role choices; a saved role that no longer exists stays listed and marked. */
+  protected readonly roleOptions = computed<SelectOption[]>(() => {
+    const current = this.dialog()?.discord_role_id ?? '';
+    const roles = this.discordRoles();
+    const options: SelectOption[] = [
+      { value: '', label: this.t('admin.progression.rankUnmapped') },
+      ...roles.map((role) => ({ value: role.id, label: `${role.name} (${role.id})` })),
+    ];
+    if (current && !roles.some((role) => role.id === current)) {
+      options.push({ value: current, label: `${current} (${this.t('admin.progression.rankUnavailable')})` });
+    }
+    return options;
+  });
 
   protected readonly buffOptions = computed<SelectOption[]>(() => {
     const current = this.dialog()?.buff_definition_id ?? '';
@@ -431,6 +509,10 @@ export class AdminProgressionSeasonRewards {
         title: reward.title,
         description: reward.description ?? '',
         kind: reward.kind,
+        // A saved reward keeps its delivery until the officer changes it.
+        delivery: toDelivery(reward.delivery),
+        deliveryTouched: true,
+        discord_role_id: reward.discord_role_id ?? '',
         item_identifier: reward.item_identifier ?? '',
         quantity: String(reward.quantity ?? 1),
         silver_amount: reward.silver_amount ? String(reward.silver_amount) : '',
@@ -449,6 +531,9 @@ export class AdminProgressionSeasonRewards {
       title: '',
       description: '',
       kind: 'item',
+      delivery: defaultDelivery('item'),
+      deliveryTouched: false,
+      discord_role_id: '',
       item_identifier: '',
       quantity: '1',
       silver_amount: '',
@@ -457,12 +542,47 @@ export class AdminProgressionSeasonRewards {
     });
   }
 
-  protected patch(field: Exclude<keyof SeasonRewardDialog, 'id' | 'mode'>, event: Event): void {
+  protected patch(field: DialogTextField, event: Event): void {
     this.setValue(field, (event.target as HTMLInputElement | HTMLTextAreaElement).value);
   }
 
-  protected setValue(field: Exclude<keyof SeasonRewardDialog, 'id' | 'mode'>, value: string): void {
+  protected setValue(field: DialogTextField, value: string): void {
     this.dialog.update((dialog) => (dialog ? { ...dialog, [field]: value } : dialog));
+  }
+
+  /** A new kind starts from its default delivery (regears automatic, titles manual). */
+  protected setKind(kind: string): void {
+    this.dialog.update((dialog) =>
+      dialog && dialog.kind !== kind
+        ? {
+            ...dialog,
+            kind,
+            delivery: defaultDelivery(kind, dialog.discord_role_id),
+            deliveryTouched: false,
+          }
+        : dialog,
+    );
+  }
+
+  protected setDelivery(delivery: RewardDelivery): void {
+    this.dialog.update((dialog) =>
+      dialog ? { ...dialog, delivery, deliveryTouched: true } : dialog,
+    );
+  }
+
+  /** Picking a role makes an untouched reward automatic; clearing it makes the reward manual. */
+  protected setRole(roleId: string): void {
+    this.dialog.update((dialog) => {
+      if (!dialog) {
+        return dialog;
+      }
+      const delivery: RewardDelivery = !roleId
+        ? 'manual'
+        : dialog.deliveryTouched
+          ? dialog.delivery
+          : 'automatic';
+      return { ...dialog, discord_role_id: roleId, delivery };
+    });
   }
 
   protected setMode(value: string): void {
@@ -482,6 +602,16 @@ export class AdminProgressionSeasonRewards {
       this.toasts.error(this.t('admin.progression.rewardItemIdInvalid'));
       return;
     }
+    const roleId = dialog.kind === 'discord_role' ? dialog.discord_role_id.trim() : '';
+    if (roleId && !isSnowflake(roleId)) {
+      this.toasts.error(this.t('admin.progression.snowflakeInvalid'));
+      return;
+    }
+    const choosable = AUTO_APPLY_KINDS.includes(dialog.kind);
+    if (choosable && dialog.kind === 'discord_role' && dialog.delivery === 'automatic' && !roleId) {
+      this.toasts.error(this.t('admin.progression.deliveryRoleRequired'));
+      return;
+    }
     const byRank = dialog.mode === 'rank';
     const body: SeasonRewardUpsert = {
       rank_from: byRank ? Number(dialog.rank_from) : null,
@@ -490,6 +620,9 @@ export class AdminProgressionSeasonRewards {
       title: dialog.title.trim(),
       description: dialog.description.trim() || null,
       kind: dialog.kind,
+      // Buffs are always automatic, items and builds always manual: the server decides.
+      delivery: choosable ? dialog.delivery : null,
+      discord_role_id: roleId || null,
       item_identifier: itemId || null,
       quantity: this.isItemKind(dialog.kind) && dialog.quantity ? Number(dialog.quantity) : 1,
       silver_amount: dialog.kind === 'silver' && dialog.silver_amount ? Number(dialog.silver_amount) : null,

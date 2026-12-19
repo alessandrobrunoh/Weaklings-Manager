@@ -342,10 +342,17 @@ export const MOBILE_NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-/** Profile menu: the member's own pages. */
+/** Profile menu: the member's own pages. Filter them with `NavAccess.visible` like any section. */
 export const PROFILE_MENU_ITEMS: readonly NavItem[] = [
   { path: '/profile', icon: 'user', labelKey: 'nav.profile', exact: true },
   { path: '/profile/weapons', icon: 'swords', labelKey: 'nav.whatIPlay' },
+  {
+    path: '/inventory',
+    icon: 'backpack',
+    labelKey: 'nav.inventory',
+    featureKey: 'progression',
+    hiddenForAlliance: true,
+  },
   { path: '/settings', icon: 'settings', labelKey: 'nav.settings' },
 ];
 
@@ -466,15 +473,6 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
     hiddenForAlliance: true,
   },
   {
-    path: '/admin/inventory',
-    icon: 'backpack',
-    labelKey: 'nav.admin.inventory',
-    hintKey: 'admin.hub.inventoryHint',
-    permissions: ['progression.rewards.deliver'],
-    featureKey: 'progression',
-    hiddenForAlliance: true,
-  },
-  {
     path: '/admin/achievements',
     icon: 'award',
     labelKey: 'nav.admin.achievements',
@@ -573,7 +571,6 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     headingKey: 'nav.section.activities',
     items: [
       panelItem('/admin/progression'),
-      panelItem('/admin/inventory'),
       panelItem('/admin/achievements'),
       panelItem('/admin/buffs'),
       panelItem('/admin/giveaways'),

@@ -12,12 +12,15 @@ import {
   claimableRewards,
   inventoryAction,
   itemTier,
+  levelAtShare,
   matchesFilter,
   memberSpread,
   membersPerLevel,
   minimapPosition,
   minimapTicks,
   rewardDestination,
+  rewardGroups,
+  rewardMarkers,
   rewardsIfEndedToday,
   seasonTier,
   singleClaimLevel,
@@ -31,6 +34,7 @@ const reward = (id: number, level: number, kind = 'item', state = 'locked'): Pas
   kind,
   quantity: 1,
   automatic: kind === 'buff' || kind === 'achievement',
+  delivery: kind === 'buff' || kind === 'achievement' ? 'automatic' : 'manual',
   state,
 });
 
@@ -51,6 +55,7 @@ const seasonReward = (id: number, tier: Partial<SeasonRewardView>): SeasonReward
   holders: [],
   holder_count: 0,
   granted_count: 0,
+  delivery: 'manual',
   ...tier,
 });
 
@@ -90,6 +95,14 @@ describe('rewardDestination', () => {
     expect(rewardDestination({ kind: 'buff' })).toBe('automatic');
     expect(rewardDestination({ kind: 'item' })).toBe('inventory');
     expect(rewardDestination({ kind: 'regear' })).toBe('inventory');
+  });
+
+  it('marks rewards delivered automatically as applied on claim', () => {
+    expect(rewardDestination({ kind: 'title', delivery: 'automatic' })).toBe('applied');
+    expect(rewardDestination({ kind: 'regear', delivery: 'automatic' })).toBe('applied');
+    expect(rewardDestination({ kind: 'title', delivery: 'manual' })).toBe('inventory');
+    expect(rewardDestination({ kind: 'buff', delivery: 'automatic' })).toBe('automatic');
+    expect(rewardDestination({ kind: 'silver', silver_amount: 10, delivery: 'automatic' })).toBe('balance');
   });
 });
 
@@ -178,6 +191,43 @@ describe('minimap', () => {
     expect(minimapTicks(26)).toEqual([1, 10, 20]);
     expect(minimapTicks(10)).toEqual([1]);
     expect(minimapTicks(110)).toEqual([1, 25, 50, 75, 100]);
+  });
+
+  it('turns a point on the minimap back into a level', () => {
+    expect(levelAtShare(0, 21)).toBe(1);
+    expect(levelAtShare(0.5, 21)).toBe(11);
+    expect(levelAtShare(1, 21)).toBe(21);
+    expect(levelAtShare(-3, 21)).toBe(1);
+    expect(levelAtShare(7, 21)).toBe(21);
+    expect(levelAtShare(Number.NaN, 21)).toBe(1);
+    expect(levelAtShare(0.5, 1)).toBe(1);
+  });
+
+  it('marks each level with rewards once, flagging the ones to claim', () => {
+    const rewards = [
+      reward(1, 5, 'item', 'unlocked'),
+      reward(2, 5, 'silver'),
+      reward(3, 11, 'buff'),
+      reward(4, 1, 'item', 'claimed'),
+    ];
+    expect(rewardMarkers(rewards, 21)).toEqual([
+      { level: 1, position: 0, claimable: false },
+      { level: 5, position: 20, claimable: true },
+      { level: 11, position: 50, claimable: false },
+    ]);
+    expect(rewardMarkers(rewards, 21, 'buffs').map((marker) => marker.level)).toEqual([11]);
+  });
+});
+
+describe('rewardGroups', () => {
+  it('groups the filtered rewards by level, ascending', () => {
+    const rewards = [reward(1, 7), reward(2, 3, 'silver'), reward(3, 7, 'build'), reward(4, 3)];
+    expect(rewardGroups(rewards, 'all').map((group) => [group.level, group.rewards.map((r) => r.id)])).toEqual([
+      [3, [2, 4]],
+      [7, [1, 3]],
+    ]);
+    expect(rewardGroups(rewards, 'items').map((group) => group.level)).toEqual([3, 7]);
+    expect(rewardGroups(rewards, 'regear')).toEqual([]);
   });
 });
 

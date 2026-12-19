@@ -3,8 +3,8 @@
  *
  * The descriptor keeps presentation concerns (label, align) decoupled from data
  * concerns (accessor + comparator), so the same column can be reused across
- * server and client side tables. The comparator is only required when the
- * column is declared `sortable`.
+ * server and client side tables. A `sortable` column without a comparator
+ * sorts by its accessor value (numbers, ISO dates, then text; empty last).
  *
  * @example
  * ```ts
@@ -24,11 +24,14 @@ export interface DataTableColumn<T> {
   readonly key: string;
   /** i18n translation key rendered in the header cell. Empty string hides the header label. */
   readonly label: TranslationKey | '';
-  /** Whether the user can sort by this column. Defaults to `false`. */
+  /**
+   * Whether the user can sort by this column. Defaults to `false`. In server mode the key must be
+   * one the endpoint's sort whitelist accepts (or one the host maps to it).
+   */
   readonly sortable?: boolean;
   /** Whether the column participates in the global search. */
   readonly searchable?: boolean;
-  /** Optional comparator implementing the Strategy pattern for sorting. */
+  /** Client-side ascending order; without it a sortable column sorts by `accessor`. */
   readonly comparator?: (a: T, b: T) => number;
   /** Optional accessor used by both the global search and the per-column text filter. */
   readonly accessor?: (row: T) => string | number | null | undefined;

@@ -471,7 +471,7 @@ export class AdminWithdrawals {
           {
             key: 'guild',
             label: 'bank.guild',
-            sortable: true,
+            // Not in the withdrawals endpoint's sort whitelist (`sort=guild` is a 400).
             accessor: (row: WithdrawalQueueRow) => row.guild_name ?? '',
           } satisfies DataTableColumn<WithdrawalQueueRow>,
         ]

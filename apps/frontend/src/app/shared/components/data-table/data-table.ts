@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  isDevMode,
   output,
   signal,
   untracked,
@@ -74,6 +75,39 @@ function queryParamMapSignal(route: ActivatedRoute | null): Signal<ParamMap> {
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_PAGE_SIZES: readonly number[] = [10, 25, 50, 100];
 const SEARCH_DEBOUNCE_MS = 300;
+
+/** URL prefixes of the URL-synced tables currently on screen, to catch two tables sharing params. */
+const liveUrlKeys = new Map<string, number>();
+
+const ISO_DATE =/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const SORT_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+function isEmptySortValue(value: string | number | null | undefined): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === 'number' && Number.isNaN(value)) ||
+    (typeof value === 'string' && value.trim() === '')
+  );
+}
+
+/**
+ * Default ordering for a sortable column without a comparator: numbers numerically,
+ * ISO dates chronologically, everything else with a numeric-aware, case-insensitive collator.
+ */
+export function compareSortValues(a: string | number, b: string | number): number {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return a - b;
+  }
+  if (typeof a === 'string' && typeof b === 'string' && ISO_DATE.test(a) && ISO_DATE.test(b)) {
+    const aTime = Date.parse(a);
+    const bTime = Date.parse(b);
+    if (!Number.isNaN(aTime) && !Number.isNaN(bTime)) {
+      return aTime - bTime;
+    }
+  }
+  return SORT_COLLATOR.compare(String(a), String(b));
+}
 
 @Component({
   selector: 'app-data-table',
@@ -190,6 +224,14 @@ export class DataTable<T> {
   /** Column filters the table starts with, keyed by column key. */
   readonly initialColumnFilters = input<Readonly<Record<string, string>>>({});
 
+  /**
+   * Filter keys owned by the page's `app-filter-bar` rather than a column dropdown. The table
+   * reads them from the URL like column filters (resetting to page 1 when they change) and
+   * reports them in `pageChange.columnFilters`, but renders no control and no "clear" count
+   * for them. The page writes them to the URL (with this table's `urlKey` prefix).
+   */
+  readonly urlFilterKeys = input<readonly string[]>([]);
+
   /** Stable identity function used by `@for` track. Required for change detection. */
   readonly trackBy = input.required<(row: T) => unknown>();
 
@@ -258,7 +300,41 @@ export class DataTable<T> {
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    let registeredUrlKey: string | null = null;
+    const releaseUrlKey = () => {
+      if (registeredUrlKey === null) {
+        return;
+      }
+      const count = (liveUrlKeys.get(registeredUrlKey) ?? 1) - 1;
+      if (count > 0) {
+        liveUrlKeys.set(registeredUrlKey, count);
+      } else {
+        liveUrlKeys.delete(registeredUrlKey);
+      }
+      registeredUrlKey = null;
+    };
+    if (isDevMode()) {
+      effect(() => {
+        const key = this.syncUrl() ? this.urlKey() : null;
+        untracked(() => {
+          releaseUrlKey();
+          if (key === null) {
+            return;
+          }
+          const count = (liveUrlKeys.get(key) ?? 0) + 1;
+          liveUrlKeys.set(key, count);
+          registeredUrlKey = key;
+          if (count > 1) {
+            console.warn(
+              `[app-data-table] ${count} URL-synced tables share urlKey "${key}"; give each table on a page its own urlKey (or set [syncUrl]="false").`,
+            );
+          }
+        });
+      });
+    }
+
     this.destroyRef.onDestroy(() => {
+      releaseUrlKey();
       if (this.searchTimer) {
         clearTimeout(this.searchTimer);
         this.searchTimer = null;
@@ -309,10 +385,16 @@ export class DataTable<T> {
     });
   }
 
-  private readonly filterKeys = computed(() =>
+  /** Keys of the column filters rendered as dropdowns in the toolbar. */
+  private readonly dropdownFilterKeys = computed(() =>
     this.columns()
       .filter((column) => column.filterOptions && column.filterOptions.length > 0)
       .map((column) => column.key),
+  );
+
+  private readonly filterKeys = computed(
+    () => [...new Set([...this.dropdownFilterKeys(), ...this.urlFilterKeys()])],
+    { equal: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]) },
   );
 
   /** Every client-mode row that matches the search and column filters, sorted, before pagination. */
@@ -373,14 +455,18 @@ export class DataTable<T> {
     return pages;
   });
 
-  /** Active filter count (search + column filters). */
+  /**
+   * Active filter count of the controls this table renders (its search box and column
+   * dropdowns). A search or facet owned by the page's filter bar is cleared there instead.
+   */
   protected readonly activeFilterCount = computed<number>(() => {
     let count = 0;
-    if (this.search().trim().length > 0) {
+    if (!this.hideSearch() && this.search().trim().length > 0) {
       count++;
     }
-    for (const val of Object.values(this.columnFilters())) {
-      if (val) {
+    const filters = this.columnFilters();
+    for (const key of this.dropdownFilterKeys()) {
+      if (filters[key]) {
         count++;
       }
     }
@@ -450,8 +536,13 @@ export class DataTable<T> {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
     }
-    this.search.set('');
-    this.columnFilters.set({});
+    if (!this.hideSearch()) {
+      this.search.set('');
+    }
+    const dropdownKeys = new Set(this.dropdownFilterKeys());
+    this.columnFilters.update((filters) =>
+      Object.fromEntries(Object.entries(filters).filter(([key]) => !dropdownKeys.has(key))),
+    );
     this.page.set(1);
     this.emitChange();
   }
@@ -670,16 +761,34 @@ export class DataTable<T> {
       return [...rows];
     }
     const column = this.columns().find((current) => current.key === state.columnKey);
-    if (!column?.comparator) {
+    if (!column) {
       return [...rows];
     }
     const direction: SortDirection = state.direction;
     const copy: T[] = [...rows];
-    copy.sort(column.comparator);
-    if (direction === 'desc') {
-      copy.reverse();
+    if (column.comparator) {
+      copy.sort(column.comparator);
+      if (direction === 'desc') {
+        copy.reverse();
+      }
+      return copy;
     }
-    return copy;
+    const read = column.sortable ? (column.accessor ?? column.filterValue) : undefined;
+    if (!read) {
+      return copy;
+    }
+    // No comparator: sort by the accessor value. Empty values stay last in both directions.
+    const sign = direction === 'desc' ? -1 : 1;
+    const keyed = copy.map((row) => ({ row, value: read(row) }));
+    keyed.sort((a, b) => {
+      const aEmpty = isEmptySortValue(a.value);
+      const bEmpty = isEmptySortValue(b.value);
+      if (aEmpty || bEmpty) {
+        return aEmpty === bEmpty ? 0 : aEmpty ? 1 : -1;
+      }
+      return sign * compareSortValues(a.value!, b.value!);
+    });
+    return keyed.map((entry) => entry.row);
   }
 
   private applyPagination(rows: readonly T[]): T[] {
@@ -749,11 +858,6 @@ export class DataTable<T> {
       : input.initialized
         ? current.search
         : input.initialSearch;
-    const page = input.params?.has(pageKey)
-      ? fromUrl.page
-      : input.initialized
-        ? current.page
-        : 1;
     const pageSize = input.params?.has(sizeKey)
       ? fromUrl.pageSize
       : input.initialized
@@ -782,6 +886,22 @@ export class DataTable<T> {
         }
       }
     }
+
+    // A filter bar that changes the search or a facet in the URL without naming a page
+    // restarts paging, so the table never stays on a page past the end of the new results.
+    const filtersChanged =
+      search !== current.search ||
+      !dataTableQueriesEqual(
+        { ...current, columnFilters },
+        { ...current, columnFilters: current.columnFilters },
+      );
+    const page = input.params?.has(pageKey)
+      ? fromUrl.page
+      : !input.initialized
+        ? 1
+        : filtersChanged
+          ? 1
+          : current.page;
 
     return { page, pageSize, search, sort, columnFilters };
   }

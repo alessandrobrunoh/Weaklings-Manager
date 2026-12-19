@@ -71,6 +71,7 @@ Never use text below 11px, and keep uppercase to the eyebrow and label styles.
   - Page sections are 40px apart (`--page-gap`).
   - Card padding 22–28px.
 - Shadows: only floating layers (`--shadow-menu`, `--shadow-dialog`). Cards are flat fills with no border.
+- Gradients: none. Every fill, bar, skeleton and chart area is a flat token colour (tint with `color-mix`, not a fade). The seasonal Christmas overlay is the only exception.
 - Focus: buttons and inputs use a 2px red ring offset 3px (`--focus-ring`). Top-nav links use a 2px blue ring (`--focus-ring-nav`).
 - Motion: 120–180ms colour and opacity changes. Drawers slide in 240ms. Everything stops under `prefers-reduced-motion`.
 

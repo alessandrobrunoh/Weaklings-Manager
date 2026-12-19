@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -12,6 +12,10 @@ import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
+import {
+  type AchievementProgress,
+  normalizeProfile,
+} from '../../shared/components/profile-achievements/achievement-format';
 import { PassEarn } from './pass-earn';
 import { PassHero } from './pass-hero';
 import { PassSeasonRewards } from './pass-season-rewards';
@@ -21,7 +25,8 @@ import { PassTrack } from './pass-track';
  * `/pass`: the Guild Pass. Season chip and inventory shortcut, the member's hero, the level track
  * with claims, the season-end rewards and how XP is earned. Everything comes from
  * `GET /api/progression/pass`; claiming posts to `/api/progression/pass/claim`, which answers
- * with the updated pass.
+ * with the updated pass. The achievements closest to unlocking come from
+ * `GET /api/progression/achievements/users/{id}`.
  */
 @Component({
   selector: 'app-guild-pass',
@@ -89,7 +94,13 @@ import { PassTrack } from './pass-track';
 
         <div class="grid">
           <app-pass-season-rewards [pass]="p" [meId]="meId()" />
-          <app-pass-earn [rates]="p.rates" [week]="p.week" [multiplier]="p.me.multiplier" [showWeek]="!p.me.exempt" />
+          <app-pass-earn
+            [rates]="p.rates"
+            [week]="p.week"
+            [multiplier]="p.me.multiplier"
+            [showWeek]="!p.me.exempt"
+            [achievements]="p.me.exempt ? [] : achievements()"
+          />
         </div>
       }
     }
@@ -165,6 +176,7 @@ export class GuildPass {
   protected readonly pass = signal<ProgressionPassView | null>(null);
   protected readonly state = signal<'loading' | 'error' | 'ready'>('loading');
   protected readonly claiming = signal(false);
+  protected readonly achievements = signal<AchievementProgress[]>([]);
   private loadToken = 0;
 
   protected readonly meId = computed<number | null>(() => this.auth.profile()?.user_id ?? null);
@@ -193,6 +205,23 @@ export class GuildPass {
 
   constructor() {
     void this.load();
+    // The achievements card is optional: load it once the member is known, and leave it empty if
+    // the request fails.
+    effect(() => {
+      const meId = this.meId();
+      if (meId !== null) {
+        untracked(() => void this.loadAchievements(meId));
+      }
+    });
+  }
+
+  private async loadAchievements(userId: number): Promise<void> {
+    try {
+      const raw = await firstValueFrom(this.api.get<unknown>(`api/progression/achievements/users/${userId}`));
+      this.achievements.set(normalizeProfile(raw, userId).progress);
+    } catch {
+      this.achievements.set([]);
+    }
   }
 
   async load(): Promise<void> {

@@ -595,6 +595,7 @@ dependencies = [
  "backend-entities",
  "backend-identity",
  "backend-migration",
+ "backend-regear",
  "chrono",
  "rust_decimal",
  "sea-orm",

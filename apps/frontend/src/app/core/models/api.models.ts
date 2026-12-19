@@ -4371,6 +4371,22 @@ export interface PassRatesView {
   vod: number;
 }
 
+/** How a reward reaches the member: an officer in game, or the system on its own. */
+export type RewardDelivery = 'manual' | 'automatic';
+
+/** What `POST /api/progression/seasons/{id}/reset` removed. */
+export interface SeasonResetView {
+  season_id: number;
+  accounts: number;
+  xp_entries: number;
+  deliveries: number;
+  inventory_items: number;
+  achievements: number;
+  buffs_revoked: number;
+  /** The season was running and now restarts from the reset. */
+  restarted: boolean;
+}
+
 /** One reward on the Guild Pass track. */
 export interface PassRewardView {
   id: number;
@@ -4391,8 +4407,14 @@ export interface PassRewardView {
   quantity: number;
   /** Silver credited to the wallet when a `silver` reward is claimed. */
   silver_amount?: number | null;
-  /** Granted by the system when the level is reached. */
+  /** Granted by the system when the level is reached, without a claim (buffs, achievements). */
   automatic: boolean;
+  /**
+   * `automatic` when the system applies it (on claim: title recorded, Discord role assigned,
+   * regear requests credited; at the level for buffs and achievements); `manual` when an
+   * officer hands it over in game.
+   */
+  delivery: RewardDelivery;
   /**
    * For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
    * `delivered` or `skipped`; null in admin lists.
@@ -4448,6 +4470,10 @@ export interface SeasonRewardView {
   buff_definition_id?: number | null;
   buff_name?: string | null;
   buff_duration_days?: number | null;
+  /** Role of a `discord_role` reward. */
+  discord_role_id?: string | null;
+  /** `automatic` when the system applies it at grant time (buffs always). */
+  delivery: RewardDelivery;
   /** Current holders: everyone in a rank range, the first few of a level tier. */
   holders: SeasonRewardHolderView[];
   holder_count: number;

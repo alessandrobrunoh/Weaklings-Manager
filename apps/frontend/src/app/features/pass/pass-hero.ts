@@ -95,9 +95,7 @@ const RING_LENGTH = 2 * Math.PI * 52;
         gap: 1.5rem 2.25rem;
         padding: 1.75rem 2rem;
         border-radius: var(--radius-panels);
-        background:
-          radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--color-warning) 10%, transparent), transparent 55%),
-          var(--color-surface);
+        background: var(--color-surface);
       }
 
       /* Not ".ring": that is a global utility drawing a 1px box-shadow outline. */
@@ -175,7 +173,7 @@ const RING_LENGTH = 2 * Math.PI * 52;
       .bar__fill {
         height: 100%;
         border-radius: var(--radius-pills);
-        background: linear-gradient(90deg, color-mix(in oklab, var(--color-warning) 70%, #b45309), var(--color-warning));
+        background: var(--color-warning);
       }
 
       .xp__line {

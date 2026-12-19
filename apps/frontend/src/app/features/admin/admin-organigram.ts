@@ -119,13 +119,7 @@ interface RoleRemoval {
         min-width: 0;
         padding: 0.5rem 1.5rem 1rem;
         border-radius: var(--radius-panels);
-        background:
-          linear-gradient(
-            160deg,
-            color-mix(in oklab, var(--unit-tone) 10%, transparent) 0%,
-            transparent 40%
-          ),
-          var(--color-surface);
+        background: color-mix(in oklab, var(--unit-tone) 5%, var(--color-surface));
       }
       .org-unit__title {
         display: flex;

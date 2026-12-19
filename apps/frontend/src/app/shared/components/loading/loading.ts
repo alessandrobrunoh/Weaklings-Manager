@@ -12,8 +12,8 @@ export type LoadingVariant = 'spinner' | 'table' | 'summary' | 'detail' | 'lines
  *   when data lands. Prefer a skeleton over a spinner for any block that takes a region of the page.
  *
  * Every variant is a `role="status"` region named by `label` (pass the translated "Loading…"), and
- * the skeleton shapes are hidden from assistive technology. The shimmer stops under
- * `prefers-reduced-motion`.
+ * the skeleton shapes are hidden from assistive technology. Skeletons are flat fills whose pulse
+ * stops under `prefers-reduced-motion`.
  *
  * @example
  * <app-loading variant="table" [rows]="6" [label]="t('common.loading')" />
@@ -96,18 +96,11 @@ export type LoadingVariant = 'spinner' | 'table' | 'summary' | 'detail' | 'lines
       .sk-bar {
         display: block;
         border-radius: var(--radius-sm);
-        background: linear-gradient(
-          90deg,
-          var(--color-surface-2) 0%,
-          var(--color-surface-3) 50%,
-          var(--color-surface-2) 100%
-        );
-        background-size: 200% 100%;
-        animation: shimmer 1.4s ease-in-out infinite;
+        background: var(--color-surface-3);
+        animation: sk-pulse 1.4s ease-in-out infinite;
       }
-      @keyframes shimmer {
-        from { background-position: 100% 0; }
-        to { background-position: -100% 0; }
+      @keyframes sk-pulse {
+        50% { opacity: 0.5; }
       }
       .sk-table { display: grid; gap: 0.5rem; }
       .sk-head { height: 1.75rem; }

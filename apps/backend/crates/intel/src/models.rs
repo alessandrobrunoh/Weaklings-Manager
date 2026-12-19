@@ -151,6 +151,8 @@ pub struct ScoutFilters {
     pub include_archived: Option<bool>,
     /// Sort key: `saved_at` (default), `threat`, or `battles`.
     pub sort: Option<String>,
+    /// Sort direction: `asc` or `desc` (default).
+    pub order: Option<String>,
 }
 
 /// Body of `PATCH /api/intel/scouts/{id}`.

@@ -85,7 +85,10 @@ describe('UserDetail', () => {
     hasPermission = vi
       .fn()
       .mockImplementation(
-        (perm: string) => perm === 'users.weapons.manage' || perm === 'roles.manage',
+        (perm: string) =>
+          perm === 'users.weapons.manage' ||
+          perm === 'roles.manage' ||
+          perm === 'progression.rewards.deliver',
       );
 
     await TestBed.configureTestingModule({
@@ -163,6 +166,31 @@ describe('UserDetail', () => {
     expect(apiGet).toHaveBeenCalledWith('api/users/42/weapons');
     expect(apiGet.mock.calls.some((call) => call[0] === 'api/users/me/weapons')).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Weapons');
+  });
+
+  it("opens the member's inventory in its own tab for officers who hand out rewards", async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const tabs = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]')];
+    // Officers without `warns.view` or `progression.adjust` still get the inventory tab.
+    const inventoryTab = tabs.find((tab) => tab.textContent?.includes('Inventory')) as
+      HTMLButtonElement | undefined;
+    expect(inventoryTab).toBeDefined();
+    expect(tabs.some((tab) => tab.textContent?.includes('Progression'))).toBe(false);
+    inventoryTab?.click();
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await Promise.resolve();
+      if (apiGet.mock.calls.some((call) => call[0] === 'api/progression/inventory/items')) break;
+    }
+    expect(apiGet).toHaveBeenCalledWith('api/progression/inventory/items', {
+      user_id: 42,
+      status: undefined,
+    });
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-member-inventory'),
+    ).not.toBeNull();
   });
 
   it('shows held Discord-linked roles and lets officers remove an assignable one', async () => {

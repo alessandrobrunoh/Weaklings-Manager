@@ -202,7 +202,8 @@ pub mod progression_pass_reward {
         pub description: Option<String>,
         /// `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.
         pub kind: String,
-        /// Discord role shown for `discord_role` rewards; display only, never assigned.
+        /// Discord role of a `discord_role` reward; assigned on claim when `delivery` is
+        /// `automatic`.
         pub discord_role_id: Option<String>,
         /// Buff granted automatically for `buff` rewards.
         pub buff_definition_id: Option<i64>,
@@ -216,6 +217,8 @@ pub mod progression_pass_reward {
         pub quantity: i32,
         /// Silver paid by a `silver` reward, credited to the wallet when claimed.
         pub silver_amount: Option<i64>,
+        /// `manual` (an officer hands it over) or `automatic` (applied on claim).
+        pub delivery: String,
         /// Last edit.
         pub updated_at: DateTimeWithTimeZone,
         /// Who edited it last.
@@ -289,6 +292,10 @@ pub mod progression_season_reward {
         pub silver_amount: Option<i64>,
         pub buff_definition_id: Option<i64>,
         pub buff_duration_days: Option<i32>,
+        /// Discord role of a `discord_role` reward.
+        pub discord_role_id: Option<String>,
+        /// `manual` (an officer hands it over) or `automatic` (applied when granted).
+        pub delivery: String,
         pub updated_at: DateTimeWithTimeZone,
         pub updated_by_user_id: Option<i64>,
     }

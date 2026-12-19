@@ -20,6 +20,7 @@ pub mod inventory;
 pub mod inventory_routes;
 pub mod models;
 pub mod pass;
+pub mod season_reset;
 pub mod season_rewards;
 pub mod router;
 pub mod routes;

@@ -162,6 +162,8 @@ pub struct AchievementProgressView {
     pub scope: String,
     pub current: i64,
     pub threshold: i64,
+    /// Season XP the unlock pays.
+    pub xp_reward: i32,
 }
 
 /// A member's achievements.
@@ -514,6 +516,7 @@ pub async fn profile(
                 scope: def.scope.clone(),
                 current,
                 threshold: def.threshold.unwrap_or(1),
+                xp_reward: def.xp_reward,
             });
         }
     }

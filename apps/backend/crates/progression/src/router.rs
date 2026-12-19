@@ -16,6 +16,7 @@ use super::models::{
     LeaderboardEntryView, ProgressionMeView, ProgressionSettingsView, SeasonView,
     UpdateProgressionSettingsRequest, UpdateSeasonRequest, XpLedgerEntryView,
 };
+use super::season_reset::SeasonResetView;
 use super::service::ProgressionService;
 
 /// Creates the router for the progression module.
@@ -28,6 +29,7 @@ pub fn router() -> Router {
         .route("/seasons", get(list_seasons).post(create_season))
         .route("/seasons/{season_id}", put(update_season))
         .route("/seasons/{season_id}/activate", put(activate_season))
+        .route("/seasons/{season_id}/reset", post(reset_season))
         .route("/users/{id}", get(get_user))
         .route("/users/{id}/ledger", get(get_user_ledger))
         .route("/users/{id}/adjust", post(adjust_user))
@@ -301,6 +303,42 @@ async fn activate_season(
         .activate_season(&db, user.user_id, season_id)
         .await?;
     Ok(Json(ApiResponse::new(season)))
+}
+
+/// Wipe what members earned in a season so it starts again from zero.
+///
+/// # Errors
+///
+/// Returns `404` if unknown.
+#[utoipa::path(
+    post,
+    path = "/api/progression/seasons/{season_id}/reset",
+    tag = "progression",
+    summary = "Reset a season",
+    description = "Deletes the season's XP, levels, reward claims, the inventory items its \
+        rewards granted, its seasonal achievement unlocks and pending event XP, and revokes the \
+        buffs its rewards applied. The configured rewards stay; silver already paid stays in \
+        the wallets. A running season restarts from now.",
+    security(("session_cookie" = ["progression.settings.edit"])),
+    params(("season_id" = i64, Path, description = "Season id")),
+    responses(
+        (status = 200, description = "What was removed", body = ApiResponse<SeasonResetView>),
+        (status = 401, description = "Unauthorized", body = ProblemDetails),
+        (status = 403, description = "Forbidden", body = ProblemDetails),
+        (status = 404, description = "Season not found", body = ProblemDetails)
+    )
+)]
+async fn reset_season(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Path(season_id): Path<i64>,
+) -> Result<Json<ApiResponse<SeasonResetView>>, AppError> {
+    user.require(&perms, Permission::ProgressionSettingsEdit)
+        .await?;
+    Ok(Json(ApiResponse::new(
+        super::season_reset::reset_season(&db, user.user_id, season_id).await?,
+    )))
 }
 
 /// Award Discord message XP. Bot secret only; unlinked authors are a 200 no-op.

@@ -20,6 +20,8 @@ import { fetchAllPages } from '../../shared/utils/fetch-all-pages';
 import { IntelFormat } from './intel-format';
 
 const SCOUT_PAGE_LIMIT = 25;
+/** Query-param prefix: the Opponents hub shows other URL-synced tables on its other tabs. */
+const SCOUT_URL_KEY = 'scouts';
 
 /**
  * The scouted enemy compositions: threat score, weapon coverage and, for officers, our record
@@ -41,6 +43,7 @@ const SCOUT_PAGE_LIMIT = 25;
       [pageSize]="SCOUT_PAGE_LIMIT"
       [serverMode]="true"
       [totalItems]="total()"
+      [urlKey]="URL_KEY"
       emptyIcon="search"
       [emptyLabel]="'intel.empty'"
       [rowClickable]="true"
@@ -104,6 +107,7 @@ export class ScoutLibrary {
   protected readonly fmt = inject(IntelFormat);
 
   protected readonly SCOUT_PAGE_LIMIT = SCOUT_PAGE_LIMIT;
+  protected readonly URL_KEY = SCOUT_URL_KEY;
   protected readonly scouts = signal<ScoutedCompSummary[]>([]);
   protected readonly total = signal(0);
   protected readonly loading = signal(true);
@@ -111,6 +115,7 @@ export class ScoutLibrary {
   private readonly records = signal<readonly ReportEnemyRow[]>([]);
 
   private params: DataTablePageChange = parseDataTableQuery(this.route.snapshot.queryParamMap, {
+    prefix: SCOUT_URL_KEY,
     defaultPageSize: SCOUT_PAGE_LIMIT,
     filterKeys: ['category'],
   });
@@ -204,6 +209,7 @@ export class ScoutLibrary {
     );
   };
 
+  /** Column keys match the backend's sort whitelist; no sort shows the highest threat first. */
   private toParams(event: DataTablePageChange, page: number, limit: number): ScoutListParams {
     const sortKey = event.sort?.columnKey;
     const sort: ScoutListParams['sort'] =
@@ -212,6 +218,7 @@ export class ScoutLibrary {
       q: event.search.trim() || undefined,
       category: event.columnFilters['category'] || undefined,
       sort,
+      order: event.sort?.direction ?? 'desc',
       page,
       limit,
     };

@@ -50,11 +50,15 @@ export function cardState(reward: Pick<PassRewardView, 'state' | 'automatic'>): 
   }
 }
 
-/** Where a reward goes once claimed: the wallet, the inventory, or nowhere (granted on its own). */
-export type RewardDestination = 'balance' | 'inventory' | 'automatic';
+/**
+ * Where a reward goes once claimed: the wallet, the inventory for an officer to hand over, applied
+ * by the system on claim (`applied`: a title, a Discord role, regear requests), or nowhere because
+ * it is granted at the level (`automatic`: buffs and achievements).
+ */
+export type RewardDestination = 'balance' | 'inventory' | 'applied' | 'automatic';
 
 export function rewardDestination(
-  reward: Pick<PassRewardView, 'kind' | 'silver_amount'>,
+  reward: Pick<PassRewardView, 'kind' | 'silver_amount'> & Partial<Pick<PassRewardView, 'delivery'>>,
 ): RewardDestination {
   if (AUTOMATIC_KINDS.includes(reward.kind)) {
     return 'automatic';
@@ -62,7 +66,7 @@ export function rewardDestination(
   if (reward.kind === 'silver' && (reward.silver_amount ?? 0) > 0) {
     return 'balance';
   }
-  return 'inventory';
+  return reward.delivery === 'automatic' ? 'applied' : 'inventory';
 }
 
 /** Rewards the caller can claim right now. */
@@ -165,6 +169,52 @@ export function minimapPosition(level: number, lastLevel: number): number {
   }
   const raw = ((level - 1) / (lastLevel - 1)) * 100;
   return Math.min(100, Math.max(0, raw));
+}
+
+/** Level (1..`lastLevel`) under a point `share` (0..1) of the way along the minimap. */
+export function levelAtShare(share: number, lastLevel: number): number {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(share) ? share : 0));
+  return Math.round(1 + clamped * (Math.max(1, lastLevel) - 1));
+}
+
+/** A level with rewards, marked on the minimap; `claimable` when one of them can be claimed. */
+export interface RewardMarker {
+  readonly level: number;
+  readonly position: number;
+  readonly claimable: boolean;
+}
+
+/** One marker per level that has a reward passing the filter, ascending. */
+export function rewardMarkers(
+  rewards: readonly PassRewardView[],
+  lastLevel: number,
+  filter: RewardFilter = 'all',
+): RewardMarker[] {
+  const levels = new Map<number, boolean>();
+  for (const reward of rewards) {
+    if (matchesFilter(reward.kind, filter)) {
+      levels.set(reward.level, (levels.get(reward.level) ?? false) || cardState(reward) === 'claimable');
+    }
+  }
+  return [...levels.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([level, claimable]) => ({ level, position: minimapPosition(level, lastLevel), claimable }));
+}
+
+/** Rewards passing the filter, grouped by level ascending, for the list view. */
+export function rewardGroups(
+  rewards: readonly PassRewardView[],
+  filter: RewardFilter,
+): { level: number; rewards: PassRewardView[] }[] {
+  const groups = new Map<number, PassRewardView[]>();
+  for (const reward of rewards) {
+    if (matchesFilter(reward.kind, filter)) {
+      groups.set(reward.level, [...(groups.get(reward.level) ?? []), reward]);
+    }
+  }
+  return [...groups.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([level, list]) => ({ level, rewards: list }));
 }
 
 /** Round tick levels for the minimap labels: 1, then every 10 up to `lastLevel`. */

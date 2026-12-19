@@ -94,6 +94,7 @@ type OpponentsTab = 'rivals' | 'guilds' | 'players' | 'scouts' | 'matchups';
             [pageSize]="PAGE_LIMIT"
             [serverMode]="true"
             [totalItems]="guildsTotal()"
+            urlKey="guilds"
             emptyIcon="shield"
             [emptyLabel]="'intel.opponents.empty.guilds'"
             [rowClickable]="true"
@@ -169,6 +170,7 @@ type OpponentsTab = 'rivals' | 'guilds' | 'players' | 'scouts' | 'matchups';
             [pageSize]="PAGE_LIMIT"
             [serverMode]="true"
             [totalItems]="playersTotal()"
+            urlKey="players"
             emptyIcon="users"
             [emptyLabel]="'intel.opponents.empty.players'"
             [rowClickable]="true"
@@ -278,10 +280,12 @@ export class Opponents {
   private guildSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
   private guildsParams: DataTablePageChange = parseDataTableQuery(this.route.snapshot.queryParamMap, {
+    prefix: 'guilds',
     defaultPageSize: PAGE_LIMIT,
   });
 
   private playersParams: DataTablePageChange = parseDataTableQuery(this.route.snapshot.queryParamMap, {
+    prefix: 'players',
     defaultPageSize: PAGE_LIMIT,
   });
 
@@ -475,7 +479,7 @@ export class Opponents {
     this.playersParams = { ...this.playersParams, page: 1 };
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { page: 1 },
+      queryParams: { 'players.page': 1 },
       queryParamsHandling: 'merge',
     });
     void this.loadPlayers();

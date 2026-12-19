@@ -1475,21 +1475,9 @@ export class BattleDetailPage {
     return { formatter: (value: number) => this.formatCompact(value), hideOverlap: true };
   }
 
-  /** Vertical gradient under a line, fading to nothing at the baseline. */
+  /** Flat low-opacity fill under a line (the palette colours are 6-digit hex; `1f` is ~12% alpha). */
   private areaFill(color: string): Record<string, unknown> {
-    return {
-      color: {
-        type: 'linear',
-        x: 0,
-        y: 0,
-        x2: 0,
-        y2: 1,
-        colorStops: [
-          { offset: 0, color: `${color}3d` },
-          { offset: 1, color: `${color}00` },
-        ],
-      },
-    };
+    return { color: `${color}1f` };
   }
 
   private escapeHtml(value: string): string {

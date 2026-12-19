@@ -31,8 +31,9 @@ import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
 import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import {
   type AchievementDefinition,
-  AUTOMATIC_REWARD_KINDS,
+  AUTO_APPLY_KINDS,
   type BuffDefinition,
+  defaultDelivery,
   ITEM_REWARD_KINDS,
   isItemId,
   normalizeItemId,
@@ -40,8 +41,11 @@ import {
   type PassReward,
   type PassRewardKind,
   type PassRewardUpsert,
+  type RewardDelivery,
   SNOWFLAKE_PATTERN,
+  toDelivery,
 } from './progression-admin.models';
+import { RewardDeliveryField } from './reward-delivery-field';
 
 /** Reward being edited. `id` is null while adding. Numbers are strings while typed. */
 interface RewardDialog {
@@ -50,6 +54,10 @@ interface RewardDialog {
   title: string;
   description: string;
   kind: PassRewardKind;
+  /** Chosen delivery; sent only for the kinds that offer the choice. */
+  delivery: RewardDelivery;
+  /** The officer picked the delivery, so picking a role no longer changes it. */
+  deliveryTouched: boolean;
   discord_role_id: string;
   buff_definition_id: string;
   buff_duration_days: string;
@@ -58,6 +66,9 @@ interface RewardDialog {
   quantity: string;
   silver_amount: string;
 }
+
+/** Dialog fields typed as text. */
+type DialogTextField = Exclude<keyof RewardDialog, 'id' | 'kind' | 'delivery' | 'deliveryTouched'>;
 
 export const KIND_LABELS: Record<string, TranslationKey> = {
   title: 'admin.progression.rewardKindTitle',
@@ -77,14 +88,25 @@ function isKind(value: string): value is PassRewardKind {
 
 /**
  * Guild Pass rewards of one season: list, create, edit, delete and copy from another season.
- * `buff` and `achievement` rewards are granted by the system; the other kinds go to the officer
- * delivery queue.
+ * `buff` and `achievement` rewards are granted by the system at the level; titles, Discord roles,
+ * regears and silver can be applied automatically on claim; the rest go to the officer delivery
+ * queue.
  */
 @Component({
   selector: 'app-admin-progression-rewards',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [COMPACT_FEATURE_STYLES, ADMIN_ACTIVITY_STYLES],
-  imports: [DataTable, DataTableCell, Dialog, ErrorState, Loading, Menu, Select, StatusChip],
+  imports: [
+    DataTable,
+    DataTableCell,
+    Dialog,
+    ErrorState,
+    Loading,
+    Menu,
+    RewardDeliveryField,
+    Select,
+    StatusChip,
+  ],
   template: `
     <section class="act-panel" aria-labelledby="progression-rewards-title">
       <div class="act-panel__head">
@@ -148,7 +170,7 @@ function isKind(value: string): value is PassRewardKind {
             {{ kindLabel(row.kind) }}
           </ng-template>
           <ng-template dataTableCell="delivery" let-row>
-            @if (row.automatic) {
+            @if (row.delivery === 'automatic') {
               <app-status-chip value="automatic" toneOverride="info" [label]="t('admin.progression.rewardAutomatic')" />
             } @else {
               <app-status-chip value="manual" [label]="t('admin.progression.rewardManual')" />
@@ -203,16 +225,20 @@ function isKind(value: string): value is PassRewardKind {
                 [value]="d.kind"
                 [required]="true"
                 ariaLabelledBy="reward-kind-label"
-                ariaDescribedBy="reward-kind-hint"
                 (valueChange)="setKind($event)"
               />
-              <span id="reward-kind-hint" class="hint">
-                {{ t(isAutomatic(d.kind)
-                  ? 'admin.progression.rewardAutomaticHint'
-                  : d.kind === 'silver' ? 'admin.progression.rewardSilverHint' : 'admin.progression.rewardClaimHint') }}
-              </span>
             </div>
           </div>
+          <app-reward-delivery-field
+            fieldId="reward-delivery"
+            [kind]="d.kind"
+            [delivery]="d.delivery"
+            [quantity]="+d.quantity || 1"
+            manualHint="admin.progression.rewardClaimHint"
+            alwaysAutomaticHint="admin.progression.rewardAutomaticHint"
+            [manualHints]="manualHints"
+            (deliveryChange)="setDelivery($event)"
+          />
           <label class="grid gap-1.5">
             <span class="label">
               {{ t('admin.progression.rewardTitle') }}
@@ -229,17 +255,21 @@ function isKind(value: string): value is PassRewardKind {
 
           @if (isItemKind(d.kind)) {
             <div class="grid gap-4 sm:grid-cols-2">
+              @if (d.kind === 'item') {
+                <label class="grid content-start gap-1.5">
+                  <span class="label">{{ t('admin.progression.rewardItemId') }}</span>
+                  <input class="input mono" type="text" maxlength="80" autocomplete="off" spellcheck="false"
+                    placeholder="T8_CAPEITEM_MORGANA@1"
+                    aria-describedby="reward-item-hint"
+                    [attr.aria-invalid]="itemIdInvalid(d.item_identifier) ? 'true' : null"
+                    [value]="d.item_identifier" (input)="patchDialog('item_identifier', $event)" />
+                  <span id="reward-item-hint" class="hint">{{ t('admin.progression.rewardItemIdHint') }}</span>
+                </label>
+              }
               <label class="grid content-start gap-1.5">
-                <span class="label">{{ t('admin.progression.rewardItemId') }}</span>
-                <input class="input mono" type="text" maxlength="80" autocomplete="off" spellcheck="false"
-                  placeholder="T8_CAPEITEM_MORGANA@1"
-                  aria-describedby="reward-item-hint"
-                  [attr.aria-invalid]="itemIdInvalid(d.item_identifier) ? 'true' : null"
-                  [value]="d.item_identifier" (input)="patchDialog('item_identifier', $event)" />
-                <span id="reward-item-hint" class="hint">{{ t('admin.progression.rewardItemIdHint') }}</span>
-              </label>
-              <label class="grid content-start gap-1.5">
-                <span class="label">{{ t('admin.progression.rewardQuantity') }}</span>
+                <span class="label">
+                  {{ t(d.kind === 'regear' ? 'admin.progression.rewardRegearCount' : 'admin.progression.rewardQuantity') }}
+                </span>
                 <input class="input mono" type="number" min="1" max="9999" step="1"
                   [value]="d.quantity" (input)="patchDialog('quantity', $event)" />
               </label>
@@ -264,7 +294,7 @@ function isKind(value: string): value is PassRewardKind {
                 [options]="roleOptions()"
                 [value]="d.discord_role_id"
                 ariaDescribedBy="reward-role-hint"
-                (valueChange)="setDialogValue('discord_role_id', $event)"
+                (valueChange)="setRole($event)"
               />
               <span id="reward-role-hint" class="hint">{{ t('admin.progression.rewardRoleHint') }}</span>
             </div>
@@ -330,7 +360,7 @@ function isKind(value: string): value is PassRewardKind {
     }
 
     @if (deleting(); as reward) {
-      <app-dialog [title]="t('admin.progression.rewardDeleteTitle')" (closed)="deleting.set(null)">
+      <app-dialog [title]="t('admin.progression.rewardDeleteTitle')" tone="danger" (closed)="deleting.set(null)">
         <p>{{ t('admin.progression.rewardDeleteBody', { name: reward.title, level: reward.level }) }}</p>
         <div dialogFooter class="flex w-full flex-wrap justify-end gap-2">
           <button type="button" class="btn btn--ghost" (click)="deleting.set(null)">{{ t('common.cancel') }}</button>
@@ -406,6 +436,11 @@ export class AdminProgressionRewards {
   ];
 
   protected readonly trackReward = (row: PassReward) => row.id;
+
+  /** Claimed silver with an amount reaches the wallet even when delivery is manual. */
+  protected readonly manualHints: Readonly<Record<string, TranslationKey>> = {
+    silver: 'admin.progression.rewardSilverHint',
+  };
 
   protected readonly rowMenu = computed<MenuItem[]>(() => [
     { id: 'edit', label: this.t('common.edit') },
@@ -521,10 +556,6 @@ export class AdminProgressionRewards {
     return isKind(kind) ? this.t(KIND_LABELS[kind]) : kind;
   }
 
-  protected isAutomatic(kind: PassRewardKind): boolean {
-    return AUTOMATIC_REWARD_KINDS.includes(kind);
-  }
-
   protected isItemKind(kind: string): boolean {
     return ITEM_REWARD_KINDS.includes(kind);
   }
@@ -554,6 +585,9 @@ export class AdminProgressionRewards {
     if (row.item_identifier) {
       return `${row.item_identifier} ×${row.quantity}`;
     }
+    if (row.kind === 'regear') {
+      return `${this.t('admin.progression.rewardRegearCount')}: ${row.quantity}`;
+    }
     if (row.discord_role_id) {
       return this.discordRoles().find((role) => role.id === row.discord_role_id)?.name ?? row.discord_role_id;
     }
@@ -577,6 +611,9 @@ export class AdminProgressionRewards {
         title: reward.title,
         description: reward.description ?? '',
         kind: isKind(reward.kind) ? reward.kind : 'other',
+        // A saved reward keeps its delivery until the officer changes it.
+        delivery: toDelivery(reward.delivery),
+        deliveryTouched: true,
         discord_role_id: reward.discord_role_id ?? '',
         buff_definition_id: reward.buff_definition_id ? String(reward.buff_definition_id) : '',
         buff_duration_days: reward.buff_duration_days ? String(reward.buff_duration_days) : '',
@@ -597,6 +634,8 @@ export class AdminProgressionRewards {
       title: '',
       description: '',
       kind: 'item',
+      delivery: defaultDelivery('item'),
+      deliveryTouched: false,
       discord_role_id: '',
       buff_definition_id: '',
       buff_duration_days: '',
@@ -611,19 +650,53 @@ export class AdminProgressionRewards {
     this.dialog.set(null);
   }
 
-  protected patchDialog(field: Exclude<keyof RewardDialog, 'id' | 'kind'>, event: Event): void {
+  protected patchDialog(field: DialogTextField, event: Event): void {
     const value = (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
     this.setDialogValue(field, value);
   }
 
-  protected setDialogValue(field: Exclude<keyof RewardDialog, 'id' | 'kind'>, value: string): void {
+  protected setDialogValue(field: DialogTextField, value: string): void {
     this.dialog.update((dialog) => (dialog ? { ...dialog, [field]: value } : dialog));
   }
 
+  /** A new kind starts from its default delivery (regears automatic, titles manual). */
   protected setKind(value: string): void {
     if (isKind(value)) {
-      this.dialog.update((dialog) => (dialog ? { ...dialog, kind: value } : dialog));
+      this.dialog.update((dialog) =>
+        dialog && dialog.kind !== value
+          ? {
+              ...dialog,
+              kind: value,
+              delivery: defaultDelivery(value, dialog.discord_role_id),
+              deliveryTouched: false,
+            }
+          : dialog,
+      );
     }
+  }
+
+  protected setDelivery(delivery: RewardDelivery): void {
+    this.dialog.update((dialog) =>
+      dialog ? { ...dialog, delivery, deliveryTouched: true } : dialog,
+    );
+  }
+
+  /**
+   * Picking a role makes an untouched role reward automatic; clearing it makes the reward manual,
+   * since the system cannot assign a role it does not know.
+   */
+  protected setRole(roleId: string): void {
+    this.dialog.update((dialog) => {
+      if (!dialog) {
+        return dialog;
+      }
+      const delivery: RewardDelivery = !roleId
+        ? 'manual'
+        : dialog.deliveryTouched
+          ? dialog.delivery
+          : 'automatic';
+      return { ...dialog, discord_role_id: roleId, delivery };
+    });
   }
 
   protected async saveReward(submit: SubmitEvent): Promise<void> {
@@ -638,6 +711,11 @@ export class AdminProgressionRewards {
       this.toasts.error(this.t('admin.progression.snowflakeInvalid'));
       return;
     }
+    const choosable = AUTO_APPLY_KINDS.includes(dialog.kind);
+    if (choosable && dialog.kind === 'discord_role' && dialog.delivery === 'automatic' && !roleId) {
+      this.toasts.error(this.t('admin.progression.deliveryRoleRequired'));
+      return;
+    }
     const itemId = this.isItemKind(dialog.kind) ? normalizeItemId(dialog.item_identifier) : '';
     if (itemId && !isItemId(itemId)) {
       this.toasts.error(this.t('admin.progression.rewardItemIdInvalid'));
@@ -648,6 +726,8 @@ export class AdminProgressionRewards {
       title: dialog.title.trim(),
       description: dialog.description.trim() || null,
       kind: dialog.kind,
+      // Buffs and achievements are always automatic, other kinds always manual: the server decides.
+      delivery: choosable ? dialog.delivery : null,
       discord_role_id: dialog.kind === 'discord_role' && roleId ? roleId : null,
       buff_definition_id: dialog.kind === 'buff' && dialog.buff_definition_id
         ? Number(dialog.buff_definition_id)

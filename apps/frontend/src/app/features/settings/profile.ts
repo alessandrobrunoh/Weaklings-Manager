@@ -188,7 +188,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
             <div class="ledgers">
               <section class="card overflow-hidden p-0" aria-labelledby="profile-transactions-title">
                 <h3 class="table-title" id="profile-transactions-title">{{ t('bank.transactions.title') }}</h3>
-                <app-data-table [columns]="transactionColumns" [rows]="transactions()" [trackBy]="trackTransaction" [pageSize]="10">
+                <app-data-table [columns]="transactionColumns" [rows]="transactions()" [trackBy]="trackTransaction" [pageSize]="10" urlKey="transactions">
                   <ng-template dataTableCell="status" let-row>
                     <app-status-chip [value]="row.status" />
                   </ng-template>
@@ -204,7 +204,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
               @if (canViewSiphoned) {
               <section class="card overflow-hidden p-0" aria-labelledby="profile-siphoned-title">
                 <h3 class="table-title" id="profile-siphoned-title">{{ t('siphoned.title') }}</h3>
-                <app-data-table [columns]="siphonedColumns" [rows]="siphonedEntries()" [trackBy]="trackSiphonedEntry" [pageSize]="10">
+                <app-data-table [columns]="siphonedColumns" [rows]="siphonedEntries()" [trackBy]="trackSiphonedEntry" [pageSize]="10" urlKey="siphoned">
                   <ng-template dataTableCell="amount" let-row>
                     <span class="num font-semibold" [style.color]="row.amount >= 0 ? 'var(--color-success)' : 'var(--color-error)'">
                       {{ formatAmount(row.amount) }}
@@ -226,7 +226,7 @@ function emptyPaginated<T>(): PaginatedData<T> {
               <span class="chip num">{{ t('profile.battles.recorded', { count: battles().length }) }}</span>
             </div>
             <div class="card overflow-hidden p-0">
-              <app-data-table [columns]="battleColumns" [rows]="battles()" [trackBy]="trackBattle" [pageSize]="10">
+              <app-data-table [columns]="battleColumns" [rows]="battles()" [trackBy]="trackBattle" [pageSize]="10" urlKey="battles">
                 <ng-template dataTableCell="battle_id" let-row>
                   <a [routerLink]="['/battles', row.battle_id]" class="btn btn--tonal btn--sm num">#{{ row.battle_id }}</a>
                 </ng-template>

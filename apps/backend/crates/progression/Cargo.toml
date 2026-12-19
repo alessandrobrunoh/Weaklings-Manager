@@ -19,6 +19,7 @@ backend-entities.workspace = true
 backend-identity.workspace = true
 backend-buffs.workspace = true
 backend-bank.workspace = true
+backend-regear.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

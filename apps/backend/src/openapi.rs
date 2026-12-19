@@ -279,6 +279,7 @@ use utoipa::OpenApi;
         backend_progression::router::create_season,
         backend_progression::router::update_season,
         backend_progression::router::activate_season,
+        backend_progression::router::reset_season,
         backend_progression::router::award_message,
         backend_progression::router::get_leaderboard,
         backend_progression::router::get_user,

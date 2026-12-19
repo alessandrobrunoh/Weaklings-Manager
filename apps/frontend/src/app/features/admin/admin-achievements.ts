@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type { PaginatedData, UserProfile } from '../../core/models/api.models';
@@ -44,6 +45,8 @@ import {
   EMPTY_FILTERS,
   emptyDraft,
   filterCatalog,
+  filtersFromParams,
+  filtersToParams,
   ICON_MAX,
   isKnownMetric,
   isYesNoMetric,
@@ -63,6 +66,8 @@ import {
 } from './achievement-catalog';
 
 const REASON_MAX = 280;
+/** Pause after the last keystroke before the catalog search is written to the URL. */
+const FILTER_URL_DEBOUNCE_MS = 300;
 
 /** Catalog icon names drawn with the local lucide set; others fall back to the shared glyph. */
 const ACTIVITY_GLYPHS: Readonly<Record<string, ActivityIconName>> = {
@@ -298,7 +303,7 @@ const ACTIVITY_GLYPHS: Readonly<Record<string, ActivityIconName>> = {
           [query]="filters().query"
           [activeCount]="filterCount()"
           (queryChange)="setFilter('query', $event)"
-          (clear)="filters.set(emptyFilters)"
+          (clear)="clearFilters()"
         >
           <div class="filter-field">
             <label class="filter-field__label" for="achv-filter-scope">{{ t('admin.achievements.filter.scope') }}</label>
@@ -663,6 +668,8 @@ export class AdminAchievements {
   private readonly auth = inject(AuthService);
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly reasonMax = REASON_MAX;
   protected readonly nameMax = NAME_MAX;
@@ -680,7 +687,8 @@ export class AdminAchievements {
   protected readonly loading = signal(true);
   protected readonly loadFailed = signal(false);
   protected readonly definitions = signal<AchievementDefinition[]>([]);
-  protected readonly filters = signal<CatalogFilters>(EMPTY_FILTERS);
+  /** Filter-bar state, mirrored to the URL so a shared link opens the same view. */
+  protected readonly filters = signal<CatalogFilters>(filtersFromParams(this.route.snapshot.queryParamMap));
   protected readonly filtered = computed(() => filterCatalog(this.definitions(), this.filters()));
   protected readonly filterCount = computed(() => activeFilterCount(this.filters()));
   protected readonly categories = computed(() => categoriesOf(this.definitions()));
@@ -758,7 +766,10 @@ export class AdminAchievements {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.memberSearchTimer));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.memberSearchTimer);
+      clearTimeout(this.filterUrlTimer);
+    });
     void this.load();
   }
 
@@ -840,6 +851,31 @@ export class AdminAchievements {
 
   protected setFilter<K extends keyof CatalogFilters>(key: K, value: CatalogFilters[K] | string | boolean): void {
     this.filters.update((current) => ({ ...current, [key]: value }));
+    this.syncFiltersToUrl(key === 'query');
+  }
+
+  protected clearFilters(): void {
+    this.filters.set(EMPTY_FILTERS);
+    this.syncFiltersToUrl(false);
+  }
+
+  private filterUrlTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Writes the filters to the URL; typing in the search box is debounced. */
+  private syncFiltersToUrl(debounce: boolean): void {
+    clearTimeout(this.filterUrlTimer);
+    const write = () =>
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: filtersToParams(this.filters()),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    if (debounce) {
+      this.filterUrlTimer = setTimeout(write, FILTER_URL_DEBOUNCE_MS);
+    } else {
+      write();
+    }
   }
 
   // --- catalog actions ----------------------------------------------------------------------

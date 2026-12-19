@@ -314,6 +314,11 @@
               "integer",
               "null"
             ]
+          },
+          "xp_reward": {
+            "description": "Season XP the unlock pays.",
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
@@ -323,7 +328,8 @@
           "category",
           "scope",
           "current",
-          "threshold"
+          "threshold",
+          "xp_reward"
         ],
         "type": "object"
       },
@@ -7884,7 +7890,7 @@
                 ]
               },
               "automatic": {
-                "description": "Granted by the system when the level is reached.",
+                "description": "Granted by the system when the level is reached, without a claim (buffs, achievements).",
                 "type": "boolean"
               },
               "buff_definition_id": {
@@ -7907,6 +7913,10 @@
                   "null"
                 ]
               },
+              "delivery": {
+                "description": "`automatic` when the system applies it (on claim, or at the level for buffs and\nachievements); `manual` when an officer hands it over in game.",
+                "type": "string"
+              },
               "description": {
                 "type": [
                   "string",
@@ -7914,7 +7924,7 @@
                 ]
               },
               "discord_role_id": {
-                "description": "Display only; roles are never assigned automatically.",
+                "description": "Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`.",
                 "type": [
                   "string",
                   "null"
@@ -7973,7 +7983,8 @@
               "title",
               "kind",
               "quantity",
-              "automatic"
+              "automatic",
+              "delivery"
             ],
             "type": "object"
           },
@@ -8756,6 +8767,74 @@
               }
             ],
             "description": "Full dossier for one scouted composition."
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_SeasonResetView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "What a season reset removed.",
+            "properties": {
+              "accounts": {
+                "description": "Member accounts (XP and level) deleted.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "achievements": {
+                "description": "Seasonal achievement unlocks deleted.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "buffs_revoked": {
+                "description": "Buffs granted by the season's rewards that were revoked.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "deliveries": {
+                "description": "Level reward claims and deliveries deleted.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "inventory_items": {
+                "description": "Inventory items from the season's rewards deleted.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "restarted": {
+                "description": "Whether the season was running and now restarts from the reset.",
+                "type": "boolean"
+              },
+              "season_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "xp_entries": {
+                "description": "XP ledger entries deleted.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "season_id",
+              "accounts",
+              "xp_entries",
+              "deliveries",
+              "inventory_items",
+              "achievements",
+              "buffs_revoked",
+              "restarted"
+            ],
+            "type": "object"
           },
           "status": {
             "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
@@ -10819,7 +10898,7 @@
                   ]
                 },
                 "automatic": {
-                  "description": "Granted by the system when the level is reached.",
+                  "description": "Granted by the system when the level is reached, without a claim (buffs, achievements).",
                   "type": "boolean"
                 },
                 "buff_definition_id": {
@@ -10842,6 +10921,10 @@
                     "null"
                   ]
                 },
+                "delivery": {
+                  "description": "`automatic` when the system applies it (on claim, or at the level for buffs and\nachievements); `manual` when an officer hands it over in game.",
+                  "type": "string"
+                },
                 "description": {
                   "type": [
                     "string",
@@ -10849,7 +10932,7 @@
                   ]
                 },
                 "discord_role_id": {
-                  "description": "Display only; roles are never assigned automatically.",
+                  "description": "Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`.",
                   "type": [
                     "string",
                     "null"
@@ -10908,7 +10991,8 @@
                 "title",
                 "kind",
                 "quantity",
-                "automatic"
+                "automatic",
+                "delivery"
               ],
               "type": "object"
             },
@@ -11108,7 +11192,18 @@
                     "null"
                   ]
                 },
+                "delivery": {
+                  "description": "`automatic` when the system applies it at grant time (buffs always); `manual` when an\nofficer hands it over in game.",
+                  "type": "string"
+                },
                 "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "discord_role_id": {
+                  "description": "Role of a `discord_role` reward.",
                   "type": [
                     "string",
                     "null"
@@ -11142,7 +11237,7 @@
                   ]
                 },
                 "kind": {
-                  "description": "`silver`, `item`, `regear`, `build`, `buff`, `title` or `other`.",
+                  "description": "`silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`.",
                   "type": "string"
                 },
                 "min_level": {
@@ -11193,6 +11288,7 @@
                 "title",
                 "kind",
                 "quantity",
+                "delivery",
                 "holders",
                 "holder_count",
                 "granted_count"
@@ -28469,7 +28565,7 @@
             ]
           },
           "automatic": {
-            "description": "Granted by the system when the level is reached.",
+            "description": "Granted by the system when the level is reached, without a claim (buffs, achievements).",
             "type": "boolean"
           },
           "buff_definition_id": {
@@ -28492,6 +28588,10 @@
               "null"
             ]
           },
+          "delivery": {
+            "description": "`automatic` when the system applies it (on claim, or at the level for buffs and\nachievements); `manual` when an officer hands it over in game.",
+            "type": "string"
+          },
           "description": {
             "type": [
               "string",
@@ -28499,7 +28599,7 @@
             ]
           },
           "discord_role_id": {
-            "description": "Display only; roles are never assigned automatically.",
+            "description": "Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`.",
             "type": [
               "string",
               "null"
@@ -28558,7 +28658,8 @@
           "title",
           "kind",
           "quantity",
-          "automatic"
+          "automatic",
+          "delivery"
         ],
         "type": "object"
       },
@@ -32060,6 +32161,13 @@
               "null"
             ]
           },
+          "order": {
+            "description": "Sort direction: `asc` or `desc` (default).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "q": {
             "description": "Free-text match on scout name or opponent guild name.",
             "type": [
@@ -32352,6 +32460,60 @@
         ],
         "type": "object"
       },
+      "SeasonResetView": {
+        "description": "What a season reset removed.",
+        "properties": {
+          "accounts": {
+            "description": "Member accounts (XP and level) deleted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "achievements": {
+            "description": "Seasonal achievement unlocks deleted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "buffs_revoked": {
+            "description": "Buffs granted by the season's rewards that were revoked.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deliveries": {
+            "description": "Level reward claims and deliveries deleted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "inventory_items": {
+            "description": "Inventory items from the season's rewards deleted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "restarted": {
+            "description": "Whether the season was running and now restarts from the reset.",
+            "type": "boolean"
+          },
+          "season_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "xp_entries": {
+            "description": "XP ledger entries deleted.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "season_id",
+          "accounts",
+          "xp_entries",
+          "deliveries",
+          "inventory_items",
+          "achievements",
+          "buffs_revoked",
+          "restarted"
+        ],
+        "type": "object"
+      },
       "SeasonRewardHolderView": {
         "description": "A member who would get (or got) a season-end reward.",
         "properties": {
@@ -32402,7 +32564,18 @@
               "null"
             ]
           },
+          "delivery": {
+            "description": "`automatic` when the system applies it at grant time (buffs always); `manual` when an\nofficer hands it over in game.",
+            "type": "string"
+          },
           "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_role_id": {
+            "description": "Role of a `discord_role` reward.",
             "type": [
               "string",
               "null"
@@ -32436,7 +32609,7 @@
             ]
           },
           "kind": {
-            "description": "`silver`, `item`, `regear`, `build`, `buff`, `title` or `other`.",
+            "description": "`silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`.",
             "type": "string"
           },
           "min_level": {
@@ -32487,6 +32660,7 @@
           "title",
           "kind",
           "quantity",
+          "delivery",
           "holders",
           "holder_count",
           "granted_count"
@@ -37075,6 +37249,13 @@
               "null"
             ]
           },
+          "delivery": {
+            "description": "`manual` (default) or `automatic`: titles, Discord roles, regears and silver can be\napplied by the system on claim. Buffs and achievements are always automatic.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
             "type": [
               "string",
@@ -37145,7 +37326,21 @@
               "null"
             ]
           },
+          "delivery": {
+            "description": "`manual` (default) or `automatic`: titles, Discord roles, regears and silver can be\napplied by the system when the rewards are granted. Buffs are always automatic.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_role_id": {
+            "description": "Role of a `discord_role` reward.",
             "type": [
               "string",
               "null"
@@ -59647,7 +59842,7 @@
     },
     "/api/progression/pass/claim": {
       "post": {
-        "description": "Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet. Buff and achievement rewards are granted automatically and are never claimed. Returns the updated Pass.",
+        "description": "Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet; rewards with automatic delivery are applied on the spot (title recorded, Discord role assigned, regear requests credited). Buff and achievement rewards are granted at the level and are never claimed. Returns the updated Pass.",
         "operationId": "claim_pass_rewards",
         "requestBody": {
           "content": {
@@ -60391,6 +60586,77 @@
           }
         ],
         "summary": "Activate a season (deactivates the others)",
+        "tags": [
+          "progression"
+        ]
+      }
+    },
+    "/api/progression/seasons/{season_id}/reset": {
+      "post": {
+        "description": "Deletes the season's XP, levels, reward claims, the inventory items its rewards granted, its seasonal achievement unlocks and pending event XP, and revokes the buffs its rewards applied. The configured rewards stay; silver already paid stays in the wallets. A running season restarts from now.",
+        "operationId": "reset_season",
+        "parameters": [
+          {
+            "description": "Season id",
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SeasonResetView"
+                }
+              }
+            },
+            "description": "What was removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Season not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "progression.settings.edit"
+            ]
+          }
+        ],
+        "summary": "Reset a season",
         "tags": [
           "progression"
         ]
