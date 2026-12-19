@@ -81,9 +81,10 @@ async fn require_settings_edit(user: &UserContext, perms: &Permissions) -> Resul
     tag = "progression",
     summary = "Claim Guild Pass rewards",
     description = "Moves the caller's unlocked level rewards (the listed ones, or every unlocked \
-        one) into their inventory. Silver rewards with an amount are credited to the wallet. \
-        Buff and achievement rewards are granted automatically and are never claimed. Returns \
-        the updated Pass.",
+        one) into their inventory. Silver rewards with an amount are credited to the wallet; \
+        rewards with automatic delivery are applied on the spot (title recorded, Discord role \
+        assigned, regear requests credited). Buff and achievement rewards are granted at the \
+        level and are never claimed. Returns the updated Pass.",
     request_body = ClaimPassRewardsRequest,
     security(("session_cookie" = ["progression.view"])),
     responses(
@@ -96,11 +97,17 @@ pub async fn claim_pass_rewards(
     user: UserContext,
     Extension(perms): Perms,
     Extension(db): Db,
+    Extension(cfg): Extension<backend_core::config::Config>,
+    Extension(tenant): Extension<backend_identity::tenant::CurrentTenantId>,
     Json(req): Json<ClaimPassRewardsRequest>,
 ) -> Result<Json<ApiResponse<ProgressionPassView>>, AppError> {
     user.require(&perms, Permission::ProgressionView).await?;
+    let discord = inventory::DiscordTarget {
+        cfg: &cfg,
+        guild_id: &tenant.0,
+    };
     Ok(Json(ApiResponse::new(
-        pass::claim_rewards(&db, user.user_id, &req).await?,
+        pass::claim_rewards(&db, user.user_id, &req, Some(discord)).await?,
     )))
 }
 
@@ -449,10 +456,16 @@ pub async fn grant_season_rewards(
     user: UserContext,
     Extension(perms): Perms,
     Extension(db): Db,
+    Extension(cfg): Extension<backend_core::config::Config>,
+    Extension(tenant): Extension<backend_identity::tenant::CurrentTenantId>,
     Path(season_id): Path<i64>,
 ) -> Result<Json<ApiResponse<GrantSeasonRewardsView>>, AppError> {
     require_settings_edit(&user, &perms).await?;
+    let discord = inventory::DiscordTarget {
+        cfg: &cfg,
+        guild_id: &tenant.0,
+    };
     Ok(Json(ApiResponse::new(
-        season_rewards::grant(&db, user.user_id, season_id).await?,
+        season_rewards::grant(&db, user.user_id, season_id, Some(discord)).await?,
     )))
 }

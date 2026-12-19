@@ -25,12 +25,22 @@ use backend_entities::progression::{
 use backend_identity::audit::service::AuditService;
 
 use super::inventory::{self, RewardGrant, SOURCE_SEASON_END};
-use super::pass::{PassMemberView, normalize_item_identifier, ranked_members, validate_amounts};
+use super::pass::{
+    PassMemberView, normalize_discord_role_id, normalize_item_identifier, ranked_members,
+    validate_amounts,
+};
 use super::service::load_settings;
 
 /// Kinds a season-end reward can be.
-const KINDS: [&str; 7] = [
-    "silver", "item", "regear", "build", "buff", "title", "other",
+const KINDS: [&str; 8] = [
+    "silver",
+    "item",
+    "regear",
+    "build",
+    "buff",
+    "title",
+    "discord_role",
+    "other",
 ];
 /// Members listed by name under a level reward; the rest are only counted.
 const HOLDER_PREVIEW: usize = 8;
@@ -56,7 +66,7 @@ pub struct SeasonRewardView {
     pub min_level: Option<i32>,
     pub title: String,
     pub description: Option<String>,
-    /// `silver`, `item`, `regear`, `build`, `buff`, `title` or `other`.
+    /// `silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`.
     pub kind: String,
     pub item_identifier: Option<String>,
     pub quantity: i32,
@@ -64,6 +74,11 @@ pub struct SeasonRewardView {
     pub buff_definition_id: Option<i64>,
     pub buff_name: Option<String>,
     pub buff_duration_days: Option<i32>,
+    /// Role of a `discord_role` reward.
+    pub discord_role_id: Option<String>,
+    /// `automatic` when the system applies it at grant time (buffs always); `manual` when an
+    /// officer hands it over in game.
+    pub delivery: String,
     /// Members who qualify today, best first (at most 8 for a level reward).
     pub holders: Vec<SeasonRewardHolderView>,
     /// How many members qualify today.
@@ -96,6 +111,13 @@ pub struct UpsertSeasonRewardRequest {
     pub buff_definition_id: Option<i64>,
     #[serde(default)]
     pub buff_duration_days: Option<i32>,
+    /// Role of a `discord_role` reward.
+    #[serde(default)]
+    pub discord_role_id: Option<String>,
+    /// `manual` (default) or `automatic`: titles, Discord roles, regears and silver can be
+    /// applied by the system when the rewards are granted. Buffs are always automatic.
+    #[serde(default)]
+    pub delivery: Option<String>,
 }
 
 /// What granting the rewards of a season did.
@@ -196,7 +218,8 @@ pub async fn delete(
 }
 
 /// Hands out the rewards of an ended season by the final standings. Safe to run again: members
-/// who already received a reward are skipped.
+/// who already received a reward are skipped. Rewards with `automatic` delivery are applied on
+/// the spot (a Discord role needs `discord`).
 ///
 /// # Errors
 ///
@@ -205,6 +228,7 @@ pub async fn grant(
     db: &DatabaseConnection,
     actor_user_id: i64,
     season_id: i64,
+    discord: Option<inventory::DiscordTarget<'_>>,
 ) -> Result<GrantSeasonRewardsView, AppError> {
     let season = ProgressionSeasonEntity::find_by_id(season_id)
         .one(db)
@@ -265,6 +289,16 @@ pub async fn grant(
                 )
                 .await?;
                 inventory::mark_applied(db, item).await?;
+            } else if row.delivery == inventory::DELIVERY_AUTOMATIC {
+                inventory::apply_automatic(
+                    db,
+                    item,
+                    inventory::AutoApply {
+                        discord_role_id: row.discord_role_id.as_deref(),
+                        discord,
+                    },
+                )
+                .await?;
             }
         }
     }
@@ -337,6 +371,8 @@ fn view(
             .buff_definition_id
             .and_then(|id| buff_names.get(&id).cloned()),
         buff_duration_days: row.buff_duration_days,
+        discord_role_id: row.discord_role_id.clone(),
+        delivery: row.delivery.clone(),
         holders: qualifying
             .iter()
             .take(limit)
@@ -420,6 +456,8 @@ struct Fields {
     silver_amount: Option<i64>,
     buff_definition_id: Option<i64>,
     buff_duration_days: Option<i32>,
+    discord_role_id: Option<String>,
+    delivery: String,
 }
 
 impl Fields {
@@ -438,6 +476,8 @@ impl Fields {
         active.silver_amount = Set(self.silver_amount);
         active.buff_definition_id = Set(self.buff_definition_id);
         active.buff_duration_days = Set(self.buff_duration_days);
+        active.discord_role_id = Set(self.discord_role_id);
+        active.delivery = Set(self.delivery);
         active.updated_at = Set(Utc::now().into());
         active
     }
@@ -523,7 +563,19 @@ async fn validate(
     } else {
         (None, None)
     };
+    let discord_role_id = if kind == "discord_role" {
+        normalize_discord_role_id(req.discord_role_id.as_deref())?
+    } else {
+        None
+    };
+    let delivery = if kind == "buff" {
+        inventory::DELIVERY_AUTOMATIC.to_owned()
+    } else {
+        inventory::validate_delivery(req.delivery.as_deref(), &kind, discord_role_id.as_deref())?
+    };
     Ok(Fields {
+        discord_role_id,
+        delivery,
         rank_from,
         rank_to,
         min_level,

@@ -34,6 +34,7 @@ const reward = (id: number, level: number, kind = 'item', state = 'locked'): Pas
   state,
 });
 
+  delivery: kind === 'buff' || kind === 'achievement' ? 'automatic' : 'manual',
 const member = (user_id: number, level: number, xp = level * 100, rank = user_id): PassMemberView => ({
   user_id,
   display_name: `Member ${user_id}`,
@@ -54,6 +55,7 @@ const seasonReward = (id: number, tier: Partial<SeasonRewardView>): SeasonReward
   ...tier,
 });
 
+  delivery: 'manual',
 describe('matchesFilter', () => {
   it('shows everything under All and groups kinds under the other pills', () => {
     expect(matchesFilter('title', 'all')).toBe(true);

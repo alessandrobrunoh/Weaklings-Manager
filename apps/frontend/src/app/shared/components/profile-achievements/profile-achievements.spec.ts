@@ -78,6 +78,7 @@ const PROFILE: ProfileData = {
       category: 'combat',
       tier: 3,
       scope: 'permanent',
+      xp_reward: 150,
       current: 640,
       threshold: 1000,
     },

@@ -4,6 +4,10 @@
 //! owner requests an item; an officer marks it delivered once it is sent in game. Silver rewards
 //! with an amount skip the queue: they are credited to the wallet when they arrive.
 //!
+//! A reward whose delivery is `automatic` is applied by the system as soon as it lands: a title
+//! is recorded, a Discord role is assigned, regear requests are credited to the regear balance.
+//! The row then arrives delivered; if applying fails it stays available for an officer.
+//!
 //! Officers with `progression.rewards.deliver` read every inventory and add, edit, deliver or
 //! remove items.
 
@@ -56,6 +60,62 @@ pub const KINDS: [&str; 8] = [
     "buff",
     "other",
 ];
+/// An officer hands the reward over in game.
+pub const DELIVERY_MANUAL: &str = "manual";
+/// The system applies the reward when it lands.
+pub const DELIVERY_AUTOMATIC: &str = "automatic";
+/// Kinds the system can apply on its own when delivery is `automatic`.
+pub const AUTO_APPLY_KINDS: [&str; 4] = ["silver", "title", "discord_role", "regear"];
+
+/// Where to assign a Discord role: the bot configuration and the tenant's Discord guild.
+#[derive(Clone, Copy)]
+pub struct DiscordTarget<'a> {
+    pub cfg: &'a backend_core::config::Config,
+    pub guild_id: &'a str,
+}
+
+/// How a reward is applied when it lands with `automatic` delivery.
+#[derive(Clone, Copy)]
+pub struct AutoApply<'a> {
+    /// Role to assign for a `discord_role` reward.
+    pub discord_role_id: Option<&'a str>,
+    /// Bot access for the role; without it the role waits for an officer.
+    pub discord: Option<DiscordTarget<'a>>,
+}
+
+/// Checks a requested delivery mode against the reward kind. `None` means `manual`.
+///
+/// # Errors
+///
+/// `Validation` for an unknown mode or a kind the system cannot apply by itself.
+pub fn validate_delivery(
+    delivery: Option<&str>,
+    kind: &str,
+    discord_role_id: Option<&str>,
+) -> Result<String, AppError> {
+    let delivery = delivery
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DELIVERY_MANUAL)
+        .to_lowercase();
+    match delivery.as_str() {
+        DELIVERY_MANUAL => Ok(delivery),
+        DELIVERY_AUTOMATIC if !AUTO_APPLY_KINDS.contains(&kind) => Err(AppError::Validation(
+            format!(
+                "only {} rewards can be delivered automatically",
+                AUTO_APPLY_KINDS.join(", ")
+            ),
+        )),
+        DELIVERY_AUTOMATIC if kind == "discord_role" && discord_role_id.is_none() => Err(
+            AppError::Validation("an automatic Discord role reward needs discord_role_id".into()),
+        ),
+        DELIVERY_AUTOMATIC => Ok(delivery),
+        _ => Err(AppError::Validation(
+            "delivery must be manual or automatic".into(),
+        )),
+    }
+}
+
 /// Transaction type of silver credited by a Guild Pass reward.
 const TRANSACTION_TYPE: &str = "guild_pass_reward";
 /// Most rows the officer list returns.
@@ -282,6 +342,87 @@ pub(crate) async fn mark_applied(
     active.delivered_at = Set(Some(now));
     active.updated_at = Set(now);
     Ok(active.update(db).await?)
+}
+
+/// Applies an `automatic` reward that just landed: records a title, credits regear requests or
+/// assigns a Discord role. Returns the row delivered when the system applied it; a failure is
+/// logged and leaves the row available for an officer.
+pub(crate) async fn apply_automatic(
+    db: &DatabaseConnection,
+    row: InventoryItemModel,
+    apply: AutoApply<'_>,
+) -> Result<InventoryItemModel, AppError> {
+    if row.status == STATUS_DELIVERED {
+        return Ok(row);
+    }
+    let note = match row.kind.as_str() {
+        "title" => Some("Title granted".to_owned()),
+        "regear" => credit_regears(db, &row).await,
+        "discord_role" => assign_role(db, &row, apply).await?,
+        _ => None,
+    };
+    let Some(note) = note else {
+        return Ok(row);
+    };
+    let now: DateTime<FixedOffset> = Utc::now().into();
+    let mut active: InventoryItemActiveModel = row.into();
+    active.status = Set(STATUS_DELIVERED.to_owned());
+    active.delivered_at = Set(Some(now));
+    active.updated_at = Set(now);
+    active.note = Set(Some(note));
+    Ok(active.update(db).await?)
+}
+
+/// Credits `quantity` regear requests to the owner's bonus pool.
+async fn credit_regears(db: &DatabaseConnection, row: &InventoryItemModel) -> Option<String> {
+    let credited = async {
+        let settings = backend_entities::regear::load_settings(db).await?;
+        backend_regear::credits::credit_bonus(db, &settings, row.user_id, row.quantity).await
+    }
+    .await;
+    match credited {
+        Ok(()) if row.quantity == 1 => Some("1 regear request added to your balance".into()),
+        Ok(()) => Some(format!(
+            "{} regear requests added to your balance",
+            row.quantity
+        )),
+        Err(error) => {
+            tracing::warn!(item_id = row.id, %error, "could not credit a regear reward");
+            None
+        }
+    }
+}
+
+/// Assigns the reward's Discord role to the owner.
+async fn assign_role(
+    db: &DatabaseConnection,
+    row: &InventoryItemModel,
+    apply: AutoApply<'_>,
+) -> Result<Option<String>, AppError> {
+    let (Some(role_id), Some(target)) = (apply.discord_role_id, apply.discord) else {
+        return Ok(None);
+    };
+    let discord_id = UserEntity::find_by_id(row.user_id)
+        .one(db)
+        .await?
+        .and_then(|user| user.discord_id)
+        .filter(|id| !id.trim().is_empty());
+    let Some(discord_id) = discord_id else {
+        return Ok(None);
+    };
+    if backend_identity::albion::discord_guild_role::assign_discord_role(
+        target.cfg,
+        target.guild_id,
+        &discord_id,
+        role_id,
+    )
+    .await
+    {
+        Ok(Some("Discord role assigned".into()))
+    } else {
+        tracing::warn!(item_id = row.id, "could not assign a Discord role reward");
+        Ok(None)
+    }
 }
 
 /// The caller's inventory.

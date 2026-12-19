@@ -196,6 +196,7 @@ pub mod m20261219_000002_logistics_icon_and_lead;
 pub mod m20261219_000003_guild_pass_inventory;
 pub mod m20261219_000003_logistics_member_duty;
 pub mod m20261220_000001_user_onboarding;
+pub mod m20261221_000001_reward_delivery;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -388,6 +389,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261219_000003_guild_pass_inventory::Migration),
             Box::new(m20261219_000003_logistics_member_duty::Migration),
             Box::new(m20261220_000001_user_onboarding::Migration),
+            Box::new(m20261221_000001_reward_delivery::Migration),
         ]
     }
 }

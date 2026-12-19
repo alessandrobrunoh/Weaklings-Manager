@@ -5274,7 +5274,7 @@ export interface paths {
         put?: never;
         /**
          * Claim Guild Pass rewards
-         * @description Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet. Buff and achievement rewards are granted automatically and are never claimed. Returns the updated Pass.
+         * @description Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet; rewards with automatic delivery are applied on the spot (title recorded, Discord role assigned, regear requests credited). Buff and achievement rewards are granted at the level and are never claimed. Returns the updated Pass.
          */
         post: operations["claim_pass_rewards"];
         delete?: never;
@@ -5434,6 +5434,26 @@ export interface paths {
          */
         put: operations["activate_season"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a season
+         * @description Deletes the season's XP, levels, reward claims, the inventory items its rewards granted, its seasonal achievement unlocks and pending event XP, and revokes the buffs its rewards applied. The configured rewards stay; silver already paid stays in the wallets. A running season restarts from now.
+         */
+        post: operations["reset_season"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7313,6 +7333,11 @@ export interface components {
             threshold: number;
             /** Format: int32 */
             tier?: number | null;
+            /**
+             * Format: int32
+             * @description Season XP the unlock pays.
+             */
+            xp_reward: number;
         };
         /** @description One action evaluated for one entity and one actor. */
         ActionDescriptor: {
@@ -10948,15 +10973,20 @@ export interface components {
                 /** Format: int64 */
                 achievement_definition_id?: number | null;
                 achievement_name?: string | null;
-                /** @description Granted by the system when the level is reached. */
+                /** @description Granted by the system when the level is reached, without a claim (buffs, achievements). */
                 automatic: boolean;
                 /** Format: int64 */
                 buff_definition_id?: number | null;
                 /** Format: int32 */
                 buff_duration_days?: number | null;
                 buff_name?: string | null;
+                /**
+                 * @description `automatic` when the system applies it (on claim, or at the level for buffs and
+                 *     achievements); `manual` when an officer hands it over in game.
+                 */
+                delivery: string;
                 description?: string | null;
-                /** @description Display only; roles are never assigned automatically. */
+                /** @description Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`. */
                 discord_role_id?: string | null;
                 /** Format: int64 */
                 id: number;
@@ -11342,6 +11372,52 @@ export interface components {
                 recommended_counter?: null | components["schemas"]["CounterSuggestion"];
                 /** @description Battle ids this scout was built from. */
                 source_battle_ids: number[];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_SeasonResetView: {
+            /** @description What a season reset removed. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Member accounts (XP and level) deleted.
+                 */
+                accounts: number;
+                /**
+                 * Format: int64
+                 * @description Seasonal achievement unlocks deleted.
+                 */
+                achievements: number;
+                /**
+                 * Format: int64
+                 * @description Buffs granted by the season's rewards that were revoked.
+                 */
+                buffs_revoked: number;
+                /**
+                 * Format: int64
+                 * @description Level reward claims and deliveries deleted.
+                 */
+                deliveries: number;
+                /**
+                 * Format: int64
+                 * @description Inventory items from the season's rewards deleted.
+                 */
+                inventory_items: number;
+                /** @description Whether the season was running and now restarts from the reset. */
+                restarted: boolean;
+                /** Format: int64 */
+                season_id: number;
+                /**
+                 * Format: int64
+                 * @description XP ledger entries deleted.
+                 */
+                xp_entries: number;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -12181,15 +12257,20 @@ export interface components {
                 /** Format: int64 */
                 achievement_definition_id?: number | null;
                 achievement_name?: string | null;
-                /** @description Granted by the system when the level is reached. */
+                /** @description Granted by the system when the level is reached, without a claim (buffs, achievements). */
                 automatic: boolean;
                 /** Format: int64 */
                 buff_definition_id?: number | null;
                 /** Format: int32 */
                 buff_duration_days?: number | null;
                 buff_name?: string | null;
+                /**
+                 * @description `automatic` when the system applies it (on claim, or at the level for buffs and
+                 *     achievements); `manual` when an officer hands it over in game.
+                 */
+                delivery: string;
                 description?: string | null;
-                /** @description Display only; roles are never assigned automatically. */
+                /** @description Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`. */
                 discord_role_id?: string | null;
                 /** Format: int64 */
                 id: number;
@@ -12313,7 +12394,14 @@ export interface components {
                 /** Format: int32 */
                 buff_duration_days?: number | null;
                 buff_name?: string | null;
+                /**
+                 * @description `automatic` when the system applies it at grant time (buffs always); `manual` when an
+                 *     officer hands it over in game.
+                 */
+                delivery: string;
                 description?: string | null;
+                /** @description Role of a `discord_role` reward. */
+                discord_role_id?: string | null;
                 /**
                  * Format: int64
                  * @description How many members already received it.
@@ -12329,7 +12417,7 @@ export interface components {
                 /** Format: int64 */
                 id: number;
                 item_identifier?: string | null;
-                /** @description `silver`, `item`, `regear`, `build`, `buff`, `title` or `other`. */
+                /** @description `silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`. */
                 kind: string;
                 /**
                  * Format: int32
@@ -21039,15 +21127,20 @@ export interface components {
             /** Format: int64 */
             achievement_definition_id?: number | null;
             achievement_name?: string | null;
-            /** @description Granted by the system when the level is reached. */
+            /** @description Granted by the system when the level is reached, without a claim (buffs, achievements). */
             automatic: boolean;
             /** Format: int64 */
             buff_definition_id?: number | null;
             /** Format: int32 */
             buff_duration_days?: number | null;
             buff_name?: string | null;
+            /**
+             * @description `automatic` when the system applies it (on claim, or at the level for buffs and
+             *     achievements); `manual` when an officer hands it over in game.
+             */
+            delivery: string;
             description?: string | null;
-            /** @description Display only; roles are never assigned automatically. */
+            /** @description Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`. */
             discord_role_id?: string | null;
             /** Format: int64 */
             id: number;
@@ -22627,6 +22720,8 @@ export interface components {
             guild_id?: string | null;
             /** @description Include archived scouts. Defaults to false. */
             include_archived?: boolean | null;
+            /** @description Sort direction: `asc` or `desc` (default). */
+            order?: string | null;
             /** @description Free-text match on scout name or opponent guild name. */
             q?: string | null;
             /** @description Sort key: `saved_at` (default), `threat`, or `battles`. */
@@ -22720,8 +22815,6 @@ export interface components {
              * @description Battles this scout was observed in.
              */
             source_battle_count: number;
-            /** @description Sort direction: `asc` or `desc` (default). */
-            order?: string | null;
             /**
              * Format: int32
              * @description `losses * 2 + player_count`.
@@ -22760,6 +22853,43 @@ export interface components {
              */
             weapon?: string | null;
         };
+        /** @description What a season reset removed. */
+        SeasonResetView: {
+            /**
+             * Format: int64
+             * @description Member accounts (XP and level) deleted.
+             */
+            accounts: number;
+            /**
+             * Format: int64
+             * @description Seasonal achievement unlocks deleted.
+             */
+            achievements: number;
+            /**
+             * Format: int64
+             * @description Buffs granted by the season's rewards that were revoked.
+             */
+            buffs_revoked: number;
+            /**
+             * Format: int64
+             * @description Level reward claims and deliveries deleted.
+             */
+            deliveries: number;
+            /**
+             * Format: int64
+             * @description Inventory items from the season's rewards deleted.
+             */
+            inventory_items: number;
+            /** @description Whether the season was running and now restarts from the reset. */
+            restarted: boolean;
+            /** Format: int64 */
+            season_id: number;
+            /**
+             * Format: int64
+             * @description XP ledger entries deleted.
+             */
+            xp_entries: number;
+        };
         /** @description A member who would get (or got) a season-end reward. */
         SeasonRewardHolderView: {
             display_name: string;
@@ -22777,7 +22907,14 @@ export interface components {
             /** Format: int32 */
             buff_duration_days?: number | null;
             buff_name?: string | null;
+            /**
+             * @description `automatic` when the system applies it at grant time (buffs always); `manual` when an
+             *     officer hands it over in game.
+             */
+            delivery: string;
             description?: string | null;
+            /** @description Role of a `discord_role` reward. */
+            discord_role_id?: string | null;
             /**
              * Format: int64
              * @description How many members already received it.
@@ -22793,7 +22930,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             item_identifier?: string | null;
-            /** @description `silver`, `item`, `regear`, `build`, `buff`, `title` or `other`. */
+            /** @description `silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`. */
             kind: string;
             /**
              * Format: int32
@@ -24958,6 +25095,11 @@ export interface components {
             buff_definition_id?: number | null;
             /** Format: int32 */
             buff_duration_days?: number | null;
+            /**
+             * @description `manual` (default) or `automatic`: titles, Discord roles, regears and silver can be
+             *     applied by the system on claim. Buffs and achievements are always automatic.
+             */
+            delivery?: string | null;
             description?: string | null;
             discord_role_id?: string | null;
             /** @description Albion item identifier such as `T8_CAPEITEM_MORGANA`, for the icon. */
@@ -24986,7 +25128,14 @@ export interface components {
             buff_definition_id?: number | null;
             /** Format: int32 */
             buff_duration_days?: number | null;
+            /**
+             * @description `manual` (default) or `automatic`: titles, Discord roles, regears and silver can be
+             *     applied by the system when the rewards are granted. Buffs are always automatic.
+             */
+            delivery?: string | null;
             description?: string | null;
+            /** @description Role of a `discord_role` reward. */
+            discord_role_id?: string | null;
             item_identifier?: string | null;
             kind: string;
             /** Format: int32 */
@@ -40173,6 +40322,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_SeasonView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Season not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reset_season: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SeasonResetView"];
                 };
             };
             /** @description Unauthorized */

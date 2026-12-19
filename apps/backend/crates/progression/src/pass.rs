@@ -87,7 +87,7 @@ pub struct PassRewardView {
     pub description: Option<String>,
     /// `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`.
     pub kind: String,
-    /// Display only; roles are never assigned automatically.
+    /// Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`.
     pub discord_role_id: Option<String>,
     pub buff_definition_id: Option<i64>,
     pub buff_name: Option<String>,
@@ -99,8 +99,11 @@ pub struct PassRewardView {
     pub quantity: i32,
     /// Silver credited to the wallet when a `silver` reward is claimed.
     pub silver_amount: Option<i64>,
-    /// Granted by the system when the level is reached.
+    /// Granted by the system when the level is reached, without a claim (buffs, achievements).
     pub automatic: bool,
+    /// `automatic` when the system applies it (on claim, or at the level for buffs and
+    /// achievements); `manual` when an officer hands it over in game.
+    pub delivery: String,
     /// For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
     /// `delivered` or `skipped`. `None` in the admin list.
     pub state: Option<String>,
@@ -222,6 +225,10 @@ pub struct UpsertPassRewardRequest {
     /// Silver a `silver` reward credits to the wallet when claimed.
     #[serde(default)]
     pub silver_amount: Option<i64>,
+    /// `manual` (default) or `automatic`: titles, Discord roles, regears and silver can be
+    /// applied by the system on claim. Buffs and achievements are always automatic.
+    #[serde(default)]
+    pub delivery: Option<String>,
 }
 
 /// Body to copy rewards between seasons.
@@ -496,7 +503,8 @@ async fn week(
 
 /// Moves the caller's unlocked rewards into their inventory: every reward of `req.reward_ids`
 /// (or every unlocked one when the list is empty) that is not granted automatically and was not
-/// handled yet. Silver with an amount is credited to the wallet straight away.
+/// handled yet. Silver with an amount is credited to the wallet straight away, and rewards with
+/// `automatic` delivery are applied on the spot (a Discord role needs `discord`).
 ///
 /// # Errors
 ///
@@ -505,6 +513,7 @@ pub async fn claim_rewards(
     db: &DatabaseConnection,
     user_id: i64,
     req: &ClaimPassRewardsRequest,
+    discord: Option<super::inventory::DiscordTarget<'_>>,
 ) -> Result<ProgressionPassView, AppError> {
     let settings = load_settings(db).await?;
     let now: DateTime<FixedOffset> = Utc::now().into();
@@ -557,7 +566,7 @@ pub async fn claim_rewards(
         if inserted == 0 {
             continue;
         }
-        super::inventory::grant_reward(
+        let landed = super::inventory::grant_reward(
             db,
             user_id,
             super::inventory::RewardGrant {
@@ -574,6 +583,19 @@ pub async fn claim_rewards(
             },
         )
         .await?;
+        if reward.delivery == super::inventory::DELIVERY_AUTOMATIC
+            && let Some(item) = landed
+        {
+            super::inventory::apply_automatic(
+                db,
+                item,
+                super::inventory::AutoApply {
+                    discord_role_id: reward.discord_role_id.as_deref(),
+                    discord,
+                },
+            )
+            .await?;
+        }
         claimed.push(reward.id);
     }
     if !claimed.is_empty() {
@@ -621,6 +643,7 @@ pub async fn create_reward(
         item_identifier: Set(fields.item_identifier),
         quantity: Set(fields.quantity),
         silver_amount: Set(fields.silver_amount),
+        delivery: Set(fields.delivery),
         updated_at: Set(Utc::now().into()),
         updated_by_user_id: Set(Some(actor_user_id)),
         ..Default::default()
@@ -659,6 +682,7 @@ pub async fn update_reward(
     active.item_identifier = Set(fields.item_identifier);
     active.quantity = Set(fields.quantity);
     active.silver_amount = Set(fields.silver_amount);
+    active.delivery = Set(fields.delivery);
     active.updated_at = Set(Utc::now().into());
     active.updated_by_user_id = Set(Some(actor_user_id));
     let row = active.update(db).await?;
@@ -740,6 +764,7 @@ pub async fn copy_rewards(
             item_identifier: Set(row.item_identifier),
             quantity: Set(row.quantity),
             silver_amount: Set(row.silver_amount),
+            delivery: Set(row.delivery),
             updated_at: Set(now),
             updated_by_user_id: Set(Some(actor_user_id)),
             ..Default::default()
@@ -1047,6 +1072,7 @@ struct RewardFields {
     item_identifier: Option<String>,
     quantity: i32,
     silver_amount: Option<i64>,
+    delivery: String,
 }
 
 /// Trims an Albion item identifier and checks its shape (`T8_CAPEITEM_MORGANA`, `@1` suffixes).
@@ -1064,6 +1090,19 @@ pub(crate) fn normalize_item_identifier(raw: Option<&str>) -> Result<Option<Stri
         ));
     }
     Ok(Some(value.to_ascii_uppercase()))
+}
+
+/// Trims a Discord role id and checks it is a snowflake.
+pub(crate) fn normalize_discord_role_id(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(role) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if !(17..=20).contains(&role.len()) || !role.chars().all(|c| c.is_ascii_digit()) {
+        return Err(AppError::Validation(
+            "discord_role_id must be a Discord snowflake".into(),
+        ));
+    }
+    Ok(Some(role.to_owned()))
 }
 
 /// Checks a quantity (`1` when omitted) and a silver amount.
@@ -1120,19 +1159,7 @@ async fn validate_reward(
             KINDS.join(", ")
         )));
     }
-    let discord_role_id = req
-        .discord_role_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned);
-    if let Some(role) = &discord_role_id
-        && (!(17..=20).contains(&role.len()) || !role.chars().all(|c| c.is_ascii_digit()))
-    {
-        return Err(AppError::Validation(
-            "discord_role_id must be a Discord snowflake".into(),
-        ));
-    }
+    let discord_role_id = normalize_discord_role_id(req.discord_role_id.as_deref())?;
     let (buff_definition_id, buff_duration_days) = if kind == "buff" {
         let id = req
             .buff_definition_id
@@ -1179,7 +1206,17 @@ async fn validate_reward(
     };
     let item_identifier = normalize_item_identifier(req.item_identifier.as_deref())?;
     let (quantity, silver_amount) = validate_amounts(req.quantity, req.silver_amount)?;
+    let delivery = if AUTOMATIC_KINDS.contains(&kind.as_str()) {
+        super::inventory::DELIVERY_AUTOMATIC.to_owned()
+    } else {
+        super::inventory::validate_delivery(
+            req.delivery.as_deref(),
+            &kind,
+            discord_role_id.as_deref(),
+        )?
+    };
     Ok(RewardFields {
+        delivery,
         level: req.level,
         title: title.to_owned(),
         description,
@@ -1328,6 +1365,7 @@ fn view(
         quantity: row.quantity,
         silver_amount: row.silver_amount,
         automatic: AUTOMATIC_KINDS.contains(&row.kind.as_str()),
+        delivery: row.delivery.clone(),
         state,
     }
 }
@@ -1489,6 +1527,7 @@ mod tests {
             item_identifier: None,
             quantity: None,
             silver_amount: None,
+            delivery: None,
         }
     }
 
@@ -1680,7 +1719,7 @@ mod tests {
             .await
             .unwrap();
 
-        let pass = claim_rewards(&db, member, &ClaimPassRewardsRequest::default())
+        let pass = claim_rewards(&db, member, &ClaimPassRewardsRequest::default(), None)
             .await
             .unwrap();
         let states: Vec<_> = pass
@@ -1700,7 +1739,7 @@ mod tests {
         assert!(delivery_queue(&db, Some(season)).await.unwrap().is_empty());
 
         // A second claim adds nothing.
-        claim_rewards(&db, member, &ClaimPassRewardsRequest::default())
+        claim_rewards(&db, member, &ClaimPassRewardsRequest::default(), None)
             .await
             .unwrap();
         let items = super::super::inventory::mine(&db, member)
@@ -1836,7 +1875,7 @@ mod tests {
             .unwrap();
         assert_eq!(board.total_items, 1);
         assert!(
-            claim_rewards(&db, staff, &ClaimPassRewardsRequest::default())
+            claim_rewards(&db, staff, &ClaimPassRewardsRequest::default(), None)
                 .await
                 .is_err()
         );
@@ -1864,6 +1903,8 @@ mod tests {
             silver_amount: None,
             buff_definition_id: None,
             buff_duration_days: None,
+            discord_role_id: None,
+            delivery: None,
         };
         season_rewards::create(
             &db,
@@ -1901,7 +1942,11 @@ mod tests {
             "a reward needs a rank range or a level"
         );
 
-        assert!(season_rewards::grant(&db, officer, season).await.is_err());
+        assert!(
+            season_rewards::grant(&db, officer, season, None)
+                .await
+                .is_err()
+        );
         let mut row: backend_entities::progression::ProgressionSeasonActiveModel =
             ProgressionSeasonEntity::find_by_id(season)
                 .one(&db)
@@ -1912,9 +1957,13 @@ mod tests {
         row.ends_at = Set((Utc::now() - Duration::hours(1)).into());
         row.update(&db).await.unwrap();
 
-        let result = season_rewards::grant(&db, officer, season).await.unwrap();
+        let result = season_rewards::grant(&db, officer, season, None)
+            .await
+            .unwrap();
         assert_eq!(result.granted, 3);
-        let again = season_rewards::grant(&db, officer, season).await.unwrap();
+        let again = season_rewards::grant(&db, officer, season, None)
+            .await
+            .unwrap();
         assert_eq!(again.granted, 0);
         assert_eq!(again.already_granted, 3);
         let mine = super::super::inventory::mine(&db, first)
@@ -1922,6 +1971,187 @@ mod tests {
             .unwrap()
             .items;
         assert_eq!(mine.len(), 2);
+    }
+
+    fn automatic(mut request: UpsertPassRewardRequest) -> UpsertPassRewardRequest {
+        request.delivery = Some("automatic".into());
+        request
+    }
+
+    #[tokio::test]
+    async fn automatic_rewards_are_applied_on_claim() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let officer = insert_user(&db, "officer").await;
+        let member = insert_user(&db, "member").await;
+        let season = insert_season(&db).await;
+        set_level(&db, member, season, 6).await;
+        let title = create_reward(&db, officer, season, &automatic(reward(2, "Champion", "title")))
+            .await
+            .unwrap();
+        assert_eq!(title.delivery, "automatic");
+        let mut regear = automatic(reward(3, "Two regears", "regear"));
+        regear.quantity = Some(2);
+        create_reward(&db, officer, season, &regear).await.unwrap();
+        let mut role = automatic(reward(4, "Veteran role", "discord_role"));
+        role.discord_role_id = Some("123456789012345678".into());
+        create_reward(&db, officer, season, &role).await.unwrap();
+        create_reward(&db, officer, season, &reward(5, "Hand-made", "title"))
+            .await
+            .unwrap();
+
+        claim_rewards(&db, member, &ClaimPassRewardsRequest::default(), None)
+            .await
+            .unwrap();
+        let items = super::super::inventory::mine(&db, member)
+            .await
+            .unwrap()
+            .items;
+        let status = |title: &str| {
+            items
+                .iter()
+                .find(|item| item.title == title)
+                .map(|item| item.status.clone())
+                .unwrap()
+        };
+        assert_eq!(status("Champion"), "delivered");
+        assert_eq!(status("Two regears"), "delivered");
+        assert_eq!(
+            status("Veteran role"),
+            "available",
+            "without Discord access the role waits for an officer"
+        );
+        assert_eq!(status("Hand-made"), "available", "manual stays manual");
+        let balance = backend_entities::regear::RegearRequestBalanceEntity::find()
+            .filter(backend_entities::regear::RegearRequestBalanceColumn::UserId.eq(member))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(balance.bonus_balance, 2);
+    }
+
+    #[tokio::test]
+    async fn only_kinds_the_system_can_apply_may_be_automatic() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let officer = insert_user(&db, "officer").await;
+        let season = insert_season(&db).await;
+        let result = create_reward(
+            &db,
+            officer,
+            season,
+            &automatic(item_reward(2, "Cape", "T8_CAPEITEM_MORGANA")),
+        )
+        .await;
+        assert!(matches!(result, Err(AppError::Validation(_))));
+        let result = create_reward(
+            &db,
+            officer,
+            season,
+            &automatic(reward(2, "Role", "discord_role")),
+        )
+        .await;
+        assert!(
+            matches!(result, Err(AppError::Validation(_))),
+            "an automatic role needs the role id"
+        );
+        let mut bad = reward(2, "Title", "title");
+        bad.delivery = Some("sometimes".into());
+        assert!(create_reward(&db, officer, season, &bad).await.is_err());
+        let plain = create_reward(&db, officer, season, &reward(2, "Title", "title"))
+            .await
+            .unwrap();
+        assert_eq!(plain.delivery, "manual");
+    }
+
+    #[tokio::test]
+    async fn resetting_a_season_wipes_what_members_earned_and_restarts_it() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let officer = insert_user(&db, "officer").await;
+        let member = insert_user(&db, "member").await;
+        let season = insert_season(&db).await;
+        let now = Utc::now();
+        let other = ProgressionSeasonActiveModel {
+            name: Set("Past".into()),
+            starts_at: Set((now - Duration::days(90)).into()),
+            ends_at: Set((now - Duration::days(30)).into()),
+            is_active: Set(false),
+            updated_at: Set(now.into()),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .unwrap()
+        .id;
+        set_level(&db, member, season, 6).await;
+        set_level(&db, member, other, 3).await;
+        create_reward(&db, officer, season, &reward(2, "Champion", "title"))
+            .await
+            .unwrap();
+        create_reward(&db, officer, season, &silver_reward(3, 1_000))
+            .await
+            .unwrap();
+        claim_rewards(&db, member, &ClaimPassRewardsRequest::default(), None)
+            .await
+            .unwrap();
+        crate::service::ProgressionService::new()
+            .award_in_season(
+                &db,
+                crate::models::AwardSpec {
+                    user_id: member,
+                    source: XpSource::Vod,
+                    base_amount: Some(40),
+                    idempotency_key: "reset-test".into(),
+                    actor_user_id: None,
+                },
+                season,
+            )
+            .await
+            .unwrap();
+
+        let view = super::super::season_reset::reset_season(&db, officer, season)
+            .await
+            .unwrap();
+        assert!(view.restarted);
+        assert_eq!(view.accounts, 1);
+        assert_eq!(view.deliveries, 2);
+        assert_eq!(view.inventory_items, 2);
+        assert!(view.xp_entries >= 1);
+
+        let pass = get_pass(&db, member).await.unwrap();
+        assert_eq!(pass.me.level, 1);
+        assert!(
+            pass.rewards
+                .iter()
+                .all(|r| r.state.as_deref() == Some("unlocked") || r.level > 1),
+            "claims are gone"
+        );
+        assert_eq!(pass.rewards.len(), 2, "the configured rewards stay");
+        assert!(
+            super::super::inventory::mine(&db, member)
+                .await
+                .unwrap()
+                .items
+                .is_empty()
+        );
+        let kept = ProgressionAccountEntity::find()
+            .filter(ProgressionAccountColumn::UserId.eq(member))
+            .filter(ProgressionAccountColumn::SeasonId.eq(other))
+            .one(&db)
+            .await
+            .unwrap();
+        assert!(kept.is_some(), "other seasons are untouched");
+        let restarted = ProgressionSeasonEntity::find_by_id(season)
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(restarted.starts_at > (Utc::now() - Duration::minutes(1)));
+        let credited = backend_entities::bank::Entity::find()
+            .filter(backend_entities::bank::Column::ToUserId.eq(member))
+            .all(&db)
+            .await
+            .unwrap();
+        assert_eq!(credited.len(), 1, "silver already paid stays in the wallet");
     }
 
     #[tokio::test]
