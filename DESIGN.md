@@ -129,7 +129,7 @@ Never use text below 11px, and keep uppercase to the eyebrow and label styles.
 
 - **Top nav** (every page):
   - Brand: logo mark and tenant name.
-  - Links: Home · Events · Builds · Compositions · Season · Wallet. The active link gets a filled pill; red count badges show pending work.
+  - Links: Home · Events · Builds · Compositions · Guild Pass · Wallet. The active link gets a filled pill; red count badges show pending work.
   - The **Guild ▾** pill menu (officer queues, guild tools, and the Organigram for every member) and the **Admin** pill (admins only).
   - The bell, with a red dot for unread.
   - The profile pill, whose menu holds:

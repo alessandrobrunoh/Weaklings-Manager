@@ -230,7 +230,7 @@ describe('top nav data', () => {
       '/events',
       '/builds',
       '/comps',
-      '/season',
+      '/pass',
       '/bank',
     ]);
   });
@@ -240,6 +240,11 @@ describe('top nav data', () => {
     const memberPaths = member.flatMap((section) => section.items.map((item) => item.path));
     expect(memberPaths).not.toContain('/comps');
     expect(memberPaths).toContain('/organigram');
+  });
+
+  it('keeps the season standings one click away in the Guild menu', () => {
+    const member = filterNavSections(GUILD_NAV_SECTIONS, () => false);
+    expect(member.flatMap((section) => section.items.map((item) => item.path))).toContain('/season');
   });
 
   it('keeps permission-gated guild tools out of the Guild menu until granted', () => {

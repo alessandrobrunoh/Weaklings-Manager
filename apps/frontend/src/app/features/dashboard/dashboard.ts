@@ -884,7 +884,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-d
 
         @if (showSeason()) {
           @if (pass(); as current) {
-            <a routerLink="/season" class="side-card">
+            <a routerLink="/pass" class="side-card">
               <h2 class="side-card__head" id="home-season-title">
                 <app-icon name="trophy" size="1.125rem" />
                 <span class="side-card__head-text">{{ current.season?.name || t('profile.xp.noSeason') }}</span>

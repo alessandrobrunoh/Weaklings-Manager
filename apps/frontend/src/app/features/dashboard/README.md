@@ -8,7 +8,7 @@ The member home (`/dashboard`, design "Member · Home"). Top to bottom:
 2. **Notices**: pills only for personal items the cards below do not show: pending regears and an unlinked Albion character.
 3. **Next event card**: the first live or scheduled event. Pills show the day and mass time ("Today · 19:30") and "Mass in 2h" (or "Live now"); the title links to the event; the meta line holds comp, cap and caller. "Your spot" reads the event roster: seated (role, party, build, weapon icon, plus a large weapon render on wide screens), waiting for a seat (first choice), or not signed up. Signed-up members get "See what to bring" (the event page) and "Can't make it" (confirm dialog, then `DELETE api/events/{id}/participate`); others get "Sign up", which links to the event page where the build is picked.
 4. **Coming up**: up to four following events as rows with a date tile, time · comp, "x/y going" (or "You're in"), the open seats per role ("Needs 2 Healer") and a "Sign up" link or a "You're in" pill.
-5. **Side cards**: "Your silver" (exact `pending_total`, split earnings, withdrawals awaiting payout, "Withdraw" to `/bank`) and the season card (rank, level and XP, level progress bar, pace-based "Next level in about N days" or the XP still missing), which links to `/season`.
+5. **Side cards**: "Your silver" (exact `pending_total`, split earnings, withdrawals awaiting payout, "Withdraw" to `/bank`) and the season card (rank, level and XP, level progress bar, pace-based "Next level in about N days" or the XP still missing), which links to the Guild Pass (`/pass`).
 
 ## Interface
 

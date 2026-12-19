@@ -57,6 +57,7 @@ export const ADMIN_ACCESS_PERMISSIONS = [
   'autorole.manage',
   'applications.manage',
   'progression.settings.manage',
+  'progression.rewards.deliver',
   'regear.settings.manage',
   'splits.islands.manage',
   'bank.view_others',
@@ -191,7 +192,7 @@ export function filterNavSections(
 
 /**
  * Top-nav links, the same bar for everyone:
- * Home · Events · Builds · Compositions · Season · Wallet.
+ * Home · Events · Builds · Compositions · Guild Pass · Wallet.
  */
 export const PRIMARY_NAV_SECTIONS: NavSection[] = [
   {
@@ -201,7 +202,7 @@ export const PRIMARY_NAV_SECTIONS: NavSection[] = [
       { path: '/events', icon: 'calendar', labelKey: 'nav.events', featureKey: 'events' },
       { path: '/builds', icon: 'sword', labelKey: 'nav.builds', featureKey: 'comps' },
       { path: '/comps', icon: 'layers', labelKey: 'nav.comps', featureKey: 'comps' },
-      { path: '/season', icon: 'trophy', labelKey: 'nav.seasonShort', hiddenForAlliance: true },
+      { path: '/pass', icon: 'trophy', labelKey: 'nav.guildPass', hiddenForAlliance: true },
       { path: '/bank', icon: 'wallet', labelKey: 'nav.wallet', featureKey: 'bank' },
     ],
   },
@@ -245,6 +246,7 @@ export const GUILD_NAV_SECTIONS: NavSection[] = [
   {
     headingKey: 'nav.section.tools',
     items: [
+      { path: '/season', icon: 'chart', labelKey: 'nav.seasonStandings', hiddenForAlliance: true },
       {
         path: '/intel',
         icon: 'scan',
@@ -464,6 +466,15 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
     hiddenForAlliance: true,
   },
   {
+    path: '/admin/inventory',
+    icon: 'backpack',
+    labelKey: 'nav.admin.inventory',
+    hintKey: 'admin.hub.inventoryHint',
+    permissions: ['progression.rewards.deliver'],
+    featureKey: 'progression',
+    hiddenForAlliance: true,
+  },
+  {
     path: '/admin/achievements',
     icon: 'award',
     labelKey: 'nav.admin.achievements',
@@ -562,6 +573,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     headingKey: 'nav.section.activities',
     items: [
       panelItem('/admin/progression'),
+      panelItem('/admin/inventory'),
       panelItem('/admin/achievements'),
       panelItem('/admin/buffs'),
       panelItem('/admin/giveaways'),

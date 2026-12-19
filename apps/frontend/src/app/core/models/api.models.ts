@@ -4289,6 +4289,24 @@ export interface ProgressionSettingsView {
   message_channel_deny_list: string[];
   level_preview: LevelThresholdView[];
   guild_ranks: GuildRankView[];
+  /** Gestionale role ids whose holders are left out of the Guild Pass. */
+  pass_exempt_role_ids: string[];
+  /** Members left out of the Guild Pass by name. */
+  pass_exempt_users: PassExemptUserView[];
+  /** Every gestionale role, highest priority first, for the exemption picker. */
+  pass_role_options: PassRoleOptionView[];
+}
+
+/** A gestionale role the Guild Pass can exempt. */
+export interface PassRoleOptionView {
+  role_id: string;
+  name: string;
+}
+
+/** A member exempted from the Guild Pass by name. */
+export interface PassExemptUserView {
+  user_id: number;
+  display_name: string;
 }
 
 export interface GuildRankView {
@@ -4316,6 +4334,8 @@ export type UpdateProgressionSettingsRequest = Partial<{
   vod_forum_channel_id: string;
   message_channel_deny_list: string[];
   guild_ranks: GuildRankView[];
+  pass_exempt_role_ids: string[];
+  pass_exempt_user_ids: number[];
 }>;
 
 /** One Albion-aligned, admin-modellable XP season. */
@@ -4366,10 +4386,101 @@ export interface PassRewardView {
   buff_duration_days?: number | null;
   achievement_definition_id?: number | null;
   achievement_name?: string | null;
+  /** Albion item id (`T8_CAPEITEM_MORGANA@1`) for item and regear rewards. */
+  item_identifier?: string | null;
+  quantity: number;
+  /** Silver credited to the wallet when a `silver` reward is claimed. */
+  silver_amount?: number | null;
   /** Granted by the system when the level is reached. */
   automatic: boolean;
-  /** For the caller: `locked`, `unlocked`, `delivered` or `skipped`; null in admin lists. */
+  /**
+   * For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+   * `delivered` or `skipped`; null in admin lists.
+   */
   state?: string | null;
+}
+
+/** One ranked member of the season, for the track and the standings. */
+export interface PassMemberView {
+  user_id: number;
+  display_name: string;
+  level: number;
+  xp: number;
+  /** 1-based rank among the members the Pass counts. */
+  rank: number;
+}
+
+/** The caller's last seven days. */
+export interface PassWeekView {
+  events: number;
+  xp: number;
+  /** Places gained (positive) or lost (negative) over the week. */
+  rank_change: number;
+}
+
+/** What the caller's inventory holds, for the header badge. */
+export interface PassInventoryCountView {
+  available: number;
+  requested: number;
+}
+
+/** A member who would get a season-end reward if the season ended now. */
+export interface SeasonRewardHolderView {
+  user_id: number;
+  display_name: string;
+  level: number;
+  rank: number;
+}
+
+/** A season-end reward: paid by final rank range or to everyone at a minimum level. */
+export interface SeasonRewardView {
+  id: number;
+  season_id: number;
+  rank_from?: number | null;
+  rank_to?: number | null;
+  min_level?: number | null;
+  title: string;
+  description?: string | null;
+  kind: string;
+  item_identifier?: string | null;
+  quantity: number;
+  silver_amount?: number | null;
+  buff_definition_id?: number | null;
+  buff_name?: string | null;
+  buff_duration_days?: number | null;
+  /** Current holders: everyone in a rank range, the first few of a level tier. */
+  holders: SeasonRewardHolderView[];
+  holder_count: number;
+  /** Members it was already granted to. */
+  granted_count: number;
+}
+
+/** One thing a member owns, from the Guild Pass, a season-end reward or an officer. */
+export interface InventoryItemView {
+  id: number;
+  user_id: number;
+  display_name: string;
+  kind: string;
+  title: string;
+  description?: string | null;
+  item_identifier?: string | null;
+  quantity: number;
+  silver_amount?: number | null;
+  /** `available`, `requested` or `delivered`. */
+  status: string;
+  /** `pass_level`, `season_end` or `admin`. */
+  source: string;
+  season_id?: number | null;
+  note?: string | null;
+  created_at: string;
+  requested_at?: string | null;
+  delivered_at?: string | null;
+  delivered_by_name?: string | null;
+}
+
+/** `GET /api/progression/inventory/me`. */
+export interface MyInventoryView {
+  items: InventoryItemView[];
 }
 
 /** The caller's place on the Guild Pass track. */
@@ -4392,6 +4503,8 @@ export interface PassMeView {
   pace_window_days: number;
   albion_linked: boolean;
   lifetime_xp: number;
+  /** Officers exempted the caller from the Guild Pass: no XP, no rank, no rewards. */
+  exempt: boolean;
 }
 
 /** `GET /api/progression/pass`: season, track, rates and the caller's place on it. */
@@ -4400,12 +4513,19 @@ export interface ProgressionPassView {
   days_left?: number | null;
   /** Share of the season already elapsed, `0..=1`. */
   season_progress?: number | null;
+  /** Highest level; `0` when the track has no last level. */
   max_level: number;
+  /** Levels from 1 to the cap, or to the furthest member plus a lookahead without one. */
   levels: LevelThresholdView[];
   ranks: GuildRankView[];
   rates: PassRatesView;
   rewards: PassRewardView[];
   me: PassMeView;
+  /** Every member the Pass counts, best first. */
+  members: PassMemberView[];
+  week: PassWeekView;
+  season_rewards: SeasonRewardView[];
+  inventory: PassInventoryCountView;
 }
 
 /** One ranked row on the season XP leaderboard. */

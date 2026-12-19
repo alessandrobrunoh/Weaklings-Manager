@@ -96,7 +96,12 @@ const mockPass = {
     pace_window_days: 14,
     albion_linked: true,
     lifetime_xp: 9000,
+    exempt: false,
   },
+  members: [],
+  week: { events: 0, xp: 0, rank_change: 0 },
+  season_rewards: [],
+  inventory: { available: 0, requested: 0 },
 } as ProgressionPassView;
 
 const mockAlbion: AlbionLinkStatus = { linked: true, albion_player_name: 'GalvdonAO' };

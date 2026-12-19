@@ -5093,6 +5093,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progression/inventory/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List inventory items
+         * @description Items of every member (or one), requested ones first. At most 500 rows. Requires `progression.rewards.deliver`.
+         */
+        get: operations["list_inventory_items"];
+        put?: never;
+        /**
+         * Add an item to inventories
+         * @description Adds the same item to each listed member's inventory. Requires `progression.rewards.deliver`.
+         */
+        post: operations["create_inventory_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/inventory/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an inventory item
+         * @description Requires `progression.rewards.deliver`.
+         */
+        delete: operations["delete_inventory_item"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit an inventory item
+         * @description Changes the listed fields; `status: delivered` records the officer who handed it over. Requires `progression.rewards.deliver`.
+         */
+        patch: operations["update_inventory_item"];
+        trace?: never;
+    };
+    "/api/progression/inventory/items/{item_id}/cancel-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an inventory request
+         * @description The owner withdraws a request no officer has handled yet.
+         */
+        post: operations["cancel_inventory_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/inventory/items/{item_id}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request an inventory item
+         * @description The owner asks for an available item; an officer sends it in game and marks it delivered.
+         */
+        post: operations["request_inventory_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/inventory/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the caller's inventory
+         * @description Everything the caller owns from the Guild Pass, season-end rewards and officers, newest first, delivered items last.
+         */
+        get: operations["get_my_inventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/progression/leaderboard": {
         parameters: {
             query?: never;
@@ -5155,6 +5263,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progression/pass/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Guild Pass rewards
+         * @description Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet. Buff and achievement rewards are granted automatically and are never claimed. Returns the updated Pass.
+         */
+        post: operations["claim_pass_rewards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/progression/rewards/queue": {
         parameters: {
             query?: never;
@@ -5211,6 +5339,30 @@ export interface paths {
          */
         post: operations["record_pass_delivery"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/season-rewards/{reward_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit a season-end reward
+         * @description Returns the season's rewards. Requires `progression.settings.edit`.
+         */
+        put: operations["update_season_reward"];
+        post?: never;
+        /**
+         * Delete a season-end reward
+         * @description Items already granted stay in the inventories. Returns the season's rewards. Requires `progression.settings.edit`.
+         */
+        delete: operations["delete_season_reward"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5323,6 +5475,50 @@ export interface paths {
          * @description Skips rewards already present (same level and title) and clamps levels to the current cap. Requires `progression.settings.edit`.
          */
         post: operations["copy_pass_rewards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/season-rewards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List season-end rewards
+         * @description Rank rewards first, then level rewards, each with who qualifies today and how many already received it. Requires `progression.settings.edit`.
+         */
+        get: operations["list_season_rewards"];
+        put?: never;
+        /**
+         * Add a season-end reward
+         * @description A reward for a final rank range or for everyone at a minimum level. Returns the season's rewards. Requires `progression.settings.edit`.
+         */
+        post: operations["create_season_reward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/season-rewards/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant season-end rewards
+         * @description Once the season has ended, puts each reward in the inventory of every member who qualifies by the final standings (silver is credited, buffs are applied). Running it again only reaches members who did not get a reward yet. Requires `progression.settings.edit`.
+         */
+        post: operations["grant_season_rewards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9822,6 +10018,29 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_GrantSeasonRewardsView: {
+            /** @description What granting the rewards of a season did. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Members who already had the reward.
+                 */
+                already_granted: number;
+                /**
+                 * Format: int64
+                 * @description Rewards newly handed out (one per member and reward).
+                 */
+                granted: number;
+                rewards: components["schemas"]["SeasonRewardView"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_GuildReport: {
             /** @description The whole aggregate. */
             data: {
@@ -10298,6 +10517,46 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_InventoryItemView: {
+            /** @description One inventory item. */
+            data: {
+                created_at: string;
+                delivered_at?: string | null;
+                /** @description Officer who handed it over. */
+                delivered_by_name?: string | null;
+                description?: string | null;
+                /** @description Owner's display name. */
+                display_name: string;
+                /** Format: int64 */
+                id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
+                /** @description `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`. */
+                kind: string;
+                note?: string | null;
+                /** Format: int32 */
+                quantity: number;
+                requested_at?: string | null;
+                /** Format: int64 */
+                season_id?: number | null;
+                /** Format: int64 */
+                silver_amount?: number | null;
+                /** @description `pass_level`, `season_end` or `admin`. */
+                source: string;
+                /** @description `available`, `requested` or `delivered`. */
+                status: string;
+                title: string;
+                /** Format: int64 */
+                user_id: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_MatchupReport: {
             /** @description The matrix plus the coverage caveat that explains its gaps. */
             data: {
@@ -10357,6 +10616,20 @@ export interface components {
                 next_attempt_at: string;
                 /** @description `pending`, `processing`, `complete`, `failed`, or `inactive`. */
                 state: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_MyInventoryView: {
+            /** @description `GET /api/progression/inventory/me`. */
+            data: {
+                /** @description Newest first, delivered items last. */
+                items: components["schemas"]["InventoryItemView"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10687,15 +10960,24 @@ export interface components {
                 discord_role_id?: string | null;
                 /** Format: int64 */
                 id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
                 /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
                 kind: string;
                 /** Format: int32 */
                 level: number;
+                /** Format: int32 */
+                quantity: number;
                 /** Format: int64 */
                 season_id: number;
                 /**
-                 * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-                 *     `None` in the admin list.
+                 * Format: int64
+                 * @description Silver credited to the wallet when a `silver` reward is claimed.
+                 */
+                silver_amount?: number | null;
+                /**
+                 * @description For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+                 *     `delivered` or `skipped`. `None` in the admin list.
                  */
                 state?: string | null;
                 title: string;
@@ -10838,11 +11120,20 @@ export interface components {
                  * @description Whole days until the season ends.
                  */
                 days_left?: number | null;
-                /** @description Every level from 1 to `max_level` with its cumulative XP. */
+                inventory: components["schemas"]["PassInventoryCountView"];
+                /**
+                 * @description Levels from 1 with their cumulative XP. With no last level the list stops a few levels past
+                 *     the furthest member and the highest reward.
+                 */
                 levels: components["schemas"]["LevelThresholdView"][];
-                /** Format: int32 */
+                /**
+                 * Format: int32
+                 * @description Highest level; `0` when the track has no last level.
+                 */
                 max_level: number;
                 me: components["schemas"]["PassMeView"];
+                /** @description Every member the Pass counts, best first. */
+                members: components["schemas"]["PassMemberView"][];
                 ranks: components["schemas"]["GuildRankView"][];
                 rates: components["schemas"]["PassRatesView"];
                 rewards: components["schemas"]["PassRewardView"][];
@@ -10852,6 +11143,10 @@ export interface components {
                  * @description Share of the season already elapsed, `0..=1`.
                  */
                 season_progress?: number | null;
+                /** @description What the season pays when it ends, with who would get it today. */
+                season_rewards: components["schemas"]["SeasonRewardView"][];
+                /** @description The caller's last seven days. */
+                week: components["schemas"]["PassWeekView"];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10872,7 +11167,7 @@ export interface components {
                 level_preview: components["schemas"]["LevelThresholdView"][];
                 /**
                  * Format: int32
-                 * @description Highest reachable level.
+                 * @description Highest reachable level; `0` when the track has no last level.
                  */
                 max_level: number;
                 /** @description Channel ids that never grant message XP. */
@@ -10887,6 +11182,12 @@ export interface components {
                  * @description Minimum message length for message XP.
                  */
                 message_min_chars: number;
+                /** @description Gestionale role ids whose holders are exempt from the Guild Pass. */
+                pass_exempt_role_ids: string[];
+                /** @description Members exempt from the Guild Pass one by one. */
+                pass_exempt_users: components["schemas"]["PassExemptUserView"][];
+                /** @description Every gestionale role, highest priority first, for the exemption picker. */
+                pass_role_options: components["schemas"]["PassRoleOptionView"][];
                 /** @description Discord forum channel id for VOD threads. */
                 vod_forum_channel_id?: string | null;
                 /**
@@ -11811,6 +12112,45 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_Vec_InventoryItemView: {
+            data: {
+                created_at: string;
+                delivered_at?: string | null;
+                /** @description Officer who handed it over. */
+                delivered_by_name?: string | null;
+                description?: string | null;
+                /** @description Owner's display name. */
+                display_name: string;
+                /** Format: int64 */
+                id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
+                /** @description `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`. */
+                kind: string;
+                note?: string | null;
+                /** Format: int32 */
+                quantity: number;
+                requested_at?: string | null;
+                /** Format: int64 */
+                season_id?: number | null;
+                /** Format: int64 */
+                silver_amount?: number | null;
+                /** @description `pass_level`, `season_end` or `admin`. */
+                source: string;
+                /** @description `available`, `requested` or `delivered`. */
+                status: string;
+                title: string;
+                /** Format: int64 */
+                user_id: number;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_Vec_PassDeliveryQueueItem: {
             data: {
                 discord_role_id?: string | null;
@@ -11853,15 +12193,24 @@ export interface components {
                 discord_role_id?: string | null;
                 /** Format: int64 */
                 id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
                 /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
                 kind: string;
                 /** Format: int32 */
                 level: number;
+                /** Format: int32 */
+                quantity: number;
                 /** Format: int64 */
                 season_id: number;
                 /**
-                 * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-                 *     `None` in the admin list.
+                 * Format: int64
+                 * @description Silver credited to the wallet when a `silver` reward is claimed.
+                 */
+                silver_amount?: number | null;
+                /**
+                 * @description For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+                 *     `delivered` or `skipped`. `None` in the admin list.
                  */
                 state?: string | null;
                 title: string;
@@ -11948,6 +12297,59 @@ export interface components {
                  * @description How many contributed a weapon.
                  */
                 weapon_sample_size: number;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_SeasonRewardView: {
+            data: {
+                /** Format: int64 */
+                buff_definition_id?: number | null;
+                /** Format: int32 */
+                buff_duration_days?: number | null;
+                buff_name?: string | null;
+                description?: string | null;
+                /**
+                 * Format: int64
+                 * @description How many members already received it.
+                 */
+                granted_count: number;
+                /**
+                 * Format: int64
+                 * @description How many members qualify today.
+                 */
+                holder_count: number;
+                /** @description Members who qualify today, best first (at most 8 for a level reward). */
+                holders: components["schemas"]["SeasonRewardHolderView"][];
+                /** Format: int64 */
+                id: number;
+                item_identifier?: string | null;
+                /** @description `silver`, `item`, `regear`, `build`, `buff`, `title` or `other`. */
+                kind: string;
+                /**
+                 * Format: int32
+                 * @description Paid to everyone at or above this level; set instead of a rank range.
+                 */
+                min_level?: number | null;
+                /** Format: int32 */
+                quantity: number;
+                /**
+                 * Format: int32
+                 * @description First rank paid; set with `rank_to` for a rank reward.
+                 */
+                rank_from?: number | null;
+                /** Format: int32 */
+                rank_to?: number | null;
+                /** Format: int64 */
+                season_id: number;
+                /** Format: int64 */
+                silver_amount?: number | null;
+                title: string;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -14024,6 +14426,11 @@ export interface components {
             /** @description Whether the main hand occupies the off-hand as well. */
             two_handed: boolean;
         };
+        /** @description Body of `POST /api/progression/pass/claim`. */
+        ClaimPassRewardsRequest: {
+            /** @description Rewards to claim; omitted or empty claims every unlocked one. */
+            reward_ids?: number[];
+        };
         /**
          * @description What the bundled dataset contains, and where it came from.
          * @example {
@@ -14826,6 +15233,20 @@ export interface components {
             silver_amount?: string | null;
             /** @description Public title. */
             title: string;
+        };
+        /** @description Body to add an item to one or more inventories. */
+        CreateInventoryItemRequest: {
+            description?: string | null;
+            item_identifier?: string | null;
+            kind: string;
+            note?: string | null;
+            /** Format: int32 */
+            quantity?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            title: string;
+            /** @description Members who receive the item; each gets their own row. */
+            user_ids: number[];
         };
         /**
          * @description Request body to add an island and its initial tabs.
@@ -17682,6 +18103,20 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description What granting the rewards of a season did. */
+        GrantSeasonRewardsView: {
+            /**
+             * Format: int64
+             * @description Members who already had the reward.
+             */
+            already_granted: number;
+            /**
+             * Format: int64
+             * @description Rewards newly handed out (one per member and reward).
+             */
+            granted: number;
+            rewards: components["schemas"]["SeasonRewardView"][];
+        };
         /** @description Fights and results of a group of fights. */
         GroupRecord: {
             /**
@@ -18243,6 +18678,37 @@ export interface components {
          * @enum {string}
          */
         IntelScoutCategory: "gank" | "small_scale" | "zvz";
+        /** @description One inventory item. */
+        InventoryItemView: {
+            created_at: string;
+            delivered_at?: string | null;
+            /** @description Officer who handed it over. */
+            delivered_by_name?: string | null;
+            description?: string | null;
+            /** @description Owner's display name. */
+            display_name: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Albion item identifier, for the icon. */
+            item_identifier?: string | null;
+            /** @description `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`. */
+            kind: string;
+            note?: string | null;
+            /** Format: int32 */
+            quantity: number;
+            requested_at?: string | null;
+            /** Format: int64 */
+            season_id?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            /** @description `pass_level`, `season_end` or `admin`. */
+            source: string;
+            /** @description `available`, `requested` or `delivered`. */
+            status: string;
+            title: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         /** @description Kills in one item power gap bucket (killer minus victim). */
         IpBucket: {
             bucket: string;
@@ -19131,6 +19597,11 @@ export interface components {
              * @description Destination fight. It must belong to the same Event as the source fight (or neither may).
              */
             target_fight_id: number;
+        };
+        /** @description `GET /api/progression/inventory/me`. */
+        MyInventoryView: {
+            /** @description Newest first, delivered items last. */
+            items: components["schemas"]["InventoryItemView"][];
         };
         /** @description One navigation entry. Presentation (icon, label, path) stays in the client. */
         NavEntry: {
@@ -20461,10 +20932,31 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description A member exempt from the Guild Pass, with a name to show. */
+        PassExemptUserView: {
+            display_name: string;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /** @description What the caller's inventory holds, for the header badge. */
+        PassInventoryCountView: {
+            /**
+             * Format: int64
+             * @description Items waiting to be requested.
+             */
+            available: number;
+            /**
+             * Format: int64
+             * @description Items requested and not handed over yet.
+             */
+            requested: number;
+        };
         /** @description The caller's place on the track. */
         PassMeView: {
             /** @description Whether the caller has a linked Albion character (needed for fight XP). */
             albion_linked: boolean;
+            /** @description The caller is exempt from the Guild Pass: no XP, no rank, nothing to claim. */
+            exempt: boolean;
             guild_rank?: null | components["schemas"]["GuildRankView"];
             /** Format: int32 */
             level: number;
@@ -20510,6 +21002,21 @@ export interface components {
              */
             xp_to_next: number;
         };
+        /** @description One ranked member of the season, for the track and the standings. */
+        PassMemberView: {
+            display_name: string;
+            /** Format: int32 */
+            level: number;
+            /**
+             * Format: int64
+             * @description 1-based rank among the members the Pass counts.
+             */
+            rank: number;
+            /** Format: int64 */
+            user_id: number;
+            /** Format: int64 */
+            xp: number;
+        };
         /** @description XP each source pays, as members need to know it. */
         PassRatesView: {
             /** Format: int32 */
@@ -20544,18 +21051,50 @@ export interface components {
             discord_role_id?: string | null;
             /** Format: int64 */
             id: number;
+            /** @description Albion item identifier, for the icon. */
+            item_identifier?: string | null;
             /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
             kind: string;
             /** Format: int32 */
             level: number;
+            /** Format: int32 */
+            quantity: number;
             /** Format: int64 */
             season_id: number;
             /**
-             * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-             *     `None` in the admin list.
+             * Format: int64
+             * @description Silver credited to the wallet when a `silver` reward is claimed.
+             */
+            silver_amount?: number | null;
+            /**
+             * @description For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+             *     `delivered` or `skipped`. `None` in the admin list.
              */
             state?: string | null;
             title: string;
+        };
+        /** @description A gestionale role the Guild Pass can exempt. */
+        PassRoleOptionView: {
+            name: string;
+            role_id: string;
+        };
+        /** @description The caller's last seven days. */
+        PassWeekView: {
+            /**
+             * Format: int64
+             * @description Events organised or completed.
+             */
+            events: number;
+            /**
+             * Format: int64
+             * @description Places gained (positive) or lost (negative) over the week.
+             */
+            rank_change: number;
+            /**
+             * Format: int64
+             * @description XP earned.
+             */
+            xp: number;
         };
         /** @description Body for `PATCH /api/alliances/{alliance_id}/members/{guild_id}`. */
         PatchAllianceMemberRequest: {
@@ -21055,11 +21594,20 @@ export interface components {
              * @description Whole days until the season ends.
              */
             days_left?: number | null;
-            /** @description Every level from 1 to `max_level` with its cumulative XP. */
+            inventory: components["schemas"]["PassInventoryCountView"];
+            /**
+             * @description Levels from 1 with their cumulative XP. With no last level the list stops a few levels past
+             *     the furthest member and the highest reward.
+             */
             levels: components["schemas"]["LevelThresholdView"][];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Highest level; `0` when the track has no last level.
+             */
             max_level: number;
             me: components["schemas"]["PassMeView"];
+            /** @description Every member the Pass counts, best first. */
+            members: components["schemas"]["PassMemberView"][];
             ranks: components["schemas"]["GuildRankView"][];
             rates: components["schemas"]["PassRatesView"];
             rewards: components["schemas"]["PassRewardView"][];
@@ -21069,6 +21617,10 @@ export interface components {
              * @description Share of the season already elapsed, `0..=1`.
              */
             season_progress?: number | null;
+            /** @description What the season pays when it ends, with who would get it today. */
+            season_rewards: components["schemas"]["SeasonRewardView"][];
+            /** @description The caller's last seven days. */
+            week: components["schemas"]["PassWeekView"];
         };
         /** @description Guild-wide progression knobs plus a short curve preview. */
         ProgressionSettingsView: {
@@ -21080,7 +21632,7 @@ export interface components {
             level_preview: components["schemas"]["LevelThresholdView"][];
             /**
              * Format: int32
-             * @description Highest reachable level.
+             * @description Highest reachable level; `0` when the track has no last level.
              */
             max_level: number;
             /** @description Channel ids that never grant message XP. */
@@ -21095,6 +21647,12 @@ export interface components {
              * @description Minimum message length for message XP.
              */
             message_min_chars: number;
+            /** @description Gestionale role ids whose holders are exempt from the Guild Pass. */
+            pass_exempt_role_ids: string[];
+            /** @description Members exempt from the Guild Pass one by one. */
+            pass_exempt_users: components["schemas"]["PassExemptUserView"][];
+            /** @description Every gestionale role, highest priority first, for the exemption picker. */
+            pass_role_options: components["schemas"]["PassRoleOptionView"][];
             /** @description Discord forum channel id for VOD threads. */
             vod_forum_channel_id?: string | null;
             /**
@@ -22199,6 +22757,61 @@ export interface components {
              *     the kill feed.
              */
             weapon?: string | null;
+        };
+        /** @description A member who would get (or got) a season-end reward. */
+        SeasonRewardHolderView: {
+            display_name: string;
+            /** Format: int32 */
+            level: number;
+            /** Format: int64 */
+            rank: number;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /** @description One season-end reward with who qualifies for it today. */
+        SeasonRewardView: {
+            /** Format: int64 */
+            buff_definition_id?: number | null;
+            /** Format: int32 */
+            buff_duration_days?: number | null;
+            buff_name?: string | null;
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description How many members already received it.
+             */
+            granted_count: number;
+            /**
+             * Format: int64
+             * @description How many members qualify today.
+             */
+            holder_count: number;
+            /** @description Members who qualify today, best first (at most 8 for a level reward). */
+            holders: components["schemas"]["SeasonRewardHolderView"][];
+            /** Format: int64 */
+            id: number;
+            item_identifier?: string | null;
+            /** @description `silver`, `item`, `regear`, `build`, `buff`, `title` or `other`. */
+            kind: string;
+            /**
+             * Format: int32
+             * @description Paid to everyone at or above this level; set instead of a rank range.
+             */
+            min_level?: number | null;
+            /** Format: int32 */
+            quantity: number;
+            /**
+             * Format: int32
+             * @description First rank paid; set with `rank_to` for a rank reward.
+             */
+            rank_from?: number | null;
+            /** Format: int32 */
+            rank_to?: number | null;
+            /** Format: int64 */
+            season_id: number;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            title: string;
         };
         /** @description Public view of a season. */
         SeasonView: {
@@ -23937,6 +24550,20 @@ export interface components {
             /** @description Discord role added on top when accepting as a Trial; empty clears it. */
             trial_role_id?: string | null;
         };
+        /** @description Body to edit an item. Absent fields stay as they are; an empty string clears a text field. */
+        UpdateInventoryItemRequest: {
+            description?: string | null;
+            item_identifier?: string | null;
+            kind?: string | null;
+            note?: string | null;
+            /** Format: int32 */
+            quantity?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            /** @description `available`, `requested` or `delivered`. */
+            status?: string | null;
+            title?: string | null;
+        };
         /** @description Request body to rename a location, move it to another city, or change its kind. */
         UpdateIslandRequest: {
             /** @description New city key. Omit to keep the current value. */
@@ -23993,7 +24620,7 @@ export interface components {
             guild_ranks?: components["schemas"]["GuildRankView"][] | null;
             /**
              * Format: int32
-             * @description New cap. Must be ≥ 1.
+             * @description New cap. Must be ≥ 1, or `0` for a track with no last level.
              */
             max_level?: number | null;
             /** @description Replacement deny-list of channel ids. */
@@ -24008,6 +24635,10 @@ export interface components {
              * @description Minimum message length. Must be ≥ 0.
              */
             message_min_chars?: number | null;
+            /** @description Replacement list of gestionale role ids exempt from the Guild Pass. */
+            pass_exempt_role_ids?: string[] | null;
+            /** @description Replacement list of user ids exempt from the Guild Pass. */
+            pass_exempt_user_ids?: number[] | null;
             /** @description Forum channel id. Empty string clears. */
             vod_forum_channel_id?: string | null;
             /**
@@ -24327,9 +24958,45 @@ export interface components {
             buff_duration_days?: number | null;
             description?: string | null;
             discord_role_id?: string | null;
+            /** @description Albion item identifier such as `T8_CAPEITEM_MORGANA`, for the icon. */
+            item_identifier?: string | null;
             kind: string;
             /** Format: int32 */
             level: number;
+            /**
+             * Format: int32
+             * @description How many; `1` when omitted.
+             */
+            quantity?: number | null;
+            /**
+             * Format: int64
+             * @description Silver a `silver` reward credits to the wallet when claimed.
+             */
+            silver_amount?: number | null;
+            title: string;
+        };
+        /**
+         * @description Body to create or replace a season-end reward. Give either `rank_from` and `rank_to`, or
+         *     `min_level`.
+         */
+        UpsertSeasonRewardRequest: {
+            /** Format: int64 */
+            buff_definition_id?: number | null;
+            /** Format: int32 */
+            buff_duration_days?: number | null;
+            description?: string | null;
+            item_identifier?: string | null;
+            kind: string;
+            /** Format: int32 */
+            min_level?: number | null;
+            /** Format: int32 */
+            quantity?: number | null;
+            /** Format: int32 */
+            rank_from?: number | null;
+            /** Format: int32 */
+            rank_to?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
             title: string;
         };
         /** @description One unlock on a profile. */
@@ -38603,6 +39270,288 @@ export interface operations {
             };
         };
     };
+    list_inventory_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Only this member's items. */
+                user_id: number | null;
+                /** @description Only items in this status. */
+                status: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_InventoryItemView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_inventory_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInventoryItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_InventoryItemView"];
+                };
+            };
+            /** @description Invalid item */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_inventory_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_bool"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_inventory_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInventoryItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InventoryItemView"];
+                };
+            };
+            /** @description Invalid change */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancel_inventory_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InventoryItemView"];
+                };
+            };
+            /** @description Not the caller's item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    request_inventory_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InventoryItemView"];
+                };
+            };
+            /** @description Not the caller's item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already requested or delivered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_my_inventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MyInventoryView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_leaderboard: {
         parameters: {
             query?: never;
@@ -38715,6 +39664,48 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    claim_pass_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimPassRewardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Pass */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProgressionPassView"];
+                };
+            };
+            /** @description No season, or the caller is exempt */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38892,6 +39883,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_season_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertSeasonRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
+                };
+            };
+            /** @description Invalid reward */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_season_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
                 };
             };
             /** @description Forbidden */
@@ -39247,6 +40333,142 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_season_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_season_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertSeasonRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
+                };
+            };
+            /** @description Invalid reward */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    grant_season_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_GrantSeasonRewardsView"];
+                };
+            };
+            /** @description The season is still running */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

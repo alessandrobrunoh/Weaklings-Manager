@@ -4,7 +4,10 @@ import { firstValueFrom } from 'rxjs';
 import type {
   DiscordChannelView,
   DiscordRoleView,
+  PaginatedData,
+  PassExemptUserView,
   ProgressionSeasonView,
+  UserProfile,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -21,7 +24,10 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageHeader } from '../../shared/components/page-header/page-header';
-import { SearchableSelect } from '../../shared/components/searchable-select/searchable-select';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
 import { Select, type SelectOption } from '../../shared/components/select/select';
 import { channelSelectOptions } from '../../shared/discord/discord-options';
 import { COMPACT_FEATURE_STYLES } from '../compact-feature.styles';
@@ -30,9 +36,11 @@ import { ADMIN_ACTIVITY_STYLES } from './admin-activity.styles';
 import { AdminProgressionDeliveries } from './admin-progression-deliveries';
 import { AdminProgressionForecast } from './admin-progression-forecast';
 import { AdminProgressionRewards } from './admin-progression-rewards';
+import { AdminProgressionSeasonRewards } from './admin-progression-season-rewards';
 import {
   type GuildRank,
   isSnowflake,
+  levelCap,
   type ProgressionSettings,
   type ProgressionSettingsUpdate,
 } from './progression-admin.models';
@@ -131,6 +139,8 @@ interface CurveBar {
 
 /** More bars than this would be thinner than a pixel on a phone; levels are sampled instead. */
 const MAX_CURVE_BARS = 50;
+/** Levels the curve preview draws when the track has no last level. */
+const UNLIMITED_PREVIEW_LEVELS = 50;
 
 interface RankRow {
   readonly rank: GuildRank;
@@ -235,6 +245,36 @@ function rankLevel(rank: GuildRank): number {
         justify-content: flex-end;
         gap: 0.5rem;
       }
+      .exempt-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin: 0.75rem 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .exempt-chip {
+        gap: 0.25rem;
+        padding-right: 0.25rem;
+      }
+      .exempt-chip__remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.5rem;
+        height: 1.5rem;
+        border: 0;
+        border-radius: var(--radius-full);
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      .exempt-chip__remove:hover {
+        background: var(--color-surface-3);
+      }
+      .exempt-chip__remove:focus-visible {
+        outline: var(--focus-ring, 2px solid var(--color-primary));
+      }
     `,
   ],
   imports: [
@@ -242,6 +282,7 @@ function rankLevel(rank: GuildRank): number {
     AdminProgressionDeliveries,
     AdminProgressionForecast,
     AdminProgressionRewards,
+    AdminProgressionSeasonRewards,
     Checkbox,
     DataTable,
     DataTableCell,
@@ -383,10 +424,12 @@ function rankLevel(rank: GuildRank): number {
                   {{ t('admin.progression.maxLevel') }}
                   <span class="act-required" aria-hidden="true">*</span>
                 </span>
-                <span id="progression-help-max-level" class="act-row__hint">{{ t('admin.progression.helpMaxLevel') }}</span>
+                <span id="progression-help-max-level" class="act-row__hint">
+                  {{ t('admin.progression.helpMaxLevel') }} {{ t('admin.progression.maxLevelZero') }}
+                </span>
               </span>
               <span class="act-row__control">
-                <input class="act-field" type="number" min="1" required
+                <input class="act-field" type="number" min="0" required
                   aria-describedby="progression-help-max-level"
                   [value]="progressionDraft().max_level"
                   (input)="updateProgressionNumber('max_level', $event)" />
@@ -590,6 +633,79 @@ function rankLevel(rank: GuildRank): number {
           </form>
         </section>
 
+        <section class="act-panel" aria-labelledby="progression-exempt-title">
+          <form class="act-panel__body" (submit)="saveExemptions($event)">
+            <div class="act-panel__head">
+              <div>
+                <h2 id="progression-exempt-title" class="act-panel__title">{{ t('admin.progression.exemptTitle') }}</h2>
+                <p class="act-panel__hint">{{ t('admin.progression.exemptHint') }}</p>
+              </div>
+            </div>
+            <div class="act-row">
+              <div class="act-row__text">
+                <p class="act-row__title">{{ t('admin.progression.exemptRoles') }}</p>
+                <p class="act-row__hint">{{ t('admin.progression.exemptRolesHint') }}</p>
+              </div>
+              <div class="act-row__control">
+                <app-searchable-select
+                  class="act-field--wide block"
+                  [multiple]="true"
+                  [options]="exemptRoleOptions()"
+                  [values]="exemptRoleIds()"
+                  [emptyLabel]="t('admin.progression.exemptNoRoles')"
+                  [searchPlaceholder]="t('common.search')"
+                  [noMatchesLabel]="t('picker.noMatches')"
+                  [emptyOptionsLabel]="t('picker.empty')"
+                  [ariaLabel]="t('admin.progression.exemptRoles')"
+                  (valuesChange)="exemptRoleIds.set($event)"
+                />
+              </div>
+            </div>
+            <div class="act-row">
+              <div class="act-row__text">
+                <p class="act-row__title">{{ t('admin.progression.exemptMembers') }}</p>
+                <p class="act-row__hint">{{ t('admin.progression.exemptMembersHint') }}</p>
+              </div>
+              <div class="act-row__control">
+                <app-searchable-select
+                  class="act-field--wide block"
+                  [remote]="true"
+                  [options]="exemptMemberResults()"
+                  value=""
+                  [emptyLabel]="t('admin.progression.exemptAddMember')"
+                  [searchPlaceholder]="t('admin.buffs.field.searchMembers')"
+                  [noMatchesLabel]="t('picker.noMatches')"
+                  [emptyOptionsLabel]="t('admin.buffs.field.typeToSearch')"
+                  [ariaLabel]="t('admin.progression.exemptAddMember')"
+                  (valueChange)="addExemptMember($event)"
+                  (searchChange)="searchExemptMembers($event)"
+                />
+              </div>
+            </div>
+            @if (exemptUsers().length > 0) {
+              <ul class="exempt-list" [attr.aria-label]="t('admin.progression.exemptMembers')">
+                @for (user of exemptUsers(); track user.user_id) {
+                  <li class="chip chip--neutral exempt-chip">
+                    {{ user.display_name }}
+                    <button type="button" class="exempt-chip__remove"
+                      [attr.aria-label]="t('admin.progression.exemptRemove', { name: user.display_name })"
+                      (click)="removeExemptMember(user.user_id)">
+                      <app-icon name="close" size="0.75rem" />
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="hint">{{ t('admin.progression.exemptNoMembers') }}</p>
+            }
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+              <button type="submit" class="btn btn--soft" [disabled]="exemptSaving()">
+                {{ t('admin.progression.exemptSave') }}
+              </button>
+            </div>
+          </form>
+        </section>
+
         <app-admin-progression-forecast
           [curve]="forecastCurve()"
           [rates]="forecastRates()"
@@ -605,6 +721,11 @@ function rankLevel(rank: GuildRank): number {
           [discordRoles]="discordRoles()"
           (seasonIdChange)="passSeasonId.set($event)"
           (changed)="refreshDeliveries()"
+        />
+
+        <app-admin-progression-season-rewards
+          [seasons]="progressionSeasons()"
+          [seasonId]="passSeasonId()"
         />
 
         @if (canDeliver()) {
@@ -792,8 +913,29 @@ export class AdminProgression {
   protected readonly passSeasonId = signal<number | null>(null);
   protected readonly canDeliver = computed(() => this.auth.hasPermission('progression.rewards.deliver'));
 
-  /** The backend validates rank and reward levels against the saved cap, not the draft. */
+  /** The backend validates rank and reward levels against the saved cap, not the draft (`0` = none). */
   protected readonly savedMaxLevel = computed(() => this.progressionSettings()?.max_level ?? 50);
+  /** Highest level a rank or reward may sit on under the saved cap. */
+  private readonly savedCap = computed(() => levelCap(this.savedMaxLevel()));
+
+  /** Gestionale roles and members left out of the Guild Pass, edited before saving. */
+  protected readonly exemptRoleIds = signal<string[]>([]);
+  protected readonly exemptUsers = signal<PassExemptUserView[]>([]);
+  protected readonly exemptSaving = signal(false);
+  protected readonly exemptMemberResults = signal<SearchableSelectOption[]>([]);
+  private exemptSearchRequest = 0;
+
+  /** Every role, plus any saved id whose role was deleted since, so it can be removed. */
+  protected readonly exemptRoleOptions = computed<SearchableSelectOption[]>(() => {
+    const roles = this.progressionSettings()?.pass_role_options ?? [];
+    const options = roles.map((role) => ({ id: role.role_id, label: role.name }));
+    for (const id of this.exemptRoleIds()) {
+      if (!options.some((option) => option.id === id)) {
+        options.push({ id, label: `${id} (${this.t('admin.progression.rankUnavailable')})` });
+      }
+    }
+    return options;
+  });
 
   /** The live season first, then upcoming seasons (soonest first), then the rest (newest first). */
   protected readonly seasonRows = computed<SeasonRow[]>(() => {
@@ -832,7 +974,9 @@ export class AdminProgression {
   /** XP needed for each level under the draft curve; rank start levels are highlighted. */
   protected readonly curveBars = computed<CurveBar[]>(() => {
     const draft = this.progressionDraft();
-    const maxLevel = Math.max(1, Math.min(Math.trunc(draft.max_level) || 1, 1000));
+    // Without a last level, preview the first 50 levels.
+    const drawn = Math.trunc(draft.max_level) > 0 ? Math.trunc(draft.max_level) : UNLIMITED_PREVIEW_LEVELS;
+    const maxLevel = Math.max(1, Math.min(drawn, 1000));
     const step = Math.max(1, Math.ceil(maxLevel / MAX_CURVE_BARS));
     const rankLevels = new Set(this.guildRanks().map(rankLevel));
     const levels: number[] = [];
@@ -872,7 +1016,7 @@ export class AdminProgression {
     if (levels.some((level, i) => i > 0 && level <= levels[i - 1])) {
       return 'admin.progression.rankErrorOrder';
     }
-    if (levels.some((level) => level > this.savedMaxLevel())) {
+    if (levels.some((level) => level > this.savedCap())) {
       return 'admin.progression.rankErrorMax';
     }
     return null;
@@ -890,7 +1034,7 @@ export class AdminProgression {
     const next = dialog.index === null ? undefined : ranks[index + 1];
     return {
       min: previous ? rankLevel(previous) + 1 : 1,
-      max: next ? rankLevel(next) - 1 : this.savedMaxLevel(),
+      max: next ? rankLevel(next) - 1 : this.savedCap(),
     };
   });
 
@@ -901,7 +1045,7 @@ export class AdminProgression {
 
   protected readonly forecastCurve = computed<ForecastCurve>(() => {
     const draft = this.progressionDraft();
-    return { base: draft.xp_base, exponent: draft.xp_exponent, maxLevel: draft.max_level };
+    return { base: draft.xp_base, exponent: draft.xp_exponent, maxLevel: levelCap(draft.max_level) };
   });
 
   protected readonly forecastRates = computed<ForecastRates>(() => {
@@ -951,6 +1095,8 @@ export class AdminProgression {
       this.progressionSettings.set(settings);
       this.progressionDraft.set(toProgressionDraft(settings));
       this.guildRanks.set(settings.guild_ranks);
+      this.exemptRoleIds.set([...(settings.pass_exempt_role_ids ?? [])]);
+      this.exemptUsers.set([...(settings.pass_exempt_users ?? [])]);
       this.progressionSeasons.set(seasons);
       const passSeason = this.passSeasonId();
       if (passSeason === null || !seasons.some((season) => season.id === passSeason)) {
@@ -1143,6 +1289,71 @@ export class AdminProgression {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
     } finally {
       this.rankSaving.set(false);
+    }
+  }
+
+  protected async searchExemptMembers(query: string): Promise<void> {
+    const request = ++this.exemptSearchRequest;
+    const term = query.trim();
+    if (!term) {
+      this.exemptMemberResults.set([]);
+      return;
+    }
+    try {
+      const page = await firstValueFrom(
+        this.api.get<PaginatedData<UserProfile>>('api/users', { username: term, limit: 25 }),
+      );
+      if (request === this.exemptSearchRequest) {
+        const taken = new Set(this.exemptUsers().map((user) => user.user_id));
+        this.exemptMemberResults.set(
+          page.items
+            .filter((member) => !taken.has(member.id))
+            .map((member) => ({ id: String(member.id), label: member.username })),
+        );
+      }
+    } catch {
+      if (request === this.exemptSearchRequest) {
+        this.exemptMemberResults.set([]);
+      }
+    }
+  }
+
+  protected addExemptMember(id: string): void {
+    const userId = Number(id);
+    const option = this.exemptMemberResults().find((row) => row.id === id);
+    if (!option || !Number.isFinite(userId) || this.exemptUsers().some((user) => user.user_id === userId)) {
+      return;
+    }
+    this.exemptUsers.update((users) => [...users, { user_id: userId, display_name: option.label }]);
+    this.exemptMemberResults.update((rows) => rows.filter((row) => row.id !== id));
+  }
+
+  protected removeExemptMember(userId: number): void {
+    this.exemptUsers.update((users) => users.filter((user) => user.user_id !== userId));
+  }
+
+  protected async saveExemptions(submit: SubmitEvent): Promise<void> {
+    submit.preventDefault();
+    if (this.exemptSaving()) {
+      return;
+    }
+    this.exemptSaving.set(true);
+    try {
+      const body: ProgressionSettingsUpdate = {
+        pass_exempt_role_ids: this.exemptRoleIds(),
+        pass_exempt_user_ids: this.exemptUsers().map((user) => user.user_id),
+      };
+      const updated = await firstValueFrom(
+        this.api.put<ProgressionSettings>('api/progression/settings', body),
+      );
+      this.progressionSettings.set(updated);
+      this.exemptRoleIds.set([...updated.pass_exempt_role_ids]);
+      this.exemptUsers.set([...updated.pass_exempt_users]);
+      this.toasts.success(this.t('admin.progression.exemptSaved'));
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
+    } finally {
+      this.exemptSaving.set(false);
     }
   }
 
