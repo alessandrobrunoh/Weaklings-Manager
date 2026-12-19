@@ -6349,6 +6349,12 @@ export const en = {
   'pass.track.showing': 'Showing levels {from}–{to}',
   'pass.track.mostBetween': 'most of the {count} members are between {low} and {high}',
   'pass.track.mostAt': 'most of the {count} members are at level {level}',
+  'pass.track.scrubber': 'Levels in view: drag or use the arrow keys to scroll the track',
+  'pass.track.jumpToMe': 'Back to my level',
+  'pass.view.label': 'View',
+  'pass.view.track': 'Track',
+  'pass.view.list': 'All rewards',
+  'pass.list.empty': 'No rewards match this filter.',
   'pass.state.claimNow': 'Claim now',
   'pass.state.claimed': 'Claimed',
   'pass.state.delivered': 'Delivered',
@@ -6358,6 +6364,7 @@ export const en = {
   'pass.state.toInventory': 'To inventory',
   'pass.state.toBalance': 'To balance',
   'pass.state.automatic': 'Automatic',
+  'pass.state.applied': 'Applied on claim',
   'pass.pop.eyebrow': '{kind} · Level {level}',
   'pass.pop.tier': 'Tier {tier}',
   'pass.pop.silver': '{amount} silver',
@@ -6367,6 +6374,7 @@ export const en = {
   'pass.pop.stepClaimSilver': 'Claim it',
   'pass.pop.stepBalance': 'The silver is added to your wallet balance',
   'pass.pop.stepAutomatic': 'Reach the level — it is granted on its own',
+  'pass.pop.stepApplied': 'It is applied to your account right away, no officer needed',
   'pass.pop.ready': 'Unlocked · ready to claim',
   'pass.pop.inInventory': 'Claimed · waiting in your Inventory',
   'pass.pop.delivered': 'Claimed and delivered',
@@ -6390,6 +6398,9 @@ export const en = {
   'pass.earn.fight': 'Be in a fight',
   'pass.earn.vod': 'Share a VOD',
   'pass.earn.message': 'Chat message (once every {seconds}s)',
+  'pass.earn.achievements.title': 'Achievements',
+  'pass.earn.achievements.hint': 'Each achievement you unlock adds its XP to your pass. These are the closest:',
+  'pass.earn.achievements.all': 'All achievements',
   'pass.week.title': 'This week',
   'pass.week.events': 'events',
   'pass.week.xp': 'XP',
@@ -6493,10 +6504,6 @@ export const en = {
   'admin.inventory.deleteTitle': 'Remove item',
   'admin.inventory.deleteBody': 'Remove "{name}" from the inventory of {member}?',
   'admin.inventory.deleteConfirm': 'Remove {name}',
-} as const;
-
-export type TranslationKey = keyof typeof en;
-export type TranslationDict = Record<TranslationKey, string>;
   // Inventory: profile menu entry and member page tab
   'nav.inventory': 'Inventory',
   'users.detail.tab.inventory': 'Inventory',
@@ -6528,3 +6535,7 @@ export type TranslationDict = Record<TranslationKey, string>;
   'admin.progression.seasonResetConfirm': 'Reset season',
   'admin.progression.seasonResetDone': '{name} reset: {accounts} members, {xp} XP entries and {items} inventory items removed.',
   'admin.progression.seasonResetRestarted': '{name} reset and restarted from now: {accounts} members, {xp} XP entries and {items} inventory items removed.',
+} as const;
+
+export type TranslationKey = keyof typeof en;
+export type TranslationDict = Record<TranslationKey, string>;
