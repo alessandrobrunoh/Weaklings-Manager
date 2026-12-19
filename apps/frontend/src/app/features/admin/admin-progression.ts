@@ -7,6 +7,7 @@ import type {
   PaginatedData,
   PassExemptUserView,
   ProgressionSeasonView,
+  SeasonResetView,
   UserProfile,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
@@ -167,6 +168,14 @@ interface SeasonDialog {
   activate: boolean;
 }
 
+/** Season about to be reset; the admin types its name to confirm. */
+interface SeasonResetDialog {
+  season: ProgressionSeasonView;
+  /** The season is under way, so the reset restarts it from now. */
+  running: boolean;
+  typed: string;
+}
+
 const EMPTY_PROGRESSION_DRAFT: ProgressionDraft = {
   xp_base: 100,
   xp_exponent: 1.5,
@@ -244,6 +253,23 @@ function rankLevel(rank: GuildRank): number {
         flex-wrap: wrap;
         justify-content: flex-end;
         gap: 0.5rem;
+      }
+      .reset-list {
+        display: grid;
+        gap: 0.25rem;
+        margin: 0;
+        padding-left: 1.25rem;
+        list-style: disc;
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+      }
+      .reset-note {
+        margin: 0;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--color-warning);
+        border-radius: var(--radius-sm);
+        background: color-mix(in oklab, var(--color-warning) 10%, transparent);
+        font-size: 0.875rem;
       }
       .exempt-list {
         display: flex;
@@ -350,6 +376,14 @@ function rankLevel(rank: GuildRank): number {
                     (click)="openSeasonDialog(row.season)">
                     {{ t('common.edit') }}
                   </button>
+                  @if (canResetSeason()) {
+                    <button type="button" class="btn btn--danger btn--sm"
+                      [attr.aria-label]="t('admin.progression.seasonResetNamed', { name: row.season.name })"
+                      (click)="openSeasonReset(row.season)">
+                      <app-icon name="refresh" size="1rem" />
+                      {{ t('admin.progression.seasonReset') }}
+                    </button>
+                  }
                 </div>
               </div>
             </div>
@@ -726,6 +760,7 @@ function rankLevel(rank: GuildRank): number {
         <app-admin-progression-season-rewards
           [seasons]="progressionSeasons()"
           [seasonId]="passSeasonId()"
+          [discordRoles]="discordRoles()"
         />
 
         @if (canDeliver()) {
@@ -866,6 +901,51 @@ function rankLevel(rank: GuildRank): number {
           </div>
         </app-dialog>
       }
+
+      @if (seasonReset(); as reset) {
+        <app-dialog
+          [title]="t('admin.progression.seasonResetTitle', { name: reset.season.name })"
+          tone="danger"
+          (closed)="closeSeasonReset()"
+        >
+          <form id="season-reset-form" class="grid gap-4" (submit)="confirmSeasonReset($event)">
+            <p>{{ t('admin.progression.seasonResetIntro') }}</p>
+            <div class="grid gap-1.5">
+              <p class="label">{{ t('admin.progression.seasonResetWipes') }}</p>
+              <ul class="reset-list">
+                <li>{{ t('admin.progression.seasonResetWipeXp') }}</li>
+                <li>{{ t('admin.progression.seasonResetWipeClaims') }}</li>
+                <li>{{ t('admin.progression.seasonResetWipeAchievements') }}</li>
+                <li>{{ t('admin.progression.seasonResetWipeBuffs') }}</li>
+              </ul>
+            </div>
+            <div class="grid gap-1.5">
+              <p class="label">{{ t('admin.progression.seasonResetKeeps') }}</p>
+              <ul class="reset-list">
+                <li>{{ t('admin.progression.seasonResetKeepRewards') }}</li>
+                <li>{{ t('admin.progression.seasonResetKeepSilver') }}</li>
+              </ul>
+            </div>
+            @if (reset.running) {
+              <p class="reset-note">{{ t('admin.progression.seasonResetRestart') }}</p>
+            }
+            <label class="grid gap-1.5">
+              <span class="label">{{ t('admin.progression.seasonResetConfirmLabel', { name: reset.season.name }) }}</span>
+              <input class="input" type="text" autocomplete="off" spellcheck="false" required
+                [value]="reset.typed" (input)="updateSeasonResetTyped($event)" />
+            </label>
+          </form>
+          <div dialogFooter class="flex w-full flex-wrap justify-end gap-2">
+            <button type="button" class="btn btn--ghost" (click)="closeSeasonReset()">
+              {{ t('common.cancel') }}
+            </button>
+            <button type="submit" form="season-reset-form" class="btn btn--danger"
+              [disabled]="!seasonResetMatches() || seasonResetting()">
+              {{ t('admin.progression.seasonResetConfirm') }}
+            </button>
+          </div>
+        </app-dialog>
+      }
     } @else {
       <app-error-state
         [message]="t('common.error')"
@@ -897,6 +977,17 @@ export class AdminProgression {
   protected readonly rankSaving = signal(false);
   protected readonly rankDialog = signal<RankDialog | null>(null);
   protected readonly seasonDialog = signal<SeasonDialog | null>(null);
+  protected readonly seasonReset = signal<SeasonResetDialog | null>(null);
+  protected readonly seasonResetting = signal(false);
+  /** Resetting a season takes the same grant as editing or activating it. */
+  protected readonly canResetSeason = computed(() =>
+    this.auth.hasPermission('progression.settings.edit'),
+  );
+  /** The confirm button unlocks once the typed text is the season's name. */
+  protected readonly seasonResetMatches = computed(() => {
+    const reset = this.seasonReset();
+    return !!reset && reset.typed.trim() === reset.season.name.trim();
+  });
   /** Discord role choices for the rank dialog; a mapped role that no longer exists stays listed. */
   protected readonly rankRoleOptions = computed<SelectOption[]>(() => {
     const current = this.rankDialog()?.discord_role_id ?? '';
@@ -1470,6 +1561,54 @@ export class AdminProgression {
       this.toasts.success(this.t('admin.progression.seasonActivated'));
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
+    }
+  }
+
+  protected openSeasonReset(season: ProgressionSeasonView): void {
+    const now = Date.now();
+    const running =
+      new Date(season.starts_at).getTime() <= now && now < new Date(season.ends_at).getTime();
+    this.seasonReset.set({ season, running, typed: '' });
+  }
+
+  protected closeSeasonReset(): void {
+    this.seasonReset.set(null);
+  }
+
+  protected updateSeasonResetTyped(event: Event): void {
+    const typed = (event.target as HTMLInputElement).value;
+    this.seasonReset.update((reset) => (reset ? { ...reset, typed } : reset));
+  }
+
+  /** Wipes what members earned in the season, then reloads the seasons (a running one restarts). */
+  protected async confirmSeasonReset(submit: SubmitEvent): Promise<void> {
+    submit.preventDefault();
+    const reset = this.seasonReset();
+    if (!reset || !this.seasonResetMatches() || this.seasonResetting()) {
+      return;
+    }
+    this.seasonResetting.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.api.post<SeasonResetView>(`api/progression/seasons/${reset.season.id}/reset`, {}),
+      );
+      this.seasonReset.set(null);
+      const message = result.restarted
+        ? 'admin.progression.seasonResetRestarted'
+        : 'admin.progression.seasonResetDone';
+      this.toasts.success(
+        this.t(message, {
+          name: reset.season.name,
+          accounts: this.formatInt(result.accounts),
+          xp: this.formatInt(result.xp_entries),
+          items: this.formatInt(result.inventory_items),
+        }),
+      );
+      await this.loadProgression();
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
+    } finally {
+      this.seasonResetting.set(false);
     }
   }
 }

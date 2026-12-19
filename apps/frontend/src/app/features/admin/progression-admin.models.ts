@@ -40,14 +40,51 @@ export const PASS_REWARD_KINDS = [
 
 export type PassRewardKind = (typeof PASS_REWARD_KINDS)[number];
 
-/** Kinds the system grants on its own when the level is reached; the rest are claimed. */
-export const AUTOMATIC_REWARD_KINDS: readonly PassRewardKind[] = ['buff', 'achievement'];
-
 /** Kinds that name an Albion item (`item_identifier`) and a quantity. */
 export const ITEM_REWARD_KINDS: readonly string[] = ['item', 'regear'];
 
+/** How a reward reaches the member: by an officer, or applied by the system. */
+export type RewardDelivery = 'manual' | 'automatic';
+
+/**
+ * Kinds an officer may switch to automatic delivery (`inventory.rs`, `AUTO_APPLY_KINDS`): the title
+ * is recorded, the Discord role assigned, the regears credited and the silver paid.
+ */
+export const AUTO_APPLY_KINDS: readonly string[] = ['silver', 'title', 'discord_role', 'regear'];
+
+/**
+ * Kinds the backend always delivers automatically, whatever the editor sends: Guild Pass buffs and
+ * achievements are granted when the level is reached, without a claim.
+ */
+export const ALWAYS_AUTOMATIC_KINDS: readonly string[] = ['buff', 'achievement'];
+
+/**
+ * Delivery a reward gets when its kind is picked: regears and silver are applied by the system, a
+ * Discord role once a role is chosen, titles and everything else stay manual.
+ */
+export function defaultDelivery(kind: string, discordRoleId = ''): RewardDelivery {
+  if (ALWAYS_AUTOMATIC_KINDS.includes(kind) || kind === 'regear' || kind === 'silver') {
+    return 'automatic';
+  }
+  return kind === 'discord_role' && discordRoleId.trim() !== '' ? 'automatic' : 'manual';
+}
+
+/** The delivery a saved reward reads as; unknown values fall back to manual. */
+export function toDelivery(value: string | null | undefined): RewardDelivery {
+  return value === 'automatic' ? 'automatic' : 'manual';
+}
+
 /** Season-end reward kinds (`season_rewards.rs`). */
-export const SEASON_REWARD_KINDS = ['item', 'regear', 'build', 'silver', 'buff', 'title', 'other'] as const;
+export const SEASON_REWARD_KINDS = [
+  'item',
+  'regear',
+  'build',
+  'silver',
+  'buff',
+  'title',
+  'discord_role',
+  'other',
+] as const;
 
 /** Inventory item kinds (`inventory.rs`, `KINDS`). */
 export const INVENTORY_KINDS = [

@@ -20,6 +20,7 @@ import type { TranslationKey } from '../../i18n/en';
 import { Avatar } from '../../shared/components/avatar/avatar';
 import { Icon } from '../../shared/components/icon/icon';
 import { PROFILE_MENU_ITEMS, type NavSection } from '../nav';
+import { NavAccess } from '../nav-access.service';
 
 /**
  * Profile pill and its menu (Kit · Navigation · Profile menu).
@@ -147,7 +148,7 @@ import { PROFILE_MENU_ITEMS, type NavSection } from '../nav';
           </div>
         </div>
 
-        @for (item of profileItems; track item.labelKey) {
+        @for (item of profileItems(); track item.labelKey) {
           <a
             class="menu-item"
             role="menuitem"
@@ -252,7 +253,13 @@ export class ProfileMenu {
   /** Link groups shown under the profile links below 64rem (Guild / Admin on mobile). */
   readonly extraSections = input<readonly NavSection[]>([]);
 
-  protected readonly profileItems = PROFILE_MENU_ITEMS;
+  private readonly access = inject(NavAccess);
+  /** The member's own pages; Inventory needs a guild with the progression module. */
+  protected readonly profileItems = computed(() =>
+    this.access
+      .visible([{ headingKey: 'nav.profile', items: [...PROFILE_MENU_ITEMS] }])
+      .flatMap((section) => section.items),
+  );
   protected readonly open = signal(false);
   protected readonly tenants = signal<TenantChoice[]>([]);
   protected readonly busy = signal(false);

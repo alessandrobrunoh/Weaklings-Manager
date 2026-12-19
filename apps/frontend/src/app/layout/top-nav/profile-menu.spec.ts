@@ -100,4 +100,36 @@ describe('ProfileMenu', () => {
     expect(hrefs).toContain('/profile/weapons');
     expect(hrefs).toContain('/settings');
   });
+
+  it('links the inventory only in guilds with the progression module', async () => {
+    const hrefs = () =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.menu-item'),
+      ).map((a) => a.getAttribute('href'));
+    expect(hrefs()).not.toContain('/inventory');
+
+    auth.profile.set({
+      id: '1',
+      username: 'Tester',
+      tenant_id: '111',
+      tenant_kind: 'guild',
+      features: ['progression'],
+      is_platform_admin: false,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(hrefs()).toContain('/inventory');
+
+    auth.profile.set({
+      id: '1',
+      username: 'Tester',
+      tenant_id: '111',
+      tenant_kind: 'alliance',
+      features: ['progression'],
+      is_platform_admin: false,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(hrefs()).not.toContain('/inventory');
+  });
 });

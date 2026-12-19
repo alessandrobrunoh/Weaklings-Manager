@@ -32,6 +32,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
 import { BlockUserDialog } from './block-user-dialog';
+import { MemberInventory } from './member-inventory';
 import { DataTable, type DataTableColumn } from '../../shared/components/data-table/data-table';
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Avatar } from '../../shared/components/avatar/avatar';
@@ -61,8 +62,8 @@ interface AdjustDraft {
   reason: string;
 }
 
-/** The sections of a member page. `progression` and `warns` need their permission. */
-type UserDetailTab = 'overview' | 'combat' | 'weapons' | 'progression' | 'warns';
+/** The sections of a member page. `progression`, `warns` and `inventory` need their permission. */
+type UserDetailTab = 'overview' | 'combat' | 'weapons' | 'progression' | 'warns' | 'inventory';
 
 type WeeklyRow = PlayerReport['weekly'][number];
 
@@ -72,6 +73,7 @@ const USER_DETAIL_TABS: readonly UserDetailTab[] = [
   'weapons',
   'progression',
   'warns',
+  'inventory',
 ];
 
 function isUserDetailTab(id: string): id is UserDetailTab {
@@ -110,6 +112,7 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
     FilterBar,
     Icon,
     Loading,
+    MemberInventory,
     Menu,
     PageStack,
     RouterLink,
@@ -714,6 +717,11 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
             </ng-template>
           </app-data-table>
         }
+
+        <!-- ================= INVENTORY ================= -->
+        @if (activeTab() === 'inventory') {
+          <app-member-inventory [userId]="user.id" [displayName]="user.username" />
+        }
       </app-page-stack>
     }
 
@@ -875,6 +883,15 @@ export class UserDetailPage {
   protected readonly canAdjust = computed(() => this.auth.hasPermission('progression.adjust'));
   protected readonly canViewWarns = computed(() => this.auth.hasPermission('warns.view'));
   /**
+   * Officers who hand out rewards see and edit the member's inventory. Guild only: alliance hubs
+   * have no Guild Pass.
+   */
+  protected readonly canManageInventory = computed(
+    () =>
+      this.auth.hasPermission('progression.rewards.deliver') &&
+      this.auth.profile()?.tenant_kind !== 'alliance',
+  );
+  /**
    * Same gate as `/intel` itself (`intel.report.view`): the per-player report
    * surfaces the identical silver/split figures the guild report's roster
    * table already shows for every member, just isolated to one row.
@@ -951,6 +968,9 @@ export class UserDetailPage {
     }
     if (this.canViewWarns()) {
       options.push({ id: 'warns', label: this.t('users.warns.title'), count: this.warns().length });
+    }
+    if (this.canManageInventory()) {
+      options.push({ id: 'inventory', label: this.t('users.detail.tab.inventory') });
     }
     return options;
   });

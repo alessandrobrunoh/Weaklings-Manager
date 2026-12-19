@@ -5,6 +5,7 @@ import { type CanActivateFn, Router, type UrlTree } from '@angular/router';
 export const PROFILE_URL = '/profile';
 export const WHAT_I_PLAY_URL = '/profile/weapons';
 export const SETTINGS_URL = '/settings';
+export const INVENTORY_URL = '/inventory';
 
 /**
  * Where an old `/profile?tab=…` link lands now that the profile is three pages. Ledgers and

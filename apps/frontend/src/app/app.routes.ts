@@ -393,12 +393,6 @@ export const routes: Routes = [
               import('./features/admin/admin-progression').then((m) => m.AdminProgression),
           },
           {
-            path: 'inventory',
-            canActivate: [guildOnlyGuard, permissionGuardTo('/admin', 'progression.rewards.deliver')],
-            loadComponent: () =>
-              import('./features/admin/admin-inventory').then((m) => m.AdminInventory),
-          },
-          {
             path: 'achievements',
             canActivate: [
               guildOnlyGuard,

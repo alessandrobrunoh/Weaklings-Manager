@@ -14,6 +14,7 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { type TabOption, Tabs } from '../../shared/components/tabs/tabs';
 import { regearItemIconUrl } from '../regears/regear-items';
+import { ProfileHeader } from '../settings/profile-header';
 import { type InventoryStatus, inventoryAction, inventoryStatus, itemTier } from './pass-rules';
 import { KIND_ICONS, KIND_LABELS } from './pass-track';
 
@@ -34,15 +35,19 @@ const SOURCE_LABELS: Readonly<Record<string, TranslationKey>> = {
 };
 
 /**
- * `/inventory`: everything the member owns from the Guild Pass, season-end rewards and officers.
+ * `/inventory`: everything the member owns from the Guild Pass, season-end rewards and officers,
+ * reached from the profile (its Inventory tab and the profile menu) and from the Guild Pass.
  * Open items (available or requested) first, delivered ones on their own tab. The member asks an
- * officer for an item, or takes the ask back; officers hand items over from the admin inventory.
+ * officer for an item, or takes the ask back; officers hand items over from the member's
+ * Inventory tab under Members.
  */
 @Component({
   selector: 'app-inventory',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, Icon, Loading, PageHeader, StatusChip, Tabs],
+  imports: [EmptyState, ErrorState, Icon, Loading, PageHeader, ProfileHeader, StatusChip, Tabs],
   template: `
+    <app-profile-header active="inventory" [compact]="true" />
+
     <app-page-header
       [title]="t('inventory.title')"
       [subtitle]="t('inventory.subtitle')"

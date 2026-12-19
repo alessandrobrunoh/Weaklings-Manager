@@ -7,10 +7,10 @@ import { Avatar } from '../../shared/components/avatar/avatar';
 import { UserBuffChips } from '../../shared/components/buff-chips/user-buff-chips';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
-import { PROFILE_URL, SETTINGS_URL, WHAT_I_PLAY_URL } from './profile-routes';
+import { INVENTORY_URL, PROFILE_URL, SETTINGS_URL, WHAT_I_PLAY_URL } from './profile-routes';
 
 /** Which of the member's own pages is open. */
-export type ProfileSection = 'overview' | 'weapons' | 'settings';
+export type ProfileSection = 'overview' | 'weapons' | 'inventory' | 'settings';
 
 /** Facts the full header shows; every one is optional because each comes from its own request. */
 export interface ProfileHeaderFacts {
@@ -25,7 +25,7 @@ export interface ProfileHeaderFacts {
 
 /**
  * Header shared by Profile, What I play and Settings: the member's avatar and name, then the
- * routed tabs between the three pages. The full variant (Profile) adds the chips, the buffs and
+ * routed tabs between the member's own pages (Inventory too, in guilds with the Guild Pass). The full variant (Profile) adds the chips, the buffs and
  * three headline stats and makes the name the page's `h1`; the compact variant leaves the `h1`
  * to the page.
  */
@@ -242,9 +242,20 @@ export class ProfileHeader {
   protected readonly profile = this.auth.profile;
   protected readonly name = computed(() => this.profile()?.username ?? '');
 
+  /** The inventory holds Guild Pass rewards: guilds with the progression module only. */
+  private readonly hasInventory = computed(() => {
+    const profile = this.profile();
+    return (
+      profile?.tenant_kind !== 'alliance' && profile?.features?.includes('progression') === true
+    );
+  });
+
   protected readonly tabs = computed<readonly TabOption[]>(() => [
     { id: 'overview', label: this.t('profile.tab.overview'), link: PROFILE_URL },
     { id: 'weapons', label: this.t('profile.tab.play'), link: WHAT_I_PLAY_URL },
+    ...(this.hasInventory()
+      ? [{ id: 'inventory', label: this.t('nav.inventory'), link: INVENTORY_URL }]
+      : []),
     { id: 'settings', label: this.t('settings.title'), link: SETTINGS_URL },
   ]);
 
