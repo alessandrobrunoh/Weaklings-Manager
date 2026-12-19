@@ -2011,6 +2011,8 @@ export const it: TranslationDict = {
   'users.roles.remove': 'Rimuovi ruolo',
   'users.roles.noDiscord':
     'Questo membro non ha ancora un id Discord. Deve fare login una volta prima di poter assegnare ruoli.',
+  'users.roles.notInGuild':
+    'Questo membro non è più nel server Discord, quindi non ha ruoli. Potrai riassegnarli quando rientra.',
   'users.roles.unlinked': 'Non collegato a Discord',
   'users.roles.loadError': 'Impossibile caricare i ruoli Discord di questo membro.',
 

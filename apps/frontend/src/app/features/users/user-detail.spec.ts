@@ -186,6 +186,31 @@ describe('UserDetail', () => {
     expect(apiDelete).toHaveBeenCalledWith('api/users/42/roles/officer');
   });
 
+  it('marks a member who left Discord when removing their role finds them gone', async () => {
+    apiDelete.mockReturnValue(
+      of({ discord_id: '9', highest_role: 'User', in_guild: false, roles: [] }),
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await Promise.resolve();
+      if (el.querySelector('button[aria-label="Remove role Officer"]')) break;
+    }
+    expect(el.querySelector('[data-testid="member-left"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Remove role Officer"]')?.click();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await Promise.resolve();
+    }
+    expect(el.querySelector('[data-testid="member-left"]')?.textContent).toContain('Left');
+    expect(el.querySelector('[data-testid="roles-not-in-guild"]')?.textContent).toContain(
+      'no longer in the Discord server',
+    );
+    expect(el.textContent).not.toContain('Add role');
+  });
+
   it('lets an officer link a character from outside the guild found through the global search', async () => {
     const previous = apiGet.getMockImplementation() as (path: string) => unknown;
     apiGet.mockImplementation((path: string, params?: Record<string, unknown>) => {

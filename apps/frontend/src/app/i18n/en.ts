@@ -2015,6 +2015,8 @@ export const en = {
   'users.roles.remove': 'Remove role',
   'users.roles.noDiscord':
     'This member has no Discord id yet. They need to log in once before roles can be assigned.',
+  'users.roles.notInGuild':
+    'This member is no longer in the Discord server, so they hold no roles. Roles can be assigned again once they rejoin.',
   'users.roles.unlinked': 'Not linked to Discord',
   'users.roles.loadError': 'Could not load this member’s Discord roles.',
 

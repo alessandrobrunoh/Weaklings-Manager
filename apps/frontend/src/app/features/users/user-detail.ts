@@ -300,6 +300,15 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
                   <app-icon name="user-x" size="0.875rem" />
                   {{ t('users.status.blocked') }}
                 </span>
+              } @else if (user.active === false) {
+                <span class="member-tag" data-testid="member-left">
+                  <app-icon name="user-x" size="0.875rem" />
+                  {{
+                    user.left_at
+                      ? t('users.status.leftOn', { date: (user.left_at | date: 'mediumDate') ?? '' })
+                      : t('users.status.left')
+                  }}
+                </span>
               } @else {
                 <span class="member-tag">{{ t('users.status.active') }}</span>
               }
@@ -393,7 +402,12 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
                 <h2 id="member-roles-heading" class="member-card__title">{{ t('users.roles.title') }}</h2>
                 <p class="hint mt-1">{{ t('users.roles.hint') }}</p>
               </div>
-              @if (canManageRoles() && memberRoles()?.discord_id && addableRoleOptions().length > 0) {
+              @if (
+                canManageRoles() &&
+                memberRoles()?.discord_id &&
+                memberRoles()?.in_guild !== false &&
+                addableRoleOptions().length > 0
+              ) {
                 <div class="min-w-56 flex-1 sm:max-w-xs">
                   <app-searchable-select
                     [options]="addableRoleOptions()"
@@ -418,6 +432,10 @@ function asPaginated<T>(data: PaginatedData<T> | T[]): T[] {
                 [retryLabel]="t('common.retry')"
                 (retry)="loadRoles()"
               />
+            } @else if (memberRoles()?.in_guild === false) {
+              <p class="text-sm" style="color: var(--color-text-secondary)" data-testid="roles-not-in-guild">
+                {{ t('users.roles.notInGuild') }}
+              </p>
             } @else if (!memberRoles()?.discord_id) {
               <p class="text-sm" style="color: var(--color-text-secondary)">{{ t('users.roles.noDiscord') }}</p>
             } @else if (heldRoles().length === 0) {
@@ -1259,6 +1277,10 @@ export class UserDetailPage {
           current ? { ...current, role: roles.highest_role } : current,
         );
       }
+      // Reading the roles found the member gone from Discord: the server just marked them as left.
+      if (roles.in_guild === false) {
+        this.member.update((current) => (current ? { ...current, active: false } : current));
+      }
     } catch {
       this.memberRoles.set(null);
       this.rolesLoadFailed.set(true);
@@ -1302,7 +1324,13 @@ export class UserDetailPage {
       if (updated) {
         this.memberRoles.set(updated);
         this.member.update((current) =>
-          current ? { ...current, role: updated.highest_role } : current,
+          current
+            ? {
+                ...current,
+                role: updated.highest_role,
+                active: updated.in_guild === false ? false : current.active,
+              }
+            : current,
         );
       }
       this.toasts.success(this.t('users.roles.removed'));

@@ -1947,6 +1947,7 @@ export const uk: TranslationDict = {
   'users.roles.staffAuto': 'Повідомлення персоналу (автоматично)',
   'users.roles.remove': 'Видалити роль',
   'users.roles.noDiscord': 'У цього учасника ще немає Discord ID. Потрібно ввійти один раз, перш ніж можна призначати ролі.',
+  'users.roles.notInGuild': 'Цього учасника більше немає на сервері Discord, тож він не має ролей. Ролі можна буде призначити знову, коли він повернеться.',
   'users.roles.unlinked': 'Не прив’язано до Discord',
   'users.roles.loadError': 'Не вдалося завантажити ролі Discord цього учасника.',
   'admin.title': 'Адміністрування',

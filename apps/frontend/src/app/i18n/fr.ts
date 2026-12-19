@@ -1951,6 +1951,7 @@ export const fr: TranslationDict = {
   'users.roles.staffAuto': 'Ping staff (automatique)',
   'users.roles.remove': 'Supprimer le rôle',
   'users.roles.noDiscord': 'Ce membre n’a pas encore d’identifiant Discord. Il doit se connecter une fois avant que les rôles puissent être attribués.',
+  'users.roles.notInGuild': 'Ce membre n’est plus sur le serveur Discord, il n’a donc aucun rôle. Les rôles pourront être réattribués à son retour.',
   'users.roles.unlinked': 'Non lié à Discord',
   'users.roles.loadError': 'Impossible de charger les rôles Discord de ce membre.',
   'admin.title': 'Administration',
