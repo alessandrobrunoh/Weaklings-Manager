@@ -36,22 +36,30 @@ use backend_identity::users::display_name;
 use super::curve::{threshold, xp_to_next};
 use super::models::{GuildRankView, LevelThresholdView, SeasonView};
 use super::service::{
-    Curve, find_covering_season, guild_ranks, lifetime_xp as lifetime_xp_of, load_settings,
-    rank_for, rank_progress, season_view,
+    Curve, effective_max_level, find_covering_season, guild_ranks, lifetime_xp as lifetime_xp_of,
+    load_settings, rank_progress, season_view,
 };
 
 /// Reward kinds the system grants on its own.
 const AUTOMATIC_KINDS: [&str; 2] = ["buff", "achievement"];
 /// Every accepted reward kind.
-const KINDS: [&str; 7] = [
+const KINDS: [&str; 9] = [
     "title",
     "discord_role",
     "silver",
     "item",
+    "regear",
+    "build",
     "buff",
     "achievement",
     "other",
 ];
+/// Most of one item a reward or inventory row can hold.
+pub(crate) const MAX_QUANTITY: i32 = 9_999;
+/// Levels shown past the furthest one anybody reached, on a track with no last level.
+const TRACK_LOOKAHEAD: i32 = 10;
+/// Days "this week" covers.
+const WEEK_DAYS: i64 = 7;
 /// Days of ledger the personal pace looks back over.
 const PACE_WINDOW_DAYS: i64 = 14;
 /// Below this many days of data the pace is too noisy to show.
@@ -86,11 +94,47 @@ pub struct PassRewardView {
     pub buff_duration_days: Option<i32>,
     pub achievement_definition_id: Option<i64>,
     pub achievement_name: Option<String>,
+    /// Albion item identifier, for the icon.
+    pub item_identifier: Option<String>,
+    pub quantity: i32,
+    /// Silver credited to the wallet when a `silver` reward is claimed.
+    pub silver_amount: Option<i64>,
     /// Granted by the system when the level is reached.
     pub automatic: bool,
-    /// For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-    /// `None` in the admin list.
+    /// For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+    /// `delivered` or `skipped`. `None` in the admin list.
     pub state: Option<String>,
+}
+
+/// One ranked member of the season, for the track and the standings.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PassMemberView {
+    pub user_id: i64,
+    pub display_name: String,
+    pub level: i32,
+    pub xp: i64,
+    /// 1-based rank among the members the Pass counts.
+    pub rank: i64,
+}
+
+/// The caller's last seven days.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PassWeekView {
+    /// Events organised or completed.
+    pub events: i64,
+    /// XP earned.
+    pub xp: i64,
+    /// Places gained (positive) or lost (negative) over the week.
+    pub rank_change: i64,
+}
+
+/// What the caller's inventory holds, for the header badge.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PassInventoryCountView {
+    /// Items waiting to be requested.
+    pub available: i64,
+    /// Items requested and not handed over yet.
+    pub requested: i64,
 }
 
 /// The caller's place on the track.
@@ -119,6 +163,8 @@ pub struct PassMeView {
     /// Whether the caller has a linked Albion character (needed for fight XP).
     pub albion_linked: bool,
     pub lifetime_xp: i64,
+    /// The caller is exempt from the Guild Pass: no XP, no rank, nothing to claim.
+    pub exempt: bool,
 }
 
 /// `GET /api/progression/pass`.
@@ -130,13 +176,30 @@ pub struct ProgressionPassView {
     pub days_left: Option<i64>,
     /// Share of the season already elapsed, `0..=1`.
     pub season_progress: Option<f64>,
+    /// Highest level; `0` when the track has no last level.
     pub max_level: i32,
-    /// Every level from 1 to `max_level` with its cumulative XP.
+    /// Levels from 1 with their cumulative XP. With no last level the list stops a few levels past
+    /// the furthest member and the highest reward.
     pub levels: Vec<LevelThresholdView>,
     pub ranks: Vec<GuildRankView>,
     pub rates: PassRatesView,
     pub rewards: Vec<PassRewardView>,
     pub me: PassMeView,
+    /// Every member the Pass counts, best first.
+    pub members: Vec<PassMemberView>,
+    /// The caller's last seven days.
+    pub week: PassWeekView,
+    /// What the season pays when it ends, with who would get it today.
+    pub season_rewards: Vec<super::season_rewards::SeasonRewardView>,
+    pub inventory: PassInventoryCountView,
+}
+
+/// Body of `POST /api/progression/pass/claim`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct ClaimPassRewardsRequest {
+    /// Rewards to claim; omitted or empty claims every unlocked one.
+    #[serde(default)]
+    pub reward_ids: Vec<i64>,
 }
 
 /// Body to create or replace a reward.
@@ -150,6 +213,15 @@ pub struct UpsertPassRewardRequest {
     pub buff_definition_id: Option<i64>,
     pub buff_duration_days: Option<i32>,
     pub achievement_definition_id: Option<i64>,
+    /// Albion item identifier such as `T8_CAPEITEM_MORGANA`, for the icon.
+    #[serde(default)]
+    pub item_identifier: Option<String>,
+    /// How many; `1` when omitted.
+    #[serde(default)]
+    pub quantity: Option<i32>,
+    /// Silver a `silver` reward credits to the wallet when claimed.
+    #[serde(default)]
+    pub silver_amount: Option<i64>,
 }
 
 /// Body to copy rewards between seasons.
@@ -203,6 +275,12 @@ pub async fn get_pass(
     let now: DateTime<FixedOffset> = Utc::now().into();
     let season = find_covering_season(db, now).await?;
     let ranks = guild_ranks(&settings);
+    let exempt_ids = super::exempt::exempt_user_ids(db, &settings).await?;
+    let exempt = exempt_ids.contains(&user_id);
+    let members = match &season {
+        Some(season) => ranked_members(db, season.id, &exempt_ids).await?,
+        None => Vec::new(),
+    };
 
     let account = match &season {
         Some(season) => {
@@ -220,10 +298,8 @@ pub async fn get_pass(
     } else {
         (None, None)
     };
-    let rank = match &season {
-        Some(season) => Some(rank_for(db, season.id, user_id, xp).await?),
-        None => None,
-    };
+    // Ranked among the members the Pass counts; an exempt caller has no rank.
+    let rank = (season.is_some() && !exempt).then(|| rank_among(&members, user_id, xp));
     let (pace_xp_per_day, pace_window_days) = match &season {
         Some(season) => pace(db, user_id, season, now).await?,
         None => (None, 0.0),
@@ -231,6 +307,31 @@ pub async fn get_pass(
     let rewards = match &season {
         Some(season) => reward_views(db, season.id, Some((user_id, level))).await?,
         None => Vec::new(),
+    };
+    let week = match &season {
+        Some(season) if !exempt => week(db, season.id, user_id, &members, now).await?,
+        _ => PassWeekView {
+            events: 0,
+            xp: 0,
+            rank_change: 0,
+        },
+    };
+    let season_rewards = match &season {
+        Some(season) => super::season_rewards::standings(db, season.id, &members).await?,
+        None => Vec::new(),
+    };
+    let top_level = members
+        .iter()
+        .map(|member| member.level)
+        .chain(rewards.iter().map(|reward| reward.level))
+        .chain(season_rewards.iter().filter_map(|reward| reward.min_level))
+        .chain(std::iter::once(level))
+        .max()
+        .unwrap_or(1);
+    let last_shown_level = if curve.unlimited() {
+        top_level.saturating_add(TRACK_LOOKAHEAD)
+    } else {
+        curve.max_level
     };
 
     let me = PassMeView {
@@ -257,6 +358,7 @@ pub async fn get_pass(
         pace_window_days,
         albion_linked: albion_linked(db, user_id).await?,
         lifetime_xp: lifetime_xp_of(db, user_id).await?,
+        exempt,
     };
 
     Ok(ProgressionPassView {
@@ -265,8 +367,12 @@ pub async fn get_pass(
             .map(|season| (season.ends_at - now).num_days().max(0)),
         season_progress: season.as_ref().map(|season| season_progress(season, now)),
         season: season.as_ref().map(season_view),
-        max_level: curve.max_level,
-        levels: (1..=curve.max_level)
+        max_level: if curve.unlimited() {
+            0
+        } else {
+            curve.max_level
+        },
+        levels: (1..=last_shown_level)
             .map(|level| LevelThresholdView {
                 level,
                 xp: threshold(level, curve.base, curve.exponent),
@@ -284,7 +390,204 @@ pub async fn get_pass(
         },
         rewards,
         me,
+        members,
+        week,
+        season_rewards,
+        inventory: super::inventory::counts(db, user_id).await?,
     })
+}
+
+/// Members the Pass counts in a season (active, not blocked, not exempt), best first.
+pub(crate) async fn ranked_members(
+    db: &DatabaseConnection,
+    season_id: i64,
+    exempt: &HashSet<i64>,
+) -> Result<Vec<PassMemberView>, AppError> {
+    let accounts = ProgressionAccountEntity::find()
+        .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
+        .order_by_desc(ProgressionAccountColumn::Xp)
+        .order_by_asc(ProgressionAccountColumn::UserId)
+        .all(db)
+        .await?;
+    let user_ids: Vec<i64> = accounts.iter().map(|row| row.user_id).collect();
+    let counted: HashSet<i64> = UserEntity::find()
+        .filter(backend_entities::users::Column::Id.is_in(user_ids.clone()))
+        .all(db)
+        .await?
+        .into_iter()
+        .filter(|user| user.active && user.blocked_at.is_none() && !exempt.contains(&user.id))
+        .map(|user| user.id)
+        .collect();
+    let names = display_name::resolve_by_ids(db, &user_ids).await?;
+    Ok(accounts
+        .into_iter()
+        .filter(|row| counted.contains(&row.user_id))
+        .enumerate()
+        .map(|(index, row)| PassMemberView {
+            user_id: row.user_id,
+            display_name: names
+                .get(&row.user_id)
+                .cloned()
+                .unwrap_or_else(|| "Unknown".into()),
+            level: row.level,
+            xp: row.xp,
+            rank: i64::try_from(index).unwrap_or(i64::MAX - 1) + 1,
+        })
+        .collect())
+}
+
+/// 1-based rank of `user_id` with `xp` among `members`: everyone with more XP, or the same XP and
+/// a lower id, is ahead.
+fn rank_among(members: &[PassMemberView], user_id: i64, xp: i64) -> i64 {
+    let ahead = members
+        .iter()
+        .filter(|m| m.user_id != user_id && (m.xp > xp || (m.xp == xp && m.user_id < user_id)))
+        .count();
+    i64::try_from(ahead).unwrap_or(i64::MAX - 1) + 1
+}
+
+/// The caller's last seven days: events, XP and places gained.
+async fn week(
+    db: &DatabaseConnection,
+    season_id: i64,
+    user_id: i64,
+    members: &[PassMemberView],
+    now: DateTime<FixedOffset>,
+) -> Result<PassWeekView, AppError> {
+    let since = now - Duration::days(WEEK_DAYS);
+    let rows = ProgressionXpLedgerEntity::find()
+        .filter(ProgressionXpLedgerColumn::SeasonId.eq(season_id))
+        .filter(ProgressionXpLedgerColumn::CreatedAt.gte(since))
+        .all(db)
+        .await?;
+    let mut gained: HashMap<i64, i64> = HashMap::new();
+    for row in &rows {
+        *gained.entry(row.user_id).or_default() += row.applied_amount;
+    }
+    let events = rows
+        .iter()
+        .filter(|row| {
+            row.user_id == user_id
+                && (row.source == XpSource::EventCreate.as_str()
+                    || row.source == XpSource::EventComplete.as_str())
+        })
+        .count();
+    let Some(me) = members.iter().find(|m| m.user_id == user_id) else {
+        return Ok(PassWeekView {
+            events: i64::try_from(events).unwrap_or(0),
+            xp: gained.get(&user_id).copied().unwrap_or(0),
+            rank_change: 0,
+        });
+    };
+    let then: Vec<PassMemberView> = members
+        .iter()
+        .map(|m| PassMemberView {
+            xp: m.xp - gained.get(&m.user_id).copied().unwrap_or(0),
+            ..m.clone()
+        })
+        .collect();
+    let my_xp_then = me.xp - gained.get(&user_id).copied().unwrap_or(0);
+    Ok(PassWeekView {
+        events: i64::try_from(events).unwrap_or(0),
+        xp: gained.get(&user_id).copied().unwrap_or(0),
+        rank_change: rank_among(&then, user_id, my_xp_then) - me.rank,
+    })
+}
+
+/// Moves the caller's unlocked rewards into their inventory: every reward of `req.reward_ids`
+/// (or every unlocked one when the list is empty) that is not granted automatically and was not
+/// handled yet. Silver with an amount is credited to the wallet straight away.
+///
+/// # Errors
+///
+/// `Validation` without a running season or for an exempt member; database errors otherwise.
+pub async fn claim_rewards(
+    db: &DatabaseConnection,
+    user_id: i64,
+    req: &ClaimPassRewardsRequest,
+) -> Result<ProgressionPassView, AppError> {
+    let settings = load_settings(db).await?;
+    let now: DateTime<FixedOffset> = Utc::now().into();
+    let season = find_covering_season(db, now)
+        .await?
+        .ok_or_else(|| AppError::Validation("no season is running".into()))?;
+    let user = UserEntity::find_by_id(user_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("user {user_id} not found")))?;
+    if super::exempt::is_exempt(db, &settings, &user).await? {
+        return Err(AppError::Validation(
+            "you are exempt from the Guild Pass".into(),
+        ));
+    }
+    let level = ProgressionAccountEntity::find()
+        .filter(ProgressionAccountColumn::UserId.eq(user_id))
+        .filter(ProgressionAccountColumn::SeasonId.eq(season.id))
+        .one(db)
+        .await?
+        .map_or(1, |row| row.level);
+    let wanted: HashSet<i64> = req.reward_ids.iter().copied().collect();
+    let rewards: Vec<ProgressionPassRewardModel> = rewards_of(db, season.id)
+        .await?
+        .into_iter()
+        .filter(|row| row.level <= level && !AUTOMATIC_KINDS.contains(&row.kind.as_str()))
+        .filter(|row| wanted.is_empty() || wanted.contains(&row.id))
+        .collect();
+    let mut claimed = Vec::new();
+    for reward in rewards {
+        let inserted = ProgressionPassDeliveryEntity::insert(ProgressionPassDeliveryActiveModel {
+            reward_id: Set(reward.id),
+            user_id: Set(user_id),
+            status: Set("claimed".into()),
+            note: Set(Some("Claimed to the inventory".into())),
+            actor_user_id: Set(Some(user_id)),
+            created_at: Set(now),
+            ..Default::default()
+        })
+        .on_conflict(
+            OnConflict::columns([
+                ProgressionPassDeliveryColumn::RewardId,
+                ProgressionPassDeliveryColumn::UserId,
+            ])
+            .do_nothing()
+            .to_owned(),
+        )
+        .exec_without_returning(db)
+        .await?;
+        if inserted == 0 {
+            continue;
+        }
+        super::inventory::grant_reward(
+            db,
+            user_id,
+            super::inventory::RewardGrant {
+                source: super::inventory::SOURCE_PASS_LEVEL,
+                source_id: reward.id,
+                season_id: reward.season_id,
+                kind: &reward.kind,
+                title: &reward.title,
+                description: reward.description.as_deref(),
+                item_identifier: reward.item_identifier.as_deref(),
+                quantity: reward.quantity,
+                silver_amount: reward.silver_amount,
+                note: &format!("Guild Pass level {}", reward.level),
+            },
+        )
+        .await?;
+        claimed.push(reward.id);
+    }
+    if !claimed.is_empty() {
+        let _ = AuditService::log(
+            db,
+            "PASS_REWARD_CLAIM",
+            Some("PROGRESSION_PASS_REWARD"),
+            None,
+            Some(user_id),
+            Some(serde_json::json!({ "reward_ids": claimed, "season_id": season.id })),
+        )
+        .await;
+    }
+    get_pass(db, user_id).await
 }
 
 /// Rewards of one season, for the admin editor.
@@ -315,6 +618,9 @@ pub async fn create_reward(
         buff_definition_id: Set(fields.buff_definition_id),
         buff_duration_days: Set(fields.buff_duration_days),
         achievement_definition_id: Set(fields.achievement_definition_id),
+        item_identifier: Set(fields.item_identifier),
+        quantity: Set(fields.quantity),
+        silver_amount: Set(fields.silver_amount),
         updated_at: Set(Utc::now().into()),
         updated_by_user_id: Set(Some(actor_user_id)),
         ..Default::default()
@@ -350,6 +656,9 @@ pub async fn update_reward(
     active.buff_definition_id = Set(fields.buff_definition_id);
     active.buff_duration_days = Set(fields.buff_duration_days);
     active.achievement_definition_id = Set(fields.achievement_definition_id);
+    active.item_identifier = Set(fields.item_identifier);
+    active.quantity = Set(fields.quantity);
+    active.silver_amount = Set(fields.silver_amount);
     active.updated_at = Set(Utc::now().into());
     active.updated_by_user_id = Set(Some(actor_user_id));
     let row = active.update(db).await?;
@@ -404,7 +713,7 @@ pub async fn copy_rewards(
     }
     season_or_404(db, season_id).await?;
     season_or_404(db, req.from_season_id).await?;
-    let max_level = load_settings(db).await?.max_level.max(1);
+    let max_level = effective_max_level(load_settings(db).await?.max_level);
     let source = rewards_of(db, req.from_season_id).await?;
     let existing: HashSet<(i32, String)> = rewards_of(db, season_id)
         .await?
@@ -428,6 +737,9 @@ pub async fn copy_rewards(
             buff_definition_id: Set(row.buff_definition_id),
             buff_duration_days: Set(row.buff_duration_days),
             achievement_definition_id: Set(row.achievement_definition_id),
+            item_identifier: Set(row.item_identifier),
+            quantity: Set(row.quantity),
+            silver_amount: Set(row.silver_amount),
             updated_at: Set(now),
             updated_by_user_id: Set(Some(actor_user_id)),
             ..Default::default()
@@ -482,13 +794,14 @@ pub async fn delivery_queue(
         .into_iter()
         .map(|row| (row.reward_id, row.user_id))
         .collect();
+    let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
     let user_ids: Vec<i64> = accounts.iter().map(|row| row.user_id).collect();
     let active_users: HashSet<i64> = UserEntity::find()
         .filter(backend_entities::users::Column::Id.is_in(user_ids.clone()))
         .all(db)
         .await?
         .into_iter()
-        .filter(|user| user.active)
+        .filter(|user| user.active && user.blocked_at.is_none() && !exempt.contains(&user.id))
         .map(|user| user.id)
         .collect();
     let names = display_name::resolve_by_ids(db, &user_ids).await?;
@@ -731,13 +1044,52 @@ struct RewardFields {
     buff_definition_id: Option<i64>,
     buff_duration_days: Option<i32>,
     achievement_definition_id: Option<i64>,
+    item_identifier: Option<String>,
+    quantity: i32,
+    silver_amount: Option<i64>,
+}
+
+/// Trims an Albion item identifier and checks its shape (`T8_CAPEITEM_MORGANA`, `@1` suffixes).
+pub(crate) fn normalize_item_identifier(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(value) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if value.len() > 80
+        || !value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '@')
+    {
+        return Err(AppError::Validation(
+            "item_identifier must be an Albion item id such as T8_CAPEITEM_MORGANA".into(),
+        ));
+    }
+    Ok(Some(value.to_ascii_uppercase()))
+}
+
+/// Checks a quantity (`1` when omitted) and a silver amount.
+pub(crate) fn validate_amounts(
+    quantity: Option<i32>,
+    silver_amount: Option<i64>,
+) -> Result<(i32, Option<i64>), AppError> {
+    let quantity = quantity.unwrap_or(1);
+    if !(1..=MAX_QUANTITY).contains(&quantity) {
+        return Err(AppError::Validation(format!(
+            "quantity must be between 1 and {MAX_QUANTITY}"
+        )));
+    }
+    if silver_amount.is_some_and(|amount| amount <= 0) {
+        return Err(AppError::Validation(
+            "silver_amount must be greater than 0".into(),
+        ));
+    }
+    Ok((quantity, silver_amount))
 }
 
 async fn validate_reward(
     db: &DatabaseConnection,
     req: &UpsertPassRewardRequest,
 ) -> Result<RewardFields, AppError> {
-    let max_level = load_settings(db).await?.max_level.max(1);
+    let max_level = effective_max_level(load_settings(db).await?.max_level);
     if !(1..=max_level).contains(&req.level) {
         return Err(AppError::Validation(format!(
             "level must be between 1 and {max_level}"
@@ -825,15 +1177,24 @@ async fn validate_reward(
     } else {
         None
     };
+    let item_identifier = normalize_item_identifier(req.item_identifier.as_deref())?;
+    let (quantity, silver_amount) = validate_amounts(req.quantity, req.silver_amount)?;
     Ok(RewardFields {
         level: req.level,
         title: title.to_owned(),
         description,
+        silver_amount: if kind == "silver" {
+            silver_amount
+        } else {
+            None
+        },
         kind,
         discord_role_id,
         buff_definition_id,
         buff_duration_days,
         achievement_definition_id,
+        item_identifier,
+        quantity,
     })
 }
 
@@ -963,6 +1324,9 @@ fn view(
         achievement_name: row
             .achievement_definition_id
             .and_then(|id| names.achievements.get(&id).cloned()),
+        item_identifier: row.item_identifier.clone(),
+        quantity: row.quantity,
+        silver_amount: row.silver_amount,
         automatic: AUTOMATIC_KINDS.contains(&row.kind.as_str()),
         state,
     }
@@ -1122,6 +1486,9 @@ mod tests {
             buff_definition_id: None,
             buff_duration_days: None,
             achievement_definition_id: None,
+            item_identifier: None,
+            quantity: None,
+            silver_amount: None,
         }
     }
 
@@ -1264,5 +1631,319 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(copied.len(), 2);
+    }
+
+    fn item_reward(level: i32, title: &str, item: &str) -> UpsertPassRewardRequest {
+        UpsertPassRewardRequest {
+            item_identifier: Some(item.into()),
+            ..reward(level, title, "item")
+        }
+    }
+
+    fn silver_reward(level: i32, amount: i64) -> UpsertPassRewardRequest {
+        UpsertPassRewardRequest {
+            silver_amount: Some(amount),
+            ..reward(level, "Silver", "silver")
+        }
+    }
+
+    async fn settings(
+        db: &DatabaseConnection,
+        req: crate::models::UpdateProgressionSettingsRequest,
+    ) -> crate::models::ProgressionSettingsView {
+        crate::service::ProgressionService::new()
+            .update_settings(db, 1, &req)
+            .await
+            .expect("settings")
+    }
+
+    #[tokio::test]
+    async fn claiming_moves_rewards_to_the_inventory_and_credits_silver_once() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let officer = insert_user(&db, "officer").await;
+        let member = insert_user(&db, "member").await;
+        let season = insert_season(&db).await;
+        set_level(&db, member, season, 6).await;
+        let cape = create_reward(
+            &db,
+            officer,
+            season,
+            &item_reward(5, "Morgana cape", "t8_capeitem_morgana"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cape.item_identifier.as_deref(), Some("T8_CAPEITEM_MORGANA"));
+        create_reward(&db, officer, season, &silver_reward(4, 250_000))
+            .await
+            .unwrap();
+        create_reward(&db, officer, season, &item_reward(8, "Later", "T8_BAG"))
+            .await
+            .unwrap();
+
+        let pass = claim_rewards(&db, member, &ClaimPassRewardsRequest::default())
+            .await
+            .unwrap();
+        let states: Vec<_> = pass
+            .rewards
+            .iter()
+            .map(|r| (r.level, r.state.clone().unwrap()))
+            .collect();
+        assert_eq!(
+            states,
+            vec![
+                (4, "claimed".to_owned()),
+                (5, "claimed".to_owned()),
+                (8, "locked".to_owned())
+            ]
+        );
+        assert_eq!(pass.inventory.available, 1, "the silver went to the wallet");
+        assert!(delivery_queue(&db, Some(season)).await.unwrap().is_empty());
+
+        // A second claim adds nothing.
+        claim_rewards(&db, member, &ClaimPassRewardsRequest::default())
+            .await
+            .unwrap();
+        let items = super::super::inventory::mine(&db, member)
+            .await
+            .unwrap()
+            .items;
+        assert_eq!(items.len(), 2);
+        let silver = items.iter().find(|i| i.kind == "silver").unwrap();
+        assert_eq!(silver.status, "delivered");
+        let credited = backend_entities::bank::Entity::find()
+            .filter(backend_entities::bank::Column::ToUserId.eq(member))
+            .all(&db)
+            .await
+            .unwrap();
+        assert_eq!(credited.len(), 1);
+        assert_eq!(credited[0].amount, Decimal::from(250_000));
+
+        let item = items.iter().find(|i| i.kind == "item").unwrap();
+        let requested = super::super::inventory::request(&db, member, item.id)
+            .await
+            .unwrap();
+        assert_eq!(requested.status, "requested");
+        assert!(
+            super::super::inventory::request(&db, officer, item.id)
+                .await
+                .is_err(),
+            "only the owner can request"
+        );
+        let delivered = super::super::inventory::update(
+            &db,
+            officer,
+            item.id,
+            &super::super::inventory::UpdateInventoryItemRequest {
+                status: Some("delivered".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(delivered.delivered_by_name.as_deref(), Some("officer"));
+    }
+
+    #[tokio::test]
+    async fn exempt_members_earn_nothing_and_are_not_ranked() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let season = insert_season(&db).await;
+        let ranked = insert_user(&db, "ranked").await;
+        let staff = insert_user(&db, "staff").await;
+        let by_role = insert_user(&db, "byrole").await;
+        set_level(&db, ranked, season, 3).await;
+        set_level(&db, staff, season, 9).await;
+        set_level(&db, by_role, season, 7).await;
+        let officer_role = backend_entities::auth::role::ActiveModel {
+            id: Set("council".into()),
+            name: Set("Council".into()),
+            priority: Set(80),
+            discord_role_id: Set(Some("900000000000000001".into())),
+            is_default: Set(false),
+            is_staff: Set(false),
+            grants_staff: Set(true),
+        }
+        .insert(&db)
+        .await
+        .unwrap();
+        let mut row: backend_entities::users::ActiveModel = UserEntity::find_by_id(by_role)
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap()
+            .into();
+        // Held through Discord only: the highest role stays "User".
+        row.discord_role_ids = Set(r#"["900000000000000001"]"#.into());
+        row.update(&db).await.unwrap();
+
+        let view = settings(
+            &db,
+            crate::models::UpdateProgressionSettingsRequest {
+                pass_exempt_user_ids: Some(vec![staff]),
+                pass_exempt_role_ids: Some(vec![officer_role.id.clone()]),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(view.pass_exempt_role_ids, vec!["council".to_string()]);
+        assert_eq!(
+            view.pass_exempt_users
+                .iter()
+                .map(|user| user.user_id)
+                .collect::<Vec<_>>(),
+            vec![staff]
+        );
+        // The picker lists every role, so officers can pick ones nobody holds yet.
+        assert!(
+            view.pass_role_options
+                .iter()
+                .any(|option| option.role_id == "council" && option.name == "Council")
+        );
+
+        let pass = get_pass(&db, ranked).await.unwrap();
+        let ids: Vec<i64> = pass.members.iter().map(|m| m.user_id).collect();
+        assert_eq!(ids, vec![ranked]);
+        assert_eq!(pass.me.rank, Some(1));
+        let staff_pass = get_pass(&db, staff).await.unwrap();
+        assert!(staff_pass.me.exempt);
+        assert_eq!(staff_pass.me.rank, None);
+        assert!(get_pass(&db, by_role).await.unwrap().me.exempt);
+
+        let outcome = crate::service::ProgressionService::new()
+            .award(
+                &db,
+                crate::models::AwardSpec {
+                    user_id: staff,
+                    source: XpSource::Vod,
+                    base_amount: Some(50),
+                    idempotency_key: "vod:test".into(),
+                    actor_user_id: None,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome, crate::models::AwardOutcome::Ineligible);
+
+        let board = crate::service::ProgressionService::new()
+            .leaderboard(
+                &db,
+                Some(season),
+                &backend_core::pagination::PaginationParams {
+                    page: None,
+                    limit: None,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(board.total_items, 1);
+        assert!(
+            claim_rewards(&db, staff, &ClaimPassRewardsRequest::default())
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn season_rewards_are_granted_once_after_the_season_ends() {
+        use super::super::season_rewards::{self, UpsertSeasonRewardRequest};
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let officer = insert_user(&db, "officer").await;
+        let first = insert_user(&db, "first").await;
+        let second = insert_user(&db, "second").await;
+        let season = insert_season(&db).await;
+        set_level(&db, first, season, 9).await;
+        set_level(&db, second, season, 4).await;
+        let base = UpsertSeasonRewardRequest {
+            rank_from: None,
+            rank_to: None,
+            min_level: None,
+            title: "Armored horse".into(),
+            description: None,
+            kind: "item".into(),
+            item_identifier: Some("T8_MOUNT_ARMORED_HORSE".into()),
+            quantity: None,
+            silver_amount: None,
+            buff_definition_id: None,
+            buff_duration_days: None,
+        };
+        season_rewards::create(
+            &db,
+            officer,
+            season,
+            &UpsertSeasonRewardRequest {
+                rank_from: Some(1),
+                rank_to: Some(1),
+                ..base.clone()
+            },
+        )
+        .await
+        .unwrap();
+        let rewards = season_rewards::create(
+            &db,
+            officer,
+            season,
+            &UpsertSeasonRewardRequest {
+                min_level: Some(3),
+                title: "Silver".into(),
+                kind: "silver".into(),
+                item_identifier: None,
+                silver_amount: Some(500_000),
+                ..base.clone()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(rewards[0].holders[0].user_id, first);
+        assert_eq!(rewards[1].holder_count, 2);
+        assert!(
+            season_rewards::create(&db, officer, season, &base)
+                .await
+                .is_err(),
+            "a reward needs a rank range or a level"
+        );
+
+        assert!(season_rewards::grant(&db, officer, season).await.is_err());
+        let mut row: backend_entities::progression::ProgressionSeasonActiveModel =
+            ProgressionSeasonEntity::find_by_id(season)
+                .one(&db)
+                .await
+                .unwrap()
+                .unwrap()
+                .into();
+        row.ends_at = Set((Utc::now() - Duration::hours(1)).into());
+        row.update(&db).await.unwrap();
+
+        let result = season_rewards::grant(&db, officer, season).await.unwrap();
+        assert_eq!(result.granted, 3);
+        let again = season_rewards::grant(&db, officer, season).await.unwrap();
+        assert_eq!(again.granted, 0);
+        assert_eq!(again.already_granted, 3);
+        let mine = super::super::inventory::mine(&db, first)
+            .await
+            .unwrap()
+            .items;
+        assert_eq!(mine.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_track_with_no_last_level_shows_levels_past_the_furthest_member() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let member = insert_user(&db, "member").await;
+        let season = insert_season(&db).await;
+        set_level(&db, member, season, 60).await;
+        settings(
+            &db,
+            crate::models::UpdateProgressionSettingsRequest {
+                max_level: Some(0),
+                ..Default::default()
+            },
+        )
+        .await;
+        let pass = get_pass(&db, member).await.unwrap();
+        assert_eq!(pass.max_level, 0);
+        assert_eq!(pass.levels.len(), 70);
+        assert!(
+            pass.me.xp_to_next > 0,
+            "no cap: there is always a next level"
+        );
     }
 }
