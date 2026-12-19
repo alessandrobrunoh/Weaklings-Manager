@@ -333,6 +333,12 @@ export const routes: Routes = [
               import('./features/admin/admin-permissions').then((m) => m.AdminPermissions),
           },
           {
+            path: 'organigram',
+            canActivate: [permissionGuardTo('/admin', 'roles.manage')],
+            loadComponent: () =>
+              import('./features/admin/admin-organigram').then((m) => m.AdminOrganigram),
+          },
+          {
             path: 'general',
             canActivate: [permissionGuardTo('/admin', 'admin.settings.manage')],
             loadComponent: () =>

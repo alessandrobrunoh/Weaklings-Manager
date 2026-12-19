@@ -190,6 +190,7 @@ pub mod m20261209_000002_create_albion_member_stats;
 pub mod m20261210_000001_event_participation_tertiary_build;
 pub mod m20261210_000002_seed_split_fees_permission;
 pub mod m20261217_000001_trial_notifications;
+pub mod m20261218_000001_create_logistics;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -376,6 +377,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261210_000001_event_participation_tertiary_build::Migration),
             Box::new(m20261210_000002_seed_split_fees_permission::Migration),
             Box::new(m20261217_000001_trial_notifications::Migration),
+            Box::new(m20261218_000001_create_logistics::Migration),
         ]
     }
 }
