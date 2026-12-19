@@ -161,6 +161,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/organigram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the organigram
+         * @description Returns the staff roles (every gestionale role except the default fallback and the generic staff ping role) with the active members whose highest role each is, and the logistics units in display order with the members staffing them and the role each holds there. Requires `roles.manage`.
+         */
+        get: operations["get_organigram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a logistics unit
+         * @description # Errors
+         *
+         *     Returns `400` for an empty or too long name, `403` without `roles.manage`, `409` when the
+         *     name is taken.
+         */
+        post: operations["create_logistics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the logistics units
+         * @description # Errors
+         *
+         *     Returns `400` unless `ids` lists every unit exactly once, `403` without `roles.manage`.
+         */
+        put: operations["reorder_logistics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a logistics unit
+         * @description # Errors
+         *
+         *     Returns `403` without `roles.manage`, `404` for an unknown unit.
+         */
+        delete: operations["delete_logistics"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a logistics unit
+         * @description # Errors
+         *
+         *     Returns `400`/`409` as for create, `403` without `roles.manage`, `404` for an unknown unit.
+         */
+        patch: operations["update_logistics"];
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a member to a logistics unit
+         * @description # Errors
+         *
+         *     Returns `400` for an unknown role, `403` without `roles.manage`, `404` for an unknown unit or
+         *     member, `409` when the member already staffs the unit.
+         */
+        post: operations["add_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member from a logistics unit
+         * @description # Errors
+         *
+         *     Returns `403` without `roles.manage`, `404` when the member is not in the unit.
+         */
+        delete: operations["remove_member"];
+        options?: never;
+        head?: never;
+        /**
+         * Set the role a member holds in a unit
+         * @description # Errors
+         *
+         *     Returns `400` for an unknown role, `403` without `roles.manage`, `404` when the member is
+         *     not in the unit.
+         */
+        patch: operations["update_member"];
+        trace?: never;
+    };
     "/api/admin/permissions": {
         parameters: {
             query?: never;
@@ -7035,6 +7180,13 @@ export interface components {
              */
             user_id: number;
         };
+        /** @description Body of `POST /api/admin/organigram/logistics/{id}/members`. */
+        AddLogisticsMemberRequest: {
+            /** @description Role the member holds in the unit; omitted or empty for none yet. */
+            role_id?: string | null;
+            /** Format: int64 */
+            user_id: number;
+        };
         /** @description Body of `POST /api/progression/users/{id}/adjust`. */
         AdjustProgressionRequest: {
             /**
@@ -10104,6 +10256,28 @@ export interface components {
                 next_attempt_at: string;
                 /** @description `pending`, `processing`, `complete`, `failed`, or `inactive`. */
                 state: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_OrganigramView: {
+            /**
+             * @description The whole organigram: the staff roles with the members holding them, and the logistics units
+             *     with their members.
+             */
+            data: {
+                /** @description Logistics units in display order. */
+                logistics: components["schemas"]["LogisticsView"][];
+                /**
+                 * @description Roles in rank order (highest priority first), each with the active members whose highest
+                 *     role it is. The default fallback role and the generic staff ping role are left out.
+                 */
+                roles: components["schemas"]["OrganigramRoleView"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -14538,6 +14712,13 @@ export interface components {
              */
             sort_order?: number | null;
         };
+        /** @description Body of `POST /api/admin/organigram/logistics`. */
+        CreateLogisticsRequest: {
+            /** @description Optional note, up to 280 characters. */
+            description?: string | null;
+            /** @description Unit name, 1–60 characters, unique in the guild. */
+            name: string;
+        };
         /** @description Body for `POST /api/platform/ranks`. */
         CreateRankRequest: {
             /** @description Optional description. */
@@ -18263,6 +18444,31 @@ export interface components {
              */
             tier?: number | null;
         };
+        /** @description One member of a logistics unit, with the role they hold there. */
+        LogisticsMemberView: {
+            /** @description `false` once the member left the guild; the assignment stays until an officer removes it. */
+            active: boolean;
+            display_name: string;
+            /** @description The gestionale role the member holds in this unit; `null` until one is set. */
+            role_id?: string | null;
+            role_name?: string | null;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
+        /** @description One logistics unit with the members staffing it. */
+        LogisticsView: {
+            description?: string | null;
+            /** Format: int64 */
+            id: number;
+            members: components["schemas"]["LogisticsMemberView"][];
+            name: string;
+            /**
+             * Format: int32
+             * @description Display order, lowest first.
+             */
+            position: number;
+        };
         /** @description Replaces every weapon row of a member, locks included. */
         ManageUserWeaponsRequest: {
             /**
@@ -19159,6 +19365,35 @@ export interface components {
             win_rate?: number | null;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description A member as shown on the organigram. */
+        OrganigramMemberView: {
+            /** @description Linked Albion character name, else the username. */
+            display_name: string;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
+        /** @description One staff role and the members currently holding it. */
+        OrganigramRoleView: {
+            members: components["schemas"]["OrganigramMemberView"][];
+            /** Format: int32 */
+            priority: number;
+            role_id: string;
+            role_name: string;
+        };
+        /**
+         * @description The whole organigram: the staff roles with the members holding them, and the logistics units
+         *     with their members.
+         */
+        OrganigramView: {
+            /** @description Logistics units in display order. */
+            logistics: components["schemas"]["LogisticsView"][];
+            /**
+             * @description Roles in rank order (highest priority first), each with the active members whose highest
+             *     role it is. The default fallback role and the generic staff ping role are left out.
+             */
+            roles: components["schemas"]["OrganigramRoleView"][];
         };
         /**
          * @description Reference to the authoritative entity a read-only copy points back to.
@@ -20951,6 +21186,10 @@ export interface components {
             expected_roster_version: number;
             /** @description Every party id of the event, in the wanted order. */
             party_ids: number[];
+        };
+        /** @description Body of `PUT /api/admin/organigram/logistics/order`: every unit id, in the wanted order. */
+        ReorderLogisticsRequest: {
+            ids: number[];
         };
         /** @description Caveats that explain gaps in the numbers above. */
         ReportDataQuality: {
@@ -23502,6 +23741,21 @@ export interface components {
              */
             sort_order?: number | null;
         };
+        /**
+         * @description Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `null` or an empty
+         *     string clears the role.
+         */
+        UpdateLogisticsMemberRequest: {
+            role_id?: string | null;
+        };
+        /**
+         * @description Body of `PATCH /api/admin/organigram/logistics/{id}`. Only the fields sent change; an empty
+         *     `description` clears it.
+         */
+        UpdateLogisticsRequest: {
+            description?: string | null;
+            name?: string | null;
+        };
         /** @description Replaces the caller's declared weapons. */
         UpdateMyWeaponsRequest: {
             /**
@@ -24867,6 +25121,394 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TenantFeaturesView"];
+                };
+            };
+        };
+    };
+    get_organigram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLogisticsRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram with the new unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Name already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reorder_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderLogisticsRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram in the new order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Not every unit listed exactly once */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram without the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unit not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLogisticsRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram after the update */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unit not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Name already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    add_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLogisticsMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram with the member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Unknown role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unit or member not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already in the unit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    remove_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+                /** @description Internal user id */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram without the member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Member not in the unit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+                /** @description Internal user id */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLogisticsMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram after the update */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Unknown role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Member not in the unit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

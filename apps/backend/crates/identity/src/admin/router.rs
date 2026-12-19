@@ -51,6 +51,7 @@ pub fn router() -> Router {
         .route("/branding", get(get_branding).put(update_branding))
         .route("/autorole", get(get_autorole).put(update_autorole))
         .route("/autorole/roles", get(list_discord_roles))
+        .nest("/organigram", crate::organigram::router())
         .route(
             "/features",
             get(get_tenant_features).put(put_tenant_features),

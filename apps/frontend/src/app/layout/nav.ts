@@ -403,6 +403,13 @@ export const ADMIN_PANELS: readonly AdminPanel[] = [
     permissions: ['roles.manage', 'permissions.reload'],
   },
   {
+    path: '/admin/organigram',
+    icon: 'building',
+    labelKey: 'nav.admin.organigram',
+    hintKey: 'admin.hub.organigramHint',
+    permissions: ['roles.manage'],
+  },
+  {
     path: '/admin/discord',
     icon: 'message-circle',
     labelKey: 'nav.admin.discord',
@@ -530,6 +537,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
       panelItem('/users'),
       panelItem('/admin/roles'),
       panelItem('/admin/permissions'),
+      panelItem('/admin/organigram'),
       panelItem('/admin/applications'),
       panelItem('/admin/trials'),
     ],

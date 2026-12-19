@@ -20,6 +20,7 @@ pub mod discord_api;
 pub mod discord_ui;
 pub mod members;
 pub mod notifications;
+pub mod organigram;
 pub mod platform;
 pub mod tenant;
 pub mod users;

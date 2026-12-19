@@ -30,6 +30,7 @@ pub mod fight_analytics;
 pub mod fingerprints;
 pub mod giveaways;
 pub mod intel;
+pub mod logistics;
 pub mod notifications;
 pub mod progression;
 pub mod regear;

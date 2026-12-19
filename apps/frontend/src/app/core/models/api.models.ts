@@ -3943,6 +3943,75 @@ export interface PermissionMatrix {
   permission_catalog: PermissionCatalogEntry[];
 }
 
+/* ---------------------------- Organigram ---------------------------- */
+
+/** A member as shown on the organigram. */
+export interface OrganigramMemberView {
+  user_id: number;
+  username: string;
+  /** Linked Albion character name, else the username. */
+  display_name: string;
+}
+
+/** A staff role and the active members whose highest role it is. */
+export interface OrganigramRoleView {
+  role_id: string;
+  role_name: string;
+  priority: number;
+  members: OrganigramMemberView[];
+}
+
+/** One member staffing a logistics unit, with the role they hold there. */
+export interface LogisticsMemberView extends OrganigramMemberView {
+  /** `false` once the member left the guild; the assignment stays until it is removed. */
+  active: boolean;
+  /** The gestionale role the member holds in this unit; `null` until one is set. */
+  role_id: string | null;
+  role_name: string | null;
+}
+
+/** One logistics unit with the members staffing it. */
+export interface LogisticsView {
+  id: number;
+  name: string;
+  description: string | null;
+  /** Display order, lowest first. */
+  position: number;
+  members: LogisticsMemberView[];
+}
+
+/** The whole organigram: staff roles with holders, logistics units with members. */
+export interface OrganigramView {
+  roles: OrganigramRoleView[];
+  logistics: LogisticsView[];
+}
+
+export interface CreateLogisticsRequest {
+  name: string;
+  description?: string | null;
+}
+
+export interface UpdateLogisticsRequest {
+  name?: string;
+  /** An empty string clears the description. */
+  description?: string | null;
+}
+
+/** Every unit id, in the wanted order. */
+export interface ReorderLogisticsRequest {
+  ids: number[];
+}
+
+export interface AddLogisticsMemberRequest {
+  user_id: number;
+  role_id?: string | null;
+}
+
+/** `null` or an empty string clears the role. */
+export interface UpdateLogisticsMemberRequest {
+  role_id?: string | null;
+}
+
 export interface DiscordRoleView {
   id: string;
   name: string;

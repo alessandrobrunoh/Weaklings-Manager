@@ -13,6 +13,8 @@ The router documents its API under `/api/admin` and provides:
 - Discord role/channel/member pickers.
 - Settings, branding, and autorole read/update operations.
 - Tenant feature read/update operations.
+- The organigram (`organigram/`): the staff roles with their holders, the logistics units and
+  who staffs them, under `/api/admin/organigram` (`roles.manage`).
 
 (Details pending/documentation failed) Request/response shapes and routes beyond the bounded router-registration excerpt require review.
 
