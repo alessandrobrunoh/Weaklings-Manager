@@ -7140,6 +7140,34 @@
         ],
         "type": "object"
       },
+      "ApiResponse_OnboardingStatus": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Where the caller stands with the first-login tutorial.",
+            "properties": {
+              "completed_at": {
+                "description": "When the member finished or skipped the tutorial.",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "completed_at"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_OrganigramVerifyView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -17491,6 +17519,11 @@
             "example": true,
             "type": "boolean"
           },
+          "onboarding_pending": {
+            "description": "True while the member has not finished or skipped the first-login tutorial in the\nselected tenant. `/api/auth/me` recomputes it from `users.onboarding_completed_at`;\n`false` without a tenant row.",
+            "example": false,
+            "type": "boolean"
+          },
           "permissions": {
             "description": "Stable permission keys granted to this session.\n\nThe frontend should render privileged actions from this list instead of duplicating role\nchecks. Super-admin receives every known permission from the backend permission enum.",
             "example": [
@@ -25330,6 +25363,20 @@
         "required": [
           "text",
           "lines"
+        ],
+        "type": "object"
+      },
+      "OnboardingStatus": {
+        "description": "Where the caller stands with the first-login tutorial.",
+        "properties": {
+          "completed_at": {
+            "description": "When the member finished or skipped the tutorial.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "completed_at"
         ],
         "type": "object"
       },
@@ -63813,6 +63860,53 @@
           }
         ],
         "summary": "Get the caller's user metrics",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/me/onboarding": {
+      "post": {
+        "description": "Stores when the caller finished or skipped the first-login tutorial, so `GET /api/auth/me` reports `onboarding_pending: false` from then on. Calling it again keeps the first time.",
+        "operationId": "complete_onboarding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OnboardingStatus"
+                }
+              }
+            },
+            "description": "Tutorial closed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized - no active session"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No member row for the caller"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          }
+        ],
+        "summary": "Mark the first-login tutorial as done",
         "tags": [
           "users"
         ]

@@ -148,6 +148,13 @@ export interface DiscordUserProfile {
   features?: string[];
   /** This tenant's brand colours; absent means the product defaults. */
   brand?: BrandColors | null;
+  /** True until the member finishes or skips the first-login tutorial in this tenant. */
+  onboarding_pending?: boolean;
+}
+
+/** `POST api/users/me/onboarding`: when the first-login tutorial was closed. */
+export interface OnboardingStatus {
+  completed_at: string;
 }
 
 export interface PlatformTenant {

@@ -6661,6 +6661,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the first-login tutorial as done
+         * @description Stores when the caller finished or skipped the first-login tutorial, so `GET /api/auth/me` reports `onboarding_pending: false` from then on. Calling it again keeps the first time.
+         */
+        post: operations["complete_onboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/me/weapons": {
         parameters: {
             query?: never;
@@ -10337,6 +10357,23 @@ export interface components {
                 next_attempt_at: string;
                 /** @description `pending`, `processing`, `complete`, `failed`, or `inactive`. */
                 state: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_OnboardingStatus: {
+            /** @description Where the caller stands with the first-login tutorial. */
+            data: {
+                /**
+                 * Format: date-time
+                 * @description When the member finished or skipped the tutorial.
+                 */
+                completed_at: string;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -15369,6 +15406,13 @@ export interface components {
              */
             is_tenant_owner?: boolean;
             /**
+             * @description True while the member has not finished or skipped the first-login tutorial in the
+             *     selected tenant. `/api/auth/me` recomputes it from `users.onboarding_completed_at`;
+             *     `false` without a tenant row.
+             * @example false
+             */
+            onboarding_pending?: boolean;
+            /**
              * @description Stable permission keys granted to this session.
              *
              *     The frontend should render privileged actions from this list instead of duplicating role
@@ -19187,6 +19231,14 @@ export interface components {
             lines: string[];
             /** @description The raw concatenated text extracted from the image. */
             text: string;
+        };
+        /** @description Where the caller stands with the first-login tutorial. */
+        OnboardingStatus: {
+            /**
+             * Format: date-time
+             * @description When the member finished or skipped the tutorial.
+             */
+            completed_at: string;
         };
         /**
          * @description One selectable ability on an equipped item.
@@ -42697,6 +42749,44 @@ export interface operations {
             };
             /** @description Unauthorized - no active session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    complete_onboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tutorial closed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OnboardingStatus"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No member row for the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -14,6 +14,7 @@ import { filter } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
+import { MemberOnboarding } from '../../features/onboarding/member-onboarding';
 import { AlbionLinkGate } from '../../shared/components/albion-link-gate/albion-link-gate';
 import { Icon } from '../../shared/components/icon/icon';
 import { AdminSidebar } from '../admin-sidebar/admin-sidebar';
@@ -48,6 +49,7 @@ import { TopNav } from '../top-nav/top-nav';
     ChristmasGreetings,
     GuildTabs,
     Icon,
+    MemberOnboarding,
     RouterOutlet,
     ToastStack,
     TopNav,
@@ -187,7 +189,12 @@ import { TopNav } from '../top-nav/top-nav';
       <app-toast-stack />
 
       @if (auth.profile()?.tenant_id) {
-        <app-albion-link-gate />
+        <!-- The tutorial asks for the Albion link on its first step, so the gate waits for it. -->
+        @if (auth.profile()?.onboarding_pending) {
+          <app-member-onboarding />
+        } @else {
+          <app-albion-link-gate />
+        }
       }
       <app-christmas-decorations />
     </div>

@@ -7,6 +7,7 @@ pub mod block;
 pub mod display_name;
 pub mod identity;
 pub mod member_roles;
+pub mod onboarding;
 pub mod router;
 pub mod schemas;
 pub mod service;

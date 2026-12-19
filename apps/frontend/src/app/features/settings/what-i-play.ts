@@ -4,6 +4,7 @@ import {
   DestroyRef,
   computed,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -62,13 +63,17 @@ type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [EmptyState, ErrorState, Icon, Loading, ProfileHeader],
   template: `
-    <app-profile-header active="weapons" [compact]="true" />
+    @if (!embedded()) {
+      <app-profile-header active="weapons" [compact]="true" />
+    }
 
     <header class="play-head">
-      <div class="play-head__text">
-        <h1 class="play-title">{{ t('profile.play.title') }}</h1>
-        <p class="play-lead">{{ t('profile.play.lead') }}</p>
-      </div>
+      @if (!embedded()) {
+        <div class="play-head__text">
+          <h1 class="play-title">{{ t('profile.play.title') }}</h1>
+          <p class="play-lead">{{ t('profile.play.lead') }}</p>
+        </div>
+      }
       <div class="play-head__side">
         <ul class="play-counts" [attr.aria-label]="t('profile.play.countsLabel')">
           <li class="count count--main">
@@ -549,6 +554,9 @@ export class WhatIPlay {
   private readonly api = inject(ApiService);
   private readonly albionCatalog = inject(AlbionCatalogService);
   private readonly translate = inject(TranslateService);
+
+  /** Inside another flow (the first-login tutorial): no profile header and no page title. */
+  readonly embedded = input(false);
 
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);

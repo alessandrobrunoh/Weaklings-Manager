@@ -111,6 +111,12 @@ pub struct DiscordUserProfile {
     /// guild never picked any, which means "use the product defaults".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<BrandColorsView>,
+    /// True while the member has not finished or skipped the first-login tutorial in the
+    /// selected tenant. `/api/auth/me` recomputes it from `users.onboarding_completed_at`;
+    /// `false` without a tenant row.
+    #[schema(example = false)]
+    #[serde(default)]
+    pub onboarding_pending: bool,
 }
 
 /// A registered tenant the user may enter after OAuth.
@@ -952,6 +958,7 @@ mod tests {
             tenant_kind: None,
             features: vec![],
             brand: None,
+            onboarding_pending: false,
         }
     }
 

@@ -276,6 +276,21 @@ function deviceTimeZone(): string {
             </div>
             <div class="set-row__control set-row__value num">{{ timeZone || '—' }}</div>
           </div>
+
+          @if (profile()?.tenant_id) {
+            <div class="set-row">
+              <div class="set-row__text">
+                <p class="set-row__label">{{ t('settings.account.tutorial') }}</p>
+                <p class="set-row__hint">{{ t('settings.account.tutorialHint') }}</p>
+              </div>
+              <div class="set-row__control">
+                <button type="button" class="btn btn--soft btn--sm" data-testid="replay-tutorial" (click)="replayTutorial()">
+                  <app-icon name="repeat" size="0.875rem" />
+                  {{ t('settings.account.tutorialAction') }}
+                </button>
+              </div>
+            </div>
+          }
         </section>
 
         <!-- Appearance -->
@@ -453,6 +468,12 @@ export class Settings {
     const language = value as Language;
     this.translate.use(language);
     this.toasts.success(this.translate.languageLabels[language]);
+  }
+
+  /** Opens the first-login tutorial again; closing it stores the flag as before. */
+  protected replayTutorial(): void {
+    const profile = this.auth.profile();
+    if (profile) this.auth.setProfile({ ...profile, onboarding_pending: true });
   }
 
   protected openLinkDialog(): void {
