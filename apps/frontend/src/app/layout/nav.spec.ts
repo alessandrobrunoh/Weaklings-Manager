@@ -195,7 +195,9 @@ describe('shellLayoutFor', () => {
     expect(shellLayoutFor('/admin', false)).toBe('admin');
     expect(shellLayoutFor('/admin/withdrawals?x=1', false)).toBe('admin');
     expect(shellLayoutFor('/splits/12', false)).toBe('guild');
-    expect(shellLayoutFor('/comps/builds/3', false)).toBe('guild');
+    // Compositions sit in the top bar now: no guild tabs above them.
+    expect(shellLayoutFor('/comps/builds/3', false)).toBe('app');
+    expect(shellLayoutFor('/organigram', false)).toBe('app');
     expect(shellLayoutFor('/tabs', false)).toBe('guild');
     expect(shellLayoutFor('/regears/new', false)).toBe('guild');
     expect(shellLayoutFor('/dashboard', true)).toBe('app');
@@ -212,23 +214,32 @@ describe('shellLayoutFor', () => {
   });
 
   it('recognises guild pages by prefix, never by a look-alike', () => {
-    expect(isGuildUrl('/comps')).toBe(true);
+    expect(isGuildUrl('/splits')).toBe(true);
     expect(isGuildUrl('/users/1#top')).toBe(true);
-    expect(isGuildUrl('/compsx')).toBe(false);
+    expect(isGuildUrl('/splitsx')).toBe(false);
+    expect(isGuildUrl('/comps')).toBe(false);
     expect(isGuildUrl('/bank')).toBe(false);
   });
 });
 
 describe('top nav data', () => {
-  it('shows the same five links to everyone, each behind its module', () => {
+  it('shows the same six links to everyone, each behind its module', () => {
     const all = filterNavSections(PRIMARY_NAV_SECTIONS, () => false);
     expect(all.flatMap((section) => section.items.map((item) => item.path))).toEqual([
       '/dashboard',
       '/events',
       '/builds',
+      '/comps',
       '/season',
       '/bank',
     ]);
+  });
+
+  it('keeps Compositions out of the Guild menu and offers the organigram to every member', () => {
+    const member = filterNavSections(GUILD_NAV_SECTIONS, () => false);
+    const memberPaths = member.flatMap((section) => section.items.map((item) => item.path));
+    expect(memberPaths).not.toContain('/comps');
+    expect(memberPaths).toContain('/organigram');
   });
 
   it('keeps permission-gated guild tools out of the Guild menu until granted', () => {

@@ -104,11 +104,10 @@ export const GUILD_ROUTE_PREFIXES = [
   '/regears',
   '/splits',
   '/tabs',
-  '/comps',
   '/users',
 ] as const;
 
-/** True for the Guild pages (compositions, splits, tabs, regears, members). */
+/** True for the Guild pages (splits, tabs, regears, members). */
 export function isGuildUrl(url: string): boolean {
   const path = pathOf(url);
   return GUILD_ROUTE_PREFIXES.some((prefix) => matchesPrefix(path, prefix));
@@ -190,7 +189,10 @@ export function filterNavSections(
 
 /* ---------------------------------------------------------------- top nav */
 
-/** Top-nav links, the same bar for everyone: Home · Events · Builds · Season · Wallet. */
+/**
+ * Top-nav links, the same bar for everyone:
+ * Home · Events · Builds · Compositions · Season · Wallet.
+ */
 export const PRIMARY_NAV_SECTIONS: NavSection[] = [
   {
     headingKey: 'nav.section.main',
@@ -198,6 +200,7 @@ export const PRIMARY_NAV_SECTIONS: NavSection[] = [
       { path: '/dashboard', icon: 'house', labelKey: 'nav.home' },
       { path: '/events', icon: 'calendar', labelKey: 'nav.events', featureKey: 'events' },
       { path: '/builds', icon: 'sword', labelKey: 'nav.builds', featureKey: 'comps' },
+      { path: '/comps', icon: 'layers', labelKey: 'nav.comps', featureKey: 'comps' },
       { path: '/season', icon: 'trophy', labelKey: 'nav.seasonShort', hiddenForAlliance: true },
       { path: '/bank', icon: 'wallet', labelKey: 'nav.wallet', featureKey: 'bank' },
     ],
@@ -237,7 +240,6 @@ export const GUILD_NAV_SECTIONS: NavSection[] = [
         countKey: 'splits',
       },
       { path: '/tabs', icon: 'archive', labelKey: 'nav.tabs', featureKey: 'splits.paid' },
-      { path: '/comps', icon: 'layers', labelKey: 'nav.comps', featureKey: 'comps' },
     ],
   },
   {
@@ -289,6 +291,10 @@ export const GUILD_NAV_SECTIONS: NavSection[] = [
         permissions: ['audit.view'],
       },
     ],
+  },
+  {
+    headingKey: 'nav.section.guild',
+    items: [{ path: '/organigram', icon: 'building', labelKey: 'nav.organigram' }],
   },
 ];
 
