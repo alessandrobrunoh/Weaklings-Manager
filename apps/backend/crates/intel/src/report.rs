@@ -192,6 +192,8 @@ pub struct ReportEconomy {
     pub bank_requested: i64,
     pub bank_withdrawn: i64,
     pub bank_donated: i64,
+    /// Unclaimed member credits an officer expired to the Guild Bank (status `expired`).
+    pub bank_expired: i64,
     pub regear_open: i64,
     pub regear_paid: i64,
     pub regear_approved_total: i64,
@@ -217,7 +219,7 @@ pub struct ReportEconomy {
     pub split_pending_repair_total: i64,
     /// Expected guild tax across pending/awaiting splits in window.
     pub split_pending_tax_total: i64,
-    /// Guild treasury net balance from splits and regears (`split_tax_total + bank_donated - regear_paid - outflow_other`).
+    /// Guild treasury net balance from splits and regears (`split_tax_total + bank_donated + bank_expired - regear_paid - outflow_other`).
     pub guild_treasury_net: i64,
     pub siphoned_net: i64,
     pub fame_per_player: i64,
@@ -1090,6 +1092,7 @@ fn compute_economy(raw: &RawData, overview: &ReportOverview, fights: &[Fight]) -
     let mut bank_pending = 0i64;
     let mut bank_requested = 0i64;
     let mut bank_donated = 0i64;
+    let mut bank_expired = 0i64;
     let mut outflow_total = 0i64;
     let mut outflow_splits = 0i64;
     let mut outflow_regear = 0i64;
@@ -1100,6 +1103,7 @@ fn compute_economy(raw: &RawData, overview: &ReportOverview, fights: &[Fight]) -
             "pending" => bank_pending += amount,
             "requested" => bank_requested += amount,
             "donated" => bank_donated += amount,
+            "expired" => bank_expired += amount,
             "withdrawn" => {
                 outflow_total += amount;
                 if tx.split_id.is_some() {
@@ -1186,7 +1190,8 @@ fn compute_economy(raw: &RawData, overview: &ReportOverview, fights: &[Fight]) -
     // A regear is paid only after its linked bank transaction is withdrawn.
     // `approved` means the credit was created, not that the member received it.
     let regear_paid = outflow_regear;
-    let guild_treasury_net = split_tax_total + bank_donated - regear_paid - outflow_other;
+    let guild_treasury_net =
+        split_tax_total + bank_donated + bank_expired - regear_paid - outflow_other;
 
     // Distinct players, not battle snapshots: a member who fought every battle in
     // the window must not multiply the denominator once per fight they were in.
@@ -1218,6 +1223,7 @@ fn compute_economy(raw: &RawData, overview: &ReportOverview, fights: &[Fight]) -
         bank_requested,
         bank_withdrawn: outflow_total,
         bank_donated,
+        bank_expired,
         regear_open,
         regear_paid,
         regear_approved_total,

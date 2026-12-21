@@ -222,6 +222,10 @@ pub struct BankAnalyticsSummary {
     #[schema(value_type = String, example = "500.00")]
     pub donated_total: Decimal,
     pub donated_count: u64,
+    /// Unclaimed credits an officer expired: the silver stayed with the Guild Bank.
+    #[schema(value_type = String, example = "250.00")]
+    pub expired_total: Decimal,
+    pub expired_count: u64,
     /// Aggregation by recorded source.
     pub sources: Vec<BankBreakdown>,
     /// Aggregation by actual destination.
@@ -232,6 +236,77 @@ pub struct BankAnalyticsSummary {
     /// When non-empty the totals are incomplete. Absent on complete results.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unavailable_guilds: Vec<UnavailableGuild>,
+}
+
+/// How long a member's oldest unclaimed credit has been waiting.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UnclaimedAge {
+    /// Waiting at least `stale_after_days` (two weeks).
+    TwoWeeks,
+    /// Waiting at least `overdue_after_days` (four weeks).
+    FourWeeks,
+}
+
+/// One member whose balance has been sitting unclaimed for at least two weeks.
+#[derive(Debug, Serialize, Clone, ToSchema)]
+pub struct UnclaimedBalance {
+    /// The member's user id (guild-local; pair it with `guild_tenant_id` on an alliance).
+    #[schema(example = 7)]
+    pub user_id: i64,
+    /// Display name of the member.
+    #[schema(example = "Alice")]
+    pub username: String,
+    /// The member's whole requestable balance, as `GET /bank/balance` reports it.
+    #[schema(value_type = String, example = "1200.00")]
+    pub balance: Decimal,
+    /// The part of `balance` older than `stale_after_days`: what expiring takes.
+    #[schema(value_type = String, example = "900.00")]
+    pub unclaimed_total: Decimal,
+    /// Number of credits behind `unclaimed_total`.
+    #[schema(example = 2)]
+    pub unclaimed_count: u64,
+    /// Creation time of the oldest credit still unclaimed.
+    pub oldest_unclaimed_at: String,
+    /// Whole days since `oldest_unclaimed_at`.
+    #[schema(example = 31)]
+    pub days_unclaimed: i64,
+    /// Age bracket of the oldest unclaimed credit.
+    pub age: UnclaimedAge,
+    /// Source guild tenant when this row is served from an alliance aggregate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guild_tenant_id: Option<String>,
+    /// Display name of that source guild.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guild_name: Option<String>,
+}
+
+/// Members whose balances have been unclaimed for two weeks or more, oldest first.
+#[derive(Debug, Serialize, Clone, ToSchema)]
+pub struct UnclaimedBalancesReport {
+    /// Days after which an unclaimed credit counts as stale and may be expired.
+    #[schema(example = 14)]
+    pub stale_after_days: i64,
+    /// Days after which an unclaimed credit is overdue.
+    #[schema(example = 28)]
+    pub overdue_after_days: i64,
+    /// One entry per member, oldest unclaimed credit first.
+    pub members: Vec<UnclaimedBalance>,
+    /// Member guilds left out of an alliance aggregate because their ledger was unreachable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unavailable_guilds: Vec<UnavailableGuild>,
+}
+
+/// Request body for an officer to expire a member's unclaimed balance.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct ExpireBalanceRequest {
+    /// The member whose credits older than `stale_after_days` are expired. On an alliance this
+    /// is the member-guild user id from `GET /bank/unclaimed`.
+    #[schema(example = 7)]
+    pub user_id: i64,
+    /// Member guild whose ledger to mutate when the current tenant is an alliance.
+    #[serde(default)]
+    pub guild_tenant_id: Option<String>,
 }
 
 /// Filters that can be applied when listing transactions.

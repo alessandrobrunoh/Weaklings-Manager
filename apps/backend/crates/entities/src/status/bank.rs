@@ -23,6 +23,18 @@ pub enum TransactionStatus {
     Withdrawn,
     /// The recipient donated the outstanding split share back to the Guild Bank.
     Donated,
+    /// The recipient left the credit unclaimed too long and an officer expired it: the silver
+    /// stays with the Guild Bank.
+    Expired,
+}
+
+impl TransactionStatus {
+    /// Settled rows record silver that already left the member's balance (paid out, donated or
+    /// expired). They are never requestable, editable or deletable again.
+    #[must_use]
+    pub fn is_settled(self) -> bool {
+        matches!(self, Self::Withdrawn | Self::Donated | Self::Expired)
+    }
 }
 
 impl TransactionStatus {
@@ -34,6 +46,7 @@ impl TransactionStatus {
             Self::Rejected => "rejected",
             Self::Withdrawn => "withdrawn",
             Self::Donated => "donated",
+            Self::Expired => "expired",
         }
     }
 }
@@ -54,6 +67,7 @@ impl FromStr for TransactionStatus {
             "rejected" => Ok(Self::Rejected),
             "withdrawn" => Ok(Self::Withdrawn),
             "donated" => Ok(Self::Donated),
+            "expired" => Ok(Self::Expired),
             other => Err(format!("unknown transaction status: {other}")),
         }
     }

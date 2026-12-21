@@ -18,7 +18,7 @@ pub struct Model {
     pub to_guild_bank: bool,
     /// The stored amount, always positive; direction is encoded by from/to and destination.
     pub amount: Decimal,
-    /// The lifecycle status of the transaction: `"pending"`, `"requested"`, `"rejected"`, `"withdrawn"`, or `"donated"`.
+    /// The lifecycle status of the transaction: `"pending"`, `"requested"`, `"rejected"`, `"withdrawn"`, `"donated"`, or `"expired"`.
     pub status: String,
     /// The kind of transaction, e.g. `"split_credit"`.
     #[sea_orm(column_name = "type")]

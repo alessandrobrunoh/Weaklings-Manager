@@ -19,9 +19,9 @@ use backend_identity::tenant::{TenantContext, TenantRegistry};
 
 use super::models::{
     AcceptWithdrawalRequest, BalanceSummary, BankAnalyticsSummary, BankBreakdown,
-    CreateTransactionRequest, GuildBalanceBreakdown, GuildBankSummary, RejectWithdrawalRequest,
-    TransactionFilters, TransactionView, UnavailableGuild, UpdateTransactionRequest,
-    WithdrawRequest,
+    CreateTransactionRequest, ExpireBalanceRequest, GuildBalanceBreakdown, GuildBankSummary,
+    RejectWithdrawalRequest, TransactionFilters, TransactionView, UnavailableGuild,
+    UnclaimedBalance, UpdateTransactionRequest, WithdrawRequest,
 };
 use super::service::BankService;
 use backend_entities::bank::{Column as TransactionColumn, Entity as TransactionEntity};
@@ -452,6 +452,8 @@ fn empty_analytics() -> BankAnalyticsSummary {
         paid_out_count: 0,
         donated_total: Decimal::ZERO,
         donated_count: 0,
+        expired_total: Decimal::ZERO,
+        expired_count: 0,
         sources: Vec::new(),
         destinations: Vec::new(),
         transaction_types: Vec::new(),
@@ -496,6 +498,8 @@ pub(super) async fn get_admin_summary(
         summary.paid_out_count += part.paid_out_count;
         summary.donated_total += part.donated_total;
         summary.donated_count += part.donated_count;
+        summary.expired_total += part.expired_total;
+        summary.expired_count += part.expired_count;
         summary
             .sources
             .extend(prefix_breakdowns(part.sources, &guild.name));
@@ -604,6 +608,76 @@ pub(super) async fn reject_withdrawal(
         require_guild_permission(caller, guild, Permission::BankWithdrawAccept).await?;
     let views = BankService::new()
         .reject_withdrawal(&guild.ctx.db, officer_id, &strip_reject(req))
+        .await?;
+    Ok(views.into_iter().map(|view| stamp(view, guild)).collect())
+}
+
+/// Whether the caller may see every member's balance in `guild` (as `bank.view_others` or as an
+/// officer who pays out withdrawals there).
+async fn can_review_balances(
+    caller: &AllianceCaller,
+    guild: &MemberGuild,
+) -> Result<bool, AppError> {
+    if caller.is_superadmin {
+        return Ok(true);
+    }
+    let Some(member) = user_by_discord(&guild.ctx.db, &caller.discord_id).await? else {
+        return Ok(false);
+    };
+    let roles = std::slice::from_ref(&member.role);
+    for perm in [Permission::BankViewOthers, Permission::BankWithdrawAccept] {
+        if guild.ctx.permissions.check(false, roles, perm).await {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Unclaimed balances across the member guilds the caller may review, oldest first.
+pub(super) async fn list_unclaimed_balances(
+    control: &DatabaseConnection,
+    registry: &TenantRegistry,
+    alliance_tenant_id: &str,
+    caller: &AllianceCaller,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<(Vec<UnclaimedBalance>, Vec<UnavailableGuild>), AppError> {
+    let (members, unavailable_guilds) =
+        member_guilds_with_coverage(control, registry, alliance_tenant_id).await?;
+    let service = BankService::new();
+    let mut found = Vec::new();
+    for guild in &members {
+        if !can_review_balances(caller, guild).await? {
+            continue;
+        }
+        for mut entry in service.list_unclaimed_balances(&guild.ctx.db, now).await? {
+            entry.guild_tenant_id = Some(guild.tenant_id.clone());
+            entry.guild_name = Some(guild.name.clone());
+            found.push(entry);
+        }
+    }
+    found.sort_by(|a, b| {
+        b.days_unclaimed
+            .cmp(&a.days_unclaimed)
+            .then_with(|| b.unclaimed_total.cmp(&a.unclaimed_total))
+    });
+    Ok((found, unavailable_guilds))
+}
+
+/// Expire a member's unclaimed credits on one member-guild ledger.
+pub(super) async fn expire_unclaimed_balance(
+    control: &DatabaseConnection,
+    registry: &TenantRegistry,
+    alliance_tenant_id: &str,
+    caller: &AllianceCaller,
+    req: &ExpireBalanceRequest,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<TransactionView>, AppError> {
+    let members = active_member_guilds(control, registry, alliance_tenant_id).await?;
+    let guild = resolve_explicit_or_only_member(&members, req.guild_tenant_id.as_deref())?;
+    let officer_id =
+        require_guild_permission(caller, guild, Permission::BankWithdrawAccept).await?;
+    let views = BankService::new()
+        .expire_unclaimed_balance(&guild.ctx.db, officer_id, req.user_id, now)
         .await?;
     Ok(views.into_iter().map(|view| stamp(view, guild)).collect())
 }

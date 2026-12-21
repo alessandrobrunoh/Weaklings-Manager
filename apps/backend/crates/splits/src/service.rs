@@ -321,7 +321,9 @@ async fn reconcile_completed_split_credits<C: ConnectionTrait>(
                 TransactionStatus::Withdrawn if row.amount < Decimal::ZERO => {
                     existing_clawbacks.push(row);
                 }
-                TransactionStatus::Withdrawn | TransactionStatus::Donated => {
+                TransactionStatus::Withdrawn
+                | TransactionStatus::Donated
+                | TransactionStatus::Expired => {
                     positive_settled_total += row.amount;
                 }
             }
