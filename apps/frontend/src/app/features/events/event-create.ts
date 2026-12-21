@@ -47,13 +47,29 @@ import {
   combineLocalDateTime,
   dateInDays,
   defaultEventDate,
+  flashDefaultStart,
   formatUtcTime,
   localTimezone,
+  normalizeMinSets,
   utcOffsetLabel,
 } from './event-create-schedule';
 
+/** What is being posted, asked first: it decides every step after it. */
+export type CreateKind = 'organized' | 'cta' | 'flash';
+/** Who the event is for: it picks the channel, the voice category and the pings. */
+export type CreateAudience = 'guild' | 'community';
+
 /** Fields that can carry an inline validation message. */
-export type CreateField = 'title' | 'date' | 'mass' | 'start' | 'comp' | 'playerCap' | 'island' | 'tab';
+export type CreateField =
+  | 'title'
+  | 'date'
+  | 'mass'
+  | 'start'
+  | 'comp'
+  | 'playerCap'
+  | 'island'
+  | 'tab'
+  | 'minSets';
 
 interface CreateFieldMeta {
   /** DOM id of the control (or of the radio group), used to move focus from the summary. */
@@ -70,6 +86,7 @@ const CREATE_FIELDS: Readonly<Record<CreateField, CreateFieldMeta>> = {
   playerCap: { id: 'event-player-cap', label: 'events.create.playerCap' },
   island: { id: 'event-island', label: 'events.create.split' },
   tab: { id: 'event-tab', label: 'splits.tab' },
+  minSets: { id: 'event-min-sets', label: 'events.create.minSets' },
 };
 
 /** Visual and focus order of the validated fields. */
@@ -82,6 +99,7 @@ const CREATE_FIELD_ORDER: readonly CreateField[] = [
   'comp',
   'playerCap',
   'title',
+  'minSets',
 ];
 
 interface CreateFieldError {
@@ -90,25 +108,46 @@ interface CreateFieldError {
   readonly message: string;
 }
 
-/** A comp category offered in step 1, derived from the comps in the current list. */
+interface KindChoice {
+  readonly id: CreateKind;
+  readonly icon: IconName;
+  readonly label: TranslationKey;
+  readonly hint: TranslationKey;
+}
+
+const KINDS: readonly KindChoice[] = [
+  { id: 'organized', icon: 'swords', label: 'events.create.kind.organized', hint: 'events.create.kind.organizedHint' },
+  { id: 'cta', icon: 'bell', label: 'events.create.kind.cta', hint: 'events.create.kind.ctaHint' },
+  { id: 'flash', icon: 'zap', label: 'events.create.kind.flash', hint: 'events.create.kind.flashHint' },
+];
+
+/** The steps of the form, in order; the comp step is skipped for a flash. */
+type CreateStep = 'kind' | 'audience' | 'when' | 'comp' | 'details';
+
+/** A comp category offered as a filter, derived from the comps in the current list. */
 interface CompCategoryChoice {
   readonly id: number;
   readonly name: string;
-  readonly icon: IconName;
 }
 
 /** Comps per board party: a comp over 20 seats spans several parties. */
 const PARTY_SIZE = 20;
-/** Above this many comps, step 3 offers a search box. */
+/** Above this many comps, the comp step offers a search box. */
 const COMP_SEARCH_THRESHOLD = 6;
+/** Minimum sets an organized event or a Call to Arms starts with. */
+const DEFAULT_MIN_SETS = '1';
 
 /**
- * Post an event (`/events/new`): four numbered steps (what, when and where, who, anything else)
- * beside a live preview of the card members will see, with the one Post event action under it.
+ * Post an event (`/events/new`). The kind comes first (event, Call to Arms or flash), then who it
+ * is for and who gets pinged, then when, the comp (not for a flash) and the details, beside a
+ * live preview of the card members will see, with the one Post action under it.
  */
 @Component({
   selector: 'app-event-create',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The form's options (comps, roles, the default role pick) load asynchronously, so the server
+  // render and the first client render differ: render it fresh on the client instead.
+  host: { ngSkipHydration: 'true' },
   imports: [
     DateInput,
     Icon,
@@ -179,11 +218,11 @@ const COMP_SEARCH_THRESHOLD = 6;
       color: var(--color-text-secondary);
     }
 
-    /* Radio cards (step 1 categories, step 3 comps): buttons with role="radio" in a radiogroup. */
+    /* Radio cards (kind, audience, comps): buttons with role="radio" in a radiogroup. */
     .ec-cards {
       display: grid;
       gap: 0.75rem;
-      grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
     }
     .ec-cards--comps {
       grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -203,23 +242,35 @@ const COMP_SEARCH_THRESHOLD = 6;
       text-align: start;
       cursor: pointer;
     }
-    .ec-card:hover {
+    .ec-card:hover:not(:disabled) {
       background: var(--color-surface-2, var(--color-surface-hover));
     }
-    .ec-card--type {
-      justify-items: center;
-      align-content: center;
-      min-block-size: 5.5rem;
-      font-size: 1rem;
-      font-weight: 600;
-      text-align: center;
+    .ec-card:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+    }
+    .ec-cards--choices {
+      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    }
+    .ec-card--choice {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      align-items: start;
+      align-content: start;
+      column-gap: 0.875rem;
+      row-gap: 0.25rem;
+      padding: 1.125rem 1.25rem;
+    }
+    .ec-card--choice .ec-card__icon {
+      grid-row: span 2;
+      margin-block-start: 0.125rem;
     }
     .ec-card--on {
       background: color-mix(in oklab, var(--color-primary) 12%, var(--color-surface));
       box-shadow: inset 0 0 0 2px var(--color-primary);
       color: var(--color-text);
     }
-    .ec-card--on:hover {
+    .ec-card--on:hover:not(:disabled) {
       background: color-mix(in oklab, var(--color-primary) 16%, var(--color-surface));
     }
     .ec-card--on .ec-card__icon {
@@ -250,7 +301,7 @@ const COMP_SEARCH_THRESHOLD = 6;
       background: transparent;
     }
 
-    /* Chips of step 2: day shortcuts and the date/time inputs. */
+    /* Chips: day shortcuts, comp categories and the date/time inputs. */
     .ec-chips {
       display: flex;
       flex-wrap: wrap;
@@ -271,6 +322,11 @@ const COMP_SEARCH_THRESHOLD = 6;
       font-weight: 600;
       cursor: pointer;
     }
+    .ec-chip--sm {
+      min-block-size: 2.25rem;
+      padding: 0 0.875rem;
+      font-size: 0.875rem;
+    }
     .ec-chip:hover {
       background: var(--color-surface-2, var(--color-surface-hover));
     }
@@ -284,9 +340,6 @@ const COMP_SEARCH_THRESHOLD = 6;
     }
     .ec-chip--on:hover {
       background: var(--color-text);
-    }
-    .ec-chip--invalid {
-      box-shadow: inset 0 0 0 1px var(--color-error);
     }
     .ec-chip__label {
       font-size: 0.8125rem;
@@ -378,9 +431,13 @@ const COMP_SEARCH_THRESHOLD = 6;
       color: var(--color-error);
     }
     .input[aria-invalid='true'],
-    .select[aria-invalid='true'],
     .textarea[aria-invalid='true'] {
       border-color: var(--color-error);
+    }
+    .ec-sets {
+      inline-size: 8rem;
+      font-weight: 700;
+      text-align: center;
     }
 
     .ec-stepper {
@@ -416,32 +473,18 @@ const COMP_SEARCH_THRESHOLD = 6;
       font-weight: 700;
     }
 
-    /* Call to arms card and switch rows of step 4. */
-    .ec-cta {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      padding: 1rem 1.25rem;
-      border-radius: var(--radius-cards);
-      background: var(--color-surface);
-      box-shadow: inset 0 0 0 1px var(--color-border);
-    }
-    .ec-cta--on {
-      background: color-mix(in oklab, var(--color-primary) 10%, var(--color-surface));
-      box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 45%, transparent);
-    }
-    .ec-cta__icon {
-      flex-shrink: 0;
-      color: var(--color-text-secondary);
-    }
-    .ec-cta--on .ec-cta__icon {
-      color: var(--color-primary);
-    }
+    /* Switch rows of the details step. */
     .ec-switch-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
+    }
+    .ec-switch-row--boxed {
+      padding: 1rem 1.25rem;
+      border-radius: var(--radius-cards);
+      background: var(--color-surface);
+      box-shadow: inset 0 0 0 1px var(--color-border);
     }
     .ec-switch-row__text {
       display: grid;
@@ -498,24 +541,18 @@ const COMP_SEARCH_THRESHOLD = 6;
       }
     }
 
-    /* Guild or Community: follows the picked roles, the way the backend decides it. */
-    .ec-audience {
+    /* Who gets pinged: the roles a Community event always pings, as chips. */
+    .ec-pings {
       display: flex;
       flex-wrap: wrap;
-      align-items: baseline;
-      gap: 0.5rem;
+      align-items: center;
+      gap: 0.375rem 0.5rem;
       margin: 0;
     }
-    .ec-audience__tag {
-      padding: 0.125rem 0.5rem;
-      border-radius: var(--radius-badges);
-      background: var(--color-surface-2, var(--color-surface-hover));
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--color-text);
-    }
-    .ec-audience--community .ec-audience__tag {
-      background: color-mix(in oklab, var(--color-info) 22%, transparent);
+    .ec-pings__label {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--color-text-secondary);
     }
 
     .ec-summary {
@@ -599,6 +636,10 @@ const COMP_SEARCH_THRESHOLD = 6;
       color: var(--color-primary);
       text-transform: uppercase;
     }
+    .ec-preview__chip--muted {
+      background: var(--color-surface-2, var(--color-surface-hover));
+      color: var(--color-text);
+    }
     .ec-preview__title {
       margin: 0;
       font-size: 1.375rem;
@@ -659,50 +700,145 @@ const COMP_SEARCH_THRESHOLD = 6;
           </section>
         }
 
-        <!-- 1. What -->
-        <section class="ec-step" aria-labelledby="ec-step-type">
-          <h2 id="ec-step-type" class="ec-step__title">
-            <span class="ec-step__num" aria-hidden="true">1</span>
+        <!-- What: event, Call to Arms or flash. Everything after follows it. -->
+        <section class="ec-step" aria-labelledby="ec-step-kind">
+          <h2 id="ec-step-kind" class="ec-step__title">
+            <span class="ec-step__num" aria-hidden="true">{{ stepNumber('kind') }}</span>
             {{ t('events.create.step.type') }}
           </h2>
-          <div class="ec-cards" role="radiogroup" aria-labelledby="ec-step-type" aria-describedby="ec-type-hint">
-            <button
-              type="button"
-              role="radio"
-              class="ec-card ec-card--type"
-              [class.ec-card--on]="draftCategory() === null"
-              [attr.aria-checked]="draftCategory() === null"
-              [attr.tabindex]="draftCategory() === null ? 0 : -1"
-              (click)="setCategory(null)"
-              (keydown)="onRadioKeydown($event)"
-            >
-              <app-icon class="ec-card__icon" name="sparkles" size="1.5rem" />
-              <span>{{ t('events.create.typeAny') }}</span>
-            </button>
-            @for (category of categories(); track category.id) {
+          <div id="event-kind" class="ec-cards ec-cards--choices" role="radiogroup" aria-labelledby="ec-step-kind">
+            @for (kind of kinds; track kind.id) {
               <button
                 type="button"
                 role="radio"
-                class="ec-card ec-card--type"
-                [class.ec-card--on]="draftCategory() === category.id"
-                [attr.aria-checked]="draftCategory() === category.id"
-                [attr.tabindex]="draftCategory() === category.id ? 0 : -1"
-                (click)="setCategory(category.id)"
+                class="ec-card ec-card--choice"
+                [class.ec-card--on]="draftKind() === kind.id"
+                [attr.aria-checked]="draftKind() === kind.id"
+                [attr.tabindex]="draftKind() === kind.id ? 0 : -1"
+                [attr.data-kind]="kind.id"
+                (click)="setKind(kind.id)"
                 (keydown)="onRadioKeydown($event)"
               >
-                <app-icon class="ec-card__icon" [name]="category.icon" size="1.5rem" />
-                <span>{{ category.name }}</span>
+                <app-icon class="ec-card__icon" [name]="kind.icon" size="1.375rem" />
+                <span class="ec-card__name">{{ t(kind.label) }}</span>
+                <span class="ec-card__meta">{{ t(kind.hint) }}</span>
               </button>
             }
           </div>
-          <p id="ec-type-hint" class="ec-hint">{{ t('events.create.typeHint') }}</p>
         </section>
 
-        <!-- 2. When and where -->
+        <!-- Who it is for, and who gets pinged. -->
+        <section class="ec-step" aria-labelledby="ec-step-audience">
+          <h2 id="ec-step-audience" class="ec-step__title">
+            <span class="ec-step__num" aria-hidden="true">{{ stepNumber('audience') }}</span>
+            {{ t('events.create.step.audience') }}
+          </h2>
+          <div
+            id="event-audience"
+            class="ec-cards ec-cards--choices"
+            role="radiogroup"
+            aria-labelledby="ec-step-audience"
+            aria-describedby="event-audience-note"
+          >
+            <button
+              type="button"
+              role="radio"
+              class="ec-card ec-card--choice"
+              data-audience="guild"
+              [class.ec-card--on]="draftAudience() === 'guild'"
+              [attr.aria-checked]="draftAudience() === 'guild'"
+              [attr.tabindex]="draftAudience() === 'guild' ? 0 : -1"
+              (click)="setAudience('guild')"
+              (keydown)="onRadioKeydown($event)"
+            >
+              <app-icon class="ec-card__icon" name="shield" size="1.375rem" />
+              <span class="ec-card__name">{{ t('events.audience.guild') }}</span>
+              <span class="ec-card__meta">{{ t('events.audience.guildHint') }}</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              class="ec-card ec-card--choice"
+              data-audience="community"
+              [class.ec-card--on]="draftAudience() === 'community'"
+              [attr.aria-checked]="draftAudience() === 'community'"
+              [attr.tabindex]="draftAudience() === 'community' ? 0 : -1"
+              [disabled]="!communityAllowed()"
+              (click)="setAudience('community')"
+              (keydown)="onRadioKeydown($event)"
+            >
+              <app-icon class="ec-card__icon" name="users" size="1.375rem" />
+              <span class="ec-card__name">{{ t('events.audience.community') }}</span>
+              <span class="ec-card__meta">{{ t('events.audience.communityHint') }}</span>
+            </button>
+          </div>
+          <p id="event-audience-note" class="ec-note" aria-live="polite">
+            @if (audienceNote(); as note) {
+              <app-icon name="info" size="0.875rem" />
+              <span>{{ t(note) }}</span>
+            }
+          </p>
+
+          @if (roleError()) {
+            <p class="ec-error" aria-live="polite">
+              <app-icon name="alert" size="0.875rem" />
+              <span>{{ roleError() }}</span>
+            </p>
+          } @else {
+            @if (fixedPings().length > 0) {
+              <p class="ec-pings">
+                <span class="ec-pings__label">{{ t('events.create.audience.pings') }}</span>
+                @for (role of fixedPings(); track role.id) {
+                  <span class="chip chip--neutral chip--sm">&#64;{{ role.name }}</span>
+                }
+              </p>
+            }
+            <div class="ec-field">
+              <span id="event-roles-label" class="ec-label">
+                {{ isCommunity() ? t('events.create.pingExtra') : t('events.create.pingLabel') }}
+              </span>
+              <app-searchable-select
+                id="event-roles"
+                [multiple]="true"
+                [options]="roleOptions()"
+                [values]="pickedRoleIds()"
+                [emptyLabel]="'+ ' + t('events.create.addRole')"
+                [searchPlaceholder]="t('events.discordRoles.search')"
+                [noMatchesLabel]="t('events.discordRoles.noMatches')"
+                [emptyOptionsLabel]="t('events.discordRoles.empty')"
+                [clearLabel]="t('common.delete')"
+                [ariaLabel]="isCommunity() ? t('events.create.pingExtra') : t('events.create.pingLabel')"
+                (valuesChange)="draftDiscordRoleIds.set($event)"
+              />
+              <p class="ec-hint">{{ t('events.discordRoles.hint') }}</p>
+            </div>
+          }
+
+          @if (canPingAlliance() && !isFlash() && !isCommunity()) {
+            <div class="ec-switch-row">
+              <div class="ec-switch-row__text">
+                <p id="event-alliance-label" class="ec-switch-row__title">{{ t('events.pingAlliance') }}</p>
+                <p id="event-alliance-hint" class="ec-hint">{{ t('events.pingAllianceHint') }}</p>
+              </div>
+              <button
+                id="event-ping-alliance"
+                type="button"
+                role="switch"
+                class="ec-switch"
+                aria-labelledby="event-alliance-label"
+                aria-describedby="event-alliance-hint"
+                [attr.aria-checked]="draftPingAlliance()"
+                (click)="draftPingAlliance.set(!draftPingAlliance())"
+              ></button>
+            </div>
+          }
+        </section>
+
+        <!-- When (and where the loot goes). A flash has one time: its start. -->
         <section class="ec-step" aria-labelledby="ec-step-when">
           <h2 id="ec-step-when" class="ec-step__title">
-            <span class="ec-step__num" aria-hidden="true">2</span>
-            {{ t('events.create.step.when') }}
+            <span class="ec-step__num" aria-hidden="true">{{ stepNumber('when') }}</span>
+            {{ isFlash() ? t('events.create.step.whenFlash') : t('events.create.step.when') }}
           </h2>
           <div class="ec-chips">
             <button
@@ -733,25 +869,27 @@ const COMP_SEARCH_THRESHOLD = 6;
               <app-date-input
                 inputId="event-date"
                 [required]="true"
-                [min]="minEventDate"
+                [min]="isFlash() ? today : minEventDate"
                 [value]="draftEventDate()"
                 [invalid]="!!errorFor('date')"
                 [ariaDescribedBy]="describedBy('date') ?? ''"
                 (valueChange)="draftEventDate.set($event)"
               />
             </div>
-            <div class="ec-picker ec-picker--time" (focusout)="markTouched('mass')">
-              <label class="ec-chip__label" for="event-mass-time">{{ t('events.flashMass.mass') }}</label>
-              <app-time-input
-                inputId="event-mass-time"
-                [required]="true"
-                [ariaLabel]="t('events.create.mass')"
-                [value]="draftMassTime()"
-                [invalid]="!!errorFor('mass')"
-                [ariaDescribedBy]="describedBy('mass', 'event-schedule-note') ?? ''"
-                (valueChange)="draftMassTime.set($event)"
-              />
-            </div>
+            @if (!isFlash()) {
+              <div class="ec-picker ec-picker--time" (focusout)="markTouched('mass')">
+                <label class="ec-chip__label" for="event-mass-time">{{ t('events.flashMass.mass') }}</label>
+                <app-time-input
+                  inputId="event-mass-time"
+                  [required]="true"
+                  [ariaLabel]="t('events.create.mass')"
+                  [value]="draftMassTime()"
+                  [invalid]="!!errorFor('mass')"
+                  [ariaDescribedBy]="describedBy('mass', 'event-schedule-note') ?? ''"
+                  (valueChange)="draftMassTime.set($event)"
+                />
+              </div>
+            }
             <div class="ec-picker ec-picker--time" (focusout)="markTouched('start')">
               <label class="ec-chip__label" for="event-start-time">{{ t('events.flashMass.start') }}</label>
               <app-time-input
@@ -778,7 +916,7 @@ const COMP_SEARCH_THRESHOLD = 6;
             <span>{{ scheduleNote() }}</span>
           </p>
 
-          @if (canCreateSplit()) {
+          @if (canCreateSplit() && !isFlash()) {
           <div class="ec-row-2">
             <div class="ec-field">
               <span id="event-island-label" class="ec-label ec-label-row">
@@ -832,107 +970,145 @@ const COMP_SEARCH_THRESHOLD = 6;
           }
         </section>
 
-        <!-- 3. Who -->
-        <section class="ec-step" aria-labelledby="ec-step-who">
-          <div class="ec-step__head">
-            <h2 id="ec-step-who" class="ec-step__title">
-              <span class="ec-step__num" aria-hidden="true">3</span>
-              {{ t('events.create.step.who') }}
-            </h2>
-            <app-ownership-scope-toggle [scope]="compScope()" (scopeChange)="setCompScope($event)" />
-          </div>
-          @if (comps().length > compSearchThreshold) {
-            <div class="ec-field">
-              <label class="sr-only" for="event-comp-search">{{ t('events.create.compSearch') }}</label>
-              <input
-                id="event-comp-search"
-                class="input"
-                type="search"
-                autocomplete="off"
-                [placeholder]="t('events.create.compSearch')"
-                [value]="compQuery()"
-                (input)="onCompQuery($event)"
-              />
+        <!-- The comp: organized events and Calls to Arms. -->
+        @if (!isFlash()) {
+          <section class="ec-step" aria-labelledby="ec-step-who">
+            <div class="ec-step__head">
+              <h2 id="ec-step-who" class="ec-step__title">
+                <span class="ec-step__num" aria-hidden="true">{{ stepNumber('comp') }}</span>
+                {{ t('events.create.step.who') }}
+              </h2>
+              <app-ownership-scope-toggle [scope]="compScope()" (scopeChange)="setCompScope($event)" />
             </div>
-          }
-          <div
-            id="event-comp"
-            class="ec-cards ec-cards--comps"
-            role="radiogroup"
-            tabindex="-1"
-            aria-labelledby="ec-step-who"
-            aria-required="true"
-            [attr.aria-invalid]="errorFor('comp') ? 'true' : null"
-            [attr.aria-describedby]="describedBy('comp', showCompNone() ? 'event-comp-hint' : null)"
-            [attr.aria-busy]="compsLoading() ? 'true' : null"
-          >
-            @for (comp of visibleComps(); track comp.id; let first = $first) {
-              <button
-                type="button"
-                role="radio"
-                class="ec-card"
-                [class.ec-card--on]="draftCompId() === comp.id"
-                [attr.aria-checked]="draftCompId() === comp.id"
-                [attr.tabindex]="draftCompId() === comp.id || (first && !compInView()) ? 0 : -1"
-                (click)="pickComp(comp.id)"
-                (keydown)="onRadioKeydown($event)"
-                (blur)="markTouched('comp')"
+            @if (categories().length > 1) {
+              <div
+                class="ec-chips"
+                role="radiogroup"
+                [attr.aria-label]="t('events.create.compCategory')"
+                aria-describedby="ec-type-hint"
               >
-                <span class="ec-card__name">{{ ownershipLabel(comp) }}</span>
-                <span class="ec-card__meta">{{ compSize(comp) }}</span>
-              </button>
-            }
-          </div>
-          @if (showCompNone()) {
-            <p id="event-comp-hint" class="ec-hint">{{ t('events.create.compNone') }}</p>
-          }
-          @if (errorFor('comp'); as message) {
-            <p [id]="errorId('comp')" class="ec-error">
-              <app-icon name="alert" size="0.875rem" />
-              <span>{{ message }}</span>
-            </p>
-          }
-          <div class="ec-card ec-card--cap">
-              <label class="ec-card__name" for="event-player-cap">
-                {{ t('events.create.playerCap') }}
-                <span class="ec-card__meta">({{ t('common.optional') }})</span>
-              </label>
-              <span id="event-player-cap-hint" class="ec-card__meta">{{ t('events.create.playerCapShort') }}</span>
-              <div class="ec-stepper">
-                <button type="button" class="ec-stepper__btn" [attr.aria-label]="t('events.create.capDecrease')" (click)="stepCap(-1)">
-                  <span aria-hidden="true">−</span>
+                <button
+                  type="button"
+                  role="radio"
+                  class="ec-chip ec-chip--sm ec-category"
+                  [class.ec-chip--on]="draftCategory() === null"
+                  [attr.aria-checked]="draftCategory() === null"
+                  [attr.tabindex]="draftCategory() === null ? 0 : -1"
+                  (click)="setCategory(null)"
+                  (keydown)="onRadioKeydown($event)"
+                >
+                  {{ t('events.create.typeAny') }}
                 </button>
-                <input
-                  id="event-player-cap"
-                  class="input"
-                  type="number"
-                  min="1"
-                  step="1"
-                  inputmode="numeric"
-                  [placeholder]="t('events.create.playerCapNone')"
-                  [value]="draftPlayerCap()"
-                  [attr.aria-invalid]="errorFor('playerCap') ? 'true' : null"
-                  [attr.aria-describedby]="describedBy('playerCap', 'event-player-cap-hint')"
-                  (input)="onPlayerCapInput($event)"
-                  (blur)="markTouched('playerCap')"
-                />
-                <button type="button" class="ec-stepper__btn" [attr.aria-label]="t('events.create.capIncrease')" (click)="stepCap(1)">
-                  <span aria-hidden="true">+</span>
-                </button>
+                @for (category of categories(); track category.id) {
+                  <button
+                    type="button"
+                    role="radio"
+                    class="ec-chip ec-chip--sm ec-category"
+                    [class.ec-chip--on]="draftCategory() === category.id"
+                    [attr.aria-checked]="draftCategory() === category.id"
+                    [attr.tabindex]="draftCategory() === category.id ? 0 : -1"
+                    (click)="setCategory(category.id)"
+                    (keydown)="onRadioKeydown($event)"
+                  >
+                    {{ category.name }}
+                  </button>
+                }
               </div>
-          </div>
-          @if (errorFor('playerCap'); as message) {
-            <p [id]="errorId('playerCap')" class="ec-error">
-              <app-icon name="alert" size="0.875rem" />
-              <span>{{ message }}</span>
-            </p>
-          }
-        </section>
+              <p id="ec-type-hint" class="sr-only">{{ t('events.create.typeHint') }}</p>
+            }
+            @if (comps().length > compSearchThreshold) {
+              <div class="ec-field">
+                <label class="sr-only" for="event-comp-search">{{ t('events.create.compSearch') }}</label>
+                <input
+                  id="event-comp-search"
+                  class="input"
+                  type="search"
+                  autocomplete="off"
+                  [placeholder]="t('events.create.compSearch')"
+                  [value]="compQuery()"
+                  (input)="onCompQuery($event)"
+                />
+              </div>
+            }
+            <div
+              id="event-comp"
+              class="ec-cards ec-cards--comps"
+              role="radiogroup"
+              tabindex="-1"
+              aria-labelledby="ec-step-who"
+              aria-required="true"
+              [attr.aria-invalid]="errorFor('comp') ? 'true' : null"
+              [attr.aria-describedby]="describedBy('comp', showCompNone() ? 'event-comp-hint' : null)"
+              [attr.aria-busy]="compsLoading() ? 'true' : null"
+            >
+              @for (comp of visibleComps(); track comp.id; let first = $first) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="ec-card"
+                  [class.ec-card--on]="draftCompId() === comp.id"
+                  [attr.aria-checked]="draftCompId() === comp.id"
+                  [attr.tabindex]="draftCompId() === comp.id || (first && !compInView()) ? 0 : -1"
+                  (click)="pickComp(comp.id)"
+                  (keydown)="onRadioKeydown($event)"
+                  (blur)="markTouched('comp')"
+                >
+                  <span class="ec-card__name">{{ ownershipLabel(comp) }}</span>
+                  <span class="ec-card__meta">{{ compSize(comp) }}</span>
+                </button>
+              }
+            </div>
+            @if (showCompNone()) {
+              <p id="event-comp-hint" class="ec-hint">{{ t('events.create.compNone') }}</p>
+            }
+            @if (errorFor('comp'); as message) {
+              <p [id]="errorId('comp')" class="ec-error">
+                <app-icon name="alert" size="0.875rem" />
+                <span>{{ message }}</span>
+              </p>
+            }
+            <div class="ec-card ec-card--cap">
+                <label class="ec-card__name" for="event-player-cap">
+                  {{ t('events.create.playerCap') }}
+                  <span class="ec-card__meta">({{ t('common.optional') }})</span>
+                </label>
+                <span id="event-player-cap-hint" class="ec-card__meta">{{ t('events.create.playerCapShort') }}</span>
+                <div class="ec-stepper">
+                  <button type="button" class="ec-stepper__btn" [attr.aria-label]="t('events.create.capDecrease')" (click)="stepCap(-1)">
+                    <span aria-hidden="true">−</span>
+                  </button>
+                  <input
+                    id="event-player-cap"
+                    class="input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputmode="numeric"
+                    [placeholder]="t('events.create.playerCapNone')"
+                    [value]="draftPlayerCap()"
+                    [attr.aria-invalid]="errorFor('playerCap') ? 'true' : null"
+                    [attr.aria-describedby]="describedBy('playerCap', 'event-player-cap-hint')"
+                    (input)="onPlayerCapInput($event)"
+                    (blur)="markTouched('playerCap')"
+                  />
+                  <button type="button" class="ec-stepper__btn" [attr.aria-label]="t('events.create.capIncrease')" (click)="stepCap(1)">
+                    <span aria-hidden="true">+</span>
+                  </button>
+                </div>
+            </div>
+            @if (errorFor('playerCap'); as message) {
+              <p [id]="errorId('playerCap')" class="ec-error">
+                <app-icon name="alert" size="0.875rem" />
+                <span>{{ message }}</span>
+              </p>
+            }
+          </section>
+        }
 
-        <!-- 4. Anything else -->
+        <!-- Details -->
         <section class="ec-step" aria-labelledby="ec-step-else">
           <h2 id="ec-step-else" class="ec-step__title">
-            <span class="ec-step__num" aria-hidden="true">4</span>
+            <span class="ec-step__num" aria-hidden="true">{{ stepNumber('details') }}</span>
             {{ t('events.create.step.else') }}
           </h2>
           <div class="ec-field">
@@ -969,90 +1145,53 @@ const COMP_SEARCH_THRESHOLD = 6;
             ></textarea>
           </div>
 
-          <div class="ec-cta" [class.ec-cta--on]="draftCallToArms()">
-            <app-icon class="ec-cta__icon" name="bell" size="1.25rem" />
-            <div class="ec-switch-row__text">
-              <p id="event-cta-label" class="ec-switch-row__title">{{ t('events.call_to_arms') }}</p>
-              <p id="event-cta-hint" class="ec-hint">{{ t('events.callToArmsHint') }}</p>
-            </div>
-            <button
-              id="event-call-to-arms"
-              type="button"
-              role="switch"
-              class="ec-switch"
-              aria-labelledby="event-cta-label"
-              aria-describedby="event-cta-hint"
-              [attr.aria-checked]="draftCallToArms()"
-              (click)="draftCallToArms.set(!draftCallToArms())"
-            ></button>
-          </div>
-
-          <div class="ec-field">
-            <span id="event-roles-label" class="ec-label">{{ t('events.create.pingLabel') }}</span>
-            @if (roleError()) {
-              <p class="ec-error" aria-live="polite">
-                <app-icon name="alert" size="0.875rem" />
-                <span>{{ roleError() }}</span>
-              </p>
-            } @else {
-              <app-searchable-select
-                id="event-roles"
-                [multiple]="true"
-                [options]="roleOptions()"
-                [values]="draftDiscordRoleIds()"
-                [emptyLabel]="'+ ' + t('events.create.addRole')"
-                [searchPlaceholder]="t('events.discordRoles.search')"
-                [noMatchesLabel]="t('events.discordRoles.noMatches')"
-                [emptyOptionsLabel]="t('events.discordRoles.empty')"
-                [clearLabel]="t('common.delete')"
-                [ariaLabel]="t('events.create.pingLabel')"
-                (valuesChange)="draftDiscordRoleIds.set($event)"
+          @if (!isFlash()) {
+            <div class="ec-field">
+              <label class="ec-label" for="event-min-sets">{{ t('events.create.minSets') }}</label>
+              <input
+                id="event-min-sets"
+                class="input ec-sets"
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                maxlength="16"
+                placeholder="1+2"
+                [value]="draftMinSets()"
+                [attr.aria-invalid]="errorFor('minSets') ? 'true' : null"
+                [attr.aria-describedby]="describedBy('minSets', 'event-min-sets-hint')"
+                (input)="onMinSetsInput($event)"
+                (blur)="markTouched('minSets')"
               />
-              <p class="ec-audience" [class.ec-audience--community]="isCommunity()" aria-live="polite">
-                <span class="ec-audience__tag">
-                  {{ isCommunity() ? t('events.audience.community') : t('events.audience.guild') }}
-                </span>
-                <span class="ec-hint">
-                  {{ isCommunity() ? t('events.audience.communityHint') : t('events.audience.guildHint') }}
-                </span>
-              </p>
-              <p class="ec-hint">{{ t('events.discordRoles.hint') }}</p>
-            }
-          </div>
-
-          <div class="ec-switch-row">
-            <div class="ec-switch-row__text">
-              <p id="event-regear-label" class="ec-switch-row__title">{{ t('events.create.regearAllowed') }}</p>
-              <p id="event-regear-hint" class="ec-hint">{{ t('events.regearHint') }}</p>
+              <p id="event-min-sets-hint" class="ec-hint">{{ t('events.create.minSetsHint') }}</p>
+              @if (errorFor('minSets'); as message) {
+                <p [id]="errorId('minSets')" class="ec-error">
+                  <app-icon name="alert" size="0.875rem" />
+                  <span>{{ message }}</span>
+                </p>
+              }
             </div>
-            <button
-              id="event-regear"
-              type="button"
-              role="switch"
-              class="ec-switch"
-              aria-labelledby="event-regear-label"
-              aria-describedby="event-regear-hint"
-              [attr.aria-checked]="draftRegear()"
-              (click)="draftRegear.set(!draftRegear())"
-            ></button>
-          </div>
-          @if (canPingAlliance()) {
-            <div class="ec-switch-row">
+
+            <div class="ec-switch-row ec-switch-row--boxed">
               <div class="ec-switch-row__text">
-                <p id="event-alliance-label" class="ec-switch-row__title">{{ t('events.pingAlliance') }}</p>
-                <p id="event-alliance-hint" class="ec-hint">{{ t('events.pingAllianceHint') }}</p>
+                <p id="event-regear-label" class="ec-switch-row__title">{{ t('events.create.regearAllowed') }}</p>
+                <p id="event-regear-hint" class="ec-hint">{{ t('events.regearHint') }}</p>
               </div>
               <button
-                id="event-ping-alliance"
+                id="event-regear"
                 type="button"
                 role="switch"
                 class="ec-switch"
-                aria-labelledby="event-alliance-label"
-                aria-describedby="event-alliance-hint"
-                [attr.aria-checked]="draftPingAlliance()"
-                (click)="draftPingAlliance.set(!draftPingAlliance())"
+                aria-labelledby="event-regear-label"
+                aria-describedby="event-regear-hint"
+                [attr.aria-checked]="draftRegear()"
+                (click)="draftRegear.set(!draftRegear())"
               ></button>
             </div>
+          } @else {
+            <p class="ec-note">
+              <app-icon name="zap" size="0.875rem" />
+              <span>{{ t('events.create.flashNote') }}</span>
+            </p>
           }
           <div class="ec-switch-row">
             <div class="ec-switch-row__text">
@@ -1083,19 +1222,33 @@ const COMP_SEARCH_THRESHOLD = 6;
                 {{ previewWhen() }}
               </span>
             }
-            @if (draftCallToArms()) {
+            @if (draftKind() !== 'organized') {
               <span class="ec-preview__chip">
-                <app-icon name="bell" size="0.875rem" />
-                {{ t('events.call_to_arms') }}
+                <app-icon [name]="isFlash() ? 'zap' : 'bell'" size="0.875rem" />
+                {{ isFlash() ? t('events.create.kind.flash') : t('events.create.kind.cta') }}
               </span>
             }
+            <span class="ec-preview__chip ec-preview__chip--muted">
+              {{ isCommunity() ? t('events.audience.community') : t('events.audience.guild') }}
+            </span>
           </div>
           <p class="ec-preview__title" [class.ec-preview__title--empty]="!draftTitle().trim()">
             {{ draftTitle().trim() || t('events.create.previewUntitled') }}
           </p>
-          <p class="ec-preview__meta">{{ previewMeta() }}</p>
+          @if (previewMeta()) {
+            <p class="ec-preview__meta">{{ previewMeta() }}</p>
+          }
           @if (previewSeats() > 0) {
             <p class="ec-preview__meta">{{ t('events.list.going', { going: 0, seats: previewSeats() }) }}</p>
+          }
+          @if (previewMinSets(); as sets) {
+            <p class="ec-preview__meta">{{ t('events.create.minSetsPreview', { sets }) }}</p>
+          }
+          @if (!isFlash() && draftRegear()) {
+            <p class="ec-preview__meta">{{ t('events.create.regearAllowed') }}</p>
+          }
+          @if (previewPings()) {
+            <p class="ec-preview__meta">{{ previewPings() }}</p>
           }
           <span class="ec-preview__signup" aria-hidden="true">{{ t('events.list.signUp') }}</span>
         </div>
@@ -1107,9 +1260,9 @@ const COMP_SEARCH_THRESHOLD = 6;
           [attr.aria-busy]="saving() ? 'true' : null"
         >
           <app-icon name="arrow-right" size="1.125rem" />
-          {{ saving() ? t('events.create.posting') : t('events.create.post') }}
+          {{ saving() ? t('events.create.posting') : isFlash() ? t('events.create.postFlash') : t('events.create.post') }}
         </button>
-        <p class="ec-hint">{{ t('events.create.postHint') }}</p>
+        <p class="ec-hint">{{ isFlash() ? t('events.create.flashPostHint') : t('events.create.postHint') }}</p>
       </aside>
     </div>
   `,
@@ -1125,6 +1278,7 @@ export class EventCreatePage {
   protected t = (key: TranslationKey, params?: Record<string, string | number>) =>
     this.translate.t(key, params);
 
+  protected readonly kinds = KINDS;
   protected readonly today = dateInDays(0);
   protected readonly tomorrow = dateInDays(1);
   protected readonly minEventDate = defaultEventDate();
@@ -1140,10 +1294,14 @@ export class EventCreatePage {
   /** Set once the location list answered, so "no free tab" is not shown while it loads. */
   protected readonly islandsLoaded = signal(false);
   protected readonly discordRoles = signal<EventDiscordRoleView[]>([]);
+  /** Set once the role list answered, so Community is not refused while it loads. */
+  protected readonly rolesLoaded = signal(false);
   protected readonly roleError = signal<string | null>(null);
   protected readonly allianceId = signal<string | null>(null);
   protected readonly allianceMembershipStatus = signal<string | null>(null);
 
+  protected readonly draftKind = signal<CreateKind>('organized');
+  protected readonly draftAudience = signal<CreateAudience>('guild');
   protected readonly draftCategory = signal<number | null>(null);
   protected readonly draftEventDate = signal(this.minEventDate);
   protected readonly draftMassTime = signal(DEFAULT_MASS_TIME);
@@ -1155,15 +1313,19 @@ export class EventCreatePage {
   /** The event's name: typed by the member, never taken from the comp. */
   protected readonly draftTitle = signal('');
   protected readonly draftDescription = signal('');
-  protected readonly draftCallToArms = signal(false);
+  protected readonly draftMinSets = signal(DEFAULT_MIN_SETS);
   protected readonly draftRegear = signal(false);
   protected readonly draftPingAlliance = signal(false);
   protected readonly draftVodForumPost = signal(false);
+  /** Roles picked in the role picker. A Community event pings its fixed roles on top of them. */
   protected readonly draftDiscordRoleIds = signal<string[]>([]);
 
   /** Set by the first submit attempt; from then on every field error is shown live. */
   protected readonly submitAttempted = signal(false);
   private readonly touched = signal<ReadonlySet<CreateField>>(new Set());
+
+  protected readonly isFlash = computed(() => this.draftKind() === 'flash');
+  protected readonly isCommunity = computed(() => this.draftAudience() === 'community');
 
   protected readonly canPingAlliance = computed(
     () =>
@@ -1172,6 +1334,62 @@ export class EventCreatePage {
       this.allianceMembershipStatus() === 'active',
   );
 
+  /** The steps shown, in order: a flash has no comp step. */
+  private readonly steps = computed<readonly CreateStep[]>(() =>
+    this.isFlash()
+      ? ['kind', 'audience', 'when', 'details']
+      : ['kind', 'audience', 'when', 'comp', 'details'],
+  );
+
+  private readonly communityRole = computed(
+    () => this.discordRoles().find((role) => role.community) ?? null,
+  );
+
+  /**
+   * Community is offered once a Community role is known (or the role list could not be read:
+   * the server has the last word), and never for a Call to Arms, which is guild only.
+   */
+  protected readonly communityAllowed = computed(
+    () =>
+      this.draftKind() !== 'cta' &&
+      (!this.rolesLoaded() || Boolean(this.roleError()) || this.communityRole() !== null),
+  );
+
+  /** Why Community cannot be picked, or what a Community event pings. */
+  protected readonly audienceNote = computed<TranslationKey | null>(() => {
+    if (this.draftKind() === 'cta') return 'events.create.audience.ctaGuildOnly';
+    if (!this.communityAllowed()) return 'events.create.audience.noCommunity';
+    return this.isCommunity() ? 'events.create.audience.communityPings' : null;
+  });
+
+  /** Roles a Community event always pings, in the server's order: Guild, Alliance, Community. */
+  protected readonly fixedPings = computed<readonly EventDiscordRoleView[]>(() => {
+    if (!this.isCommunity()) return [];
+    const roles = this.discordRoles();
+    return [
+      roles.find((role) => role.guild),
+      roles.find((role) => role.alliance),
+      roles.find((role) => role.community),
+    ].filter((role): role is EventDiscordRoleView => Boolean(role));
+  });
+
+  /**
+   * Roles the picker offers: never the Community role (picking the audience does that), nor a
+   * role a Community event already pings.
+   */
+  protected readonly roleOptions = computed<SearchableSelectOption[]>(() => {
+    const fixed = new Set(this.fixedPings().map((role) => role.id));
+    return this.discordRoles()
+      .filter((role) => !role.managed && !role.community && !fixed.has(role.id))
+      .map((role) => ({ id: role.id, label: `@${role.name}` }));
+  });
+
+  /** The picked roles the picker still offers (a role switched to fixed drops out). */
+  protected readonly pickedRoleIds = computed(() => {
+    const offered = new Set(this.roleOptions().map((option) => option.id));
+    return this.draftDiscordRoleIds().filter((id) => offered.has(id));
+  });
+
   /** Categories of the comps in the current list, alphabetical. */
   protected readonly categories = computed<readonly CompCategoryChoice[]>(() => {
     this.translate.dict();
@@ -1179,7 +1397,7 @@ export class EventCreatePage {
     for (const comp of this.comps()) {
       if (!byId.has(comp.category_id)) {
         const name = comp.category_name?.trim() || this.t('events.create.typeOther');
-        byId.set(comp.category_id, { id: comp.category_id, name, icon: categoryIcon(name) });
+        byId.set(comp.category_id, { id: comp.category_id, name });
       }
     }
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -1242,62 +1460,49 @@ export class EventCreatePage {
     this.visibleComps().some((comp) => comp.id === this.draftCompId()),
   );
 
-  /** Pingable roles, searchable; the Community role says so in its hint. */
-  protected readonly roleOptions = computed<SearchableSelectOption[]>(() =>
-    this.discordRoles()
-      .filter((role) => !role.managed)
-      .map((role) => ({
-        id: role.id,
-        label: `@${role.name}`,
-        ...(role.community ? { hint: this.t('events.audience.community') } : {}),
-      })),
-  );
-
-  /**
-   * Same rule as the backend, which decides for good at creation: pinging the Community role
-   * makes it a Community event, unless it is shared with the alliance.
-   */
-  protected readonly isCommunity = computed(() => {
-    if (this.canPingAlliance() && this.draftPingAlliance()) return false;
-    const community = new Set(this.discordRoles().filter((role) => role.community).map((role) => role.id));
-    return this.draftDiscordRoleIds().some((id) => community.has(id));
-  });
-
   /** Validation message per invalid field; empty when the draft can be posted. */
   protected readonly fieldErrors = computed<Partial<Record<CreateField, string>>>(() => {
     const errors: Partial<Record<CreateField, string>> = {};
     const required = this.t('validation.required');
+    const flash = this.isFlash();
     if (!this.draftTitle().trim()) {
       errors.title = required;
     }
     const date = this.draftEventDate();
     if (!date) {
       errors.date = required;
-    } else if (date < this.minEventDate) {
+    } else if (date < (flash ? this.today : this.minEventDate)) {
       errors.date = this.t('events.create.dateInPast');
     }
-    const massAt = combineLocalDateTime(date, this.draftMassTime());
     const startAt = combineLocalDateTime(date, this.draftStartTime());
-    if (!this.draftMassTime()) {
-      errors.mass = required;
-    } else if (massAt && startAt && massAt > startAt) {
-      errors.mass = this.t('events.create.massAfterStart');
-    }
     if (!this.draftStartTime()) {
       errors.start = required;
+    } else if (flash && startAt && startAt.getTime() <= Date.now()) {
+      errors.start = this.t('events.create.startInPast');
     }
-    if (!this.selectedComp()) {
-      errors.comp = this.t('events.create.comp_required');
-    }
-    const cap = this.draftPlayerCap().trim();
-    if (cap) {
-      const value = Number(cap);
-      if (!Number.isSafeInteger(value) || value <= 0) {
-        errors.playerCap = this.t('events.create.playerCapInvalid');
+    if (!flash) {
+      const massAt = combineLocalDateTime(date, this.draftMassTime());
+      if (!this.draftMassTime()) {
+        errors.mass = required;
+      } else if (massAt && startAt && massAt > startAt) {
+        errors.mass = this.t('events.create.massAfterStart');
       }
-    }
-    if (this.draftIslandId() && !this.draftTabId()) {
-      errors.tab = required;
+      if (!this.selectedComp()) {
+        errors.comp = this.t('events.create.comp_required');
+      }
+      const cap = this.draftPlayerCap().trim();
+      if (cap) {
+        const value = Number(cap);
+        if (!Number.isSafeInteger(value) || value <= 0) {
+          errors.playerCap = this.t('events.create.playerCapInvalid');
+        }
+      }
+      if (this.canCreateSplit() && this.draftIslandId() && !this.draftTabId()) {
+        errors.tab = required;
+      }
+      if (normalizeMinSets(this.draftMinSets()) === null) {
+        errors.minSets = this.t('events.create.minSetsInvalid');
+      }
     }
     return errors;
   });
@@ -1310,16 +1515,19 @@ export class EventCreatePage {
     });
   });
 
-  /** Local timezone and the UTC equivalent of the chosen mass and start times. */
+  /** Local timezone and the UTC equivalent of the chosen times. */
   protected readonly scheduleNote = computed(() => {
     const date = this.draftEventDate();
-    const massAt = combineLocalDateTime(date, this.draftMassTime());
     const startAt = combineLocalDateTime(date, this.draftStartTime());
+    const massAt = this.isFlash() ? startAt : combineLocalDateTime(date, this.draftMassTime());
     const note = this.t('events.create.timezoneNote', {
       zone: localTimezone(),
       offset: utcOffsetLabel(startAt ?? new Date()),
     });
     if (!massAt || !startAt) return note;
+    if (this.isFlash()) {
+      return `${note} ${this.t('events.create.utcPreviewFlash', { start: formatUtcTime(startAt) })}`;
+    }
     return `${note} ${this.t('events.create.utcPreview', {
       mass: formatUtcTime(massAt),
       start: formatUtcTime(startAt),
@@ -1338,16 +1546,69 @@ export class EventCreatePage {
 
   protected readonly previewMeta = computed(() => {
     const name = this.auth.profile()?.username ?? '';
-    const comp = this.selectedComp()?.name;
+    const comp = this.isFlash() ? undefined : this.selectedComp()?.name;
     if (comp && name) return this.t('events.list.byline', { comp, name });
     return name ? this.t('events.list.bylineCreator', { name }) : (comp ?? '');
   });
 
-  /** Seats members will see: the comp's size. */
-  protected readonly previewSeats = computed(() => this.selectedComp()?.total_quantity ?? 0);
+  /** Seats members will see: the comp's size. A flash has none. */
+  protected readonly previewSeats = computed(() =>
+    this.isFlash() ? 0 : (this.selectedComp()?.total_quantity ?? 0),
+  );
+
+  protected readonly previewMinSets = computed(() =>
+    this.isFlash() ? '' : (normalizeMinSets(this.draftMinSets()) ?? ''),
+  );
+
+  /** "@Weak @Alliance @Homies": every role the announcement will ping. */
+  protected readonly previewPings = computed(() => {
+    const names = new Map(this.discordRoles().map((role) => [role.id, role.name]));
+    return this.pingedRoleIds()
+      .map((id) => names.get(id))
+      .filter((name): name is string => Boolean(name))
+      .map((name) => `@${name}`)
+      .join(' ');
+  });
+
+  /** Fixed pings first, then the picked roles the audience allows. */
+  private readonly pingedRoleIds = computed(() => {
+    const ids = [...this.fixedPings().map((role) => role.id), ...this.pickedRoleIds()];
+    return [...new Set(ids)];
+  });
 
   constructor() {
     void this.loadOptions();
+  }
+
+  protected stepNumber(step: CreateStep): number {
+    return this.steps().indexOf(step) + 1;
+  }
+
+  /**
+   * Picks what is posted. A Call to Arms is for the guild and regears by default; a flash has
+   * one time, soon, and none of the comp options.
+   */
+  protected setKind(kind: CreateKind): void {
+    const previous = this.draftKind();
+    if (previous === kind) return;
+    this.draftKind.set(kind);
+    this.draftRegear.set(kind === 'cta');
+    if (kind === 'cta') this.draftAudience.set('guild');
+    if (kind === 'flash') {
+      const start = flashDefaultStart();
+      this.draftEventDate.set(start.date);
+      this.draftStartTime.set(start.time);
+    } else if (previous === 'flash') {
+      this.draftEventDate.set(this.minEventDate);
+      this.draftMassTime.set(DEFAULT_MASS_TIME);
+      this.draftStartTime.set(DEFAULT_START_TIME);
+    }
+  }
+
+  protected setAudience(audience: CreateAudience): void {
+    if (audience === 'community' && !this.communityAllowed()) return;
+    this.draftAudience.set(audience);
+    if (audience === 'community') this.draftPingAlliance.set(false);
   }
 
   protected islandKey(island: SplitIsland): string {
@@ -1411,14 +1672,15 @@ export class EventCreatePage {
   }
 
   /**
-   * Arrow keys, Home and End move the choice through a card radio group and focus the new card,
-   * as the radio group pattern prescribes; the whole group is one Tab stop.
+   * Arrow keys, Home and End move the choice through a radio group and focus the new choice,
+   * as the radio group pattern prescribes; the whole group is one Tab stop. Disabled choices
+   * are skipped.
    */
   protected onRadioKeydown(event: KeyboardEvent): void {
     const current = event.currentTarget as HTMLElement;
     const group = current.closest('[role="radiogroup"]');
     if (!group) return;
-    const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
     const index = radios.indexOf(current);
     let next = -1;
     switch (event.key) {
@@ -1468,6 +1730,10 @@ export class EventCreatePage {
 
   protected onDescriptionInput(event: Event): void {
     this.draftDescription.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  protected onMinSetsInput(event: Event): void {
+    this.draftMinSets.set((event.target as HTMLInputElement).value);
   }
 
   protected markTouched(field: CreateField): void {
@@ -1521,43 +1787,65 @@ export class EventCreatePage {
       this.focusErrorSummary();
       return;
     }
-    const comp = this.selectedComp();
-    const massAt = combineLocalDateTime(this.draftEventDate(), this.draftMassTime());
-    const startAt = combineLocalDateTime(this.draftEventDate(), this.draftStartTime());
-    if (!comp || !massAt || !startAt) return;
-
-    const cap = this.draftPlayerCap().trim();
-    const createSplit = this.canCreateSplit() && Boolean(this.draftIslandId());
-    const request: CreateEventRequest = {
-      title: this.draftTitle().trim(),
-      comp_id: comp.id,
-      player_cap: cap ? Number(cap) : undefined,
-      event_date_utc: startAt.toISOString(),
-      mass_time_utc: massAt.toISOString(),
-      start_time_utc: startAt.toISOString(),
-      call_to_arms: this.draftCallToArms(),
-      regear: this.draftRegear(),
-      ping_alliance: this.canPingAlliance() && this.draftPingAlliance(),
-      vod_forum_post_enabled: this.draftVodForumPost(),
-      discord_role_ids: this.draftDiscordRoleIds(),
-      create_split: createSplit,
-      island_tab_id: createSplit ? Number(this.draftTabId()) : undefined,
-    };
-    const originGuildId = createSplit ? this.draftIsland()?.source_guild_tenant_id : undefined;
-    if (originGuildId) request.origin_guild_id = originGuildId;
-    const description = this.draftDescription().trim();
-    if (description) request.description = description;
+    const request = this.buildRequest();
+    if (!request) return;
 
     this.saving.set(true);
     try {
       const created = await firstValueFrom(this.api.post<EventView>('api/events', request));
-      this.toasts.success(this.t('events.create.posted'));
+      this.toasts.success(this.t(this.isFlash() ? 'events.create.postedFlash' : 'events.create.posted'));
       void this.router.navigate(['/events', created.id]);
     } catch (error) {
       this.toasts.error(error instanceof Error ? error.message : this.t('common.error'));
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** The create request for the draft; `null` when a required value is missing. */
+  private buildRequest(): CreateEventRequest | null {
+    const startAt = combineLocalDateTime(this.draftEventDate(), this.draftStartTime());
+    if (!startAt) return null;
+    const audience = this.draftAudience();
+    const base: CreateEventRequest = {
+      title: this.draftTitle().trim(),
+      audience,
+      event_date_utc: startAt.toISOString(),
+      start_time_utc: startAt.toISOString(),
+      // A Community event pings its fixed roles server-side; only the extra picks are sent.
+      discord_role_ids: this.pickedRoleIds(),
+      vod_forum_post_enabled: this.draftVodForumPost(),
+    };
+    const description = this.draftDescription().trim();
+    if (description) base.description = description;
+
+    if (this.isFlash()) {
+      // A flash has one timer, its start: the rally and the voice channel come with it.
+      return { ...base, event_kind: 'flash', mass_time_utc: startAt.toISOString() };
+    }
+
+    const comp = this.selectedComp();
+    const massAt = combineLocalDateTime(this.draftEventDate(), this.draftMassTime());
+    if (!comp || !massAt) return null;
+    const cap = this.draftPlayerCap().trim();
+    const createSplit = this.canCreateSplit() && Boolean(this.draftIslandId());
+    const request: CreateEventRequest = {
+      ...base,
+      event_kind: 'organized',
+      comp_id: comp.id,
+      player_cap: cap ? Number(cap) : undefined,
+      mass_time_utc: massAt.toISOString(),
+      call_to_arms: this.draftKind() === 'cta',
+      regear: this.draftRegear(),
+      ping_alliance: audience === 'guild' && this.canPingAlliance() && this.draftPingAlliance(),
+      create_split: createSplit,
+      island_tab_id: createSplit ? Number(this.draftTabId()) : undefined,
+    };
+    const minSets = normalizeMinSets(this.draftMinSets());
+    if (minSets) request.min_sets = minSets;
+    const originGuildId = createSplit ? this.draftIsland()?.source_guild_tenant_id : undefined;
+    if (originGuildId) request.origin_guild_id = originGuildId;
+    return request;
   }
 
   private focusErrorSummary(): void {
@@ -1624,13 +1912,21 @@ export class EventCreatePage {
     }
 
     try {
-      this.discordRoles.set(
-        await firstValueFrom(this.api.get<EventDiscordRoleView[]>('api/events/discord-roles')),
-      );
+      const roles = await firstValueFrom(this.api.get<EventDiscordRoleView[]>('api/events/discord-roles'));
+      this.discordRoles.set(roles);
       this.roleError.set(null);
+      // A Guild event pings the guild's event role unless the member picks otherwise.
+      const guildRole = roles.find((role) => role.guild);
+      if (guildRole && this.draftDiscordRoleIds().length === 0) {
+        this.draftDiscordRoleIds.set([guildRole.id]);
+      }
     } catch (error) {
       this.roleError.set(error instanceof Error ? error.message : this.t('common.error'));
+    } finally {
+      this.rolesLoaded.set(true);
     }
+    // No Community role after all: a Community pick made while loading falls back to Guild.
+    if (!this.communityAllowed() && this.isCommunity()) this.draftAudience.set('guild');
   }
 }
 

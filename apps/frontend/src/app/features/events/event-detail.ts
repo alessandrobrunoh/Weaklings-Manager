@@ -105,6 +105,7 @@ import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-to
 import { albionTierLabel } from '../../shared/data/albion-item-enchantment';
 import { EventBattlesTab } from './detail/event-battles-tab';
 import { EventDetailsTab } from './detail/event-details-tab';
+import { normalizeMinSets } from './event-create-schedule';
 import { EventGlyph, roleGlyphName } from './detail/event-glyph';
 import { EventGuildBadge } from './detail/event-guild-badge';
 import { EventHeader } from './detail/event-header';
@@ -1004,6 +1005,10 @@ export class EventDetailPage {
   });
   protected readonly draftCallToArms = signal(false);
   protected readonly draftRegear = signal(false);
+  protected readonly draftMinSets = signal('');
+  protected readonly draftMinSetsInvalid = computed(() => normalizeMinSets(this.draftMinSets()) === null);
+  /** A Community event can never become a Call to Arms: those are for the guild only. */
+  protected readonly isCommunityEvent = computed(() => this.event()?.audience === 'community');
   protected readonly draftPingAlliance = signal(false);
   protected readonly allianceId = signal<string | null>(null);
   protected readonly allianceMembershipStatus = signal<string | null>(null);
@@ -3180,6 +3185,7 @@ export class EventDetailPage {
       this.draftStartTime.set(formatTimeInput(start));
       this.draftCallToArms.set(detail.call_to_arms);
       this.draftRegear.set(detail.regear);
+      this.draftMinSets.set(detail.min_sets ?? '');
       this.draftPingAlliance.set(Boolean(detail.ping_alliance));
       this.draftCallerId.set(String(eventCallerId(detail)));
     }
@@ -3192,6 +3198,10 @@ export class EventDetailPage {
 
   protected onDescriptionChange(event: Event): void {
     this.draftDescription.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  protected onMinSetsChange(event: Event): void {
+    this.draftMinSets.set((event.target as HTMLInputElement).value);
   }
 
   protected formatDay(iso: string): string {
@@ -3243,11 +3253,18 @@ export class EventDetailPage {
       return;
     }
 
+    const minSets = normalizeMinSets(this.draftMinSets());
+    if (minSets === null) {
+      this.toasts.error(this.t('events.create.minSetsInvalid'));
+      return;
+    }
+
     const request: UpdateEventRequest = { title };
     const description = this.draftDescription().trim();
     request.description = description || undefined;
-    request.call_to_arms = this.draftCallToArms();
+    if (!this.isCommunityEvent()) request.call_to_arms = this.draftCallToArms();
     request.regear = this.draftRegear();
+    if (detail.event_kind !== 'flash') request.min_sets = minSets;
     if (this.canPingAlliance()) {
       request.ping_alliance = this.draftPingAlliance();
     }
