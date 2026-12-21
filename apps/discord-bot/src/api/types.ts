@@ -283,8 +283,13 @@ export interface EventView {
   /** `'flash'` (binary participation, no comp) or `'organized'`. */
   /** Missing only when talking to a pre-migration backend; treat it as organized. */
   event_kind?: 'flash' | 'organized';
-  /** Who the event is for: picks the announcement channel and the voice category. Missing = guild. */
+  /**
+   * Who the event is for: picks the announcement channel and the voice category. Missing = guild.
+   * A Community event pings the Guild, Alliance and Community roles.
+   */
   audience?: 'guild' | 'community';
+  /** Minimum sets each member brings, such as `1` or `1+2`. Organized events only. */
+  min_sets?: string | null;
   discord_role_ids: string[];
   regear: boolean;
   /** Optional planning threshold that advances comp expansions without blocking signups. */
@@ -386,6 +391,13 @@ export interface CreateEventRequest {
   regear?: boolean;
   /** `'flash'` skips the comp entirely and rejects comp-shaped options. */
   event_kind?: 'flash' | 'organized';
+  /**
+   * Who the event is for; omitted = derived from the pinged roles. The backend adds the Guild,
+   * Alliance and Community roles to a Community event; a Call to Arms is always Guild.
+   */
+  audience?: 'guild' | 'community';
+  /** Minimum sets each member brings, such as `1` or `1+2`. Organized events only. */
+  min_sets?: string;
   comp_id?: number;
   player_cap?: number;
   event_date_utc: string;

@@ -377,6 +377,22 @@ test('/event view with an event opens its card privately, and so does the Open s
   assert.match(text(pick.last()), /## ⚔️ Castle Fight/);
 });
 
+test('the card names the minimum sets and the regear when the event has them', async () => {
+  for (const [extra, sets, regear] of [
+    [{ min_sets: '1+2', regear: true }, true, true],
+    [{ min_sets: null, regear: false }, false, false],
+  ] as const) {
+    fakeRuntime();
+    const api = new FakeActorApi().on('GET', 'api/events/42', event(extra));
+    const { router } = testRouter({ api });
+    const command = fakeCommand({ name: 'event', sub: 'view', options: { event: 42 } }) as Fake;
+    await router.dispatch(command);
+    const card = text(command.last());
+    assert.equal(card.includes('Minimum sets **1+2**'), sets);
+    assert.equal(card.includes('Regear on'), regear);
+  }
+});
+
 // ── Management ──────────────────────────────────────────────────────────────
 
 const manager = () =>
@@ -540,7 +556,7 @@ test('the flash form reads the server settings and creates a Guild mass with one
   assert.match(reply, /v1:flash:undo:43/);
 });
 
-test('a Community flash pings the Community role', async () => {
+test('a Community flash asks for the Community audience, which the backend widens to every role', async () => {
   fakeRuntime();
   const api = flashCreateApi();
   const { router } = testRouter({ api, caps: { permissions: ['events.create'] }, settings: SETTINGS });
@@ -552,7 +568,22 @@ test('a Community flash pings the Community role', async () => {
   }) as Fake;
   await router.dispatch(form);
   const [create] = api.writes();
-  assert.deepEqual((create.body as Record<string, unknown>).discord_role_ids, ['700000000000000002']);
+  const body = create.body as Record<string, unknown>;
+  // The bot names the audience and the Community role; the backend adds the Guild and Alliance roles.
+  assert.equal(body.audience, 'community');
+  assert.deepEqual(body.discord_role_ids, ['700000000000000002']);
+});
+
+test('the Edit form offers Call to Arms only on a Guild event', async () => {
+  for (const [audience, offered] of [['guild', true], ['community', false]] as const) {
+    fakeRuntime();
+    const api = manager().on('GET', 'api/events/42', event({ audience }));
+    const { router } = testRouter({ api, caps: { permissions: ['events.manage'] }, settings: SETTINGS });
+    const pick = fakeSelect(evAction.encode({ event: 42 }), ['edit']) as Fake;
+    await router.dispatch(pick);
+    const modal = text(pick.of('showModal')[0]);
+    assert.equal(modal.includes(`"custom_id":"${FIELDS.cta}"`), offered, `${audience} event`);
+  }
 });
 
 test('without the channel or role of the chosen audience the form refuses before creating anything', async () => {

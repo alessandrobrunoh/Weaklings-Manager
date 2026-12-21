@@ -35,7 +35,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Giveaways | `/giveaway` (`giveaways.view`): the open giveaways, New (`giveaways.create`) and a manage select for Draw and Cancel (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
 | Temporary voice channels | Joining a hub's trigger voice channel (Admin → Discord integration → Temporary voice channels): the bot creates a voice channel named after the member in the hub's category, moves them into it and lets them manage it; it is deleted when no human is left |
 | Auto-announce Guild events | Polling → guild events channel (Admin → Discord integration in the web app): organized events, calls to arms and Guild flash masses |
-| Auto-announce Community events | Polling → Community events channel, always as a message: every event or flash mass that pings the Community role |
+| Auto-announce Community events | Polling → Community events channel, always as a message: every Community event or flash mass, pinging the event, alliance and Community roles |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
 
 ## Setup
@@ -116,7 +116,9 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - Discord role claims are sent only when the requested Discord actor matches the client actor.
 - Every member-triggered request carries the member (`X-Discord-Id`); a request without it reaches the backend as the superadmin `bot_system`. Framework modules can only use the member client.
 - Ephemeral replies of framework commands follow the member's Discord language; their public messages and DMs follow the server's. Only Italian and English are written.
-- `audience` decides event routing: a `community` event (it pings the Community role; the backend decides once, at creation) goes only to the Community channel, every other event to the guild events channel. `event_kind` and `call_to_arms` never change the destination.
+- `audience` decides event routing: a `community` event (picked on the site or in `/flash`, or derived from pinging the Community role; the backend decides once, at creation) goes only to the Community channel, every other event to the guild events channel. `event_kind` and `call_to_arms` never change the destination.
+- A Community event pings the event role, the alliance role and the Community role: the backend adds them to its `discord_role_ids`, so the bot only renders what it gets. A Call to Arms is always a Guild event, so the Edit form offers the Call to Arms choice only on Guild events.
+- `/event create` regears a Call to Arms by default and starts every organized event at 1 minimum set (`min_sets`), as the site does; the card shows the minimum sets and the regear.
 - A flash mass has one timer, its start (`mass_time_utc = start_time_utc`): at that time the bot opens the voice channel, posts the rally and starts the event, with no separate started post. Nothing happens while its 30-second undo window is open.
 - Organized events and calls to arms are signed up for on Discord (role, then build) or on the website. The bot opens the signup thread and keeps its card current with the roster grouped by build; the announcement, the reminder and the start notice carry Join under their own custom id (`ev:signup`), so the poller only ever recognises the card (`ev:join`) as the card.
 - Event announcements carry a banner drawn by the bot in the tenant's brand colours (`GET api/admin/branding`, website defaults when unset) with the Discord server icon (static PNG, also for animated icons); a call to arms adds a gold frame, corner ornaments and a ribbon.

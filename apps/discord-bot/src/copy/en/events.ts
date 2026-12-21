@@ -42,6 +42,8 @@ export const events = {
   card: {
     massAt: 'Mass at {time}',
     comp: 'Composition **{comp}**',
+    minSets: 'Minimum sets **{sets}**',
+    regear: 'Regear on',
     organizer: 'Organized by {name}',
     sharedBy: 'Shared by {server}',
     emptyRoster: 'Nobody has signed up yet.',

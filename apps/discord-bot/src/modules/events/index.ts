@@ -18,6 +18,7 @@ import type { UiMessage } from '../../ui/index.js';
 import {
   addParticipant,
   battleIdsIn,
+  canBeCallToArms,
   canManage,
   createEvent,
   getEvent,
@@ -83,6 +84,8 @@ import {
 
 /** How long the author of a flash mass may call it off before the role is pinged. */
 export const FLASH_UNDO_WINDOW_MS = 30_000;
+/** Minimum sets a new organized event starts with, as on the website; editable there. */
+const DEFAULT_MIN_SETS = '1';
 /** `ev:guild` build param: the signup waiting on a guild is a flash mass, or the role menu. */
 const PENDING_FLASH = -1;
 const PENDING_ROLE_MENU = 0;
@@ -722,7 +725,7 @@ export const evEditForm = defineComponent({
     if (title && title !== event.title) body.title = title;
     const description = fields.getTextInputValue(FIELDS.description).trim();
     if (description !== (event.description ?? '').trim()) body.description = description;
-    const [cta] = isFlash(event) ? [] : fields.getStringSelectValues(FIELDS.cta);
+    const [cta] = canBeCallToArms(event) ? fields.getStringSelectValues(FIELDS.cta) : [];
     if (cta && (cta === 'yes') !== event.call_to_arms) body.call_to_arms = cta === 'yes';
     const whenRaw = fields.getTextInputValue(FIELDS.when).trim();
     const oldStart = startTime(event);
@@ -831,10 +834,14 @@ export const evCreateForm = defineComponent({
     const [cta] = fields.getStringSelectValues(FIELDS.cta);
     const description = fields.getTextInputValue(FIELDS.description).trim();
     const start = parsed.at.toISOString();
+    const callToArms = cta === 'yes';
     const event = await createEvent(ctx.api, {
       title: fields.getTextInputValue(FIELDS.title).trim(),
       comp_id: Number(comp),
-      call_to_arms: cta === 'yes',
+      call_to_arms: callToArms,
+      // A Call to Arms regears by default (it can be turned off on the website), as on the site.
+      regear: callToArms,
+      min_sets: DEFAULT_MIN_SETS,
       start_time_utc: start,
       event_date_utc: start,
       ...(description ? { description } : {}),
@@ -873,6 +880,8 @@ export const flashForm = defineComponent({
       title: fields.getTextInputValue(FIELDS.title).trim(),
       ...(notes ? { description: notes } : {}),
       event_kind: 'flash',
+      // A Community flash also pings the Guild and Alliance roles: the backend adds them.
+      audience,
       discord_role_ids: [roleId],
       // A flash has one timer, its start: the voice channel and the rally call come with it.
       mass_time_utc: parsed.at.toISOString(),

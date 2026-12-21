@@ -3,6 +3,7 @@ import type { CopyKey, Vars } from '../../copy/index.js';
 import type { Kit, NoticeKind, SelectOption, UiMessage } from '../../ui/index.js';
 import type { CompSummary } from '../../api/types.js';
 import {
+  canBeCallToArms,
   isFlash,
   massTime,
   seatBuildId,
@@ -448,7 +449,7 @@ export function editFormView(ui: Kit, input: { customId: string; timezone: strin
       maxLength: 40,
       value: formatWhen(startTime(event), input.timezone),
     }),
-    ...(isFlash(event) ? [] : [ctaField(ui, event.call_to_arms)]),
+    ...(canBeCallToArms(event) ? [ctaField(ui, event.call_to_arms)] : []),
     ui.textField({
       customId: FIELDS.description,
       label: ui.t('events.form.description'),

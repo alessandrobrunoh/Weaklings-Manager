@@ -80,6 +80,9 @@ function detailsLine(kit: Kit, event: EventView & { active_comp_name?: string | 
   const parts: string[] = [kit.t('events.card.massAt', { time: kit.ts(massTime(event), 't') })];
   const comp = event.active_comp_name ?? event.comp_name;
   if (comp) parts.push(kit.t('events.card.comp', { comp: kit.plain(comp, 80) }));
+  const minSets = event.min_sets?.trim();
+  if (minSets) parts.push(kit.t('events.card.minSets', { sets: kit.plain(minSets, 16) }));
+  if (event.regear) parts.push(kit.t('events.card.regear'));
   parts.push(kit.t('events.card.organizer', { name: kit.plain(event.created_by_username, 60) }));
   if (event.is_link && event.source_tenant_name) {
     parts.push(kit.t('events.card.sharedBy', { server: kit.plain(event.source_tenant_name, 60) }));

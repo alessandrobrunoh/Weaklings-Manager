@@ -39,6 +39,8 @@ export const events: Copy['events'] = {
   card: {
     massAt: 'Mass alle {time}',
     comp: 'Comp **{comp}**',
+    minSets: 'Set minimi **{sets}**',
+    regear: 'Regear attivo',
     organizer: 'Organizza {name}',
     sharedBy: 'Condiviso da {server}',
     emptyRoster: 'Ancora nessun iscritto.',
