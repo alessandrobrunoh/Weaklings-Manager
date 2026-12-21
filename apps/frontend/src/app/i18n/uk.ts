@@ -1316,6 +1316,7 @@ export const uk: TranslationDict = {
   'battles.sync.phase.recent': 'Нещодавні битви',
   'battles.sync.phase.settle': 'Завершення битв',
   'battles.sync.phase.backfill': 'Давніші битви',
+  'battles.sync.phase.segments': 'Битви боїв',
   'battles.sync.phase.fights': 'Групування боїв',
   'battles.sync.phase.repair': 'Виправлення боїв',
   'battles.sync.phase.intel': 'Оновлення розвідки',

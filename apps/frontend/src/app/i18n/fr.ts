@@ -1320,6 +1320,7 @@ export const fr: TranslationDict = {
   'battles.sync.phase.recent': 'Batailles récentes',
   'battles.sync.phase.settle': 'Finalisation des batailles',
   'battles.sync.phase.backfill': 'Batailles plus anciennes',
+  'battles.sync.phase.segments': 'Batailles des combats',
   'battles.sync.phase.fights': 'Regroupement des combats',
   'battles.sync.phase.repair': 'Réparation des combats',
   'battles.sync.phase.intel': 'Mise à jour du renseignement',

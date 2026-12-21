@@ -67,6 +67,7 @@ const SYNC_PHASES = [
   'recent',
   'settle',
   'backfill',
+  'segments',
   'fights',
   'repair',
   'intel',

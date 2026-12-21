@@ -1355,6 +1355,7 @@ export const en = {
   'battles.sync.phase.recent': 'Recent battles',
   'battles.sync.phase.settle': 'Settling battles',
   'battles.sync.phase.backfill': 'Older battles',
+  'battles.sync.phase.segments': 'Battles of fights',
   'battles.sync.phase.fights': 'Grouping fights',
   'battles.sync.phase.repair': 'Repairing fights',
   'battles.sync.phase.intel': 'Updating intel',
