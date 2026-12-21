@@ -73,6 +73,7 @@ export const bank: Copy['bank'] = {
     rejected: 'rifiutato',
     withdrawn: 'pagato',
     donated: 'donato',
+    expired: 'scaduto',
   },
   statusChoice: {
     pending: 'Disponibile',
@@ -80,6 +81,7 @@ export const bank: Copy['bank'] = {
     rejected: 'Rifiutato',
     withdrawn: 'Pagato',
     donated: 'Donato',
+    expired: 'Scaduto',
   },
   pending: {
     header: 'Da approvare',

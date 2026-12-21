@@ -1607,6 +1607,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bank/transactions/expire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Expire a member's unclaimed balance to the Guild Bank (Officer/Admin only)
+         * @description Consolidates the member's open credits, then moves every `pending` or `rejected` credit created at least 14 days ago to `expired`, destination the Guild Bank, with the caller recorded as `from_user_id`. Newer credits and `requested` rows are left alone. Irreversible: settled rows cannot be edited or deleted. Requires `bank.withdraw.accept`.
+         */
+        post: operations["expire_unclaimed_balance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank/transactions/withdraw": {
         parameters: {
             query?: never;
@@ -1689,6 +1709,26 @@ export interface paths {
          * @description Every field is optional; only fields present in the request body are changed. `from_user_id`/`split_id` use an explicit `null` to clear vs. omitting the field to leave the current value alone. Admin only.
          */
         patch: operations["update_transaction"];
+        trace?: never;
+    };
+    "/api/bank/unclaimed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List members whose balance has been unclaimed for two weeks or more
+         * @description One entry per member with requestable credits created at least `stale_after_days` (14) days ago, oldest first. `age` is `two_weeks` from 14 days and `four_weeks` from `overdue_after_days` (28). `unclaimed_total` is the part of the member's balance that `POST /transactions/expire` would expire; `balance` is the whole requestable balance. Requested rows are never counted. Requires `bank.view_others` or `bank.withdraw.accept`.
+         */
+        get: operations["list_unclaimed_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/battles": {
@@ -9189,6 +9229,16 @@ export interface components {
             /** @example success */
             status: string;
         };
+        /** @description `OpenAPI` schema wrapper for the unclaimed-balances report. */
+        ApiResponseUnclaimedBalancesReport: {
+            /** @description Members whose balance has been unclaimed for two weeks or more. */
+            data: components["schemas"]["UnclaimedBalancesReport"];
+            /**
+             * @description Indicates the outcome of the request, always `"success"`.
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for the unread badge. */
         ApiResponseUnreadCountView: {
             /** @description Unread count. */
@@ -12954,6 +13004,13 @@ export interface components {
              * @example 500.00
              */
             donated_total: string;
+            /** Format: int64 */
+            expired_count: number;
+            /**
+             * @description Unclaimed credits an officer expired: the silver stayed with the Guild Bank.
+             * @example 250.00
+             */
+            expired_total: string;
             /**
              * @description Sum of all ledger row amounts.
              * @example 12500.00
@@ -17200,6 +17257,18 @@ export interface components {
             source_tenant_id: string;
             /** @description Destination tenant id. */
             tenant_id: string;
+        };
+        /** @description Request body for an officer to expire a member's unclaimed balance. */
+        ExpireBalanceRequest: {
+            /** @description Member guild whose ledger to mutate when the current tenant is an alliance. */
+            guild_tenant_id?: string | null;
+            /**
+             * Format: int64
+             * @description The member whose credits older than `stale_after_days` are expired. On an alliance this
+             *     is the member-guild user id from `GET /bank/unclaimed`.
+             * @example 7
+             */
+            user_id: number;
         };
         /** @description Body of `POST /api/trials/{id}/extend`. */
         ExtendTrialBody: {
@@ -22076,6 +22145,11 @@ export interface components {
         ReportEconomy: {
             /** Format: int64 */
             bank_donated: number;
+            /**
+             * Format: int64
+             * @description Unclaimed member credits an officer expired to the Guild Bank (status `expired`).
+             */
+            bank_expired: number;
             /** Format: int64 */
             bank_pending: number;
             /** Format: int64 */
@@ -22091,7 +22165,7 @@ export interface components {
             fame_per_player: number;
             /**
              * Format: int64
-             * @description Guild treasury net balance from splits and regears (`split_tax_total + bank_donated - regear_paid - outflow_other`).
+             * @description Guild treasury net balance from splits and regears (`split_tax_total + bank_donated + bank_expired - regear_paid - outflow_other`).
              */
             guild_treasury_net: number;
             /** Format: int64 */
@@ -23983,7 +24057,7 @@ export interface components {
          *     the `transactions.status` column is a plain string rather than a native DB enum.
          * @enum {string}
          */
-        TransactionStatus: "pending" | "requested" | "rejected" | "withdrawn" | "donated";
+        TransactionStatus: "pending" | "requested" | "rejected" | "withdrawn" | "donated" | "expired";
         /** @description A single transaction as seen by a client. */
         TransactionView: {
             /**
@@ -24238,6 +24312,74 @@ export interface components {
             guild_name: string;
             /** @description Discord tenant id of the member guild. */
             guild_tenant_id: string;
+        };
+        /**
+         * @description How long a member's oldest unclaimed credit has been waiting.
+         * @enum {string}
+         */
+        UnclaimedAge: "two_weeks" | "four_weeks";
+        /** @description One member whose balance has been sitting unclaimed for at least two weeks. */
+        UnclaimedBalance: {
+            /** @description Age bracket of the oldest unclaimed credit. */
+            age: components["schemas"]["UnclaimedAge"];
+            /**
+             * @description The member's whole requestable balance, as `GET /bank/balance` reports it.
+             * @example 1200.00
+             */
+            balance: string;
+            /**
+             * Format: int64
+             * @description Whole days since `oldest_unclaimed_at`.
+             * @example 31
+             */
+            days_unclaimed: number;
+            /** @description Display name of that source guild. */
+            guild_name?: string | null;
+            /** @description Source guild tenant when this row is served from an alliance aggregate. */
+            guild_tenant_id?: string | null;
+            /** @description Creation time of the oldest credit still unclaimed. */
+            oldest_unclaimed_at: string;
+            /**
+             * Format: int64
+             * @description Number of credits behind `unclaimed_total`.
+             * @example 2
+             */
+            unclaimed_count: number;
+            /**
+             * @description The part of `balance` older than `stale_after_days`: what expiring takes.
+             * @example 900.00
+             */
+            unclaimed_total: string;
+            /**
+             * Format: int64
+             * @description The member's user id (guild-local; pair it with `guild_tenant_id` on an alliance).
+             * @example 7
+             */
+            user_id: number;
+            /**
+             * @description Display name of the member.
+             * @example Alice
+             */
+            username: string;
+        };
+        /** @description Members whose balances have been unclaimed for two weeks or more, oldest first. */
+        UnclaimedBalancesReport: {
+            /** @description One entry per member, oldest unclaimed credit first. */
+            members: components["schemas"]["UnclaimedBalance"][];
+            /**
+             * Format: int64
+             * @description Days after which an unclaimed credit is overdue.
+             * @example 28
+             */
+            overdue_after_days: number;
+            /**
+             * Format: int64
+             * @description Days after which an unclaimed credit counts as stale and may be expired.
+             * @example 14
+             */
+            stale_after_days: number;
+            /** @description Member guilds left out of an alliance aggregate because their ledger was unreachable. */
+            unavailable_guilds?: components["schemas"]["UnavailableGuild"][];
         };
         /** @description One group of identical units — "5 Polehammers", "1 Great Holy Staff". */
         UnitGroup: {
@@ -29825,6 +29967,49 @@ export interface operations {
             };
         };
     };
+    expire_unclaimed_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The member to expire. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpireBalanceRequest"];
+            };
+        };
+        responses: {
+            /** @description The transactions that expired */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTransactionViewList"];
+                };
+            };
+            /** @description Forbidden - requires bank.withdraw.accept */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nothing unclaimed for 14 days, or the ledger changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     withdraw: {
         parameters: {
             query?: never;
@@ -30039,6 +30224,35 @@ export interface operations {
             };
             /** @description Not found - the transaction, or a newly-referenced id, doesn't exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_unclaimed_balances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unclaimed balances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseUnclaimedBalancesReport"];
+                };
+            };
+            /** @description Forbidden - requires bank.view_others or bank.withdraw.accept */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

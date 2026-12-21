@@ -72,6 +72,7 @@ export const bank = {
     rejected: 'rejected',
     withdrawn: 'paid',
     donated: 'donated',
+    expired: 'expired',
   },
   statusChoice: {
     pending: 'Available',
@@ -79,6 +80,7 @@ export const bank = {
     rejected: 'Rejected',
     withdrawn: 'Paid',
     donated: 'Donated',
+    expired: 'Expired',
   },
   pending: {
     header: 'To approve',

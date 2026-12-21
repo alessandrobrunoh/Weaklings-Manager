@@ -7,6 +7,7 @@ import type {
   PaginatedData,
   TransactionStatus,
   TransactionView,
+  UnclaimedBalancesReport,
   WithdrawRequest,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
@@ -31,6 +32,7 @@ import { PageStack } from '../../shared/components/page-stack/page-stack';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { Tabs, type TabOption } from '../../shared/components/tabs/tabs';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { AdminUnclaimedBalances } from './admin-unclaimed-balances';
 import { ECONOMY_PAGE_STYLES } from './economy-page.styles';
 
 export interface WithdrawalQueueRow {
@@ -47,12 +49,13 @@ export interface WithdrawalQueueRow {
 }
 
 /** Status tabs of the queue. `all` drops the status filter. */
-type StatusTab = 'requested' | 'pending' | 'withdrawn' | 'rejected' | 'all';
+type StatusTab = 'requested' | 'unclaimed' | 'pending' | 'withdrawn' | 'rejected' | 'all';
 
-const STATUS_TABS: readonly StatusTab[] = ['requested', 'pending', 'withdrawn', 'rejected', 'all'];
+const STATUS_TABS: readonly StatusTab[] = ['requested', 'unclaimed', 'pending', 'withdrawn', 'rejected', 'all'];
 
 const STATUS_TAB_LABEL: Record<StatusTab, TranslationKey> = {
   requested: 'bank.status.requested',
+  unclaimed: 'admin.unclaimed.tab',
   pending: 'bank.status.pending',
   withdrawn: 'bank.status.withdrawn',
   rejected: 'bank.status.rejected',
@@ -63,7 +66,7 @@ function parseStatusTab(value: string | null): StatusTab {
   return (STATUS_TABS as readonly string[]).includes(value ?? '') ? (value as StatusTab) : 'requested';
 }
 
-function statusFilter(tab: StatusTab): TransactionStatus | null {
+function statusFilter(tab: Exclude<StatusTab, 'unclaimed'>): TransactionStatus | null {
   return tab === 'all' ? null : tab;
 }
 
@@ -91,6 +94,7 @@ const GROUPING_FETCH_LIMIT = 500;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Avatar,
+    AdminUnclaimedBalances,
     Checkbox,
     Dialog,
     DataTable,
@@ -155,6 +159,15 @@ const GROUPING_FETCH_LIMIT = 500;
         />
       }
 
+      @if (statusTab() === 'unclaimed') {
+        <app-admin-unclaimed-balances
+          [report]="unclaimed()"
+          [loading]="unclaimedLoading()"
+          [error]="unclaimedFailed()"
+          (retry)="loadUnclaimed()"
+          (changed)="refresh()"
+        />
+      } @else {
       <section class="grid gap-4" aria-labelledby="wd-heading">
         <div class="eco-heading">
           <h2 class="eco-heading__title" id="wd-heading">
@@ -258,6 +271,7 @@ const GROUPING_FETCH_LIMIT = 500;
         </ng-template>
       </app-data-table>
       </section>
+      }
     </app-page-stack>
 
     @if (confirmation(); as c) {
@@ -411,6 +425,11 @@ export class AdminWithdrawals {
   /** Transaction counts per status tab, from the API's `total_items`. */
   protected readonly tabCounts = signal<Partial<Record<StatusTab, number>>>({});
 
+  /** Members whose balance has been unclaimed for two weeks or more (the Unclaimed tab). */
+  protected readonly unclaimed = signal<UnclaimedBalancesReport | null>(null);
+  protected readonly unclaimedLoading = signal(false);
+  protected readonly unclaimedFailed = signal(false);
+
   protected readonly statusTab = signal<StatusTab>(parseStatusTab(this.route.snapshot.queryParamMap.get('status')));
 
   protected readonly pendingPayoutSilver = computed(() =>
@@ -431,7 +450,7 @@ export class AdminWithdrawals {
     return STATUS_TABS.map((id) => ({
       id,
       label: this.t(STATUS_TAB_LABEL[id]),
-      count: counts[id] ?? null,
+      count: id === 'unclaimed' ? (this.unclaimed()?.members.length ?? null) : (counts[id] ?? null),
     }));
   });
 
@@ -605,7 +624,7 @@ export class AdminWithdrawals {
   }
 
   protected async refresh(): Promise<void> {
-    await Promise.all([this.loadRows(), this.loadSummary()]);
+    await Promise.all([this.loadRows(), this.loadSummary(), this.loadUnclaimed()]);
   }
 
   protected onHeaderMenu(id: string): void {
@@ -758,12 +777,18 @@ export class AdminWithdrawals {
 
   /** Table rows of the active tab. Only the newest request wins, so a fast tab change cannot show stale rows. */
   protected async loadRows(): Promise<void> {
+    const tab = this.statusTab();
     const request = ++this.rowsRequest;
+    if (tab === 'unclaimed') {
+      // The Unclaimed tab draws its own table from `unclaimed()`.
+      this.loading.set(false);
+      return;
+    }
     this.loading.set(this.transactions().length === 0);
     this.loadFailed.set(false);
     try {
       const data = await this.fetchTransactions({
-        status: statusFilter(this.statusTab()),
+        status: statusFilter(tab),
         limit: GROUPING_FETCH_LIMIT,
         query: this.tableQuery(),
       });
@@ -779,6 +804,21 @@ export class AdminWithdrawals {
       if (request === this.rowsRequest) {
         this.loading.set(false);
       }
+    }
+  }
+
+  /** Members whose balance has been unclaimed for two weeks or more: the Unclaimed tab and its count. */
+  protected async loadUnclaimed(): Promise<void> {
+    this.unclaimedLoading.set(this.unclaimed() === null);
+    this.unclaimedFailed.set(false);
+    try {
+      this.unclaimed.set(
+        await firstValueFrom(this.api.get<UnclaimedBalancesReport>('api/bank/unclaimed')),
+      );
+    } catch {
+      this.unclaimedFailed.set(true);
+    } finally {
+      this.unclaimedLoading.set(false);
     }
   }
 
@@ -898,6 +938,7 @@ export class AdminWithdrawals {
       rejected: 'bank.status.rejected',
       withdrawn: 'bank.status.withdrawn',
       donated: 'bank.status.donated',
+      expired: 'bank.status.expired',
     };
     return this.t(keyMap[status]);
   }

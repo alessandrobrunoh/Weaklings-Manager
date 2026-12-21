@@ -31,8 +31,8 @@ use backend_entities::users::{Column as UserColumn, Entity as UserEntity};
 
 use super::models::{
     AcceptWithdrawalRequest, BalanceSummary, CreateTransactionRequest, GuildBankSummary,
-    RejectWithdrawalRequest, TransactionFilters, TransactionView, UpdateTransactionRequest,
-    WithdrawRequest,
+    RejectWithdrawalRequest, TransactionFilters, TransactionView, UnclaimedAge, UnclaimedBalance,
+    UpdateTransactionRequest, WithdrawRequest,
 };
 use backend_entities::bank::{ActiveModel, Column, Entity as TransactionEntity, Model};
 use backend_entities::status::bank::TransactionStatus;
@@ -46,6 +46,11 @@ pub const TYPE_MANUAL: &str = "manual_adjustment";
 /// The transaction type of a settled siphoned-energy debt: a negative `withdrawn` row that, like
 /// a split clawback, lowers the member's balance until future credits absorb it.
 pub const TYPE_SIPHONED_SETTLEMENT: &str = "siphoned_settlement";
+
+/// Days after which an unclaimed credit is stale: it is listed and an officer may expire it.
+pub const UNCLAIMED_STALE_DAYS: i64 = 14;
+/// Days after which an unclaimed credit is overdue (shown in the stronger warning colour).
+pub const UNCLAIMED_OVERDUE_DAYS: i64 = 28;
 
 fn parse_status(model: &Model) -> Result<TransactionStatus, AppError> {
     TransactionStatus::from_str(&model.status)
@@ -440,6 +445,58 @@ fn net_of_open_state(open_rows: &[Model], clawbacks: &[Model]) -> Decimal {
         .fold(Decimal::ZERO, |acc, row| acc + row.amount)
 }
 
+/// Positive open credits created at least [`UNCLAIMED_STALE_DAYS`] before `now`.
+fn stale_rows(
+    open_rows: &[Model],
+    now: chrono::DateTime<chrono::Utc>,
+) -> impl Iterator<Item = &Model> {
+    let cutoff = now - chrono::Duration::days(UNCLAIMED_STALE_DAYS);
+    open_rows.iter().filter(move |row| {
+        row.amount > Decimal::ZERO && row.created_at.with_timezone(&chrono::Utc) <= cutoff
+    })
+}
+
+/// The unclaimed-balance entry of one member, from their **consolidated** open rows and
+/// clawbacks, or `None` when nothing is old enough (or the member has no positive balance).
+///
+/// After consolidation the positive open rows add up to the net balance (any debt is either fully
+/// absorbed or leaves no positive row), so expiring the stale rows never leaves a debt behind.
+/// The stale total is still capped at the balance and refused above it, defensively.
+fn unclaimed_of(
+    user_id: i64,
+    open_rows: &[Model],
+    clawbacks: &[Model],
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<UnclaimedBalance> {
+    let balance = net_of_open_state(open_rows, clawbacks);
+    if balance <= Decimal::ZERO {
+        return None;
+    }
+    let stale: Vec<&Model> = stale_rows(open_rows, now).collect();
+    let unclaimed_total: Decimal = stale.iter().map(|row| row.amount).sum();
+    if stale.is_empty() || unclaimed_total > balance {
+        return None;
+    }
+    let oldest = stale.iter().map(|row| row.created_at).min()?;
+    let days_unclaimed = (now - oldest.with_timezone(&chrono::Utc)).num_days();
+    Some(UnclaimedBalance {
+        user_id,
+        username: "Unknown".to_string(),
+        balance,
+        unclaimed_total,
+        unclaimed_count: stale.len() as u64,
+        oldest_unclaimed_at: oldest.to_rfc3339(),
+        days_unclaimed,
+        age: if days_unclaimed >= UNCLAIMED_OVERDUE_DAYS {
+            UnclaimedAge::FourWeeks
+        } else {
+            UnclaimedAge::TwoWeeks
+        },
+        guild_tenant_id: None,
+        guild_name: None,
+    })
+}
+
 async fn net_requestable_total(
     db: &impl ConnectionTrait,
     user_id: i64,
@@ -636,6 +693,8 @@ impl BankService {
             paid_out_count: 0,
             donated_total: Decimal::ZERO,
             donated_count: 0,
+            expired_total: Decimal::ZERO,
+            expired_count: 0,
             sources: Vec::new(),
             destinations: Vec::new(),
             transaction_types: Vec::new(),
@@ -688,6 +747,10 @@ impl BankService {
                 TransactionStatus::Donated => {
                     summary.donated_total += model.amount;
                     summary.donated_count += 1;
+                }
+                TransactionStatus::Expired => {
+                    summary.expired_total += model.amount;
+                    summary.expired_count += 1;
                 }
             }
         }
@@ -787,6 +850,153 @@ impl BankService {
         views
             .pop()
             .ok_or_else(|| AppError::Internal("donated transaction view missing".to_string()))
+    }
+
+    /// Lists members whose balance has been unclaimed for at least [`UNCLAIMED_STALE_DAYS`].
+    ///
+    /// Read-only. Each member's open rows are consolidated in memory exactly as
+    /// [`Self::expire_unclaimed_balance`] will consolidate them, so `unclaimed_total` is the
+    /// amount expiring takes. Requested rows are never counted: the member already asked for
+    /// them and the wait is on the officers. Oldest unclaimed credit first.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AppError::Database` if a query fails.
+    pub async fn list_unclaimed_balances(
+        &self,
+        db: &DatabaseConnection,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<UnclaimedBalance>, AppError> {
+        let snapshot = begin_read_snapshot(db).await?;
+        let open = TransactionEntity::find()
+            .filter(Column::Status.is_in(open_credit_statuses()))
+            .order_by_asc(Column::Id)
+            .all(&snapshot)
+            .await?;
+        let clawbacks = TransactionEntity::find()
+            .filter(confirmed_clawback_condition())
+            .order_by_asc(Column::Id)
+            .all(&snapshot)
+            .await?;
+        snapshot.commit().await?;
+
+        let mut by_user: BTreeMap<i64, (Vec<Model>, Vec<Model>)> = BTreeMap::new();
+        for row in open {
+            by_user.entry(row.to_user_id).or_default().0.push(row);
+        }
+        for row in clawbacks {
+            by_user.entry(row.to_user_id).or_default().1.push(row);
+        }
+
+        let mut found = Vec::new();
+        for (user_id, (open, clawbacks)) in by_user {
+            let plan = plan_open_credit_consolidation(&open, &clawbacks);
+            let (open, clawbacks) = plan.apply_in_memory(&open, &clawbacks);
+            if let Some(entry) = unclaimed_of(user_id, &open, &clawbacks, now) {
+                found.push(entry);
+            }
+        }
+
+        let ids: Vec<i64> = found.iter().map(|entry| entry.user_id).collect();
+        let names = backend_identity::users::display_name::resolve_by_ids(db, &ids).await?;
+        for entry in &mut found {
+            if let Some(name) = names.get(&entry.user_id) {
+                entry.username.clone_from(name);
+            }
+        }
+        found.sort_by(|a, b| {
+            b.days_unclaimed
+                .cmp(&a.days_unclaimed)
+                .then_with(|| b.unclaimed_total.cmp(&a.unclaimed_total))
+                .then_with(|| a.user_id.cmp(&b.user_id))
+        });
+        Ok(found)
+    }
+
+    /// Expires a member's credits that have been unclaimed for at least
+    /// [`UNCLAIMED_STALE_DAYS`]: they become `expired` rows to the virtual Guild Bank, with the
+    /// officer recorded as `from_user_id`. Newer credits and requested rows are left alone.
+    ///
+    /// The member's open rows are consolidated first (inside the same transaction, under the
+    /// member's balance lock), so pending clawbacks are absorbed before anything expires and the
+    /// member never ends up owing silver because of an expiry.
+    ///
+    /// # Errors
+    ///
+    /// * Returns `AppError::Conflict` if the member has no credit old enough to expire, or the
+    ///   ledger changed concurrently.
+    /// * Returns `AppError::Database` if a query fails.
+    pub async fn expire_unclaimed_balance(
+        &self,
+        db: &DatabaseConnection,
+        officer_user_id: i64,
+        user_id: i64,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<TransactionView>, AppError> {
+        let txn = db.begin().await?;
+        serialize_user_requestable_balance(&txn, user_id).await?;
+        consolidate_user_open_credits(&txn, user_id).await?;
+
+        let (open, clawbacks) = load_open_credit_state(&txn, user_id, true).await?;
+        if unclaimed_of(user_id, &open, &clawbacks, now).is_none() {
+            return Err(AppError::Conflict(format!(
+                "member {user_id} has no credit unclaimed for {UNCLAIMED_STALE_DAYS} days or more"
+            )));
+        }
+        let targets: Vec<i64> = stale_rows(&open, now).map(|row| row.id).collect();
+
+        let stamp: sea_orm::prelude::DateTimeWithTimeZone = now.into();
+        let updated = TransactionEntity::update_many()
+            .filter(Column::Id.is_in(targets.clone()))
+            .filter(Column::ToUserId.eq(user_id))
+            .filter(requestable_transaction_condition())
+            .set(ActiveModel {
+                status: Set(TransactionStatus::Expired.to_string()),
+                from_user_id: Set(Some(officer_user_id)),
+                to_guild_bank: Set(true),
+                requested_at: Set(None),
+                updated_at: Set(stamp),
+                ..Default::default()
+            })
+            .exec(&txn)
+            .await?;
+        if updated.rows_affected != targets.len() as u64 {
+            return Err(concurrent_ledger_edit());
+        }
+
+        let expired = TransactionEntity::find()
+            .filter(Column::Id.is_in(targets))
+            .order_by_asc(Column::Id)
+            .all(&txn)
+            .await?;
+        touch_linked_splits(&txn, &expired).await?;
+        txn.commit().await?;
+
+        for row in &expired {
+            // The expiry is already durable; a failed audit write must not report it as failed.
+            if let Err(error) = backend_identity::audit::service::AuditService::log(
+                db,
+                "BALANCE_EXPIRED",
+                Some("TRANSACTION"),
+                Some(row.id),
+                Some(officer_user_id),
+                Some(serde_json::json!({
+                    "status": "expired",
+                    "target_user_id": row.to_user_id,
+                    "amount": row.amount,
+                    "split_id": row.split_id,
+                    "type": row.r#type,
+                    "created_at": row.created_at.to_rfc3339(),
+                    "destination": "Guild Bank",
+                })),
+            )
+            .await
+            {
+                tracing::warn!(%error, transaction_id = row.id, "balance expired but audit log failed");
+            }
+        }
+
+        to_views_with_usernames(db, expired).await
     }
 
     /// Lists paginated transactions owed to a user, optionally filtered by status.
@@ -1577,16 +1787,16 @@ impl BankService {
     }
 }
 
-/// Refuses to touch a settled transaction (`withdrawn` or `donated`).
+/// Refuses to touch a settled transaction (`withdrawn`, `donated` or `expired`).
 ///
 /// Those rows are the record of silver that already left the Guild Bank (or was given back to
 /// it). Editing or deleting one silently rewrites that history, so it is rejected; a correction
 /// is a new manual transaction instead. `action` is the past participle used in the message.
 fn ensure_not_settled(existing: &Model, action: &str) -> Result<(), AppError> {
-    let settled = matches!(
-        existing.status.parse::<TransactionStatus>(),
-        Ok(TransactionStatus::Withdrawn | TransactionStatus::Donated)
-    );
+    let settled = existing
+        .status
+        .parse::<TransactionStatus>()
+        .is_ok_and(TransactionStatus::is_settled);
     if settled {
         return Err(AppError::Conflict(format!(
             "transaction {} is already {} and cannot be {action}; record a new manual \
@@ -2524,7 +2734,11 @@ mod tests {
     #[tokio::test]
     async fn settled_transactions_cannot_be_edited_or_deleted() {
         let service = BankService::new();
-        for settled in [TransactionStatus::Withdrawn, TransactionStatus::Donated] {
+        for settled in [
+            TransactionStatus::Withdrawn,
+            TransactionStatus::Donated,
+            TransactionStatus::Expired,
+        ] {
             let db = seed_db().await;
             let alice = insert_user(&db, "alice", "alice@example.com").await;
             let admin = insert_user(&db, "admin", "admin@example.com").await;
@@ -2938,6 +3152,142 @@ mod tests {
             .await
             .unwrap()
             .pending_total
+    }
+
+    fn days_from_now(days: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::Utc::now() + chrono::Duration::days(days)
+    }
+
+    #[tokio::test]
+    async fn unclaimed_balances_are_bracketed_by_the_age_of_the_oldest_credit() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let bob = insert_user(&db, "bob", "bob@example.com").await;
+        insert_transaction(&db, alice, "300.00", TransactionStatus::Pending).await;
+        // Already asked for: the wait is on the officers, so it never counts as unclaimed.
+        insert_transaction(&db, bob, "500.00", TransactionStatus::Requested).await;
+        let service = BankService::new();
+
+        assert!(
+            service
+                .list_unclaimed_balances(&db, days_from_now(13))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        let two_weeks = service
+            .list_unclaimed_balances(&db, days_from_now(15))
+            .await
+            .unwrap();
+        assert_eq!(two_weeks.len(), 1);
+        assert_eq!(two_weeks[0].user_id, alice);
+        assert_eq!(two_weeks[0].username, "alice");
+        assert_eq!(two_weeks[0].age, UnclaimedAge::TwoWeeks);
+        assert_eq!(
+            two_weeks[0].unclaimed_total,
+            "300.00".parse::<Decimal>().unwrap()
+        );
+        assert_eq!(two_weeks[0].balance, "300.00".parse::<Decimal>().unwrap());
+
+        let four_weeks = service
+            .list_unclaimed_balances(&db, days_from_now(29))
+            .await
+            .unwrap();
+        assert_eq!(four_weeks[0].age, UnclaimedAge::FourWeeks);
+        assert!(four_weeks[0].days_unclaimed >= UNCLAIMED_OVERDUE_DAYS);
+    }
+
+    #[tokio::test]
+    async fn expiring_absorbs_debt_first_and_settles_the_rest_to_the_guild_bank() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let officer = insert_user(&db, "officer", "officer@example.com").await;
+        insert_transaction(&db, alice, "500.00", TransactionStatus::Pending).await;
+        ActiveModel {
+            from_user_id: Set(Some(alice)),
+            to_user_id: Set(alice),
+            to_guild_bank: Set(true),
+            amount: Set("-100.00".parse().unwrap()),
+            status: Set(TransactionStatus::Withdrawn.to_string()),
+            r#type: Set(TYPE_SIPHONED_SETTLEMENT.to_string()),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .unwrap();
+        let service = BankService::new();
+        let now = days_from_now(15);
+
+        let listed = service.list_unclaimed_balances(&db, now).await.unwrap();
+        assert_eq!(
+            listed[0].unclaimed_total,
+            "400.00".parse::<Decimal>().unwrap()
+        );
+
+        let expired = service
+            .expire_unclaimed_balance(&db, officer, alice, now)
+            .await
+            .unwrap();
+        assert_eq!(expired.len(), 1);
+        assert_eq!(expired[0].status, TransactionStatus::Expired);
+        assert_eq!(expired[0].amount, "400.00".parse::<Decimal>().unwrap());
+        assert!(expired[0].to_guild_bank);
+        assert_eq!(expired[0].from_user_id, Some(officer));
+        assert_eq!(service_pending_total(&db, alice).await, Decimal::ZERO);
+
+        let summary = service.get_analytics_summary(&db).await.unwrap();
+        assert_eq!(summary.expired_total, "400.00".parse::<Decimal>().unwrap());
+        assert_eq!(summary.expired_count, 1);
+
+        let again = service
+            .expire_unclaimed_balance(&db, officer, alice, now)
+            .await
+            .unwrap_err();
+        assert!(matches!(again, AppError::Conflict(_)), "got {again:?}");
+    }
+
+    #[tokio::test]
+    async fn expiring_leaves_recent_and_requested_credits_alone() {
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let officer = insert_user(&db, "officer", "officer@example.com").await;
+        let old = insert_transaction(&db, alice, "200.00", TransactionStatus::Rejected).await;
+        let requested = insert_transaction(&db, alice, "50.00", TransactionStatus::Requested).await;
+        let service = BankService::new();
+        let now = days_from_now(20);
+        let recent = ActiveModel {
+            to_user_id: Set(alice),
+            amount: Set("70.00".parse().unwrap()),
+            status: Set(TransactionStatus::Pending.to_string()),
+            r#type: Set(TYPE_MANUAL.to_string()),
+            created_at: Set(now.into()),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .unwrap()
+        .id;
+
+        let expired = service
+            .expire_unclaimed_balance(&db, officer, alice, now)
+            .await
+            .unwrap();
+        assert_eq!(expired.iter().map(|v| v.id).collect::<Vec<_>>(), vec![old]);
+
+        let status_of = |id: i64| {
+            let db = db.clone();
+            async move {
+                TransactionEntity::find_by_id(id)
+                    .one(&db)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .status
+            }
+        };
+        assert_eq!(status_of(requested).await, "requested");
+        assert_eq!(status_of(recent).await, "pending");
     }
 
     #[test]

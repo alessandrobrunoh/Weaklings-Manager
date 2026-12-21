@@ -12,7 +12,8 @@ use axum::{
 
 use crate::schemas::{
     ApiResponseBalanceSummary, ApiResponseBankAnalyticsSummary, ApiResponseGuildBankSummary,
-    ApiResponseTransactionView, ApiResponseTransactionViewList, PaginatedTransactionView,
+    ApiResponseTransactionView, ApiResponseTransactionViewList, ApiResponseUnclaimedBalancesReport,
+    PaginatedTransactionView,
 };
 use backend_core::errors::{AppError, ProblemDetails};
 use backend_core::pagination::PaginationParams;
@@ -22,10 +23,11 @@ use backend_identity::tenant::{ControlDb, CurrentTenantId, TenantRegistry};
 
 use super::alliance::{self, AllianceCaller};
 use super::models::{
-    AcceptWithdrawalRequest, CreateTransactionRequest, RejectWithdrawalRequest, TransactionFilters,
-    TransactionView, UpdateTransactionRequest, WithdrawRequest,
+    AcceptWithdrawalRequest, CreateTransactionRequest, ExpireBalanceRequest,
+    RejectWithdrawalRequest, TransactionFilters, TransactionView, UnclaimedBalancesReport,
+    UpdateTransactionRequest, WithdrawRequest,
 };
-use super::service::BankService;
+use super::service::{BankService, UNCLAIMED_OVERDUE_DAYS, UNCLAIMED_STALE_DAYS};
 
 /// Router query parameters for the balance endpoint.
 #[derive(serde::Deserialize, utoipa::IntoParams)]
@@ -85,6 +87,8 @@ pub fn router() -> Router {
         .route("/transactions/withdraw", post(withdraw))
         .route("/transactions/withdraw/accept", post(accept_withdrawal))
         .route("/transactions/withdraw/reject", post(reject_withdrawal))
+        .route("/unclaimed", get(list_unclaimed_balances))
+        .route("/transactions/expire", post(expire_unclaimed_balance))
         .merge(super::bank_log::router::router())
 }
 
@@ -485,6 +489,120 @@ pub async fn reject_withdrawal(
     let service = BankService::new();
     let rejected = service.reject_withdrawal(&db, user.user_id, &req).await?;
     Ok(Json(ApiResponse::new(rejected)))
+}
+
+/// List members whose balance has been unclaimed for two weeks or more.
+///
+/// # Errors
+///
+/// * Returns `AppError::Forbidden` without `bank.view_others` or `bank.withdraw.accept`.
+#[utoipa::path(
+    get,
+    path = "/api/bank/unclaimed",
+    tag = "bank",
+    summary = "List members whose balance has been unclaimed for two weeks or more",
+    description = "One entry per member with requestable credits created at least \
+        `stale_after_days` (14) days ago, oldest first. `age` is `two_weeks` from 14 days and \
+        `four_weeks` from `overdue_after_days` (28). `unclaimed_total` is the part of the member's \
+        balance that `POST /transactions/expire` would expire; `balance` is the whole requestable \
+        balance. Requested rows are never counted. Requires `bank.view_others` or \
+        `bank.withdraw.accept`.",
+    security(("session_cookie" = [])),
+    responses(
+        (status = 200, description = "Unclaimed balances", body = ApiResponseUnclaimedBalancesReport),
+        (status = 403, description = "Forbidden - requires bank.view_others or bank.withdraw.accept", body = ProblemDetails)
+    )
+)]
+pub async fn list_unclaimed_balances(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Extension(registry): Extension<TenantRegistry>,
+    Extension(control): Extension<ControlDb>,
+    Extension(tenant): Extension<CurrentTenantId>,
+) -> Result<Json<ApiResponse<UnclaimedBalancesReport>>, AppError> {
+    let now = chrono::Utc::now();
+    let (members, unavailable_guilds) =
+        if alliance::tenant_is_alliance(&registry, &tenant.0).await? {
+            alliance::list_unclaimed_balances(
+                &control.0,
+                &registry,
+                &tenant.0,
+                &AllianceCaller::from_user(&user),
+                now,
+            )
+            .await?
+        } else {
+            let can_view_others = user
+                .has_permission(&perms, Permission::BankViewOthers)
+                .await;
+            if !can_view_others {
+                user.require(&perms, Permission::BankWithdrawAccept).await?;
+            }
+            (
+                BankService::new().list_unclaimed_balances(&db, now).await?,
+                Vec::new(),
+            )
+        };
+    Ok(Json(ApiResponse::new(UnclaimedBalancesReport {
+        stale_after_days: UNCLAIMED_STALE_DAYS,
+        overdue_after_days: UNCLAIMED_OVERDUE_DAYS,
+        members,
+        unavailable_guilds,
+    })))
+}
+
+/// Expire a member's credits unclaimed for two weeks or more: the silver stays with the guild.
+///
+/// # Errors
+///
+/// * Returns `AppError::Forbidden` without `bank.withdraw.accept`.
+/// * Returns `AppError::Conflict` if the member has nothing old enough to expire.
+#[utoipa::path(
+    post,
+    path = "/api/bank/transactions/expire",
+    tag = "bank",
+    summary = "Expire a member's unclaimed balance to the Guild Bank (Officer/Admin only)",
+    description = "Consolidates the member's open credits, then moves every `pending` or \
+        `rejected` credit created at least 14 days ago to `expired`, destination the Guild Bank, \
+        with the caller recorded as `from_user_id`. Newer credits and `requested` rows are left \
+        alone. Irreversible: settled rows cannot be edited or deleted. Requires \
+        `bank.withdraw.accept`.",
+    security(("session_cookie" = ["bank.withdraw.accept"])),
+    request_body(content = ExpireBalanceRequest, description = "The member to expire."),
+    responses(
+        (status = 200, description = "The transactions that expired", body = ApiResponseTransactionViewList),
+        (status = 403, description = "Forbidden - requires bank.withdraw.accept", body = ProblemDetails),
+        (status = 409, description = "Nothing unclaimed for 14 days, or the ledger changed meanwhile", body = ProblemDetails)
+    )
+)]
+pub async fn expire_unclaimed_balance(
+    user: UserContext,
+    Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
+    Extension(registry): Extension<TenantRegistry>,
+    Extension(control): Extension<ControlDb>,
+    Extension(tenant): Extension<CurrentTenantId>,
+    Json(req): Json<ExpireBalanceRequest>,
+) -> Result<Json<ApiResponse<Vec<TransactionView>>>, AppError> {
+    let now = chrono::Utc::now();
+    if alliance::tenant_is_alliance(&registry, &tenant.0).await? {
+        let expired = alliance::expire_unclaimed_balance(
+            &control.0,
+            &registry,
+            &tenant.0,
+            &AllianceCaller::from_user(&user),
+            &req,
+            now,
+        )
+        .await?;
+        return Ok(Json(ApiResponse::new(expired)));
+    }
+    user.require(&perms, Permission::BankWithdrawAccept).await?;
+    let expired = BankService::new()
+        .expire_unclaimed_balance(&db, user.user_id, req.user_id, now)
+        .await?;
+    Ok(Json(ApiResponse::new(expired)))
 }
 
 /// Manually create a bank transaction (Admin only).

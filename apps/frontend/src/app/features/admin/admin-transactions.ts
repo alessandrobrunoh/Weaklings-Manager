@@ -81,6 +81,7 @@ const STATUSES: readonly TransactionStatus[] = [
   'rejected',
   'withdrawn',
   'donated',
+  'expired',
 ];
 const DEFAULT_TYPE = 'manual_adjustment';
 /** The backend caps one page at 1000 rows; the ledger is read in as few pages as possible. */
@@ -96,6 +97,8 @@ interface LedgerSummary {
   readonly paidCount: number;
   readonly donated: number;
   readonly donatedCount: number;
+  readonly expired: number;
+  readonly expiredCount: number;
 }
 
 /** Rounds to cents so sums of decimal amounts do not drift. */
@@ -275,6 +278,9 @@ function localDay(iso: string | null | undefined): string {
           <span>{{ t('admin.transactions.summary.outstanding') }}: <strong>{{ formatAmount(summary().outstanding) }}</strong></span>
           <span>{{ t('admin.transactions.summary.paid') }}: <strong>{{ formatAmount(summary().paid) }}</strong></span>
           <span>{{ t('admin.transactions.summary.donated') }}: <strong>{{ formatAmount(summary().donated) }}</strong></span>
+          @if (summary().expiredCount > 0) {
+            <span>{{ t('admin.transactions.summary.expired') }}: <strong>{{ formatAmount(summary().expired) }}</strong></span>
+          }
         </p>
       }
 
@@ -742,6 +748,8 @@ export class AdminTransactions {
     let paidCount = 0;
     let donated = 0;
     let donatedCount = 0;
+    let expired = 0;
+    let expiredCount = 0;
     for (const row of this.filtered()) {
       const amount = Number(row.amount) || 0;
       if (row.status === 'pending' || row.status === 'requested') {
@@ -753,6 +761,9 @@ export class AdminTransactions {
       } else if (row.status === 'donated') {
         donated += amount;
         donatedCount += 1;
+      } else if (row.status === 'expired') {
+        expired += amount;
+        expiredCount += 1;
       }
     }
     return {
@@ -762,6 +773,8 @@ export class AdminTransactions {
       paidCount,
       donated: roundCents(donated),
       donatedCount,
+      expired: roundCents(expired),
+      expiredCount,
     };
   });
 
@@ -1301,6 +1314,8 @@ export class AdminTransactions {
         return 'check';
       case 'donated':
         return 'bank';
+      case 'expired':
+        return 'clock';
       default:
         return 'info';
     }
@@ -1313,6 +1328,7 @@ export class AdminTransactions {
       rejected: 'bank.status.rejected',
       withdrawn: 'bank.status.withdrawn',
       donated: 'bank.status.donated',
+      expired: 'bank.status.expired',
     };
     return this.t(keyMap[status]);
   }

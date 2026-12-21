@@ -3968,6 +3968,25 @@
         ],
         "type": "object"
       },
+      "ApiResponseUnclaimedBalancesReport": {
+        "description": "`OpenAPI` schema wrapper for the unclaimed-balances report.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UnclaimedBalancesReport",
+            "description": "Members whose balance has been unclaimed for two weeks or more."
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always `\"success\"`.",
+            "example": "success",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponseUnreadCountView": {
         "description": "`OpenAPI` schema wrapper for the unread badge.",
         "properties": {
@@ -12397,6 +12416,16 @@
             "example": "500.00",
             "type": "string"
           },
+          "expired_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expired_total": {
+            "description": "Unclaimed credits an officer expired: the silver stayed with the Guild Bank.",
+            "example": "250.00",
+            "type": "string"
+          },
           "ledger_volume": {
             "description": "Sum of all ledger row amounts.",
             "example": "12500.00",
@@ -12471,6 +12500,8 @@
           "paid_out_count",
           "donated_total",
           "donated_count",
+          "expired_total",
+          "expired_count",
           "sources",
           "destinations",
           "transaction_types"
@@ -20640,6 +20671,28 @@
           "operation",
           "tenant_id",
           "attempts"
+        ],
+        "type": "object"
+      },
+      "ExpireBalanceRequest": {
+        "description": "Request body for an officer to expire a member's unclaimed balance.",
+        "properties": {
+          "guild_tenant_id": {
+            "description": "Member guild whose ledger to mutate when the current tenant is an alliance.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "description": "The member whose credits older than `stale_after_days` are expired. On an alliance this\nis the member-guild user id from `GET /bank/unclaimed`.",
+            "example": 7,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id"
         ],
         "type": "object"
       },
@@ -30616,6 +30669,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "bank_expired": {
+            "description": "Unclaimed member credits an officer expired to the Guild Bank (status `expired`).",
+            "format": "int64",
+            "type": "integer"
+          },
           "bank_pending": {
             "format": "int64",
             "type": "integer"
@@ -30638,7 +30696,7 @@
             "type": "integer"
           },
           "guild_treasury_net": {
-            "description": "Guild treasury net balance from splits and regears (`split_tax_total + bank_donated - regear_paid - outflow_other`).",
+            "description": "Guild treasury net balance from splits and regears (`split_tax_total + bank_donated + bank_expired - regear_paid - outflow_other`).",
             "format": "int64",
             "type": "integer"
           },
@@ -30758,6 +30816,7 @@
           "bank_requested",
           "bank_withdrawn",
           "bank_donated",
+          "bank_expired",
           "regear_open",
           "regear_paid",
           "regear_approved_total",
@@ -34837,7 +34896,8 @@
           "requested",
           "rejected",
           "withdrawn",
-          "donated"
+          "donated",
+          "expired"
         ],
         "type": "string"
       },
@@ -35317,6 +35377,123 @@
         "required": [
           "guild_tenant_id",
           "guild_name"
+        ],
+        "type": "object"
+      },
+      "UnclaimedAge": {
+        "description": "How long a member's oldest unclaimed credit has been waiting.",
+        "enum": [
+          "two_weeks",
+          "four_weeks"
+        ],
+        "type": "string"
+      },
+      "UnclaimedBalance": {
+        "description": "One member whose balance has been sitting unclaimed for at least two weeks.",
+        "properties": {
+          "age": {
+            "$ref": "#/components/schemas/UnclaimedAge",
+            "description": "Age bracket of the oldest unclaimed credit."
+          },
+          "balance": {
+            "description": "The member's whole requestable balance, as `GET /bank/balance` reports it.",
+            "example": "1200.00",
+            "type": "string"
+          },
+          "days_unclaimed": {
+            "description": "Whole days since `oldest_unclaimed_at`.",
+            "example": 31,
+            "format": "int64",
+            "type": "integer"
+          },
+          "guild_name": {
+            "description": "Display name of that source guild.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guild_tenant_id": {
+            "description": "Source guild tenant when this row is served from an alliance aggregate.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_unclaimed_at": {
+            "description": "Creation time of the oldest credit still unclaimed.",
+            "type": "string"
+          },
+          "unclaimed_count": {
+            "description": "Number of credits behind `unclaimed_total`.",
+            "example": 2,
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unclaimed_total": {
+            "description": "The part of `balance` older than `stale_after_days`: what expiring takes.",
+            "example": "900.00",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The member's user id (guild-local; pair it with `guild_tenant_id` on an alliance).",
+            "example": 7,
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "description": "Display name of the member.",
+            "example": "Alice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "balance",
+          "unclaimed_total",
+          "unclaimed_count",
+          "oldest_unclaimed_at",
+          "days_unclaimed",
+          "age"
+        ],
+        "type": "object"
+      },
+      "UnclaimedBalancesReport": {
+        "description": "Members whose balances have been unclaimed for two weeks or more, oldest first.",
+        "properties": {
+          "members": {
+            "description": "One entry per member, oldest unclaimed credit first.",
+            "items": {
+              "$ref": "#/components/schemas/UnclaimedBalance"
+            },
+            "type": "array"
+          },
+          "overdue_after_days": {
+            "description": "Days after which an unclaimed credit is overdue.",
+            "example": 28,
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale_after_days": {
+            "description": "Days after which an unclaimed credit counts as stale and may be expired.",
+            "example": 14,
+            "format": "int64",
+            "type": "integer"
+          },
+          "unavailable_guilds": {
+            "description": "Member guilds left out of an alliance aggregate because their ledger was unreachable.",
+            "items": {
+              "$ref": "#/components/schemas/UnavailableGuild"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "stale_after_days",
+          "overdue_after_days",
+          "members"
         ],
         "type": "object"
       },
@@ -44516,6 +44693,66 @@
         ]
       }
     },
+    "/api/bank/transactions/expire": {
+      "post": {
+        "description": "Consolidates the member's open credits, then moves every `pending` or `rejected` credit created at least 14 days ago to `expired`, destination the Guild Bank, with the caller recorded as `from_user_id`. Newer credits and `requested` rows are left alone. Irreversible: settled rows cannot be edited or deleted. Requires `bank.withdraw.accept`.",
+        "operationId": "expire_unclaimed_balance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpireBalanceRequest"
+              }
+            }
+          },
+          "description": "The member to expire.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTransactionViewList"
+                }
+              }
+            },
+            "description": "The transactions that expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - requires bank.withdraw.accept"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Nothing unclaimed for 14 days, or the ledger changed meanwhile"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "bank.withdraw.accept"
+            ]
+          }
+        ],
+        "summary": "Expire a member's unclaimed balance to the Guild Bank (Officer/Admin only)",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
     "/api/bank/transactions/withdraw": {
       "post": {
         "description": "Self-service only — always acts on the caller's own ledger, there is no \"request on behalf of another user\" option. Moves the selected `pending` or `rejected` transactions to `requested` status and stamps `requested_at`; `from_user_id`/`from_label` stay as the Guild Bank until an officer completes step 2. Provide either `transaction_ids` (specific rows — each must belong to the caller and currently be `pending` or `rejected`, or the whole call fails with no partial effect) or `all: true` (every one of the caller's currently-requestable transactions, which may be an empty list — that's not an error). After this call, the amounts move from `pending_total` to `requested_total` in `GET /bank/balance`; nothing is payable to the member yet. See `POST /transactions/withdraw/accept` for the officer side.",
@@ -44823,6 +45060,43 @@
           }
         ],
         "summary": "Edit a bank transaction (Admin only)",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/api/bank/unclaimed": {
+      "get": {
+        "description": "One entry per member with requestable credits created at least `stale_after_days` (14) days ago, oldest first. `age` is `two_weeks` from 14 days and `four_weeks` from `overdue_after_days` (28). `unclaimed_total` is the part of the member's balance that `POST /transactions/expire` would expire; `balance` is the whole requestable balance. Requested rows are never counted. Requires `bank.view_others` or `bank.withdraw.accept`.",
+        "operationId": "list_unclaimed_balances",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseUnclaimedBalancesReport"
+                }
+              }
+            },
+            "description": "Unclaimed balances"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - requires bank.view_others or bank.withdraw.accept"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          }
+        ],
+        "summary": "List members whose balance has been unclaimed for two weeks or more",
         "tags": [
           "bank"
         ]

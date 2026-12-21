@@ -1131,7 +1131,7 @@ export class Bank {
 
   /**
    * Amount colour: money still in the wallet is green, money that already left it (paid out or
-   * donated) is plain text, a negative adjustment is red.
+   * donated or expired) is plain text, a negative adjustment is red.
    */
   protected amountTone(row: TransactionView): EntryTone {
     const amount = toSilver(row.amount);
@@ -1141,7 +1141,9 @@ export class Bank {
     if (row.type === 'siphoned_settlement') {
       return 'special';
     }
-    return row.status === 'withdrawn' || row.status === 'donated' ? 'neutral' : 'success';
+    return row.status === 'withdrawn' || row.status === 'donated' || row.status === 'expired'
+      ? 'neutral'
+      : 'success';
   }
 
   /** Second line of an entry: what kind of credit (when the title is a split), its state, its guild. */
@@ -1173,6 +1175,9 @@ export class Bank {
         break;
       case 'donated':
         parts.push(this.t('bank.status.donated'));
+        break;
+      case 'expired':
+        parts.push(this.t('bank.wallet.entry.expired'));
         break;
     }
     if (this.isAlliance() && row.guild_name) {
@@ -1378,6 +1383,7 @@ export class Bank {
       rejected: 'bank.status.rejected',
       withdrawn: 'bank.status.withdrawn',
       donated: 'bank.status.donated',
+      expired: 'bank.status.expired',
     };
     return this.t(keyMap[status]);
   }

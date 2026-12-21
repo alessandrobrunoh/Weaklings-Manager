@@ -6,17 +6,18 @@ The bank module implements the guild transaction ledger, derived balances, summa
 
 ## Interface
 
-The module-relative router provides balance and guild/admin summaries; transaction listing, creation, update, and deletion; and withdrawal request, accept, and reject operations. `BankService` provides ledger and withdrawal operations.
+The module-relative router provides balance and guild/admin summaries; transaction listing, creation, update, and deletion; and withdrawal request, accept, and reject operations; the unclaimed-balances report (`GET /unclaimed`) and expiry (`POST /transactions/expire`). `BankService` provides ledger and withdrawal operations.
 
 Balance queries may target another user only with `BankViewOthers`. Transaction list filters include pagination, transaction fields, user, and global mode; request DTOs cover create/update and withdrawal actions.
 
 ## Invariants
 
-- Transaction statuses are stored as lowercase strings: `pending`, `requested`, `rejected`, `withdrawn`, and `donated`. Amount is positive; direction is represented by payer/recipient/destination.
+- Transaction statuses are stored as lowercase strings: `pending`, `requested`, `rejected`, `withdrawn`, `donated`, and `expired`. `withdrawn`, `donated` and `expired` are settled: never editable or deletable. Amount is positive; direction is represented by payer/recipient/destination.
 - Balances are derived from transaction rows, not stored. Requested withdrawals are reported separately; rejected withdrawals remain requestable.
 - Withdrawal selection is limited to the recipient's requestable rows. Explicit selections are checked for ownership/requestability and cannot exceed the net requestable balance.
 - Accept only affects requested rows. Conditional status checks skip rows changed concurrently.
-- Alliance reads ignore non-active guilds; alliance writes select one member guild and invoke its bank service.
+- A credit is unclaimed once it has been `pending` or `rejected` for 14 days (`UNCLAIMED_STALE_DAYS`), overdue from 28 (`UNCLAIMED_OVERDUE_DAYS`). Expiring a member (`bank.withdraw.accept`) first consolidates their open credits under the balance lock, then moves every credit older than 14 days to `expired` with `to_guild_bank = true` and the officer as `from_user_id`; newer and `requested` rows are untouched, so expiry never leaves the member in debt. The report computes the same consolidation in memory, so its `unclaimed_total` is what expiry takes.
+$1; alliance writes select one member guild and invoke its bank service.
 
 ## Side Effects
 

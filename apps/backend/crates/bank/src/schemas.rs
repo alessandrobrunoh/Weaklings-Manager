@@ -38,6 +38,16 @@ pub struct ApiResponseBankAnalyticsSummary {
     pub data: crate::models::BankAnalyticsSummary,
 }
 
+/// `OpenAPI` schema wrapper for the unclaimed-balances report.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ApiResponseUnclaimedBalancesReport {
+    /// Indicates the outcome of the request, always `"success"`.
+    #[schema(example = "success")]
+    pub status: String,
+    /// Members whose balance has been unclaimed for two weeks or more.
+    pub data: crate::models::UnclaimedBalancesReport,
+}
+
 /// `OpenAPI` schema wrapper for a list-of-`TransactionView` response (the withdrawal
 /// request/accept endpoints return the transactions they just touched, not paginated).
 #[derive(Debug, Serialize, ToSchema)]

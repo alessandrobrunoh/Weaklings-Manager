@@ -101,7 +101,7 @@ interface ReadinessItem {
   done: boolean;
 }
 type CloseAction = 'not-completed' | 'lost';
-type PayoutKind = 'paid' | 'donated' | 'requested' | 'pending' | 'none';
+type PayoutKind = 'paid' | 'donated' | 'expired' | 'requested' | 'pending' | 'none';
 type ParticipantSortKey = 'username' | 'amount' | 'weight';
 
 interface ParticipantSort {
@@ -228,6 +228,7 @@ const STATUS_ICONS: Readonly<Record<string, IconName>> = {
 const PAYOUT_PRESENTATION: Readonly<Record<PayoutKind, Presentation>> = {
   paid: { label: 'bank.status.withdrawn', icon: 'check', tone: 'success' },
   donated: { label: 'bank.status.donated', icon: 'check', tone: 'success' },
+  expired: { label: 'bank.status.expired', icon: 'clock', tone: 'neutral' },
   requested: { label: 'bank.status.requested', icon: 'bank', tone: 'warning' },
   pending: { label: 'bank.status.pending', icon: 'circle-dot', tone: 'warning' },
   none: { label: 'splits.detail.payout.none', icon: 'circle-dot', tone: 'neutral' },
@@ -239,6 +240,7 @@ const TRANSACTION_PRESENTATION: Readonly<Record<TransactionStatus, Presentation>
   rejected: { label: 'bank.status.rejected', icon: 'close', tone: 'error' },
   withdrawn: { label: 'bank.status.withdrawn', icon: 'check', tone: 'success' },
   donated: { label: 'bank.status.donated', icon: 'check', tone: 'success' },
+  expired: { label: 'bank.status.expired', icon: 'clock', tone: 'neutral' },
 };
 
 /**
@@ -497,6 +499,8 @@ export class SplitDetailPage {
         result.set(userId, 'pending');
       } else if (list.every((tx) => tx.status === 'donated')) {
         result.set(userId, 'donated');
+      } else if (list.every((tx) => tx.status === 'expired')) {
+        result.set(userId, 'expired');
       } else {
         result.set(userId, 'paid');
       }
@@ -604,7 +608,7 @@ export class SplitDetailPage {
       weight: rows.reduce((sum, row) => sum + row.weight, 0),
       effectiveWeight: rows.reduce((sum, row) => sum + row.effectiveWeight, 0),
       amount: rows.reduce((sum, row) => sum + row.amount, 0),
-      paid: rows.filter((row) => row.payout === 'paid' || row.payout === 'donated').length,
+      paid: rows.filter((row) => row.payout === 'paid' || row.payout === 'donated' || row.payout === 'expired').length,
       count: rows.length,
     };
   });
@@ -617,7 +621,10 @@ export class SplitDetailPage {
       !this.transactionsLoadFailed() &&
       transactions.length > 0 &&
       transactions.every(
-        (transaction) => transaction.status === 'withdrawn' || transaction.status === 'donated',
+        (transaction) =>
+          transaction.status === 'withdrawn' ||
+          transaction.status === 'donated' ||
+          transaction.status === 'expired',
       )
     );
   });
@@ -866,6 +873,9 @@ export class SplitDetailPage {
     }
     if (transactions.length > 0 && transactions.every((transaction) => transaction.status === 'donated')) {
       return this.t('bank.status.donated');
+    }
+    if (transactions.length > 0 && transactions.every((transaction) => transaction.status === 'expired')) {
+      return this.t('bank.status.expired');
     }
     return this.statusLabel(split.status);
   }
