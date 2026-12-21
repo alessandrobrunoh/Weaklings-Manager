@@ -64,6 +64,12 @@ import { StatusChip } from '../../../shared/components/status-chip/status-chip';
             <dt>{{ t('events.call_to_arms') }}</dt>
             <dd>{{ detail.call_to_arms ? t('common.yes') : t('common.no') }}</dd>
           </div>
+          @if (detail.min_sets) {
+            <div>
+              <dt>{{ t('events.create.minSets') }}</dt>
+              <dd class="num">{{ detail.min_sets }}</dd>
+            </div>
+          }
           @if (detail.player_cap) {
             <div>
               <dt>{{ t('events.page.playerCap') }}</dt>

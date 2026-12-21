@@ -59,6 +59,7 @@ pub async fn insert_link_row(
         description: Set(source.description.clone()),
         call_to_arms: Set(source.call_to_arms),
         regear: Set(source.regear),
+        min_sets: Set(source.min_sets.clone()),
         event_kind: Set(source.event_kind.clone()),
         comp_id: Set(None),
         player_cap: Set(source.player_cap),

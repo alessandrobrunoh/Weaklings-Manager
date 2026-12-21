@@ -596,6 +596,8 @@ mod tests {
             call_to_arms: false,
             regear: false,
             event_kind: Some("flash".to_owned()),
+            audience: None,
+            min_sets: None,
             comp_id: None,
             player_cap: None,
             event_date_utc: Some("2026-07-20T20:00:00Z".to_owned()),

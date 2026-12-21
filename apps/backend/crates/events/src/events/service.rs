@@ -403,13 +403,136 @@ fn event_audience(
     }
 }
 
-/// The tenant's Community role, if configured. A missing settings row reads as unset.
-pub(crate) async fn community_role_id(db: &impl ConnectionTrait) -> Result<Option<String>, AppError> {
+/// The configured roles an event audience pings. A missing settings row reads as all unset.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct AudienceRoles {
+    /// The guild's event role (`discord_event_role_id`).
+    pub guild: Option<String>,
+    /// The role of alliance members on this Discord (`discord_alliance_role_id`).
+    pub alliance: Option<String>,
+    /// The Community role (`discord_community_role_id`).
+    pub community: Option<String>,
+}
+
+/// Reads the Guild, Alliance and Community roles from the tenant's settings.
+pub(crate) async fn audience_roles(db: &impl ConnectionTrait) -> Result<AudienceRoles, AppError> {
     Ok(backend_entities::admin::Entity::find_by_id(1)
         .one(db)
         .await
         .map_err(AppError::Database)?
-        .and_then(|settings| settings.discord_community_role_id))
+        .map(|settings| AudienceRoles {
+            guild: settings.discord_event_role_id,
+            alliance: settings.discord_alliance_role_id,
+            community: settings.discord_community_role_id,
+        })
+        .unwrap_or_default())
+}
+
+/// Decides a new event's audience and the roles its announcement pings.
+///
+/// `requested` is the audience the creator picked; without one it is derived from the pinged
+/// roles ([`event_audience`]). A Community event is open to everyone, so it pings the Guild,
+/// Alliance and Community roles that are configured, in that order, then any other role picked.
+/// A Call to Arms is always a Guild event, and so is an event shared with the alliance.
+fn resolve_audience(
+    requested: Option<&str>,
+    role_ids: Vec<String>,
+    roles: &AudienceRoles,
+    ping_alliance: bool,
+    call_to_arms: bool,
+) -> Result<(&'static str, Vec<String>), AppError> {
+    let community = roles.community.as_deref();
+    let pings_community = community.is_some_and(|id| role_ids.iter().any(|role| role == id));
+    let audience = match requested.map(str::trim) {
+        None | Some("") => event_audience(&role_ids, community, ping_alliance),
+        Some(event::AUDIENCE_GUILD) => {
+            if pings_community {
+                return Err(AppError::Validation(
+                    "a Guild event cannot ping the Community role: make it a Community event"
+                        .to_string(),
+                ));
+            }
+            event::AUDIENCE_GUILD
+        }
+        Some(event::AUDIENCE_COMMUNITY) => {
+            if community.is_none() {
+                return Err(AppError::Validation(
+                    "no Community role is configured: set it in the Discord settings first"
+                        .to_string(),
+                ));
+            }
+            if ping_alliance {
+                return Err(AppError::Validation(
+                    "a Community event cannot be shared with the alliance".to_string(),
+                ));
+            }
+            event::AUDIENCE_COMMUNITY
+        }
+        Some(other) => {
+            return Err(AppError::Validation(format!(
+                "audience must be '{}' or '{}', got '{other}'",
+                event::AUDIENCE_GUILD,
+                event::AUDIENCE_COMMUNITY
+            )));
+        }
+    };
+    if audience == event::AUDIENCE_COMMUNITY && call_to_arms {
+        return Err(AppError::Validation(
+            "a Call to Arms is a Guild event: it cannot be a Community event".to_string(),
+        ));
+    }
+    if audience != event::AUDIENCE_COMMUNITY {
+        return Ok((audience, role_ids));
+    }
+    let mut pinged: Vec<String> = [&roles.guild, &roles.alliance, &roles.community]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    for role in role_ids {
+        if !pinged.contains(&role) {
+            pinged.push(role);
+        }
+    }
+    Ok((audience, pinged))
+}
+
+/// Most numbers a minimum-sets value may join with `+`.
+const MIN_SETS_MAX_PARTS: usize = 4;
+
+/// Normalizes a minimum-sets value: one to four numbers from 1 to 99 joined by `+` (`1`, `1+2`),
+/// spaces and leading zeros dropped. Empty means none.
+pub(super) fn normalize_min_sets(value: Option<&str>) -> Result<Option<String>, AppError> {
+    let compact: String = value
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    if compact.is_empty() {
+        return Ok(None);
+    }
+    let invalid = || {
+        AppError::Validation(format!(
+            "min_sets must be up to {MIN_SETS_MAX_PARTS} numbers from 1 to 99 joined by '+', such as 1 or 1+2"
+        ))
+    };
+    let parts = compact.split('+').collect::<Vec<_>>();
+    if parts.len() > MIN_SETS_MAX_PARTS {
+        return Err(invalid());
+    }
+    let numbers = parts
+        .into_iter()
+        .map(|part| {
+            if part.is_empty() || part.len() > 3 || !part.chars().all(|c| c.is_ascii_digit()) {
+                return Err(invalid());
+            }
+            match part.parse::<u8>() {
+                Ok(number @ 1..=99) => Ok(number.to_string()),
+                _ => Err(invalid()),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Some(numbers.join("+")))
 }
 
 fn normalize_discord_role_ids(role_ids: Vec<String>) -> Result<Vec<String>, AppError> {
@@ -450,6 +573,7 @@ fn event_view_from_parts(
         call_to_arms: model.call_to_arms,
         event_kind: model.event_kind,
         audience: model.audience,
+        min_sets: model.min_sets,
         discord_role_ids,
         regear: model.regear,
         discord_voice_channel_id: model.discord_voice_channel_id,
@@ -4156,6 +4280,7 @@ impl EventService {
                 (req.regear, "regear"),
                 (req.call_to_arms, "call_to_arms"),
                 (req.ping_alliance, "ping_alliance"),
+                (normalize_min_sets(req.min_sets.as_deref())?.is_some(), "min_sets"),
             ] {
                 if present {
                     return Err(AppError::Validation(format!(
@@ -4164,6 +4289,7 @@ impl EventService {
                 }
             }
         }
+        let min_sets = normalize_min_sets(req.min_sets.as_deref())?;
         let comp_id = if event_kind == event::KIND_FLASH {
             None
         } else {
@@ -4227,11 +4353,13 @@ impl EventService {
             .transpose()?
             .unwrap_or(start - ChronoDuration::minutes(30));
         validate_event_times(mass, start)?;
-        let audience = event_audience(
-            &discord_role_ids,
-            community_role_id(db).await?.as_deref(),
+        let (audience, discord_role_ids) = resolve_audience(
+            req.audience.as_deref(),
+            discord_role_ids,
+            &audience_roles(db).await?,
             req.ping_alliance,
-        );
+            req.call_to_arms,
+        )?;
 
         // Keep the event invisible to delivery workers until its dependencies
         // (including the requested split) have been created successfully.
@@ -4243,6 +4371,7 @@ impl EventService {
             regear: Set(req.regear),
             event_kind: Set(event_kind),
             audience: Set(audience.to_string()),
+            min_sets: Set(min_sets),
             comp_id: Set(comp_id),
             player_cap: Set(req.player_cap),
             created_by: Set(creator_id),
@@ -4337,8 +4466,26 @@ impl EventService {
                     .to_string(),
             ));
         }
+        if req.call_to_arms == Some(true) && event_model.audience == event::AUDIENCE_COMMUNITY {
+            return Err(AppError::Validation(
+                "a Call to Arms is a Guild event: this event is a Community event".to_string(),
+            ));
+        }
+        let min_sets = req
+            .min_sets
+            .as_deref()
+            .map(|value| normalize_min_sets(Some(value)))
+            .transpose()?;
+        if event_model.is_flash() && min_sets.as_ref().is_some_and(Option::is_some) {
+            return Err(AppError::Conflict(
+                "min_sets is not supported for flash masses".to_string(),
+            ));
+        }
 
         let mut active: event::ActiveModel = event_model.clone().into();
+        if let Some(min_sets) = min_sets {
+            active.min_sets = Set(min_sets);
+        }
 
         if let Some(title) = req.title {
             active.title = Set(title);
@@ -6720,6 +6867,8 @@ mod tests {
             call_to_arms: false,
             regear: false,
             event_kind: Some("flash".to_string()),
+            audience: None,
+            min_sets: None,
             comp_id: None,
             player_cap: None,
             event_date_utc: Some("2026-10-26T20:00:00Z".to_string()),
@@ -6771,6 +6920,197 @@ mod tests {
         assert_eq!(before.mass_time_utc, before.start_time_utc, "a flash may mass at its start");
     }
 
+    #[test]
+    fn community_events_ping_the_guild_alliance_and_community_roles() {
+        const WEAK: &str = "111111111111111111";
+        const ALLY: &str = "333333333333333333";
+        const HOMIE: &str = "222222222222222222";
+        const OTHER: &str = "444444444444444444";
+        let roles = AudienceRoles {
+            guild: Some(WEAK.to_string()),
+            alliance: Some(ALLY.to_string()),
+            community: Some(HOMIE.to_string()),
+        };
+        let ids = |ids: &[&str]| ids.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+
+        // Derived from the Community role: the other two roles are added, in order.
+        let (audience, pinged) =
+            resolve_audience(None, ids(&[HOMIE]), &roles, false, false).unwrap();
+        assert_eq!(audience, "community");
+        assert_eq!(pinged, ids(&[WEAK, ALLY, HOMIE]));
+
+        // Picked explicitly with no role: the configured three, then any extra role picked.
+        let (audience, pinged) =
+            resolve_audience(Some("community"), ids(&[OTHER]), &roles, false, false).unwrap();
+        assert_eq!(audience, "community");
+        assert_eq!(pinged, ids(&[WEAK, ALLY, HOMIE, OTHER]));
+
+        // A role left unset is skipped.
+        let partial = AudienceRoles {
+            alliance: None,
+            ..roles.clone()
+        };
+        let (_, pinged) =
+            resolve_audience(Some("community"), vec![], &partial, false, false).unwrap();
+        assert_eq!(pinged, ids(&[WEAK, HOMIE]));
+
+        // Guild events keep exactly the roles picked.
+        let (audience, pinged) =
+            resolve_audience(Some("guild"), ids(&[WEAK]), &roles, false, false).unwrap();
+        assert_eq!(audience, "guild");
+        assert_eq!(pinged, ids(&[WEAK]));
+    }
+
+    #[test]
+    fn audience_rejects_community_calls_to_arms_and_mismatched_picks() {
+        const HOMIE: &str = "222222222222222222";
+        let roles = AudienceRoles {
+            community: Some(HOMIE.to_string()),
+            ..AudienceRoles::default()
+        };
+        let homie = || vec![HOMIE.to_string()];
+        let rejects = |result: Result<(&'static str, Vec<String>), AppError>, needle: &str| {
+            assert!(
+                matches!(&result, Err(AppError::Validation(message)) if message.contains(needle)),
+                "expected a validation error about {needle}, got {result:?}"
+            );
+        };
+
+        rejects(resolve_audience(Some("community"), vec![], &roles, false, true), "Call to Arms");
+        rejects(resolve_audience(None, homie(), &roles, false, true), "Call to Arms");
+        rejects(resolve_audience(Some("guild"), homie(), &roles, false, false), "Community role");
+        rejects(resolve_audience(Some("community"), vec![], &roles, true, false), "alliance");
+        rejects(
+            resolve_audience(Some("community"), vec![], &AudienceRoles::default(), false, false),
+            "no Community role",
+        );
+        rejects(resolve_audience(Some("everyone"), vec![], &roles, false, false), "audience");
+
+        // A Guild Call to Arms is fine.
+        let (audience, _) = resolve_audience(Some("guild"), vec![], &roles, false, true).unwrap();
+        assert_eq!(audience, "guild");
+    }
+
+    #[test]
+    fn min_sets_accepts_numbers_joined_by_plus() {
+        let ok = |value: &str| normalize_min_sets(Some(value)).unwrap();
+        assert_eq!(ok("1"), Some("1".to_string()));
+        assert_eq!(ok(" 1 + 2 "), Some("1+2".to_string()));
+        assert_eq!(ok("01+2"), Some("1+2".to_string()));
+        assert_eq!(ok("1+2+3+4"), Some("1+2+3+4".to_string()));
+        assert_eq!(ok(""), None);
+        assert_eq!(ok("   "), None);
+        assert_eq!(normalize_min_sets(None).unwrap(), None);
+        for invalid in ["0", "100", "1+", "+1", "1++2", "a", "1,2", "1+2+3+4+5", "-1"] {
+            assert!(
+                matches!(normalize_min_sets(Some(invalid)), Err(AppError::Validation(_))),
+                "{invalid} must be rejected"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn create_event_stores_min_sets_and_pings_every_role_for_community() {
+        const WEAK: &str = "111111111111111111";
+        const ALLY: &str = "333333333333333333";
+        const HOMIE: &str = "222222222222222222";
+        let db = seed_db().await;
+        let author = insert_user(&db, "min-sets-author", "min-sets-author@example.com").await;
+        let category = create_comp_category(&db, "Min sets").await;
+        let comp_id = create_comp(&db, "Min sets comp", category, None, vec![]).await;
+        db.execute_unprepared(&format!(
+            "UPDATE guild_settings SET discord_event_role_id = '{WEAK}', \
+             discord_alliance_role_id = '{ALLY}', discord_community_role_id = '{HOMIE}' WHERE id = 1"
+        ))
+        .await
+        .unwrap();
+        let service = EventService::new();
+        let request = |title: &str| CreateEventRequest {
+            title: title.to_string(),
+            description: None,
+            call_to_arms: false,
+            regear: false,
+            event_kind: None,
+            audience: None,
+            min_sets: None,
+            comp_id: Some(comp_id),
+            player_cap: None,
+            event_date_utc: Some("2026-10-26T20:00:00Z".to_string()),
+            mass_time_utc: None,
+            start_time_utc: None,
+            discord_role_ids: vec![],
+            create_split: false,
+            island_tab_id: None,
+            origin_guild_id: None,
+            ping_alliance: false,
+            vod_forum_post_enabled: false,
+            discord_delivery: "message".to_string(),
+        };
+
+        let mut cta = request("CTA");
+        cta.call_to_arms = true;
+        cta.regear = true;
+        cta.audience = Some("guild".to_string());
+        cta.discord_role_ids = vec![WEAK.to_string()];
+        cta.min_sets = Some("1 + 2".to_string());
+        let cta = service.create_event(&db, author, cta).await.expect("create CTA");
+        assert_eq!(cta.audience, "guild");
+        assert_eq!(cta.min_sets.as_deref(), Some("1+2"));
+        assert_eq!(cta.discord_role_ids, vec![WEAK.to_string()]);
+
+        let mut community = request("Community");
+        community.audience = Some("community".to_string());
+        let community = service
+            .create_event(&db, author, community)
+            .await
+            .expect("create community event");
+        assert_eq!(community.audience, "community");
+        assert_eq!(
+            community.discord_role_ids,
+            vec![WEAK.to_string(), ALLY.to_string(), HOMIE.to_string()]
+        );
+        assert_eq!(community.min_sets, None);
+
+        let mut flash = request("Flash");
+        flash.event_kind = Some("flash".to_string());
+        flash.comp_id = None;
+        flash.min_sets = Some("1".to_string());
+        assert!(matches!(
+            service.create_event(&db, author, flash).await,
+            Err(AppError::Validation(message)) if message.contains("min_sets")
+        ));
+
+        // Editing: min sets change and clear; a Community event never becomes a Call to Arms.
+        let update = |min_sets: Option<&str>, call_to_arms: Option<bool>| UpdateEventRequest {
+            title: None,
+            description: None,
+            call_to_arms,
+            regear: None,
+            min_sets: min_sets.map(str::to_string),
+            caller_user_id: None,
+            comp_id: None,
+            event_date_utc: None,
+            mass_time_utc: None,
+            start_time_utc: None,
+            ping_alliance: None,
+            alliance_discord_message_id: None,
+        };
+        let updated = service
+            .update_event(&db, cta.id, update(Some("2"), None))
+            .await
+            .expect("change min sets");
+        assert_eq!(updated.min_sets.as_deref(), Some("2"));
+        let cleared = service
+            .update_event(&db, cta.id, update(Some(""), None))
+            .await
+            .expect("clear min sets");
+        assert_eq!(cleared.min_sets, None);
+        assert!(matches!(
+            service.update_event(&db, community.id, update(None, Some(true))).await,
+            Err(AppError::Validation(message)) if message.contains("Call to Arms")
+        ));
+    }
+
     #[tokio::test]
     async fn flash_masses_are_binary_and_carry_no_comp() {
         let db = seed_db().await;
@@ -6792,6 +7132,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: Some("flash".to_string()),
+                    audience: None,
+                    min_sets: None,
                     comp_id: None,
                     player_cap: None,
                     event_date_utc: Some("2026-10-26T20:00:00Z".to_string()),
@@ -6878,6 +7220,8 @@ mod tests {
             call_to_arms: false,
             regear: false,
             event_kind: None,
+            audience: None,
+            min_sets: None,
             comp_id: None,
             player_cap: None,
             event_date_utc: Some("2026-10-26T20:00:00Z".to_string()),
@@ -9412,6 +9756,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: Some("flash".to_string()),
+                    audience: None,
+                    min_sets: None,
                     comp_id: None,
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -9457,6 +9803,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: Some(10),
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -9666,6 +10014,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -9697,6 +10047,7 @@ mod tests {
                     description: None,
                     call_to_arms: None,
                     regear: None,
+                    min_sets: None,
                     caller_user_id: None,
                     comp_id: None,
                     event_date_utc: None,
@@ -9729,6 +10080,7 @@ mod tests {
                 regear: false,
                 event_kind: "organized".to_string(),
                 audience: "guild".to_string(),
+                min_sets: None,
                 comp_id: Some(1),
                 player_cap: None,
                 created_by: 1,
@@ -9906,6 +10258,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-09-01T20:00:00Z".to_string()),
@@ -9952,6 +10306,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-09-01T20:00:00Z".to_string()),
@@ -10042,6 +10398,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-09-01T20:00:00Z".to_string()),
@@ -10090,6 +10448,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10138,6 +10498,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10187,6 +10549,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10252,6 +10616,8 @@ mod tests {
             call_to_arms: false,
             regear: false,
             event_kind: None,
+            audience: None,
+            min_sets: None,
             comp_id: Some(comp_id),
             player_cap: None,
             event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10317,6 +10683,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10393,6 +10761,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(base_comp),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10489,6 +10859,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10587,6 +10959,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10695,6 +11069,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10838,6 +11214,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -10931,6 +11309,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -11008,6 +11388,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -11077,6 +11459,8 @@ mod tests {
             call_to_arms: false,
             regear: false,
             event_kind: None,
+            audience: None,
+            min_sets: None,
             comp_id: Some(comp_id),
             player_cap: None,
             event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -11154,6 +11538,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-20T20:00:00Z".to_string()),
@@ -11218,6 +11604,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-21T20:00:00Z".to_string()),
@@ -11289,6 +11677,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-21T20:00:00Z".to_string()),
@@ -11315,6 +11705,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-22T20:00:00Z".to_string()),
@@ -11524,6 +11916,8 @@ mod tests {
                     call_to_arms: false,
                     regear: false,
                     event_kind: None,
+                    audience: None,
+                    min_sets: None,
                     comp_id: Some(comp_id),
                     player_cap: None,
                     event_date_utc: Some("2026-07-21T20:00:00Z".to_string()),

@@ -877,8 +877,13 @@ export interface EventView {
   call_to_arms: boolean;
   /** Missing only when talking to a backend before the flash-mass migration. */
   event_kind?: 'flash' | 'organized';
-  /** Who the event is for, decided at creation from the pinged roles. Missing = guild. */
+  /**
+   * Who the event is for, decided at creation. Missing = guild. A Community event pings the
+   * Guild, Alliance and Community roles.
+   */
   audience?: 'guild' | 'community';
+  /** Minimum sets each member brings, such as `1` or `1+2`. Organized events only. */
+  min_sets?: string | null;
   discord_role_ids: string[];
   regear: boolean;
   /** Optional threshold that advances the comp expansion without blocking signups. */
@@ -1566,7 +1571,17 @@ export interface CreateEventRequest {
   description?: string;
   call_to_arms?: boolean;
   regear?: boolean;
-  comp_id: number;
+  /** `flash` (no comp, one timer) or `organized` (the default). */
+  event_kind?: 'flash' | 'organized';
+  /**
+   * Who the event is for. Omitted = derived from the pinged roles. A Community event pings the
+   * Guild, Alliance and Community roles; a Call to Arms is always Guild.
+   */
+  audience?: 'guild' | 'community';
+  /** Minimum sets each member brings, such as `1` or `1+2`. Organized events only. */
+  min_sets?: string;
+  /** Required for organized events, absent for flash. */
+  comp_id?: number;
   /** Optional planning threshold; reaching it advances to the next comp expansion. */
   player_cap?: number;
   event_date_utc: string;
@@ -1590,6 +1605,8 @@ export interface UpdateEventRequest {
   description?: string;
   call_to_arms?: boolean;
   regear?: boolean;
+  /** Minimum sets each member brings, such as `1` or `1+2`; `''` clears it. */
+  min_sets?: string;
   event_date_utc?: string;
   mass_time_utc?: string;
   start_time_utc?: string;
@@ -4173,9 +4190,15 @@ export interface DiscordRoleView {
   managed: boolean;
 }
 
-/** A role an event can ping; `community` marks the role that makes it a Community event. */
+/**
+ * A role an event can ping. `community` marks the Community role, `guild` the event role and
+ * `alliance` the alliance members role: a Community event pings all three.
+ */
 export interface EventDiscordRoleView extends DiscordRoleView {
   community: boolean;
+  /** Missing on a backend before the role flags. */
+  guild?: boolean;
+  alliance?: boolean;
 }
 
 export interface DiscordMemberView {

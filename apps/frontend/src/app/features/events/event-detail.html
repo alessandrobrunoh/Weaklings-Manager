@@ -687,8 +687,29 @@
         <span id="edit-event-caller-hint" class="hint">{{ t('events.caller.hint') }}</span>
       </div>
 
+      @if (event()?.event_kind !== 'flash') {
+        <div class="grid gap-1">
+          <label class="label" for="edit-event-min-sets">{{ t('events.create.minSets') }}</label>
+          <input
+            id="edit-event-min-sets"
+            class="input"
+            type="text"
+            autocomplete="off"
+            maxlength="16"
+            placeholder="1+2"
+            aria-describedby="edit-event-min-sets-hint"
+            [attr.aria-invalid]="draftMinSetsInvalid() ? 'true' : null"
+            [value]="draftMinSets()"
+            (input)="onMinSetsChange($event)"
+          />
+          <span id="edit-event-min-sets-hint" class="hint">{{ t('events.create.minSetsHint') }}</span>
+        </div>
+      }
+
       <div class="flex flex-wrap items-center gap-6 pt-2">
         <app-checkbox inputId="edit-event-call-to-arms" [label]="t('events.call_to_arms')"
+          [hint]="isCommunityEvent() ? t('events.create.audience.ctaGuildOnly') : ''"
+          [disabled]="isCommunityEvent()"
           [checked]="draftCallToArms()" (checkedChange)="draftCallToArms.set($event)" />
         <app-checkbox inputId="edit-event-regear" [label]="t('events.regear')"
           [checked]="draftRegear()" (checkedChange)="draftRegear.set($event)" />

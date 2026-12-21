@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompSummary, SplitIsland } from '../../core/models/api.models';
+import type { CompSummary, EventDiscordRoleView, SplitIsland } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -51,6 +51,7 @@ describe('EventCreatePage', () => {
   let component: EventCreatePage;
   let islands: SplitIsland[];
   let alliance: unknown;
+  let roles: EventDiscordRoleView[];
 
   const get = vi.fn((path: string) => {
     switch (path) {
@@ -61,11 +62,7 @@ describe('EventCreatePage', () => {
       case 'api/alliances/me':
         return of(alliance);
       case 'api/events/discord-roles':
-        return of([
-          { id: 'r1', name: 'Members', position: 1, managed: false, community: false },
-          { id: 'r2', name: 'Healers', position: 2, managed: false, community: false },
-          { id: 'r3', name: 'Homie', position: 3, managed: false, community: true },
-        ]);
+        return of(roles);
       default:
         return of([]);
     }
@@ -134,6 +131,12 @@ describe('EventCreatePage', () => {
     post.mockClear();
     islands = [];
     alliance = null;
+    roles = [
+      { id: 'r1', name: 'Members', position: 1, managed: false, community: false, guild: true },
+      { id: 'r2', name: 'Healers', position: 2, managed: false, community: false },
+      { id: 'r3', name: 'Homie', position: 3, managed: false, community: true },
+      { id: 'r4', name: 'Allies', position: 4, managed: false, community: false, alliance: true },
+    ];
     granted = () => true;
     await TestBed.configureTestingModule({
       imports: [EventCreatePage],
@@ -157,16 +160,39 @@ describe('EventCreatePage', () => {
     await render();
   });
 
-  it('renders the four numbered steps, the preview and one Post event action', () => {
-    const steps = [...fixture.nativeElement.querySelectorAll('.ec-step__title')].map((node) =>
+  function stepTitles(): (string | undefined)[] {
+    return [...fixture.nativeElement.querySelectorAll('.ec-step__title')].map((node) =>
       (node as HTMLElement).textContent?.replace(/\s+/g, ' ').trim(),
     );
-    expect(steps).toEqual([
-      '1 What are you planning?',
-      '2 When and where?',
-      '3 Who do you need?',
-      '4 Anything else?',
+  }
+
+  function pickKind(kind: 'organized' | 'cta' | 'flash'): void {
+    el<HTMLButtonElement>(`#event-kind [data-kind="${kind}"]`).click();
+    fixture.detectChanges();
+  }
+
+  function audienceCard(audience: 'guild' | 'community'): HTMLButtonElement {
+    return el<HTMLButtonElement>(`#event-audience [data-audience="${audience}"]`);
+  }
+
+  function lastRequest(): Record<string, unknown> {
+    const call = post.mock.calls.at(-1);
+    expect(call?.[0]).toBe('api/events');
+    return call?.[1] as Record<string, unknown>;
+  }
+
+  it('asks the kind first, then the audience, when, comp and details, beside one Post action', () => {
+    expect(stepTitles()).toEqual([
+      '1 What are you posting?',
+      '2 Who is it for?',
+      '3 When and where?',
+      '4 Who do you need?',
+      '5 Anything else?',
     ]);
+    const kinds = [...fixture.nativeElement.querySelectorAll('#event-kind [role="radio"]')].map((node) =>
+      (node as HTMLElement).querySelector('.ec-card__name')?.textContent?.trim(),
+    );
+    expect(kinds).toEqual(['Event', 'Call to Arms', 'Flash']);
     expect(fixture.nativeElement.querySelectorAll('h1').length).toBe(1);
     expect(el('.ec-side').textContent).toContain('How members will see it');
     const primary = fixture.nativeElement.querySelectorAll('.btn--primary');
@@ -174,14 +200,12 @@ describe('EventCreatePage', () => {
     expect(primary[0].textContent).toContain('Post event');
   });
 
-  it('offers the comp categories and narrows the comps to the picked one', () => {
-    const types = [...fixture.nativeElement.querySelectorAll('.ec-card--type')].map((node) =>
-      (node as HTMLElement).textContent?.trim(),
-    );
-    expect(types).toEqual(['Anything', 'Castle', 'ZvZ']);
+  it('offers the comp categories as a filter and narrows the comps to the picked one', () => {
+    const categories = () => [...fixture.nativeElement.querySelectorAll('.ec-category')] as HTMLButtonElement[];
+    expect(categories().map((node) => node.textContent?.trim())).toEqual(['Anything', 'Castle', 'ZvZ']);
     expect(fixture.nativeElement.querySelectorAll('.ec-cards--comps [role="radio"]').length).toBe(2);
 
-    const zvz = fixture.nativeElement.querySelectorAll('.ec-card--type')[2] as HTMLButtonElement;
+    const zvz = categories()[2];
     zvz.click();
     fixture.detectChanges();
     expect(zvz.getAttribute('aria-checked')).toBe('true');
@@ -193,14 +217,122 @@ describe('EventCreatePage', () => {
     expect(comps[0]).toContain('40 players · 2 parties');
   });
 
-  it('moves the type choice with the arrow keys, one tab stop per group', () => {
-    const cards = [...fixture.nativeElement.querySelectorAll('.ec-card--type')] as HTMLButtonElement[];
+  it('moves the kind choice with the arrow keys, one tab stop per group', () => {
+    const cards = [...fixture.nativeElement.querySelectorAll('#event-kind [role="radio"]')] as HTMLButtonElement[];
     expect(cards.map((card) => card.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
     cards[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     fixture.detectChanges();
     expect(cards[1].getAttribute('aria-checked')).toBe('true');
     expect(cards[1].getAttribute('tabindex')).toBe('0');
     expect(cards[0].getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('posts a flash: one time, no comp step and no comp options', async () => {
+    pickKind('flash');
+    expect(stepTitles()).toEqual([
+      '1 What are you posting?',
+      '2 Who is it for?',
+      '3 When does it start?',
+      '4 Anything else?',
+    ]);
+    expect(el('#event-comp')).toBeNull();
+    expect(el('#event-mass-time')).toBeNull();
+    expect(el('#event-min-sets')).toBeNull();
+    expect(el('#event-regear')).toBeNull();
+    expect(el('#event-island')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('app-time-input').length).toBe(1);
+    expect(el('.btn--primary').textContent).toContain('Post flash');
+
+    typeTitle('Quick roam');
+    await submit();
+    const request = lastRequest();
+    expect(request).toMatchObject({
+      title: 'Quick roam',
+      event_kind: 'flash',
+      audience: 'guild',
+      discord_role_ids: ['r1'],
+    });
+    expect(request['mass_time_utc']).toBe(request['start_time_utc']);
+    expect(request).not.toHaveProperty('comp_id');
+    expect(request).not.toHaveProperty('min_sets');
+    expect(request).not.toHaveProperty('call_to_arms');
+  });
+
+  it('keeps a Call to Arms in the guild with regear on by default, which can be turned off', async () => {
+    expect(el('#event-regear').getAttribute('aria-checked')).toBe('false');
+    pickKind('cta');
+    expect(audienceCard('community').disabled).toBe(true);
+    expect(audienceCard('guild').getAttribute('aria-checked')).toBe('true');
+    expect(el('#event-audience-note').textContent).toContain('A Call to Arms is for the guild only.');
+    expect(el('#event-regear').getAttribute('aria-checked')).toBe('true');
+    expect(el('.ec-preview').textContent).toContain('Call to Arms');
+
+    pickComp('Lady Kite v14');
+    typeTitle('Castle CTA');
+    await submit();
+    expect(lastRequest()).toMatchObject({ call_to_arms: true, regear: true, audience: 'guild' });
+
+    el<HTMLButtonElement>('#event-regear').click();
+    fixture.detectChanges();
+    await submit();
+    expect(lastRequest()).toMatchObject({ call_to_arms: true, regear: false });
+  });
+
+  it('pings the guild, the alliance and the Community on a Community event', async () => {
+    audienceCard('community').click();
+    fixture.detectChanges();
+    const pings = [...fixture.nativeElement.querySelectorAll('.ec-pings .chip')].map((node) =>
+      (node as HTMLElement).textContent?.trim(),
+    );
+    expect(pings).toEqual(['@Members', '@Allies', '@Homie']);
+    expect(el('.ec-preview').textContent).toContain('@Members @Allies @Homie');
+
+    // The picker offers only the other roles: the fixed three are always pinged.
+    const options = await pickRole('', '@Healers');
+    expect(options.map((option) => option.textContent?.trim())).toEqual([expect.stringContaining('@Healers')]);
+
+    pickComp('Castle core');
+    typeTitle('Open castle');
+    await submit();
+    expect(lastRequest()).toMatchObject({ audience: 'community', discord_role_ids: ['r2'], ping_alliance: false });
+  });
+
+  it('offers no Community event when no Community role is set', async () => {
+    roles = roles.map((role) => ({ ...role, community: false }));
+    fixture.destroy();
+    await render();
+    expect(audienceCard('community').disabled).toBe(true);
+    expect(el('#event-audience-note').textContent).toContain('No Community role is set yet');
+  });
+
+  it('sends the minimum sets, 1 by default, and refuses a malformed value', async () => {
+    expect(el<HTMLInputElement>('#event-min-sets').value).toBe('1');
+    expect(el('.ec-preview').textContent).toContain('Minimum sets: 1');
+    pickComp('Castle core');
+    typeTitle('Castle run');
+
+    const sets = el<HTMLInputElement>('#event-min-sets');
+    sets.value = '1 + 2';
+    sets.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el('.ec-preview').textContent).toContain('Minimum sets: 1+2');
+    await submit();
+    expect(lastRequest()).toMatchObject({ min_sets: '1+2' });
+
+    post.mockClear();
+    sets.value = '1,2';
+    sets.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await submit();
+    expect(post).not.toHaveBeenCalled();
+    expect(el('#event-error-summary').textContent).toContain('Minimum sets');
+    expect(sets.getAttribute('aria-invalid')).toBe('true');
+
+    sets.value = '';
+    sets.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await submit();
+    expect(lastRequest()).not.toHaveProperty('min_sets');
   });
 
   it('never takes the name from the picked comp', async () => {
@@ -347,12 +479,12 @@ describe('EventCreatePage', () => {
     expect(freeIslandTabs(island).map((tab) => tab.id)).toEqual([2, 3]);
   });
 
-  it('posts the event with the chosen options and opens it', async () => {
+  it('posts a guild event pinging the event role by default, and opens it', async () => {
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    expect(el('#event-roles').textContent).toContain('@Members');
     pickComp('Lady Kite v14');
     typeTitle('Saturday ZvZ');
-    el<HTMLButtonElement>('#event-call-to-arms').click();
     await pickRole('Heal', '@Healers');
     expect(el('#event-roles').textContent).toContain('@Healers');
 
@@ -361,33 +493,24 @@ describe('EventCreatePage', () => {
       'api/events',
       expect.objectContaining({
         title: 'Saturday ZvZ',
+        event_kind: 'organized',
+        audience: 'guild',
         comp_id: 1,
-        call_to_arms: true,
+        call_to_arms: false,
         regear: false,
+        min_sets: '1',
         vod_forum_post_enabled: false,
         ping_alliance: false,
-        discord_role_ids: ['r2'],
+        discord_role_ids: ['r1', 'r2'],
         create_split: false,
       }),
     );
     expect(navigate).toHaveBeenCalledWith(['/events', 42]);
   });
 
-  it('searches the roles to ping and says when pinging the Community role makes a Community event', async () => {
-    expect(el('.ec-audience').textContent).toContain('Guild');
-
-    // The search narrows the list: only Homie matches "hom", and it is marked Community.
+  it('never offers the Community role in the picker: the audience decides it', async () => {
     const options = await pickRole('hom', '@Homie');
-    expect(options.map((option) => option.textContent?.trim())).toEqual([
-      expect.stringContaining('@Homie'),
-    ]);
-    expect(options[0].textContent).toContain('Community');
-    expect(el('.ec-audience').classList).toContain('ec-audience--community');
-    expect(el('.ec-audience').textContent).toContain('Community channel');
-
-    // Adding a guild role too keeps it Community: the event is open to both.
-    await pickRole('mem', '@Members');
-    expect(el('.ec-audience').classList).toContain('ec-audience--community');
+    expect(options).toEqual([]);
   });
 
   it('shows the alliance sync switch only for a guild in an active alliance', async () => {

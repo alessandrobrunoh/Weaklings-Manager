@@ -10413,8 +10413,16 @@
             "items": {
               "description": "A Discord role an event announcement can ping.",
               "properties": {
+                "alliance": {
+                  "description": "True for the alliance members role: a Community event always pings it.",
+                  "type": "boolean"
+                },
                 "community": {
                   "description": "True for the configured Community role: pinging it makes the event a Community event.",
+                  "type": "boolean"
+                },
+                "guild": {
+                  "description": "True for the guild's event role: a Guild event pings it by default, a Community event\nalways does.",
                   "type": "boolean"
                 },
                 "id": {
@@ -10440,7 +10448,9 @@
                 "name",
                 "position",
                 "managed",
-                "community"
+                "community",
+                "guild",
+                "alliance"
               ],
               "type": "object"
             },
@@ -10493,7 +10503,7 @@
                   ]
                 },
                 "audience": {
-                  "description": "Who the event is for: `guild` or `community` (it pings the Community role). Read only:\ndecided at creation, it picks the announcement channel and the voice category.",
+                  "description": "Who the event is for: `guild` or `community`. Read only: decided at creation, it picks the\nannouncement channel and the voice category. A Community event pings the Guild, Alliance\nand Community roles.",
                   "type": "string"
                 },
                 "auto_stop_deadline": {
@@ -10612,6 +10622,13 @@
                 "mass_time_utc": {
                   "description": "The mass announcement time in UTC.",
                   "type": "string"
+                },
+                "min_sets": {
+                  "description": "Minimum sets each member brings, such as `1` or `1+2` (on you, then spares). Organized\nevents only; `None` says nothing about sets.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "origin_guild_id": {
                   "description": "Origin guild tenant id for API calls triggered from alliance Discord.",
@@ -17015,6 +17032,13 @@
           "title": "ZvZ Castle Fight"
         },
         "properties": {
+          "audience": {
+            "description": "Who the event is for: `guild` or `community`. Omit to derive it from the pinged roles\n(Community when they include the Community role). A Community event always pings the\nGuild, Alliance and Community roles that are configured; a Call to Arms is always Guild.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "call_to_arms": {
             "description": "Whether this event is a priority call-to-arms announcement (default: false).",
             "type": "boolean"
@@ -17074,6 +17098,13 @@
           },
           "mass_time_utc": {
             "description": "The mass announcement date/time (UTC, RFC3339).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "min_sets": {
+            "description": "Minimum sets each member brings: one to four numbers joined by `+`, such as `1` or `1+2`.\nOrganized events only; omit or send `\"\"` for none.",
             "type": [
               "string",
               "null"
@@ -19602,8 +19633,16 @@
       "EventDiscordRoleView": {
         "description": "A Discord role an event announcement can ping.",
         "properties": {
+          "alliance": {
+            "description": "True for the alliance members role: a Community event always pings it.",
+            "type": "boolean"
+          },
           "community": {
             "description": "True for the configured Community role: pinging it makes the event a Community event.",
+            "type": "boolean"
+          },
+          "guild": {
+            "description": "True for the guild's event role: a Guild event pings it by default, a Community event\nalways does.",
             "type": "boolean"
           },
           "id": {
@@ -19629,7 +19668,9 @@
           "name",
           "position",
           "managed",
-          "community"
+          "community",
+          "guild",
+          "alliance"
         ],
         "type": "object"
       },
@@ -20573,7 +20614,7 @@
             ]
           },
           "audience": {
-            "description": "Who the event is for: `guild` or `community` (it pings the Community role). Read only:\ndecided at creation, it picks the announcement channel and the voice category.",
+            "description": "Who the event is for: `guild` or `community`. Read only: decided at creation, it picks the\nannouncement channel and the voice category. A Community event pings the Guild, Alliance\nand Community roles.",
             "type": "string"
           },
           "auto_stop_deadline": {
@@ -20692,6 +20733,13 @@
           "mass_time_utc": {
             "description": "The mass announcement time in UTC.",
             "type": "string"
+          },
+          "min_sets": {
+            "description": "Minimum sets each member brings, such as `1` or `1+2` (on you, then spares). Organized\nevents only; `None` says nothing about sets.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "origin_guild_id": {
             "description": "Origin guild tenant id for API calls triggered from alliance Discord.",
@@ -36683,6 +36731,13 @@
               "null"
             ]
           },
+          "min_sets": {
+            "description": "Minimum sets each member brings, such as `1` or `1+2`. Send `\"\"` to clear.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "ping_alliance": {
             "description": "Also ping the alliance Discord events channel.",
             "type": [
@@ -50804,7 +50859,7 @@
     },
     "/api/events/discord-roles": {
       "get": {
-        "description": "Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. Requires events.create.",
+        "description": "Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. `guild` marks the event role and `alliance` the alliance members role: a Community event pings them with the Community role. Requires events.create.",
         "operationId": "list_event_discord_roles",
         "responses": {
           "200": {

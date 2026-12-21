@@ -61,6 +61,12 @@ type LifecycleAction = 'start' | 'cancel' | 'uncancel' | 'stop' | 'archive' | 'u
                 {{ t('events.regear') }}
               </li>
             }
+            @if (detail.min_sets) {
+              <li class="ev-pill">
+                <app-icon name="layers" size="0.875rem" />
+                {{ t('events.create.minSetsPreview', { sets: detail.min_sets }) }}
+              </li>
+            }
             @if (linkBadge()) {
               <li class="ev-pill ev-pill--special">
                 <app-icon name="link" size="0.875rem" />

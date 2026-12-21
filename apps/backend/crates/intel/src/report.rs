@@ -2230,6 +2230,7 @@ mod tests {
             regear: false,
             event_kind: "organized".to_string(),
             audience: "guild".to_string(),
+            min_sets: None,
             comp_id: Some(1),
             player_cap: None,
             created_by: 1,

@@ -2787,7 +2787,7 @@ export interface paths {
         };
         /**
          * List Discord roles available for event announcements
-         * @description Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. Requires events.create.
+         * @description Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. `guild` marks the event role and `alliance` the alliance members role: a Community event pings them with the Community role. Requires events.create.
          */
         get: operations["list_event_discord_roles"];
         put?: never;
@@ -12064,8 +12064,15 @@ export interface components {
          */
         ApiResponse_Vec_EventDiscordRoleView: {
             data: {
+                /** @description True for the alliance members role: a Community event always pings it. */
+                alliance: boolean;
                 /** @description True for the configured Community role: pinging it makes the event a Community event. */
                 community: boolean;
+                /**
+                 * @description True for the guild's event role: a Guild event pings it by default, a Community event
+                 *     always does.
+                 */
+                guild: boolean;
                 /** @description Discord role snowflake. */
                 id: string;
                 /** @description Whether Discord manages this role and prevents manual assignment. */
@@ -12097,8 +12104,9 @@ export interface components {
                 /** @description When this event was archived. `None` means it is listed as active. */
                 archived_at?: string | null;
                 /**
-                 * @description Who the event is for: `guild` or `community` (it pings the Community role). Read only:
-                 *     decided at creation, it picks the announcement channel and the voice category.
+                 * @description Who the event is for: `guild` or `community`. Read only: decided at creation, it picks the
+                 *     announcement channel and the voice category. A Community event pings the Guild, Alliance
+                 *     and Community roles.
                  */
                 audience: string;
                 /** @description Hard deadline (RFC3339) after which the session auto-stops. */
@@ -12167,6 +12175,11 @@ export interface components {
                 link_status: string;
                 /** @description The mass announcement time in UTC. */
                 mass_time_utc: string;
+                /**
+                 * @description Minimum sets each member brings, such as `1` or `1+2` (on you, then spares). Organized
+                 *     events only; `None` says nothing about sets.
+                 */
+                min_sets?: string | null;
                 /** @description Origin guild tenant id for API calls triggered from alliance Discord. */
                 origin_guild_id?: string | null;
                 /** @description When true, Discord announcements also post on the alliance events channel. */
@@ -15280,6 +15293,12 @@ export interface components {
          *     }
          */
         CreateEventRequest: {
+            /**
+             * @description Who the event is for: `guild` or `community`. Omit to derive it from the pinged roles
+             *     (Community when they include the Community role). A Community event always pings the
+             *     Guild, Alliance and Community roles that are configured; a Call to Arms is always Guild.
+             */
+            audience?: string | null;
             /** @description Whether this event is a priority call-to-arms announcement (default: false). */
             call_to_arms?: boolean;
             /**
@@ -15321,6 +15340,11 @@ export interface components {
             island_tab_id?: number | null;
             /** @description The mass announcement date/time (UTC, RFC3339). */
             mass_time_utc?: string | null;
+            /**
+             * @description Minimum sets each member brings: one to four numbers joined by `+`, such as `1` or `1+2`.
+             *     Organized events only; omit or send `""` for none.
+             */
+            min_sets?: string | null;
             /**
              * @description Discord guild tenant id that owns `island_tab_id`. Alliance tenants only.
              *
@@ -16607,8 +16631,15 @@ export interface components {
         };
         /** @description A Discord role an event announcement can ping. */
         EventDiscordRoleView: {
+            /** @description True for the alliance members role: a Community event always pings it. */
+            alliance: boolean;
             /** @description True for the configured Community role: pinging it makes the event a Community event. */
             community: boolean;
+            /**
+             * @description True for the guild's event role: a Guild event pings it by default, a Community event
+             *     always does.
+             */
+            guild: boolean;
             /** @description Discord role snowflake. */
             id: string;
             /** @description Whether Discord manages this role and prevents manual assignment. */
@@ -17171,8 +17202,9 @@ export interface components {
             /** @description When this event was archived. `None` means it is listed as active. */
             archived_at?: string | null;
             /**
-             * @description Who the event is for: `guild` or `community` (it pings the Community role). Read only:
-             *     decided at creation, it picks the announcement channel and the voice category.
+             * @description Who the event is for: `guild` or `community`. Read only: decided at creation, it picks the
+             *     announcement channel and the voice category. A Community event pings the Guild, Alliance
+             *     and Community roles.
              */
             audience: string;
             /** @description Hard deadline (RFC3339) after which the session auto-stops. */
@@ -17241,6 +17273,11 @@ export interface components {
             link_status: string;
             /** @description The mass announcement time in UTC. */
             mass_time_utc: string;
+            /**
+             * @description Minimum sets each member brings, such as `1` or `1+2` (on you, then spares). Organized
+             *     events only; `None` says nothing about sets.
+             */
+            min_sets?: string | null;
             /** @description Origin guild tenant id for API calls triggered from alliance Discord. */
             origin_guild_id?: string | null;
             /** @description When true, Discord announcements also post on the alliance events channel. */
@@ -24735,6 +24772,8 @@ export interface components {
             event_date_utc?: string | null;
             /** @description The new mass announcement date/time (UTC, RFC3339). */
             mass_time_utc?: string | null;
+            /** @description Minimum sets each member brings, such as `1` or `1+2`. Send `""` to clear. */
+            min_sets?: string | null;
             /** @description Also ping the alliance Discord events channel. */
             ping_alliance?: boolean | null;
             /** @description Whether this event enables automatic and manual regear processing. */

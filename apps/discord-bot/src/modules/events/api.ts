@@ -183,6 +183,11 @@ export function isFlash(event: Pick<EventView, 'event_kind'>): boolean {
   return event.event_kind === 'flash';
 }
 
+/** A Call to Arms is an organized Guild event: never a flash, never a Community event. */
+export function canBeCallToArms(event: Pick<EventView, 'event_kind' | 'audience'>): boolean {
+  return !isFlash(event) && event.audience !== 'community';
+}
+
 export function massTime(event: Pick<EventView, 'mass_time_utc' | 'event_date_utc'>): Date {
   return new Date(event.mass_time_utc ?? event.event_date_utc);
 }

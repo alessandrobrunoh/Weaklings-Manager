@@ -718,6 +718,7 @@ pub async fn converge_copy_to_source(
         && copy.description == source.description
         && copy.call_to_arms == source.call_to_arms
         && copy.regear == source.regear
+        && copy.min_sets == source.min_sets
         && copy.event_kind == source.event_kind
         && copy.player_cap == source.player_cap
         && copy.event_date_utc == source.event_date_utc
@@ -748,6 +749,7 @@ pub async fn converge_copy_to_source(
     active.description = Set(source.description.clone());
     active.call_to_arms = Set(source.call_to_arms);
     active.regear = Set(source.regear);
+    active.min_sets = Set(source.min_sets.clone());
     active.event_kind = Set(source.event_kind.clone());
     active.player_cap = Set(source.player_cap);
     active.event_date_utc = Set(source.event_date_utc);
@@ -987,6 +989,8 @@ mod tests {
             call_to_arms: false,
             regear: false,
             event_kind: Some("flash".to_owned()),
+            audience: None,
+            min_sets: None,
             comp_id: None,
             player_cap: None,
             event_date_utc: Some("2026-07-20T20:00:00Z".to_owned()),
@@ -1008,6 +1012,7 @@ mod tests {
             description: None,
             call_to_arms: None,
             regear: None,
+            min_sets: None,
             caller_user_id: None,
             comp_id: None,
             event_date_utc: None,

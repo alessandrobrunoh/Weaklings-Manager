@@ -263,6 +263,11 @@ pub struct EventDiscordRoleView {
     pub managed: bool,
     /// True for the configured Community role: pinging it makes the event a Community event.
     pub community: bool,
+    /// True for the guild's event role: a Guild event pings it by default, a Community event
+    /// always does.
+    pub guild: bool,
+    /// True for the alliance members role: a Community event always pings it.
+    pub alliance: bool,
 }
 
 /// General details of an event.
@@ -281,9 +286,13 @@ pub struct EventView {
     pub discord_delivery: String,
     /// Event kind: `organized` or `flash` (binary participation, no comp).
     pub event_kind: String,
-    /// Who the event is for: `guild` or `community` (it pings the Community role). Read only:
-    /// decided at creation, it picks the announcement channel and the voice category.
+    /// Who the event is for: `guild` or `community`. Read only: decided at creation, it picks the
+    /// announcement channel and the voice category. A Community event pings the Guild, Alliance
+    /// and Community roles.
     pub audience: String,
+    /// Minimum sets each member brings, such as `1` or `1+2` (on you, then spares). Organized
+    /// events only; `None` says nothing about sets.
+    pub min_sets: Option<String>,
     /// Discord role IDs mentioned by this event's announcement, in stable order.
     pub discord_role_ids: Vec<String>,
     /// Whether this event enables automatic and manual regear processing.
@@ -867,6 +876,15 @@ pub struct CreateEventRequest {
     /// participation, no comp). Flash is never inferred from a missing comp.
     #[serde(default)]
     pub event_kind: Option<String>,
+    /// Who the event is for: `guild` or `community`. Omit to derive it from the pinged roles
+    /// (Community when they include the Community role). A Community event always pings the
+    /// Guild, Alliance and Community roles that are configured; a Call to Arms is always Guild.
+    #[serde(default)]
+    pub audience: Option<String>,
+    /// Minimum sets each member brings: one to four numbers joined by `+`, such as `1` or `1+2`.
+    /// Organized events only; omit or send `""` for none.
+    #[serde(default)]
+    pub min_sets: Option<String>,
     /// The base composition ID. Required for `organized` events and rejected
     /// for `flash` events.
     pub comp_id: Option<i64>,
@@ -950,6 +968,8 @@ pub struct UpdateEventRequest {
     pub call_to_arms: Option<bool>,
     /// Whether this event enables automatic and manual regear processing.
     pub regear: Option<bool>,
+    /// Minimum sets each member brings, such as `1` or `1+2`. Send `""` to clear.
+    pub min_sets: Option<String>,
     /// Member who calls the event (Caller's Cut on the linked split). `0` resets to the creator.
     pub caller_user_id: Option<i64>,
     /// The new base composition ID.
