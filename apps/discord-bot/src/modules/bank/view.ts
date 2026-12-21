@@ -42,6 +42,7 @@ const STATUS_ICON: Record<TransactionStatus, string> = {
   rejected: '✖',
   withdrawn: '💸',
   donated: '🎁',
+  expired: '⌛',
 };
 
 export function statusIcon(status: string): string {

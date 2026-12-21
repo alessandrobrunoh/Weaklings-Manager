@@ -127,7 +127,7 @@ export interface UserProfile {
 
 /* ------------------------------ Bank -------------------------------- */
 
-export type TransactionStatus = 'pending' | 'requested' | 'rejected' | 'withdrawn' | 'donated';
+export type TransactionStatus = 'pending' | 'requested' | 'rejected' | 'withdrawn' | 'donated' | 'expired';
 
 export interface TransactionView {
   id: number;

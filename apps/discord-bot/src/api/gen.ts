@@ -161,6 +161,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/organigram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the organigram
+         * @description Returns the staff roles (the staff-eligible ones, or every role except the default fallback and the generic staff ping role when none is flagged) with the active members whose highest role each is, blocked ones flagged, and the logistics units in display order with the members staffing them, their lead flag and the role each holds there. Requires `roles.manage`.
+         */
+        get: operations["get_organigram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a logistics unit
+         * @description # Errors
+         *
+         *     Returns `400` for an empty or too long name, `403` without `roles.manage`, `409` when the
+         *     name is taken.
+         */
+        post: operations["create_logistics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the logistics units
+         * @description # Errors
+         *
+         *     Returns `400` unless `ids` lists every unit exactly once, `403` without `roles.manage`.
+         */
+        put: operations["reorder_logistics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a logistics unit
+         * @description # Errors
+         *
+         *     Returns `403` without `roles.manage`, `404` for an unknown unit.
+         */
+        delete: operations["delete_logistics"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a logistics unit
+         * @description # Errors
+         *
+         *     Returns `400`/`409` as for create, `403` without `roles.manage`, `404` for an unknown unit.
+         */
+        patch: operations["update_logistics"];
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add members to a logistics unit
+         * @description Adds 1 to 25 members with the same role and lead flag. Members already in the unit are skipped. Requires `roles.manage`.
+         */
+        post: operations["add_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organigram/logistics/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member from a logistics unit
+         * @description # Errors
+         *
+         *     Returns `403` without `roles.manage`, `404` when the member is not in the unit.
+         */
+        delete: operations["remove_member"];
+        options?: never;
+        head?: never;
+        /**
+         * Set the role a member holds in a unit
+         * @description # Errors
+         *
+         *     Returns `400` for an unknown role, `403` without `roles.manage`, `404` when the member is
+         *     not in the unit.
+         */
+        patch: operations["update_member"];
+        trace?: never;
+    };
+    "/api/admin/organigram/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the organigram against Discord
+         * @description Reads the Discord roles of every active staff holder and logistics member. Members who left the server are deactivated and lose their roles, so they drop off the staff list; the others get their highest role refreshed. Never adds a Discord role. Requires `roles.manage`.
+         */
+        post: operations["verify_organigram"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/permissions": {
         parameters: {
             query?: never;
@@ -1445,6 +1607,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bank/transactions/expire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Expire a member's unclaimed balance to the Guild Bank (Officer/Admin only)
+         * @description Consolidates the member's open credits, then moves every `pending` or `rejected` credit created at least 14 days ago to `expired`, destination the Guild Bank, with the caller recorded as `from_user_id`. Newer credits and `requested` rows are left alone. Irreversible: settled rows cannot be edited or deleted. Requires `bank.withdraw.accept`.
+         */
+        post: operations["expire_unclaimed_balance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank/transactions/withdraw": {
         parameters: {
             query?: never;
@@ -1527,6 +1709,26 @@ export interface paths {
          * @description Every field is optional; only fields present in the request body are changed. `from_user_id`/`split_id` use an explicit `null` to clear vs. omitting the field to leave the current value alone. Admin only.
          */
         patch: operations["update_transaction"];
+        trace?: never;
+    };
+    "/api/bank/unclaimed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List members whose balance has been unclaimed for two weeks or more
+         * @description One entry per member with requestable credits created at least `stale_after_days` (14) days ago, oldest first. `age` is `two_weeks` from 14 days and `four_weeks` from `overdue_after_days` (28). `unclaimed_total` is the part of the member's balance that `POST /transactions/expire` would expire; `balance` is the whole requestable balance. Requested rows are never counted. Requires `bank.view_others` or `bank.withdraw.accept`.
+         */
+        get: operations["list_unclaimed_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/battles": {
@@ -4119,6 +4321,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/left": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a member who left this server
+         * @description Requires the configured X-Bot-Secret and X-Guild-Id. Idempotent; an unknown member is a no-op.
+         */
+        post: operations["member_left"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -4341,6 +4563,26 @@ export interface paths {
          * @description **Not wrapped in the usual `{status, data}` envelope** — the response body IS the JSON array directly (`response.json()` gives you the array itself, not `response.json().data`). This is the one exception; see the API-wide description. The array has one entry per enchantment level (0/1/2/3/4), each containing per-quality-tier (Normal, Good, Outstanding, Excellent, Masterpiece) stat blocks — a weapon's full stat table is the union of all entries. The local catalog does not currently include stat tables, so known weapons return an empty compatible array. `id` comes from `GET /openalbion/weapons`.
          */
         get: operations["get_weapon_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/organigram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the guild organigram
+         * @description Returns the staff roles with the active, unblocked members holding each, and the logistics units in display order with their active, unblocked members, leads first. Any signed-in member.
+         */
+        get: operations["get_public_organigram"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4891,6 +5133,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progression/inventory/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List inventory items
+         * @description Items of every member (or one), requested ones first. At most 500 rows. Requires `progression.rewards.deliver`.
+         */
+        get: operations["list_inventory_items"];
+        put?: never;
+        /**
+         * Add an item to inventories
+         * @description Adds the same item to each listed member's inventory. Requires `progression.rewards.deliver`.
+         */
+        post: operations["create_inventory_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/inventory/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an inventory item
+         * @description Requires `progression.rewards.deliver`.
+         */
+        delete: operations["delete_inventory_item"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit an inventory item
+         * @description Changes the listed fields; `status: delivered` records the officer who handed it over. Requires `progression.rewards.deliver`.
+         */
+        patch: operations["update_inventory_item"];
+        trace?: never;
+    };
+    "/api/progression/inventory/items/{item_id}/cancel-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an inventory request
+         * @description The owner withdraws a request no officer has handled yet.
+         */
+        post: operations["cancel_inventory_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/inventory/items/{item_id}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request an inventory item
+         * @description The owner asks for an available item; an officer sends it in game and marks it delivered.
+         */
+        post: operations["request_inventory_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/inventory/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the caller's inventory
+         * @description Everything the caller owns from the Guild Pass, season-end rewards and officers, newest first, delivered items last.
+         */
+        get: operations["get_my_inventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/progression/leaderboard": {
         parameters: {
             query?: never;
@@ -4953,6 +5303,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progression/pass/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Guild Pass rewards
+         * @description Moves the caller's unlocked level rewards (the listed ones, or every unlocked one) into their inventory. Silver rewards with an amount are credited to the wallet; rewards with automatic delivery are applied on the spot (title recorded, Discord role assigned, regear requests credited). Buff and achievement rewards are granted at the level and are never claimed. Returns the updated Pass.
+         */
+        post: operations["claim_pass_rewards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/progression/rewards/queue": {
         parameters: {
             query?: never;
@@ -5009,6 +5379,30 @@ export interface paths {
          */
         post: operations["record_pass_delivery"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/season-rewards/{reward_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit a season-end reward
+         * @description Returns the season's rewards. Requires `progression.settings.edit`.
+         */
+        put: operations["update_season_reward"];
+        post?: never;
+        /**
+         * Delete a season-end reward
+         * @description Items already granted stay in the inventories. Returns the season's rewards. Requires `progression.settings.edit`.
+         */
+        delete: operations["delete_season_reward"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5086,6 +5480,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progression/seasons/{season_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a season
+         * @description Deletes the season's XP, levels, reward claims, the inventory items its rewards granted, its seasonal achievement unlocks and pending event XP, and revokes the buffs its rewards applied. The configured rewards stay; silver already paid stays in the wallets. A running season restarts from now.
+         */
+        post: operations["reset_season"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/progression/seasons/{season_id}/rewards": {
         parameters: {
             query?: never;
@@ -5121,6 +5535,50 @@ export interface paths {
          * @description Skips rewards already present (same level and title) and clamps levels to the current cap. Requires `progression.settings.edit`.
          */
         post: operations["copy_pass_rewards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/season-rewards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List season-end rewards
+         * @description Rank rewards first, then level rewards, each with who qualifies today and how many already received it. Requires `progression.settings.edit`.
+         */
+        get: operations["list_season_rewards"];
+        put?: never;
+        /**
+         * Add a season-end reward
+         * @description A reward for a final rank range or for everyone at a minimum level. Returns the season's rewards. Requires `progression.settings.edit`.
+         */
+        post: operations["create_season_reward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/progression/seasons/{season_id}/season-rewards/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant season-end rewards
+         * @description Once the season has ended, puts each reward in the inventory of every member who qualifies by the final standings (silver is credited, buffs are applied). Running it again only reaches members who did not get a reward yet. Requires `progression.settings.edit`.
+         */
+        post: operations["grant_season_rewards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6459,6 +6917,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the first-login tutorial as done
+         * @description Stores when the caller finished or skipped the first-login tutorial, so `GET /api/auth/me` reports `onboarding_pending: false` from then on. Calling it again keeps the first time.
+         */
+        post: operations["complete_onboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/me/weapons": {
         parameters: {
             query?: never;
@@ -6895,6 +7373,11 @@ export interface components {
             threshold: number;
             /** Format: int32 */
             tier?: number | null;
+            /**
+             * Format: int32
+             * @description Season XP the unlock pays.
+             */
+            xp_reward: number;
         };
         /** @description One action evaluated for one entity and one actor. */
         ActionDescriptor: {
@@ -7034,6 +7517,18 @@ export interface components {
              * @description Internal database ID of the member to add.
              */
             user_id: number;
+        };
+        /**
+         * @description Body of `POST /api/admin/organigram/logistics/{id}/members`: one or more members to add with
+         *     the same role. Members already in the unit are skipped.
+         */
+        AddLogisticsMemberRequest: {
+            /** @description Add them as leads of the unit. */
+            is_lead?: boolean;
+            /** @description Role the members hold in the unit; omitted or empty for none yet. */
+            role_id?: string | null;
+            /** @description Members to add, 1–25. */
+            user_ids: number[];
         };
         /** @description Body of `POST /api/progression/users/{id}/adjust`. */
         AdjustProgressionRequest: {
@@ -8734,6 +9229,16 @@ export interface components {
             /** @example success */
             status: string;
         };
+        /** @description `OpenAPI` schema wrapper for the unclaimed-balances report. */
+        ApiResponseUnclaimedBalancesReport: {
+            /** @description Members whose balance has been unclaimed for two weeks or more. */
+            data: components["schemas"]["UnclaimedBalancesReport"];
+            /**
+             * @description Indicates the outcome of the request, always `"success"`.
+             * @example success
+             */
+            status: string;
+        };
         /** @description `OpenAPI` schema wrapper for the unread badge. */
         ApiResponseUnreadCountView: {
             /** @description Unread count. */
@@ -9588,6 +10093,29 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_GrantSeasonRewardsView: {
+            /** @description What granting the rewards of a season did. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Members who already had the reward.
+                 */
+                already_granted: number;
+                /**
+                 * Format: int64
+                 * @description Rewards newly handed out (one per member and reward).
+                 */
+                granted: number;
+                rewards: components["schemas"]["SeasonRewardView"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_GuildReport: {
             /** @description The whole aggregate. */
             data: {
@@ -10064,6 +10592,46 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_InventoryItemView: {
+            /** @description One inventory item. */
+            data: {
+                created_at: string;
+                delivered_at?: string | null;
+                /** @description Officer who handed it over. */
+                delivered_by_name?: string | null;
+                description?: string | null;
+                /** @description Owner's display name. */
+                display_name: string;
+                /** Format: int64 */
+                id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
+                /** @description `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`. */
+                kind: string;
+                note?: string | null;
+                /** Format: int32 */
+                quantity: number;
+                requested_at?: string | null;
+                /** Format: int64 */
+                season_id?: number | null;
+                /** Format: int64 */
+                silver_amount?: number | null;
+                /** @description `pass_level`, `season_end` or `admin`. */
+                source: string;
+                /** @description `available`, `requested` or `delivered`. */
+                status: string;
+                title: string;
+                /** Format: int64 */
+                user_id: number;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_MatchupReport: {
             /** @description The matrix plus the coverage caveat that explains its gaps. */
             data: {
@@ -10071,6 +10639,25 @@ export interface components {
                 coverage: components["schemas"]["MatchupCoverage"];
                 /** @description One row per (our comp, scout) pair that has at least one battle. */
                 rows: components["schemas"]["MatchupRow"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_MemberLeftView: {
+            /** @description Result of `POST /api/members/left`. */
+            data: {
+                /** @description The row was deactivated or had roles cleared by this call. */
+                changed: boolean;
+                /**
+                 * Format: int64
+                 * @description Local `users.id`, when this tenant knew the member.
+                 */
+                user_id?: number | null;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10104,6 +10691,84 @@ export interface components {
                 next_attempt_at: string;
                 /** @description `pending`, `processing`, `complete`, `failed`, or `inactive`. */
                 state: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_MyInventoryView: {
+            /** @description `GET /api/progression/inventory/me`. */
+            data: {
+                /** @description Newest first, delivered items last. */
+                items: components["schemas"]["InventoryItemView"][];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_OnboardingStatus: {
+            /** @description Where the caller stands with the first-login tutorial. */
+            data: {
+                /**
+                 * Format: date-time
+                 * @description When the member finished or skipped the tutorial.
+                 */
+                completed_at: string;
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_OrganigramVerifyView: {
+            /** @description Result of `POST /api/admin/organigram/verify`. */
+            data: {
+                /**
+                 * Format: int32
+                 * @description How many members were checked against Discord.
+                 */
+                checked: number;
+                /**
+                 * @description Display names of the members Discord no longer knows. They were deactivated and lost their
+                 *     roles.
+                 */
+                departed: string[];
+                /** @description The organigram after the check. */
+                organigram: components["schemas"]["OrganigramView"];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_OrganigramView: {
+            /**
+             * @description The whole organigram: the staff roles with the members holding them, and the logistics units
+             *     with their members.
+             */
+            data: {
+                /** @description Logistics units in display order. */
+                logistics: components["schemas"]["LogisticsView"][];
+                /**
+                 * @description Staff roles in rank order (highest priority first), each with the active members whose
+                 *     highest role it is. Staff roles are the ones flagged "staff-eligible" (`grants_staff`); when
+                 *     none is flagged, every role except the default fallback and the generic staff ping role.
+                 */
+                roles: components["schemas"]["OrganigramRoleView"][];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10358,27 +11023,41 @@ export interface components {
                 /** Format: int64 */
                 achievement_definition_id?: number | null;
                 achievement_name?: string | null;
-                /** @description Granted by the system when the level is reached. */
+                /** @description Granted by the system when the level is reached, without a claim (buffs, achievements). */
                 automatic: boolean;
                 /** Format: int64 */
                 buff_definition_id?: number | null;
                 /** Format: int32 */
                 buff_duration_days?: number | null;
                 buff_name?: string | null;
+                /**
+                 * @description `automatic` when the system applies it (on claim, or at the level for buffs and
+                 *     achievements); `manual` when an officer hands it over in game.
+                 */
+                delivery: string;
                 description?: string | null;
-                /** @description Display only; roles are never assigned automatically. */
+                /** @description Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`. */
                 discord_role_id?: string | null;
                 /** Format: int64 */
                 id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
                 /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
                 kind: string;
                 /** Format: int32 */
                 level: number;
+                /** Format: int32 */
+                quantity: number;
                 /** Format: int64 */
                 season_id: number;
                 /**
-                 * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-                 *     `None` in the admin list.
+                 * Format: int64
+                 * @description Silver credited to the wallet when a `silver` reward is claimed.
+                 */
+                silver_amount?: number | null;
+                /**
+                 * @description For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+                 *     `delivered` or `skipped`. `None` in the admin list.
                  */
                 state?: string | null;
                 title: string;
@@ -10521,11 +11200,20 @@ export interface components {
                  * @description Whole days until the season ends.
                  */
                 days_left?: number | null;
-                /** @description Every level from 1 to `max_level` with its cumulative XP. */
+                inventory: components["schemas"]["PassInventoryCountView"];
+                /**
+                 * @description Levels from 1 with their cumulative XP. With no last level the list stops a few levels past
+                 *     the furthest member and the highest reward.
+                 */
                 levels: components["schemas"]["LevelThresholdView"][];
-                /** Format: int32 */
+                /**
+                 * Format: int32
+                 * @description Highest level; `0` when the track has no last level.
+                 */
                 max_level: number;
                 me: components["schemas"]["PassMeView"];
+                /** @description Every member the Pass counts, best first. */
+                members: components["schemas"]["PassMemberView"][];
                 ranks: components["schemas"]["GuildRankView"][];
                 rates: components["schemas"]["PassRatesView"];
                 rewards: components["schemas"]["PassRewardView"][];
@@ -10535,6 +11223,10 @@ export interface components {
                  * @description Share of the season already elapsed, `0..=1`.
                  */
                 season_progress?: number | null;
+                /** @description What the season pays when it ends, with who would get it today. */
+                season_rewards: components["schemas"]["SeasonRewardView"][];
+                /** @description The caller's last seven days. */
+                week: components["schemas"]["PassWeekView"];
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -10555,7 +11247,7 @@ export interface components {
                 level_preview: components["schemas"]["LevelThresholdView"][];
                 /**
                  * Format: int32
-                 * @description Highest reachable level.
+                 * @description Highest reachable level; `0` when the track has no last level.
                  */
                 max_level: number;
                 /** @description Channel ids that never grant message XP. */
@@ -10570,6 +11262,12 @@ export interface components {
                  * @description Minimum message length for message XP.
                  */
                 message_min_chars: number;
+                /** @description Gestionale role ids whose holders are exempt from the Guild Pass. */
+                pass_exempt_role_ids: string[];
+                /** @description Members exempt from the Guild Pass one by one. */
+                pass_exempt_users: components["schemas"]["PassExemptUserView"][];
+                /** @description Every gestionale role, highest priority first, for the exemption picker. */
+                pass_role_options: components["schemas"]["PassRoleOptionView"][];
                 /** @description Discord forum channel id for VOD threads. */
                 vod_forum_channel_id?: string | null;
                 /**
@@ -10724,6 +11422,52 @@ export interface components {
                 recommended_counter?: null | components["schemas"]["CounterSuggestion"];
                 /** @description Battle ids this scout was built from. */
                 source_battle_ids: number[];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_SeasonResetView: {
+            /** @description What a season reset removed. */
+            data: {
+                /**
+                 * Format: int64
+                 * @description Member accounts (XP and level) deleted.
+                 */
+                accounts: number;
+                /**
+                 * Format: int64
+                 * @description Seasonal achievement unlocks deleted.
+                 */
+                achievements: number;
+                /**
+                 * Format: int64
+                 * @description Buffs granted by the season's rewards that were revoked.
+                 */
+                buffs_revoked: number;
+                /**
+                 * Format: int64
+                 * @description Level reward claims and deliveries deleted.
+                 */
+                deliveries: number;
+                /**
+                 * Format: int64
+                 * @description Inventory items from the season's rewards deleted.
+                 */
+                inventory_items: number;
+                /** @description Whether the season was running and now restarts from the reset. */
+                restarted: boolean;
+                /** Format: int64 */
+                season_id: number;
+                /**
+                 * Format: int64
+                 * @description XP ledger entries deleted.
+                 */
+                xp_entries: number;
             };
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -11010,6 +11754,11 @@ export interface components {
                 discord_id?: string | null;
                 /** @description Highest held gestionale role name after matching Discord roles. */
                 highest_role: string;
+                /**
+                 * @description `false` when Discord says the member is not in the server anymore. The row is then
+                 *     deactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.
+                 */
+                in_guild: boolean;
                 /** @description Every gestionale role, with hold/assignable flags. */
                 roles: components["schemas"]["UserRoleAssignmentView"][];
             };
@@ -11489,6 +12238,45 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_Vec_InventoryItemView: {
+            data: {
+                created_at: string;
+                delivered_at?: string | null;
+                /** @description Officer who handed it over. */
+                delivered_by_name?: string | null;
+                description?: string | null;
+                /** @description Owner's display name. */
+                display_name: string;
+                /** Format: int64 */
+                id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
+                /** @description `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`. */
+                kind: string;
+                note?: string | null;
+                /** Format: int32 */
+                quantity: number;
+                requested_at?: string | null;
+                /** Format: int64 */
+                season_id?: number | null;
+                /** Format: int64 */
+                silver_amount?: number | null;
+                /** @description `pass_level`, `season_end` or `admin`. */
+                source: string;
+                /** @description `available`, `requested` or `delivered`. */
+                status: string;
+                title: string;
+                /** Format: int64 */
+                user_id: number;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_Vec_PassDeliveryQueueItem: {
             data: {
                 discord_role_id?: string | null;
@@ -11519,27 +12307,41 @@ export interface components {
                 /** Format: int64 */
                 achievement_definition_id?: number | null;
                 achievement_name?: string | null;
-                /** @description Granted by the system when the level is reached. */
+                /** @description Granted by the system when the level is reached, without a claim (buffs, achievements). */
                 automatic: boolean;
                 /** Format: int64 */
                 buff_definition_id?: number | null;
                 /** Format: int32 */
                 buff_duration_days?: number | null;
                 buff_name?: string | null;
+                /**
+                 * @description `automatic` when the system applies it (on claim, or at the level for buffs and
+                 *     achievements); `manual` when an officer hands it over in game.
+                 */
+                delivery: string;
                 description?: string | null;
-                /** @description Display only; roles are never assigned automatically. */
+                /** @description Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`. */
                 discord_role_id?: string | null;
                 /** Format: int64 */
                 id: number;
+                /** @description Albion item identifier, for the icon. */
+                item_identifier?: string | null;
                 /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
                 kind: string;
                 /** Format: int32 */
                 level: number;
+                /** Format: int32 */
+                quantity: number;
                 /** Format: int64 */
                 season_id: number;
                 /**
-                 * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-                 *     `None` in the admin list.
+                 * Format: int64
+                 * @description Silver credited to the wallet when a `silver` reward is claimed.
+                 */
+                silver_amount?: number | null;
+                /**
+                 * @description For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+                 *     `delivered` or `skipped`. `None` in the admin list.
                  */
                 state?: string | null;
                 title: string;
@@ -11626,6 +12428,66 @@ export interface components {
                  * @description How many contributed a weapon.
                  */
                 weapon_sample_size: number;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
+        ApiResponse_Vec_SeasonRewardView: {
+            data: {
+                /** Format: int64 */
+                buff_definition_id?: number | null;
+                /** Format: int32 */
+                buff_duration_days?: number | null;
+                buff_name?: string | null;
+                /**
+                 * @description `automatic` when the system applies it at grant time (buffs always); `manual` when an
+                 *     officer hands it over in game.
+                 */
+                delivery: string;
+                description?: string | null;
+                /** @description Role of a `discord_role` reward. */
+                discord_role_id?: string | null;
+                /**
+                 * Format: int64
+                 * @description How many members already received it.
+                 */
+                granted_count: number;
+                /**
+                 * Format: int64
+                 * @description How many members qualify today.
+                 */
+                holder_count: number;
+                /** @description Members who qualify today, best first (at most 8 for a level reward). */
+                holders: components["schemas"]["SeasonRewardHolderView"][];
+                /** Format: int64 */
+                id: number;
+                item_identifier?: string | null;
+                /** @description `silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`. */
+                kind: string;
+                /**
+                 * Format: int32
+                 * @description Paid to everyone at or above this level; set instead of a rank range.
+                 */
+                min_level?: number | null;
+                /** Format: int32 */
+                quantity: number;
+                /**
+                 * Format: int32
+                 * @description First rank paid; set with `rank_to` for a rank reward.
+                 */
+                rank_from?: number | null;
+                /** Format: int32 */
+                rank_to?: number | null;
+                /** Format: int64 */
+                season_id: number;
+                /** Format: int64 */
+                silver_amount?: number | null;
+                title: string;
             }[];
             /** @description Indicates the outcome of the request, always "success" for this envelope. */
             status: string;
@@ -12142,6 +13004,13 @@ export interface components {
              * @example 500.00
              */
             donated_total: string;
+            /** Format: int64 */
+            expired_count: number;
+            /**
+             * @description Unclaimed credits an officer expired: the silver stayed with the Guild Bank.
+             * @example 250.00
+             */
+            expired_total: string;
             /**
              * @description Sum of all ledger row amounts.
              * @example 12500.00
@@ -13702,6 +14571,11 @@ export interface components {
             /** @description Whether the main hand occupies the off-hand as well. */
             two_handed: boolean;
         };
+        /** @description Body of `POST /api/progression/pass/claim`. */
+        ClaimPassRewardsRequest: {
+            /** @description Rewards to claim; omitted or empty claims every unlocked one. */
+            reward_ids?: number[];
+        };
         /**
          * @description What the bundled dataset contains, and where it came from.
          * @example {
@@ -14505,6 +15379,20 @@ export interface components {
             /** @description Public title. */
             title: string;
         };
+        /** @description Body to add an item to one or more inventories. */
+        CreateInventoryItemRequest: {
+            description?: string | null;
+            item_identifier?: string | null;
+            kind: string;
+            note?: string | null;
+            /** Format: int32 */
+            quantity?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            title: string;
+            /** @description Members who receive the item; each gets their own row. */
+            user_ids: number[];
+        };
         /**
          * @description Request body to add an island and its initial tabs.
          * @example {
@@ -14537,6 +15425,15 @@ export interface components {
              * @description Optional display order. Defaults to the next index.
              */
             sort_order?: number | null;
+        };
+        /** @description Body of `POST /api/admin/organigram/logistics`. */
+        CreateLogisticsRequest: {
+            /** @description Optional note, up to 280 characters. */
+            description?: string | null;
+            /** @description Optional icon name (lowercase letters, digits and dashes, up to 40 characters). */
+            icon?: string | null;
+            /** @description Unit name, 1–60 characters, unique in the guild. */
+            name: string;
         };
         /** @description Body for `POST /api/platform/ranks`. */
         CreateRankRequest: {
@@ -15074,6 +15971,13 @@ export interface components {
              * @example true
              */
             is_tenant_owner?: boolean;
+            /**
+             * @description True while the member has not finished or skipped the first-login tutorial in the
+             *     selected tenant. `/api/auth/me` recomputes it from `users.onboarding_completed_at`;
+             *     `false` without a tenant row.
+             * @example false
+             */
+            onboarding_pending?: boolean;
             /**
              * @description Stable permission keys granted to this session.
              *
@@ -16354,6 +17258,18 @@ export interface components {
             /** @description Destination tenant id. */
             tenant_id: string;
         };
+        /** @description Request body for an officer to expire a member's unclaimed balance. */
+        ExpireBalanceRequest: {
+            /** @description Member guild whose ledger to mutate when the current tenant is an alliance. */
+            guild_tenant_id?: string | null;
+            /**
+             * Format: int64
+             * @description The member whose credits older than `stale_after_days` are expired. On an alliance this
+             *     is the member-guild user id from `GET /bank/unclaimed`.
+             * @example 7
+             */
+            user_id: number;
+        };
         /** @description Body of `POST /api/trials/{id}/extend`. */
         ExtendTrialBody: {
             /**
@@ -17344,6 +18260,20 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description What granting the rewards of a season did. */
+        GrantSeasonRewardsView: {
+            /**
+             * Format: int64
+             * @description Members who already had the reward.
+             */
+            already_granted: number;
+            /**
+             * Format: int64
+             * @description Rewards newly handed out (one per member and reward).
+             */
+            granted: number;
+            rewards: components["schemas"]["SeasonRewardView"][];
+        };
         /** @description Fights and results of a group of fights. */
         GroupRecord: {
             /**
@@ -17905,6 +18835,37 @@ export interface components {
          * @enum {string}
          */
         IntelScoutCategory: "gank" | "small_scale" | "zvz";
+        /** @description One inventory item. */
+        InventoryItemView: {
+            created_at: string;
+            delivered_at?: string | null;
+            /** @description Officer who handed it over. */
+            delivered_by_name?: string | null;
+            description?: string | null;
+            /** @description Owner's display name. */
+            display_name: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Albion item identifier, for the icon. */
+            item_identifier?: string | null;
+            /** @description `silver`, `item`, `regear`, `build`, `title`, `discord_role` or `other`. */
+            kind: string;
+            note?: string | null;
+            /** Format: int32 */
+            quantity: number;
+            requested_at?: string | null;
+            /** Format: int64 */
+            season_id?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            /** @description `pass_level`, `season_end` or `admin`. */
+            source: string;
+            /** @description `available`, `requested` or `delivered`. */
+            status: string;
+            title: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         /** @description Kills in one item power gap bucket (killer minus victim). */
         IpBucket: {
             bucket: string;
@@ -18263,6 +19224,46 @@ export interface components {
              */
             tier?: number | null;
         };
+        /** @description One member of a logistics unit, with the role they hold there. */
+        LogisticsMemberView: {
+            /**
+             * @description `false` once the member left the guild; the assignment stays until an officer removes it.
+             *     The members' view leaves such members out.
+             */
+            active: boolean;
+            /** @description Blocked from the panel; left out of the members' view. */
+            blocked: boolean;
+            display_name: string;
+            /**
+             * @description What the member handles in the unit ("Silver withdrawals"); members pick a topic from
+             *     these to find whom to ask.
+             */
+            duty?: string | null;
+            /** @description Runs the unit: the person to ask first. */
+            is_lead: boolean;
+            /** @description The gestionale role the member holds in this unit; `null` until one is set. */
+            role_id?: string | null;
+            role_name?: string | null;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
+        /** @description One logistics unit with the members staffing it. */
+        LogisticsView: {
+            description?: string | null;
+            /** @description Icon name from the page's curated list; `null` shows a generic one. */
+            icon?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @description Leads first, then in the order they were added. */
+            members: components["schemas"]["LogisticsMemberView"][];
+            name: string;
+            /**
+             * Format: int32
+             * @description Display order, lowest first.
+             */
+            position: number;
+        };
         /** @description Replaces every weapon row of a member, locks included. */
         ManageUserWeaponsRequest: {
             /**
@@ -18521,6 +19522,21 @@ export interface components {
             /** @description Weapons that killed the member, most frequent first, capped. */
             weapons: components["schemas"]["WeaponShare"][];
         };
+        /** @description Body of `POST /api/members/left`. */
+        MemberLeftRequest: {
+            /** @description Discord snowflake of a member who left, was kicked or was banned from this server. */
+            discord_id: string;
+        };
+        /** @description Result of `POST /api/members/left`. */
+        MemberLeftView: {
+            /** @description The row was deactivated or had roles cleared by this call. */
+            changed: boolean;
+            /**
+             * Format: int64
+             * @description Local `users.id`, when this tenant knew the member.
+             */
+            user_id?: number | null;
+        };
         /** @description A member's lifetime statistics as Albion reports them. */
         MemberLifetime: {
             /** Format: int64 */
@@ -18739,6 +19755,11 @@ export interface components {
              */
             target_fight_id: number;
         };
+        /** @description `GET /api/progression/inventory/me`. */
+        MyInventoryView: {
+            /** @description Newest first, delivered items last. */
+            items: components["schemas"]["InventoryItemView"][];
+        };
         /** @description One navigation entry. Presentation (icon, label, path) stays in the client. */
         NavEntry: {
             /** @description Navigation group. */
@@ -18838,6 +19859,14 @@ export interface components {
             lines: string[];
             /** @description The raw concatenated text extracted from the image. */
             text: string;
+        };
+        /** @description Where the caller stands with the first-login tutorial. */
+        OnboardingStatus: {
+            /**
+             * Format: date-time
+             * @description When the member finished or skipped the tutorial.
+             */
+            completed_at: string;
         };
         /**
          * @description One selectable ability on an equipped item.
@@ -19159,6 +20188,56 @@ export interface components {
             win_rate?: number | null;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description A member as shown on the organigram. */
+        OrganigramMemberView: {
+            /**
+             * @description Blocked from the panel. Only the officer view lists blocked members, so their stale role
+             *     can be removed; the members' view leaves them out.
+             */
+            blocked: boolean;
+            /** @description Linked Albion character name, else the username. */
+            display_name: string;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
+        /** @description One staff role and the members currently holding it. */
+        OrganigramRoleView: {
+            members: components["schemas"]["OrganigramMemberView"][];
+            /** Format: int32 */
+            priority: number;
+            role_id: string;
+            role_name: string;
+        };
+        /** @description Result of `POST /api/admin/organigram/verify`. */
+        OrganigramVerifyView: {
+            /**
+             * Format: int32
+             * @description How many members were checked against Discord.
+             */
+            checked: number;
+            /**
+             * @description Display names of the members Discord no longer knows. They were deactivated and lost their
+             *     roles.
+             */
+            departed: string[];
+            /** @description The organigram after the check. */
+            organigram: components["schemas"]["OrganigramView"];
+        };
+        /**
+         * @description The whole organigram: the staff roles with the members holding them, and the logistics units
+         *     with their members.
+         */
+        OrganigramView: {
+            /** @description Logistics units in display order. */
+            logistics: components["schemas"]["LogisticsView"][];
+            /**
+             * @description Staff roles in rank order (highest priority first), each with the active members whose
+             *     highest role it is. Staff roles are the ones flagged "staff-eligible" (`grants_staff`); when
+             *     none is flagged, every role except the default fallback and the generic staff ping role.
+             */
+            roles: components["schemas"]["OrganigramRoleView"][];
         };
         /**
          * @description Reference to the authoritative entity a read-only copy points back to.
@@ -20010,10 +21089,31 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description A member exempt from the Guild Pass, with a name to show. */
+        PassExemptUserView: {
+            display_name: string;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /** @description What the caller's inventory holds, for the header badge. */
+        PassInventoryCountView: {
+            /**
+             * Format: int64
+             * @description Items waiting to be requested.
+             */
+            available: number;
+            /**
+             * Format: int64
+             * @description Items requested and not handed over yet.
+             */
+            requested: number;
+        };
         /** @description The caller's place on the track. */
         PassMeView: {
             /** @description Whether the caller has a linked Albion character (needed for fight XP). */
             albion_linked: boolean;
+            /** @description The caller is exempt from the Guild Pass: no XP, no rank, nothing to claim. */
+            exempt: boolean;
             guild_rank?: null | components["schemas"]["GuildRankView"];
             /** Format: int32 */
             level: number;
@@ -20059,6 +21159,21 @@ export interface components {
              */
             xp_to_next: number;
         };
+        /** @description One ranked member of the season, for the track and the standings. */
+        PassMemberView: {
+            display_name: string;
+            /** Format: int32 */
+            level: number;
+            /**
+             * Format: int64
+             * @description 1-based rank among the members the Pass counts.
+             */
+            rank: number;
+            /** Format: int64 */
+            user_id: number;
+            /** Format: int64 */
+            xp: number;
+        };
         /** @description XP each source pays, as members need to know it. */
         PassRatesView: {
             /** Format: int32 */
@@ -20081,30 +21196,67 @@ export interface components {
             /** Format: int64 */
             achievement_definition_id?: number | null;
             achievement_name?: string | null;
-            /** @description Granted by the system when the level is reached. */
+            /** @description Granted by the system when the level is reached, without a claim (buffs, achievements). */
             automatic: boolean;
             /** Format: int64 */
             buff_definition_id?: number | null;
             /** Format: int32 */
             buff_duration_days?: number | null;
             buff_name?: string | null;
+            /**
+             * @description `automatic` when the system applies it (on claim, or at the level for buffs and
+             *     achievements); `manual` when an officer hands it over in game.
+             */
+            delivery: string;
             description?: string | null;
-            /** @description Display only; roles are never assigned automatically. */
+            /** @description Role of a `discord_role` reward; assigned on claim when `delivery` is `automatic`. */
             discord_role_id?: string | null;
             /** Format: int64 */
             id: number;
+            /** @description Albion item identifier, for the icon. */
+            item_identifier?: string | null;
             /** @description `title`, `discord_role`, `silver`, `item`, `buff`, `achievement` or `other`. */
             kind: string;
             /** Format: int32 */
             level: number;
+            /** Format: int32 */
+            quantity: number;
             /** Format: int64 */
             season_id: number;
             /**
-             * @description For the caller: `locked`, `unlocked` (waiting for an officer), `delivered` or `skipped`.
-             *     `None` in the admin list.
+             * Format: int64
+             * @description Silver credited to the wallet when a `silver` reward is claimed.
+             */
+            silver_amount?: number | null;
+            /**
+             * @description For the caller: `locked`, `unlocked` (ready to claim), `claimed` (in the inventory),
+             *     `delivered` or `skipped`. `None` in the admin list.
              */
             state?: string | null;
             title: string;
+        };
+        /** @description A gestionale role the Guild Pass can exempt. */
+        PassRoleOptionView: {
+            name: string;
+            role_id: string;
+        };
+        /** @description The caller's last seven days. */
+        PassWeekView: {
+            /**
+             * Format: int64
+             * @description Events organised or completed.
+             */
+            events: number;
+            /**
+             * Format: int64
+             * @description Places gained (positive) or lost (negative) over the week.
+             */
+            rank_change: number;
+            /**
+             * Format: int64
+             * @description XP earned.
+             */
+            xp: number;
         };
         /** @description Body for `PATCH /api/alliances/{alliance_id}/members/{guild_id}`. */
         PatchAllianceMemberRequest: {
@@ -20604,11 +21756,20 @@ export interface components {
              * @description Whole days until the season ends.
              */
             days_left?: number | null;
-            /** @description Every level from 1 to `max_level` with its cumulative XP. */
+            inventory: components["schemas"]["PassInventoryCountView"];
+            /**
+             * @description Levels from 1 with their cumulative XP. With no last level the list stops a few levels past
+             *     the furthest member and the highest reward.
+             */
             levels: components["schemas"]["LevelThresholdView"][];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Highest level; `0` when the track has no last level.
+             */
             max_level: number;
             me: components["schemas"]["PassMeView"];
+            /** @description Every member the Pass counts, best first. */
+            members: components["schemas"]["PassMemberView"][];
             ranks: components["schemas"]["GuildRankView"][];
             rates: components["schemas"]["PassRatesView"];
             rewards: components["schemas"]["PassRewardView"][];
@@ -20618,6 +21779,10 @@ export interface components {
              * @description Share of the season already elapsed, `0..=1`.
              */
             season_progress?: number | null;
+            /** @description What the season pays when it ends, with who would get it today. */
+            season_rewards: components["schemas"]["SeasonRewardView"][];
+            /** @description The caller's last seven days. */
+            week: components["schemas"]["PassWeekView"];
         };
         /** @description Guild-wide progression knobs plus a short curve preview. */
         ProgressionSettingsView: {
@@ -20629,7 +21794,7 @@ export interface components {
             level_preview: components["schemas"]["LevelThresholdView"][];
             /**
              * Format: int32
-             * @description Highest reachable level.
+             * @description Highest reachable level; `0` when the track has no last level.
              */
             max_level: number;
             /** @description Channel ids that never grant message XP. */
@@ -20644,6 +21809,12 @@ export interface components {
              * @description Minimum message length for message XP.
              */
             message_min_chars: number;
+            /** @description Gestionale role ids whose holders are exempt from the Guild Pass. */
+            pass_exempt_role_ids: string[];
+            /** @description Members exempt from the Guild Pass one by one. */
+            pass_exempt_users: components["schemas"]["PassExemptUserView"][];
+            /** @description Every gestionale role, highest priority first, for the exemption picker. */
+            pass_role_options: components["schemas"]["PassRoleOptionView"][];
             /** @description Discord forum channel id for VOD threads. */
             vod_forum_channel_id?: string | null;
             /**
@@ -20952,6 +22123,10 @@ export interface components {
             /** @description Every party id of the event, in the wanted order. */
             party_ids: number[];
         };
+        /** @description Body of `PUT /api/admin/organigram/logistics/order`: every unit id, in the wanted order. */
+        ReorderLogisticsRequest: {
+            ids: number[];
+        };
         /** @description Caveats that explain gaps in the numbers above. */
         ReportDataQuality: {
             /** Format: int64 */
@@ -20970,6 +22145,11 @@ export interface components {
         ReportEconomy: {
             /** Format: int64 */
             bank_donated: number;
+            /**
+             * Format: int64
+             * @description Unclaimed member credits an officer expired to the Guild Bank (status `expired`).
+             */
+            bank_expired: number;
             /** Format: int64 */
             bank_pending: number;
             /** Format: int64 */
@@ -20985,7 +22165,7 @@ export interface components {
             fame_per_player: number;
             /**
              * Format: int64
-             * @description Guild treasury net balance from splits and regears (`split_tax_total + bank_donated - regear_paid - outflow_other`).
+             * @description Guild treasury net balance from splits and regears (`split_tax_total + bank_donated + bank_expired - regear_paid - outflow_other`).
              */
             guild_treasury_net: number;
             /** Format: int64 */
@@ -21614,6 +22794,8 @@ export interface components {
             guild_id?: string | null;
             /** @description Include archived scouts. Defaults to false. */
             include_archived?: boolean | null;
+            /** @description Sort direction: `asc` or `desc` (default). */
+            order?: string | null;
             /** @description Free-text match on scout name or opponent guild name. */
             q?: string | null;
             /** @description Sort key: `saved_at` (default), `threat`, or `battles`. */
@@ -21744,6 +22926,105 @@ export interface components {
              *     the kill feed.
              */
             weapon?: string | null;
+        };
+        /** @description What a season reset removed. */
+        SeasonResetView: {
+            /**
+             * Format: int64
+             * @description Member accounts (XP and level) deleted.
+             */
+            accounts: number;
+            /**
+             * Format: int64
+             * @description Seasonal achievement unlocks deleted.
+             */
+            achievements: number;
+            /**
+             * Format: int64
+             * @description Buffs granted by the season's rewards that were revoked.
+             */
+            buffs_revoked: number;
+            /**
+             * Format: int64
+             * @description Level reward claims and deliveries deleted.
+             */
+            deliveries: number;
+            /**
+             * Format: int64
+             * @description Inventory items from the season's rewards deleted.
+             */
+            inventory_items: number;
+            /** @description Whether the season was running and now restarts from the reset. */
+            restarted: boolean;
+            /** Format: int64 */
+            season_id: number;
+            /**
+             * Format: int64
+             * @description XP ledger entries deleted.
+             */
+            xp_entries: number;
+        };
+        /** @description A member who would get (or got) a season-end reward. */
+        SeasonRewardHolderView: {
+            display_name: string;
+            /** Format: int32 */
+            level: number;
+            /** Format: int64 */
+            rank: number;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /** @description One season-end reward with who qualifies for it today. */
+        SeasonRewardView: {
+            /** Format: int64 */
+            buff_definition_id?: number | null;
+            /** Format: int32 */
+            buff_duration_days?: number | null;
+            buff_name?: string | null;
+            /**
+             * @description `automatic` when the system applies it at grant time (buffs always); `manual` when an
+             *     officer hands it over in game.
+             */
+            delivery: string;
+            description?: string | null;
+            /** @description Role of a `discord_role` reward. */
+            discord_role_id?: string | null;
+            /**
+             * Format: int64
+             * @description How many members already received it.
+             */
+            granted_count: number;
+            /**
+             * Format: int64
+             * @description How many members qualify today.
+             */
+            holder_count: number;
+            /** @description Members who qualify today, best first (at most 8 for a level reward). */
+            holders: components["schemas"]["SeasonRewardHolderView"][];
+            /** Format: int64 */
+            id: number;
+            item_identifier?: string | null;
+            /** @description `silver`, `item`, `regear`, `build`, `buff`, `title`, `discord_role` or `other`. */
+            kind: string;
+            /**
+             * Format: int32
+             * @description Paid to everyone at or above this level; set instead of a rank range.
+             */
+            min_level?: number | null;
+            /** Format: int32 */
+            quantity: number;
+            /**
+             * Format: int32
+             * @description First rank paid; set with `rank_to` for a rank reward.
+             */
+            rank_from?: number | null;
+            /** Format: int32 */
+            rank_to?: number | null;
+            /** Format: int64 */
+            season_id: number;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            title: string;
         };
         /** @description Public view of a season. */
         SeasonView: {
@@ -22776,7 +24057,7 @@ export interface components {
          *     the `transactions.status` column is a plain string rather than a native DB enum.
          * @enum {string}
          */
-        TransactionStatus: "pending" | "requested" | "rejected" | "withdrawn" | "donated";
+        TransactionStatus: "pending" | "requested" | "rejected" | "withdrawn" | "donated" | "expired";
         /** @description A single transaction as seen by a client. */
         TransactionView: {
             /**
@@ -23031,6 +24312,74 @@ export interface components {
             guild_name: string;
             /** @description Discord tenant id of the member guild. */
             guild_tenant_id: string;
+        };
+        /**
+         * @description How long a member's oldest unclaimed credit has been waiting.
+         * @enum {string}
+         */
+        UnclaimedAge: "two_weeks" | "four_weeks";
+        /** @description One member whose balance has been sitting unclaimed for at least two weeks. */
+        UnclaimedBalance: {
+            /** @description Age bracket of the oldest unclaimed credit. */
+            age: components["schemas"]["UnclaimedAge"];
+            /**
+             * @description The member's whole requestable balance, as `GET /bank/balance` reports it.
+             * @example 1200.00
+             */
+            balance: string;
+            /**
+             * Format: int64
+             * @description Whole days since `oldest_unclaimed_at`.
+             * @example 31
+             */
+            days_unclaimed: number;
+            /** @description Display name of that source guild. */
+            guild_name?: string | null;
+            /** @description Source guild tenant when this row is served from an alliance aggregate. */
+            guild_tenant_id?: string | null;
+            /** @description Creation time of the oldest credit still unclaimed. */
+            oldest_unclaimed_at: string;
+            /**
+             * Format: int64
+             * @description Number of credits behind `unclaimed_total`.
+             * @example 2
+             */
+            unclaimed_count: number;
+            /**
+             * @description The part of `balance` older than `stale_after_days`: what expiring takes.
+             * @example 900.00
+             */
+            unclaimed_total: string;
+            /**
+             * Format: int64
+             * @description The member's user id (guild-local; pair it with `guild_tenant_id` on an alliance).
+             * @example 7
+             */
+            user_id: number;
+            /**
+             * @description Display name of the member.
+             * @example Alice
+             */
+            username: string;
+        };
+        /** @description Members whose balances have been unclaimed for two weeks or more, oldest first. */
+        UnclaimedBalancesReport: {
+            /** @description One entry per member, oldest unclaimed credit first. */
+            members: components["schemas"]["UnclaimedBalance"][];
+            /**
+             * Format: int64
+             * @description Days after which an unclaimed credit is overdue.
+             * @example 28
+             */
+            overdue_after_days: number;
+            /**
+             * Format: int64
+             * @description Days after which an unclaimed credit counts as stale and may be expired.
+             * @example 14
+             */
+            stale_after_days: number;
+            /** @description Member guilds left out of an alliance aggregate because their ledger was unreachable. */
+            unavailable_guilds?: components["schemas"]["UnavailableGuild"][];
         };
         /** @description One group of identical units — "5 Polehammers", "1 Great Holy Staff". */
         UnitGroup: {
@@ -23482,6 +24831,20 @@ export interface components {
             /** @description Discord role added on top when accepting as a Trial; empty clears it. */
             trial_role_id?: string | null;
         };
+        /** @description Body to edit an item. Absent fields stay as they are; an empty string clears a text field. */
+        UpdateInventoryItemRequest: {
+            description?: string | null;
+            item_identifier?: string | null;
+            kind?: string | null;
+            note?: string | null;
+            /** Format: int32 */
+            quantity?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
+            /** @description `available`, `requested` or `delivered`. */
+            status?: string | null;
+            title?: string | null;
+        };
         /** @description Request body to rename a location, move it to another city, or change its kind. */
         UpdateIslandRequest: {
             /** @description New city key. Omit to keep the current value. */
@@ -23502,6 +24865,26 @@ export interface components {
              */
             sort_order?: number | null;
         };
+        /**
+         * @description Body of `PATCH /api/admin/organigram/logistics/{id}/members/{user_id}`. `role_id` is always
+         *     applied: `null` or an empty string clears it. `is_lead` and `duty` change only when sent; an
+         *     empty `duty` clears it.
+         */
+        UpdateLogisticsMemberRequest: {
+            /** @description What the member handles, up to 60 characters. */
+            duty?: string | null;
+            is_lead?: boolean | null;
+            role_id?: string | null;
+        };
+        /**
+         * @description Body of `PATCH /api/admin/organigram/logistics/{id}`. Only the fields sent change; an empty
+         *     `description` or `icon` clears it.
+         */
+        UpdateLogisticsRequest: {
+            description?: string | null;
+            icon?: string | null;
+            name?: string | null;
+        };
         /** @description Replaces the caller's declared weapons. */
         UpdateMyWeaponsRequest: {
             /**
@@ -23518,7 +24901,7 @@ export interface components {
             guild_ranks?: components["schemas"]["GuildRankView"][] | null;
             /**
              * Format: int32
-             * @description New cap. Must be ≥ 1.
+             * @description New cap. Must be ≥ 1, or `0` for a track with no last level.
              */
             max_level?: number | null;
             /** @description Replacement deny-list of channel ids. */
@@ -23533,6 +24916,10 @@ export interface components {
              * @description Minimum message length. Must be ≥ 0.
              */
             message_min_chars?: number | null;
+            /** @description Replacement list of gestionale role ids exempt from the Guild Pass. */
+            pass_exempt_role_ids?: string[] | null;
+            /** @description Replacement list of user ids exempt from the Guild Pass. */
+            pass_exempt_user_ids?: number[] | null;
             /** @description Forum channel id. Empty string clears. */
             vod_forum_channel_id?: string | null;
             /**
@@ -23850,11 +25237,59 @@ export interface components {
             buff_definition_id?: number | null;
             /** Format: int32 */
             buff_duration_days?: number | null;
+            /**
+             * @description `manual` (default) or `automatic`: titles, Discord roles, regears and silver can be
+             *     applied by the system on claim. Buffs and achievements are always automatic.
+             */
+            delivery?: string | null;
             description?: string | null;
             discord_role_id?: string | null;
+            /** @description Albion item identifier such as `T8_CAPEITEM_MORGANA`, for the icon. */
+            item_identifier?: string | null;
             kind: string;
             /** Format: int32 */
             level: number;
+            /**
+             * Format: int32
+             * @description How many; `1` when omitted.
+             */
+            quantity?: number | null;
+            /**
+             * Format: int64
+             * @description Silver a `silver` reward credits to the wallet when claimed.
+             */
+            silver_amount?: number | null;
+            title: string;
+        };
+        /**
+         * @description Body to create or replace a season-end reward. Give either `rank_from` and `rank_to`, or
+         *     `min_level`.
+         */
+        UpsertSeasonRewardRequest: {
+            /** Format: int64 */
+            buff_definition_id?: number | null;
+            /** Format: int32 */
+            buff_duration_days?: number | null;
+            /**
+             * @description `manual` (default) or `automatic`: titles, Discord roles, regears and silver can be
+             *     applied by the system when the rewards are granted. Buffs are always automatic.
+             */
+            delivery?: string | null;
+            description?: string | null;
+            /** @description Role of a `discord_role` reward. */
+            discord_role_id?: string | null;
+            item_identifier?: string | null;
+            kind: string;
+            /** Format: int32 */
+            min_level?: number | null;
+            /** Format: int32 */
+            quantity?: number | null;
+            /** Format: int32 */
+            rank_from?: number | null;
+            /** Format: int32 */
+            rank_to?: number | null;
+            /** Format: int64 */
+            silver_amount?: number | null;
             title: string;
         };
         /** @description One unlock on a profile. */
@@ -24125,6 +25560,11 @@ export interface components {
             discord_id?: string | null;
             /** @description Highest held gestionale role name after matching Discord roles. */
             highest_role: string;
+            /**
+             * @description `false` when Discord says the member is not in the server anymore. The row is then
+             *     deactivated and holds no role, so a stale role (e.g. Officer) can no longer stick.
+             */
+            in_guild: boolean;
             /** @description Every gestionale role, with hold/assignable flags. */
             roles: components["schemas"]["UserRoleAssignmentView"][];
         };
@@ -24867,6 +26307,432 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TenantFeaturesView"];
+                };
+            };
+        };
+    };
+    get_organigram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLogisticsRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram with the new unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Name already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reorder_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderLogisticsRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram in the new order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Not every unit listed exactly once */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram without the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unit not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_logistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLogisticsRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram after the update */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unit not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Name already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    add_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLogisticsMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram with the members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Unknown role or bad member list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unit or member not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Everyone picked is already in the unit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    remove_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+                /** @description Internal user id */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram without the member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Member not in the unit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Logistics unit id */
+                id: number;
+                /** @description Internal user id */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLogisticsMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Organigram after the update */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Unknown role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Member not in the unit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    verify_organigram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram after the check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramVerifyView"];
+                };
+            };
+            /** @description Forbidden - lacks roles.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Discord API unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -28101,6 +29967,49 @@ export interface operations {
             };
         };
     };
+    expire_unclaimed_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The member to expire. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpireBalanceRequest"];
+            };
+        };
+        responses: {
+            /** @description The transactions that expired */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTransactionViewList"];
+                };
+            };
+            /** @description Forbidden - requires bank.withdraw.accept */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Nothing unclaimed for 14 days, or the ledger changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     withdraw: {
         parameters: {
             query?: never;
@@ -28315,6 +30224,35 @@ export interface operations {
             };
             /** @description Not found - the transaction, or a newly-referenced id, doesn't exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_unclaimed_balances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unclaimed balances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseUnclaimedBalancesReport"];
+                };
+            };
+            /** @description Forbidden - requires bank.view_others or bank.withdraw.accept */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35968,6 +37906,48 @@ export interface operations {
             };
         };
     };
+    member_left: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberLeftRequest"];
+            };
+        };
+        responses: {
+            /** @description Member marked as left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MemberLeftView"];
+                };
+            };
+            /** @description Invalid Discord id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Invalid or missing bot secret */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_notifications: {
         parameters: {
             query?: never;
@@ -36407,6 +38387,35 @@ export interface operations {
             };
             /** @description Bundled catalog error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_public_organigram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organigram */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OrganigramView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37626,6 +39635,288 @@ export interface operations {
             };
         };
     };
+    list_inventory_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Only this member's items. */
+                user_id: number | null;
+                /** @description Only items in this status. */
+                status: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_InventoryItemView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_inventory_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInventoryItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_InventoryItemView"];
+                };
+            };
+            /** @description Invalid item */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_inventory_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_bool"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_inventory_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInventoryItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InventoryItemView"];
+                };
+            };
+            /** @description Invalid change */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancel_inventory_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InventoryItemView"];
+                };
+            };
+            /** @description Not the caller's item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    request_inventory_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InventoryItemView"];
+                };
+            };
+            /** @description Not the caller's item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already requested or delivered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_my_inventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MyInventoryView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_leaderboard: {
         parameters: {
             query?: never;
@@ -37738,6 +40029,48 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    claim_pass_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimPassRewardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Pass */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProgressionPassView"];
+                };
+            };
+            /** @description No season, or the caller is exempt */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37915,6 +40248,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    update_season_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertSeasonRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
+                };
+            };
+            /** @description Invalid reward */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_season_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reward id */
+                reward_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
                 };
             };
             /** @description Forbidden */
@@ -38139,6 +40567,56 @@ export interface operations {
             };
         };
     };
+    reset_season: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SeasonResetView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Season not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_pass_rewards: {
         parameters: {
             query?: never;
@@ -38270,6 +40748,142 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_season_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_season_reward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertSeasonRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description Rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SeasonRewardView"];
+                };
+            };
+            /** @description Invalid reward */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    grant_season_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season id */
+                season_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_GrantSeasonRewardsView"];
+                };
+            };
+            /** @description The season is still running */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -41772,6 +44386,44 @@ export interface operations {
             };
             /** @description Unauthorized - no active session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    complete_onboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tutorial closed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OnboardingStatus"];
+                };
+            };
+            /** @description Unauthorized - no active session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No member row for the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

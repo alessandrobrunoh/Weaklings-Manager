@@ -10,7 +10,7 @@ export type WithdrawRequest = Schemas['WithdrawRequest'];
 export type CreateTransactionRequest = Schemas['CreateTransactionRequest'];
 export type UpdateTransactionRequest = Schemas['UpdateTransactionRequest'];
 
-export const TRANSACTION_STATUSES: readonly TransactionStatus[] = ['pending', 'requested', 'rejected', 'withdrawn', 'donated'];
+export const TRANSACTION_STATUSES: readonly TransactionStatus[] = ['pending', 'requested', 'rejected', 'withdrawn', 'donated', 'expired'];
 
 export function isTransactionStatus(value: unknown): value is TransactionStatus {
   return typeof value === 'string' && (TRANSACTION_STATUSES as readonly string[]).includes(value);
