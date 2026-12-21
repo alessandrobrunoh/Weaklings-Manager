@@ -18,6 +18,7 @@ pub mod exempt;
 pub mod forecast;
 pub mod inventory;
 pub mod inventory_routes;
+pub(crate) mod members;
 pub mod models;
 pub mod pass;
 pub mod season_reset;

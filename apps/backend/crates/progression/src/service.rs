@@ -15,6 +15,7 @@ use backend_entities::users::{Column as UserColumn, Entity as UserEntity};
 use backend_identity::users::display_name;
 
 use super::curve::{apply_multiplier, level_for_xp, threshold, xp_to_next};
+use super::members::PassMembers;
 use super::models::{
     AdjustProgressionRequest, AwardMessageRequest, AwardMessageView, AwardOutcome, AwardSpec,
     CreateSeasonRequest, GuildRankView, LeaderboardEntryView, LevelThresholdView, NextRewardView,
@@ -94,7 +95,7 @@ impl ProgressionService {
             xp,
             xp_to_next: xp_to_next(xp, level, curve.base, curve.exponent, curve.max_level),
             next_level_at,
-            rank: Some(rank),
+            rank,
             multiplier,
             lifetime_xp,
             guild_rank,
@@ -787,7 +788,8 @@ impl ProgressionService {
         Ok(skip("no_season"))
     }
 
-    /// Season XP leaderboard. Defaults to the covering active season; empty if none.
+    /// Season XP leaderboard of the members the Pass counts (see [`super::members`]). Defaults to
+    /// the covering active season; empty if none.
     ///
     /// # Errors
     ///
@@ -813,10 +815,10 @@ impl ProgressionService {
 
         let limit = pagination.limit();
         let page = pagination.offset_page();
-        let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
+        let counted = PassMembers::load(db, &load_settings(db).await?).await?;
         let paginator = ProgressionAccountEntity::find()
             .filter(ProgressionAccountColumn::SeasonId.eq(season.id))
-            .filter(ProgressionAccountColumn::UserId.is_not_in(exempt))
+            .filter(counted.accounts())
             .order_by_desc(ProgressionAccountColumn::Xp)
             .order_by_asc(ProgressionAccountColumn::UserId)
             .paginate(db, limit);
@@ -1138,28 +1140,35 @@ pub(crate) async fn lifetime_xp(db: &DatabaseConnection, user_id: i64) -> Result
     Ok(rows.iter().map(|row| row.xp).sum())
 }
 
+/// The member's rank in the season among the members the Pass counts; `None` when the Pass does
+/// not count them (out of the guild, without the guild role, blocked or exempt).
 pub(crate) async fn rank_for(
     db: &DatabaseConnection,
     season_id: i64,
     user_id: i64,
     xp: i64,
-) -> Result<i64, AppError> {
-    // Exempt members are not ranked, so they push nobody down.
-    let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
+) -> Result<Option<i64>, AppError> {
+    let counted = PassMembers::load(db, &load_settings(db).await?).await?;
+    let user = UserEntity::find_by_id(user_id).one(db).await?;
+    if !user.is_some_and(|user| counted.counts(&user)) {
+        return Ok(None);
+    }
     let ahead = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
-        .filter(ProgressionAccountColumn::UserId.is_not_in(exempt.iter().copied()))
+        .filter(counted.accounts())
         .filter(ProgressionAccountColumn::Xp.gt(xp))
         .count(db)
         .await?;
     let tied_lower_id = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
-        .filter(ProgressionAccountColumn::UserId.is_not_in(exempt))
+        .filter(counted.accounts())
         .filter(ProgressionAccountColumn::Xp.eq(xp))
         .filter(ProgressionAccountColumn::UserId.lt(user_id))
         .count(db)
         .await?;
-    Ok(i64::try_from(ahead + tied_lower_id).unwrap_or(i64::MAX) + 1)
+    Ok(Some(
+        i64::try_from(ahead + tied_lower_id).unwrap_or(i64::MAX) + 1,
+    ))
 }
 
 async fn insert_blank_account<C: ConnectionTrait>(
@@ -1576,6 +1585,7 @@ mod tests {
             username: Set(username.to_string()),
             email: Set(email.to_string()),
             role: Set("User".to_string()),
+            discord_role_ids: Set(crate::members::TEST_GUILD_MEMBER_ROLES.into()),
             ..Default::default()
         };
         user.insert(db).await.expect("insert user").id
@@ -1945,6 +1955,7 @@ mod tests {
             email: Set(email.to_string()),
             role: Set("User".to_string()),
             discord_id: Set(Some(discord_id.to_string())),
+            discord_role_ids: Set(crate::members::TEST_GUILD_MEMBER_ROLES.into()),
             ..Default::default()
         }
         .insert(db)
@@ -2078,6 +2089,101 @@ mod tests {
         assert_eq!(page.items[1].rank, 2);
         assert_eq!(page.items[2].user_id, cara);
         assert_eq!(page.items[2].rank, 3);
+    }
+
+    #[tokio::test]
+    async fn leaderboard_and_rank_count_only_current_guild_members() {
+        use backend_entities::users::ActiveModel as UserActiveModel;
+        const GUILD_ROLE: &str = "111111111111111111";
+        let db = seed_db().await;
+        let alice = insert_user(&db, "alice", "alice@example.com").await;
+        let left = insert_user(&db, "left", "left@example.com").await;
+        let blocked = insert_user(&db, "blocked", "blocked@example.com").await;
+        let guest = insert_user(&db, "guest", "guest@example.com").await;
+        insert_season(&db, "s25", true, -1, 30).await;
+        let service = ProgressionService::new();
+        service.award(&db, spec(guest, "g", 95)).await.unwrap();
+        service.award(&db, spec(left, "l", 90)).await.unwrap();
+        service.award(&db, spec(blocked, "b", 80)).await.unwrap();
+        service.award(&db, spec(alice, "a", 50)).await.unwrap();
+
+        // Everyone holds the default role's Discord role, the guild role until another is set.
+        let me = service.get_me(&db, guest).await.unwrap();
+        assert_eq!(me.rank, Some(1));
+
+        // The accepted-applicant role becomes the guild role: alice and the two below hold it, the
+        // guest stays in the Discord without it.
+        backend_entities::admin::Entity::update_many()
+            .col_expr(
+                backend_entities::admin::Column::DiscordApplicationsAcceptedRoleId,
+                sea_orm::sea_query::Expr::value(GUILD_ROLE),
+            )
+            .exec(&db)
+            .await
+            .unwrap();
+        for user in [alice, left, blocked] {
+            UserActiveModel {
+                id: Set(user),
+                discord_role_ids: Set(format!(r#"["{GUILD_ROLE}","222222222222222222"]"#)),
+                ..Default::default()
+            }
+            .update(&db)
+            .await
+            .unwrap();
+        }
+        // They earned XP while in the guild; then one left and one was blocked.
+        UserActiveModel {
+            id: Set(left),
+            active: Set(false),
+            left_at: Set(Some(Utc::now().into())),
+            left_reason: Set(Some("left".into())),
+            ..Default::default()
+        }
+        .update(&db)
+        .await
+        .unwrap();
+        UserActiveModel {
+            id: Set(blocked),
+            blocked_at: Set(Some(Utc::now().into())),
+            ..Default::default()
+        }
+        .update(&db)
+        .await
+        .unwrap();
+
+        let page = service
+            .leaderboard(
+                &db,
+                None,
+                &PaginationParams {
+                    page: Some(1),
+                    limit: Some(10),
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(page.total_items, 1);
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].user_id, alice);
+        assert_eq!(page.items[0].rank, 1);
+
+        let me = service.get_me(&db, alice).await.unwrap();
+        assert_eq!(me.rank, Some(1));
+        let guest_me = service.get_me(&db, guest).await.unwrap();
+        assert_eq!(guest_me.rank, None);
+
+        let pass = super::super::pass::get_pass(&db, alice).await.unwrap();
+        let counted: Vec<i64> = pass.members.iter().map(|m| m.user_id).collect();
+        assert_eq!(counted, vec![alice]);
+        assert_eq!(pass.me.rank, Some(1));
+        assert_eq!(
+            super::super::pass::get_pass(&db, guest)
+                .await
+                .unwrap()
+                .me
+                .rank,
+            None
+        );
     }
 
     #[tokio::test]

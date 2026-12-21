@@ -4,7 +4,7 @@
 //! prices those actions with the draft rates and curve, so a rate change re-forecasts at once.
 //! Achievement XP is a fixed amount per unlock, so it is returned as XP on its own.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
@@ -17,9 +17,9 @@ use backend_entities::progression::{
     ProgressionSeasonEntity, ProgressionXpLedgerColumn, ProgressionXpLedgerEntity,
 };
 use backend_entities::status::progression::XpSource;
-use backend_entities::users::{Column as UserColumn, Entity as UserEntity};
 use backend_identity::users::display_name;
 
+use super::members::PassMembers;
 use super::models::SeasonView;
 use super::service::{find_covering_season, season_view};
 
@@ -56,7 +56,7 @@ pub struct ForecastActivityView {
     pub season_days: f64,
     /// Days already elapsed in the season.
     pub elapsed_days: f64,
-    /// Every active member with an account in the season, active or not in the window.
+    /// Every member the Pass counts with an account in the season, active or not in the window.
     pub members: Vec<ForecastMemberActivity>,
 }
 
@@ -89,29 +89,13 @@ pub async fn activity(
     let window_end = now.min(season.ends_at);
     let window_start = (window_end - Duration::days(window)).max(season.starts_at);
 
+    let counted = PassMembers::load(db, &super::service::load_settings(db).await?).await?;
     let accounts = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season.id))
+        .filter(counted.accounts())
         .all(db)
         .await?;
-    let exempt =
-        super::exempt::exempt_user_ids(db, &super::service::load_settings(db).await?).await?;
-    let user_ids: Vec<i64> = accounts
-        .iter()
-        .map(|row| row.user_id)
-        .filter(|id| !exempt.contains(id))
-        .collect();
-    let active: HashSet<i64> = if user_ids.is_empty() {
-        HashSet::new()
-    } else {
-        UserEntity::find()
-            .filter(UserColumn::Id.is_in(user_ids.clone()))
-            .all(db)
-            .await?
-            .into_iter()
-            .filter(|user| user.active && user.blocked_at.is_none())
-            .map(|user| user.id)
-            .collect()
-    };
+    let user_ids: Vec<i64> = accounts.iter().map(|row| row.user_id).collect();
     let ledger = ProgressionXpLedgerEntity::find()
         .filter(ProgressionXpLedgerColumn::SeasonId.eq(season.id))
         .filter(ProgressionXpLedgerColumn::CreatedAt.gte(window_start))
@@ -142,7 +126,6 @@ pub async fn activity(
     let names = display_name::resolve_by_ids(db, &user_ids).await?;
     let mut members: Vec<ForecastMemberActivity> = accounts
         .iter()
-        .filter(|row| active.contains(&row.user_id))
         .map(|row| {
             let totals = totals.remove(&row.user_id).unwrap_or_default();
             #[allow(clippy::cast_precision_loss)]
@@ -207,6 +190,7 @@ mod tests {
             username: Set("member".into()),
             email: Set("member@example.test".into()),
             role: Set("User".into()),
+            discord_role_ids: Set(crate::members::TEST_GUILD_MEMBER_ROLES.into()),
             ..Default::default()
         }
         .insert(&db)

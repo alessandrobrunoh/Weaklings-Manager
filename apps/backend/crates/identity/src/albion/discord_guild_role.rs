@@ -3,6 +3,7 @@
 use crate::admin::service::AdminService;
 use crate::discord_api::{DiscordRest, LiveDiscordRest};
 use backend_core::config::Config;
+use backend_core::errors::AppError;
 use sea_orm::DatabaseConnection;
 
 /// Returns whether a live Albion player profile belongs to the configured guild.
@@ -175,19 +176,26 @@ pub async fn revoke_discord_role(
 }
 
 async fn configured_base_role_id(db: &DatabaseConnection) -> Option<String> {
-    if let Ok(settings) = AdminService::get_guild_settings(db).await {
-        if let Some(role_id) = settings.discord_applications_accepted_role_id
-            && !role_id.trim().is_empty()
-        {
-            return Some(role_id);
-        }
-        if let Some(role_id) = settings.default_role_discord_id
-            && !role_id.trim().is_empty()
-        {
-            return Some(role_id);
-        }
-    }
-    None
+    guild_role_id(db).await.ok().flatten()
+}
+
+/// The Discord role that marks a guild member, if one is configured: the role given to accepted
+/// applicants, else the Discord role of the default manager role. The same role a successful
+/// Albion link assigns.
+///
+/// # Errors
+///
+/// Returns an error when the guild settings or roles cannot be read.
+pub async fn guild_role_id(db: &DatabaseConnection) -> Result<Option<String>, AppError> {
+    let settings = AdminService::get_guild_settings(db).await?;
+    Ok([
+        settings.discord_applications_accepted_role_id,
+        settings.default_role_discord_id,
+    ]
+    .into_iter()
+    .flatten()
+    .map(|role_id| role_id.trim().to_owned())
+    .find(|role_id| !role_id.is_empty()))
 }
 
 /// Alliance-member role configured on this tenant's Discord, if any.

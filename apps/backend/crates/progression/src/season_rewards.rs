@@ -25,6 +25,7 @@ use backend_entities::progression::{
 use backend_identity::audit::service::AuditService;
 
 use super::inventory::{self, RewardGrant, SOURCE_SEASON_END};
+use super::members::PassMembers;
 use super::pass::{
     PassMemberView, normalize_discord_role_id, normalize_item_identifier, ranked_members,
     validate_amounts,
@@ -154,8 +155,8 @@ pub async fn list(
     season_id: i64,
 ) -> Result<Vec<SeasonRewardView>, AppError> {
     season_exists(db, season_id).await?;
-    let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
-    let members = ranked_members(db, season_id, &exempt).await?;
+    let counted = PassMembers::load(db, &load_settings(db).await?).await?;
+    let members = ranked_members(db, season_id, &counted).await?;
     standings(db, season_id, &members).await
 }
 
@@ -240,8 +241,8 @@ pub async fn grant(
             "season-end rewards can be granted once the season has ended".into(),
         ));
     }
-    let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
-    let members = ranked_members(db, season_id, &exempt).await?;
+    let counted = PassMembers::load(db, &load_settings(db).await?).await?;
+    let members = ranked_members(db, season_id, &counted).await?;
     let rows = rows_of(db, season_id).await?;
     let mut granted = 0;
     let mut already_granted = 0;
