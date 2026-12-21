@@ -21,7 +21,6 @@ import type {
   MergeFightsRequest,
   MoveBattleRequest,
   ObservedFriendlyPlayer,
-  PlannedFightParticipant,
   SplitFightRequest,
 } from '../../core/models/api.models';
 import { ApiError, ApiService } from '../../core/services/api.service';
@@ -39,6 +38,7 @@ import { ErrorState } from '../../shared/components/error-state/error-state';
 import { albionZvzBattleUrl, formatConfidence } from '../battles/battle-metrics';
 import { CombatBackLink } from '../battles/combat-ui/combat-back-link';
 import { CombatPanel } from '../battles/combat-ui/combat-panel';
+import { GuildRoster } from '../battles/guild-roster/guild-roster';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { EntityHeader, type EntityMenuItem } from '../../shared/components/entity-header/entity-header';
@@ -133,6 +133,7 @@ type PendingFightMutation =
     DataTableCell,
     Dialog,
     EntityHeader,
+    GuildRoster,
     ErrorState,
     FightKills,
     FightMomentum,
@@ -460,52 +461,7 @@ type PendingFightMutation =
 
         <!-- ================= ROSTER ================= -->
         @if (tab() === 'roster') {
-          @if (detail.participant_coverage) {
-            <app-combat-panel
-              headingId="fight-planning"
-              [heading]="t('fights.planningEvidence')"
-              [hint]="t('fights.planningEvidenceHint')"
-            >
-              @if (detail.planned_comp; as comp) {
-                <span panelActions class="chip">
-                  {{ t('events.detail.comp') }}: {{ comp.name || ('#' + comp.id) }}
-                </span>
-              }
-              <app-summary-band [ariaLabel]="t('fights.planningEvidence')" [items]="coverageItems()" />
-            </app-combat-panel>
-          }
-
-          @if (detail.planned_participants?.length) {
-            <section class="fight-section" aria-labelledby="fight-planned">
-              <h2 id="fight-planned" class="section-title">{{ t('fights.plannedParticipants') }}</h2>
-              <app-data-table
-                [columns]="plannedColumns"
-                [rows]="detail.planned_participants ?? []"
-                [trackBy]="trackPlannedRow"
-                [pageSize]="25"
-                [hideSearch]="true"
-                [syncUrl]="false"
-                [mobileLayout]="'stack'"
-                [ariaLabel]="t('fights.plannedParticipants')"
-              >
-                <ng-template dataTableCell="primary" let-row>
-                  {{ row.primary_build_name || (row.primary_build_id !== null ? t('fights.buildNumber', { id: row.primary_build_id }) : t('common.none')) }}
-                </ng-template>
-
-                <ng-template dataTableCell="secondary" let-row>
-                  {{ row.secondary_build_name || t('common.none') }}
-                </ng-template>
-
-                <ng-template dataTableCell="observation" let-row>
-                  <app-status-chip
-                    [value]="row.observed ? 'observed' : (row.albion_player_id ? 'absent' : 'unlinked')"
-                    [label]="row.observed ? t('fights.observedInBattle') : (row.albion_player_id ? t('fights.absentFromSnapshot') : t('fights.noLinkedCharacter'))"
-                    [toneOverride]="row.observed ? 'success' : 'warning'"
-                  />
-                </ng-template>
-              </app-data-table>
-            </section>
-          }
+          <app-guild-roster kind="fight" [entityId]="detail.id" />
 
           @if (detail.observed_friendly_players?.length) {
             <section class="fight-section" aria-labelledby="fight-observed">
@@ -1206,25 +1162,13 @@ export class FightDetailPage {
       { id: 'overview', label: this.t('guild.tabs.overview') },
       { id: 'guilds', label: this.t('battles.guilds'), count: fight?.guilds?.length ?? 0 },
       { id: 'players', label: this.t('battles.players'), count: fight?.players?.length ?? 0 },
+      { id: 'roster', label: this.t('roster.title') },
     ];
     if (fight?.kills?.length) {
       options.push({ id: 'kills', label: this.t('battles.kill_feed'), count: fight.kills.length });
     }
-    if (this.hasRosterEvidence()) {
-      options.push({ id: 'roster', label: this.t('fights.rosterTab') });
-    }
     options.push({ id: 'segments', label: this.t('battles.segments'), count: fight?.battle_ids?.length ?? 0 });
     return options;
-  });
-
-  protected readonly hasRosterEvidence = computed(() => {
-    const fight = this.fight();
-    return Boolean(
-      fight?.planned_comp ||
-        fight?.planned_participants?.length ||
-        fight?.observed_friendly_players?.length ||
-        fight?.participant_coverage?.event_linked,
-    );
   });
 
   // Table Columns Definitions
@@ -1440,23 +1384,6 @@ export class FightDetailPage {
     ];
   });
 
-  protected readonly coverageItems = computed<readonly SummaryItem[]>(() => {
-    const coverage = this.fight()?.participant_coverage;
-    if (!coverage) return [];
-    return [
-      {
-        label: this.t('fights.observedMembers'),
-        value: `${coverage.observed_planned_participants} / ${coverage.matchable_planned_participants}`,
-      },
-      { label: this.t('fights.unmatchedMembers'), value: coverage.unmatched_planned_participants },
-      { label: this.t('fights.unplannedObserved'), value: coverage.unplanned_observed_players },
-      {
-        label: this.t('fights.snapshotCoverage'),
-        value: `${coverage.persisted_segments} / ${this.t('fights.segmentsCount', { count: coverage.total_segments })}`,
-      },
-    ];
-  });
-
   protected readonly honorRows = computed<readonly FightHonorRow[]>(() => {
     const killer = this.mvpExecutioner();
     const fame = this.mvpFameHunter();
@@ -1526,7 +1453,6 @@ export class FightDetailPage {
   });
 
   protected readonly trackSegmentRow = (row: FightSegmentRow) => row.battleId;
-  protected readonly trackPlannedRow = (row: PlannedFightParticipant) => row.user_id;
   protected readonly trackObservedRow = (row: ObservedFriendlyPlayer) => row.albion_player_id;
 
   protected readonly segmentColumns: readonly DataTableColumn<FightSegmentRow>[] = [
@@ -1554,25 +1480,6 @@ export class FightDetailPage {
       comparator: (a, b) => (a.players ?? 0) - (b.players ?? 0),
     },
     { key: 'actions', label: '' },
-  ];
-
-  protected readonly plannedColumns: readonly DataTableColumn<PlannedFightParticipant>[] = [
-    {
-      key: 'username',
-      label: 'common.username',
-      sortable: true,
-      accessor: (p) => p.username,
-      comparator: (a, b) => a.username.localeCompare(b.username),
-    },
-    { key: 'primary', label: 'events.detail.primary_build' },
-    { key: 'secondary', label: 'events.detail.secondary_build' },
-    {
-      key: 'observation',
-      label: 'fights.observationStatus',
-      sortable: true,
-      accessor: (p) => (p.observed ? 1 : 0),
-      comparator: (a, b) => Number(a.observed) - Number(b.observed),
-    },
   ];
 
   protected readonly observedColumns: readonly DataTableColumn<ObservedFriendlyPlayer>[] = [
