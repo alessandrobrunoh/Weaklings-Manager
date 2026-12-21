@@ -26,8 +26,8 @@ export interface StoppedDiscordEvent {
   voiceChannelOccupied: boolean;
 }
 
-/** Consecutive empty live ticks required before auto-stop. */
-export const EMPTY_LIVE_VOICE_STOP_TICKS = 2;
+/** How long an event voice channel must stay empty before it goes: a live event stops, an ended one's channel is deleted. */
+export const VOICE_IDLE_MS = 60 * 60 * 1000;
 
 /**
  * Counts occupants from guild voice states, not `channel.members`.
@@ -38,27 +38,18 @@ export function voiceChannelOccupantCount(channel: VoiceBasedChannel): number {
 }
 
 /**
- * Auto-stop only after the live voice was occupied at least once, then empty for two ticks.
- * Mass creates the channel while the event is still scheduled; Start flips it to live. Counting
- * empty ticks at that transition would delete the Mass channel before people finish joining.
+ * One observation of an event voice channel. `emptySinceMs` is when it was first seen empty
+ * (null while occupied: anyone joining restarts the count); `expired` once it has been empty for
+ * {@link VOICE_IDLE_MS}.
  */
-export function nextEmptyLiveVoiceCheck(
-  previousEmptyTicks: number,
+export function nextVoiceIdle(
+  emptySinceMs: number | null,
   occupantCount: number,
-  seenOccupied: boolean,
-): { emptyTicks: number; seenOccupied: boolean; shouldStop: boolean } {
-  if (occupantCount > 0) {
-    return { emptyTicks: 0, seenOccupied: true, shouldStop: false };
-  }
-  if (!seenOccupied) {
-    return { emptyTicks: 0, seenOccupied: false, shouldStop: false };
-  }
-  const emptyTicks = previousEmptyTicks + 1;
-  return {
-    emptyTicks,
-    seenOccupied: true,
-    shouldStop: emptyTicks >= EMPTY_LIVE_VOICE_STOP_TICKS,
-  };
+  nowMs: number,
+): { emptySinceMs: number | null; expired: boolean } {
+  if (occupantCount > 0) return { emptySinceMs: null, expired: false };
+  const since = emptySinceMs ?? nowMs;
+  return { emptySinceMs: since, expired: nowMs - since >= VOICE_IDLE_MS };
 }
 
 // Process-wide, so the key carries the server: the same event number exists in every tenant.
@@ -129,12 +120,25 @@ async function createAndBindVoice(client: Client, api: ApiClient, discordUserId:
   if (!guildId) {
     throw new Error("Cannot provision an event voice channel without a guild-scoped API client.");
   }
-  const categoryId = await getSettingsService(guildId).eventVoiceCategoryId();
-  if (!categoryId) throw new Error("No event voice category is configured. Ask an admin to configure it first.");
+  // Each audience has its own category and no fallback: a Community channel under the Guild
+  // category would be visible to the wrong people (and the other way round).
+  const settings = getSettingsService(guildId);
+  const community = event.audience === "community";
+  const audience = community ? "Community" : "Guild";
+  const categoryId = community ? await settings.communityVoiceCategoryId() : await settings.eventVoiceCategoryId();
+  if (!categoryId) throw new Error(`No ${audience} event voice category is configured. Ask an admin to configure it first.`);
   const category = await client.channels.fetch(categoryId);
-  if (!category || category.type !== ChannelType.GuildCategory) throw new Error("The configured event voice category is missing or is not a Discord category.");
+  if (!category || category.type !== ChannelType.GuildCategory) throw new Error(`The configured ${audience} event voice category is missing or is not a Discord category.`);
   const guild = await client.guilds.fetch(guildId);
-  const voiceChannel = await guild.channels.create({ name: buildEventVoiceChannelName(event.id, event.title), type: ChannelType.GuildVoice, parent: category.id, reason: `Event #${event.id} mass voice` });
+  const voiceChannel = await guild.channels.create({
+    name: buildEventVoiceChannelName(event.id, event.title),
+    type: ChannelType.GuildVoice,
+    parent: category.id,
+    // Created in sync with its category, so the category's permissions decide who sees it.
+    // discord.js resolves each `PermissionOverwrites` to its JSON form.
+    permissionOverwrites: category.permissionOverwrites.cache,
+    reason: `Event #${event.id} mass voice`,
+  });
   try {
     await api.put(`api/events/${event.id}/discord-voice-channel`, { channel_id: voiceChannel.id }, discordUserId);
     return voiceChannel.id;
@@ -152,7 +156,7 @@ export async function stopDiscordEvent(client: Client, api: ApiClient, discordUs
 
 /**
  * The voice side of a stopped event: deletes its voice channel when empty and clears the binding.
- * An occupied channel stays; the voice sweep removes it once it empties.
+ * An occupied channel stays; the voice sweep removes it once it has been empty for an hour.
  */
 export async function releaseEventVoice(client: Client, api: ApiClient, discordUserId: string, event: EventDetailView): Promise<StoppedDiscordEvent> {
   const eventId = event.id;

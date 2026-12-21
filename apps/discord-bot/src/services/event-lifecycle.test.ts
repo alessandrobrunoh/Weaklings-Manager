@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Client, VoiceBasedChannel } from "discord.js";
+import { ChannelType, type Client, type VoiceBasedChannel } from "discord.js";
 import type { ApiClient } from "../api/client.js";
 import type { EventDetailView } from "../api/types.js";
 import {
-  nextEmptyLiveVoiceCheck,
+  massDiscordEvent,
+  nextVoiceIdle,
   stopDiscordEvent,
+  VOICE_IDLE_MS,
   voiceChannelOccupantCount,
 } from "./event-lifecycle.js";
+import { initSettingsService } from "./settings.js";
 
 function mockVoiceChannel(
   channelId: string,
@@ -65,35 +68,92 @@ function liveEvent(): EventDetailView {
   };
 }
 
-test("empty live voice is not auto-stopped until it has been occupied", () => {
-  assert.deepEqual(nextEmptyLiveVoiceCheck(0, 0, false), {
-    emptyTicks: 0,
-    seenOccupied: false,
-    shouldStop: false,
+test("an empty voice channel starts its idle count and expires after exactly one hour", () => {
+  const start = 1_000_000;
+  assert.deepEqual(nextVoiceIdle(null, 0, start), { emptySinceMs: start, expired: false });
+  assert.deepEqual(nextVoiceIdle(start, 0, start + VOICE_IDLE_MS - 1000), {
+    emptySinceMs: start,
+    expired: false,
   });
-  assert.deepEqual(nextEmptyLiveVoiceCheck(1, 0, false), {
-    emptyTicks: 0,
-    seenOccupied: false,
-    shouldStop: false,
+  assert.deepEqual(nextVoiceIdle(start, 0, start + VOICE_IDLE_MS), { emptySinceMs: start, expired: true });
+});
+
+test("anyone in the voice channel resets the idle count", () => {
+  const start = 1_000_000;
+  assert.deepEqual(nextVoiceIdle(start, 2, start + VOICE_IDLE_MS + 5), { emptySinceMs: null, expired: false });
+  assert.deepEqual(nextVoiceIdle(null, 0, start + VOICE_IDLE_MS + 10), {
+    emptySinceMs: start + VOICE_IDLE_MS + 10,
+    expired: false,
   });
 });
 
-test("occupied live voice resets empty ticks and two later empty ticks auto-stop", () => {
-  assert.deepEqual(nextEmptyLiveVoiceCheck(2, 3, false), {
-    emptyTicks: 0,
-    seenOccupied: true,
-    shouldStop: false,
+function voiceProvisioningHarness(audience: "guild" | "community", categories: { guild: string | null; community: string | null }) {
+  const scheduled = { ...liveEvent(), status: "scheduled" as const, discord_voice_channel_id: null, audience };
+  let bound: string | null = null;
+  const created: Array<{ parent: unknown; permissionOverwrites: unknown }> = [];
+  const fetchedCategories: string[] = [];
+  initSettingsService({
+    withGuild: () => ({
+      get: async () => ({
+        discord_event_voice_category_id: categories.guild,
+        discord_community_voice_category_id: categories.community,
+      }),
+    }),
+  } as unknown as ApiClient);
+  const api = {
+    guildId: "1",
+    get: async () => ({ ...scheduled, discord_voice_channel_id: bound }),
+    put: async (_path: string, body: { channel_id: string }) => {
+      bound = body.channel_id;
+      return null;
+    },
+  } as unknown as ApiClient;
+  const category = (id: string) => ({
+    id,
+    type: ChannelType.GuildCategory,
+    permissionOverwrites: { cache: [{ id: `${id}-role`, allow: "1024", deny: "0", type: 0 }] },
   });
-  assert.deepEqual(nextEmptyLiveVoiceCheck(0, 0, true), {
-    emptyTicks: 1,
-    seenOccupied: true,
-    shouldStop: false,
-  });
-  assert.deepEqual(nextEmptyLiveVoiceCheck(1, 0, true), {
-    emptyTicks: 2,
-    seenOccupied: true,
-    shouldStop: true,
-  });
+  const client = {
+    channels: {
+      fetch: async (id: string) => {
+        fetchedCategories.push(id);
+        return category(id);
+      },
+    },
+    guilds: {
+      fetch: async () => ({
+        channels: {
+          create: async (options: { parent: unknown; permissionOverwrites: unknown }) => {
+            created.push(options);
+            return { id: "voice-new", delete: async () => undefined };
+          },
+        },
+      }),
+    },
+  } as unknown as Client;
+  return { api, client, created, fetchedCategories };
+}
+
+test("a Community event's voice channel goes under the Community category with its permissions", async () => {
+  const { api, client, created } = voiceProvisioningHarness("community", { guild: "guild-cat", community: "community-cat" });
+  const result = await massDiscordEvent(client, api, "", 41);
+  assert.equal(result.voiceChannelId, "voice-new");
+  assert.equal(created.length, 1);
+  assert.equal(created[0]!.parent, "community-cat");
+  assert.deepEqual(created[0]!.permissionOverwrites, [{ id: "community-cat-role", allow: "1024", deny: "0", type: 0 }]);
+});
+
+test("a Guild event's voice channel goes under the Guild category", async () => {
+  const { api, client, created } = voiceProvisioningHarness("guild", { guild: "guild-cat", community: "community-cat" });
+  await massDiscordEvent(client, api, "", 41);
+  assert.equal(created[0]!.parent, "guild-cat");
+});
+
+test("a Community event without a Community category gets no voice channel and no Guild fallback", async () => {
+  const { api, client, created, fetchedCategories } = voiceProvisioningHarness("community", { guild: "guild-cat", community: null });
+  await assert.rejects(massDiscordEvent(client, api, "", 41), /No Community event voice category/);
+  assert.equal(created.length, 0);
+  assert.deepEqual(fetchedCategories, []);
 });
 
 test("voice occupancy uses guild voice states, not channel.members", () => {
