@@ -1815,6 +1815,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/battles/{id}/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guild roster of a battle
+         * @description Every member of our guild in the stored battle, with their figures, the build read from the kill feed and, when the battle belongs to an event, how that build compares with the build of their roster seat. A battle not stored yet has no members.
+         */
+        get: operations["get_battle_roster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/combat/dataset": {
         parameters: {
             query?: never;
@@ -3606,6 +3626,26 @@ export interface paths {
         put?: never;
         /** Move a Battle segment to another fight */
         post: operations["move_battle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fights/{id}/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guild roster of a Fight
+         * @description Every member of our guild across the Fight's stored battles, with their summed figures, how many battles they were in, the build they were seen with most and, when the Fight belongs to an event, how that build compares with their roster seat.
+         */
+        get: operations["get_fight_roster"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10150,6 +10190,28 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_GuildRosterView: {
+            /** @description Our guild's roster of a battle or a Fight. */
+            data: {
+                /** @description Members with a roster seat who are in none of the battles. */
+                absent: components["schemas"]["RosterAbsentMember"][];
+                /** @description Every battle the roster covers. */
+                battle_ids: number[];
+                event?: null | components["schemas"]["RosterEventRef"];
+                /** @description Members who took part, by kills then kill fame. */
+                members: components["schemas"]["GuildRosterMember"][];
+                /** @description The battles stored so far; members of the others are not known yet. */
+                stored_battle_ids: number[];
+                verdicts: components["schemas"]["RosterVerdictCounts"];
+            };
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_GuildSettingsView: {
             /**
              * @description The guild's Discord integration settings, as seen by the client.
@@ -14425,10 +14487,10 @@ export interface components {
             role: string;
         };
         /**
-         * @description Whether a member's weapon in one fight matched the build they signed up with.
+         * @description How a member's observed build compares with the build of their roster seat.
          * @enum {string}
          */
-        BuildVerdict: "match" | "secondary" | "mismatch" | "unobserved";
+        BuildVerdict: "exact" | "similar" | "other_build" | "wrong" | "unobserved" | "no_seat" | "no_event";
         /**
          * @description One sibling version of a build, for the version switcher.
          * @example {
@@ -18396,6 +18458,72 @@ export interface components {
              *     the weeks that happened to have something in them.
              */
             trends: components["schemas"]["TrendBucket"][];
+        };
+        /** @description One guild member who took part. */
+        GuildRosterMember: {
+            /** @description Albion player id; `None` when the upstream sent none. */
+            albion_player_id?: string | null;
+            assigned?: null | components["schemas"]["RosterAssignedBuild"];
+            /** Format: int64 */
+            assists: number;
+            /**
+             * Format: int64
+             * @description Battles of the Fight the member appears in (always 1 for a battle).
+             */
+            battles_present: number;
+            /** Format: double */
+            damage_done: number;
+            /** Format: int64 */
+            death_fame: number;
+            /** Format: int64 */
+            deaths: number;
+            /** Format: double */
+            healing_done: number;
+            /**
+             * Format: double
+             * @description Highest average item power seen.
+             */
+            item_power: number;
+            /** Format: int64 */
+            kill_fame: number;
+            /** Format: int64 */
+            kills: number;
+            /** @description The build the member was seen wearing most; empty when never seen. */
+            loadout: components["schemas"]["RosterItem"][];
+            /** @description How that build was seen: `death`, `kill`, `assist` or `group`. */
+            loadout_source?: string | null;
+            matched_build?: null | components["schemas"]["RosterBuildRef"];
+            /** @description Judged slots of the assigned build the member wore something else in. */
+            mismatched_slots: string[];
+            name: string;
+            /**
+             * Format: int64
+             * @description Kill-feed appearances the build was read from.
+             */
+            observations: number;
+            role?: string | null;
+            /**
+             * Format: int64
+             * @description The member's account, matched through the Albion link (id first, then name).
+             */
+            user_id?: number | null;
+            username?: string | null;
+            verdict: components["schemas"]["BuildVerdict"];
+            /** @description Every distinct weapon the member was seen with, when more than one (a swap mid-fight). */
+            weapons_seen: string[];
+        };
+        /** @description Our guild's roster of a battle or a Fight. */
+        GuildRosterView: {
+            /** @description Members with a roster seat who are in none of the battles. */
+            absent: components["schemas"]["RosterAbsentMember"][];
+            /** @description Every battle the roster covers. */
+            battle_ids: number[];
+            event?: null | components["schemas"]["RosterEventRef"];
+            /** @description Members who took part, by kills then kill fame. */
+            members: components["schemas"]["GuildRosterMember"][];
+            /** @description The battles stored so far; members of the others are not known yet. */
+            stored_battle_ids: number[];
+            verdicts: components["schemas"]["RosterVerdictCounts"];
         };
         /**
          * @description The guild's Discord integration settings, as seen by the client.
@@ -22627,6 +22755,54 @@ export interface components {
             count: number;
             role: string;
         };
+        /** @description A member who held a roster seat but is not in any of the battles. */
+        RosterAbsentMember: {
+            build_name?: string | null;
+            party_name?: string | null;
+            /** Format: int64 */
+            user_id: number;
+            username: string;
+        };
+        /** @description The build of the roster seat a member was assigned. */
+        RosterAssignedBuild: {
+            /** Format: int64 */
+            build_id: number;
+            /** @description The build's main loadout. */
+            items: components["schemas"]["RosterItem"][];
+            name: string;
+            /** @description Name of the party that owns the seat, when the seat belongs to one. */
+            party_name?: string | null;
+            role: string;
+        };
+        /** @description A build referred to by id and name. */
+        RosterBuildRef: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description The event a roster is compared with. */
+        RosterEventRef: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
+        /** @description One equipped item, as observed or as planned. */
+        RosterItem: {
+            /** @description Icon URL of a planned item (observed items are rendered from `item_type`). */
+            icon?: string | null;
+            /**
+             * @description Albion item identifier. Observed items keep tier and enchantment (`T8_2H_HOLYSTAFF@2`);
+             *     planned items carry the build's stored item, tier-less when the catalog has no tier.
+             */
+            item_type: string;
+            /** @description Display name of a planned item (observed items carry none). */
+            name?: string | null;
+            /**
+             * @description Build slot: `weapon`, `off_hand`, `head`, `armor`, `shoes`, `cape`, `bag`, `potion`,
+             *     `food` or `mount`.
+             */
+            slot: string;
+        };
         /** @description One member's combat record over the period. */
         RosterMember: {
             /** @description Still present in the Discord server. Former members appear only if they fought. */
@@ -22702,6 +22878,23 @@ export interface components {
             win_rate?: number | null;
             /** Format: int64 */
             wins: number;
+        };
+        /** @description Members per verdict. */
+        RosterVerdictCounts: {
+            /** Format: int64 */
+            exact: number;
+            /** Format: int64 */
+            no_event: number;
+            /** Format: int64 */
+            no_seat: number;
+            /** Format: int64 */
+            other_build: number;
+            /** Format: int64 */
+            similar: number;
+            /** Format: int64 */
+            unobserved: number;
+            /** Format: int64 */
+            wrong: number;
         };
         /** @description A pinned run, with its full resolved result. */
         RunDetail: components["schemas"]["RunSummary"] & {
@@ -30584,6 +30777,47 @@ export interface operations {
             };
         };
     };
+    get_battle_roster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Battle id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guild roster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_GuildRosterView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks fights.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_dataset: {
         parameters: {
             query?: never;
@@ -36118,6 +36352,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_FightMutationResult"];
+                };
+            };
+        };
+    };
+    get_fight_roster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Fight id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guild roster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_GuildRosterView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden - lacks fights.view */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Fight not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
