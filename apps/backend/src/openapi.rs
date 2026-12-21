@@ -428,6 +428,8 @@ use utoipa::OpenApi;
         backend_splits::router::update_split,
         backend_fights::fights::list_fights,
         backend_fights::fights::get_fight,
+        backend_fights::roster::get_fight_roster,
+        backend_fights::roster::get_battle_roster,
         backend_fights::fights::merge_fights,
         backend_fights::fights::move_battle,
         backend_fights::fights::split_fight,

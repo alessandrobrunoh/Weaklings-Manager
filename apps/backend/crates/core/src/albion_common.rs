@@ -65,6 +65,13 @@ impl FriendlySide {
         !guild_id.is_empty() && guild_id == self.guild_id
     }
 
+    /// Returns `true` when this side has a guild of its own. An alliance tenant has none: its
+    /// members are the friendly guilds.
+    #[must_use]
+    pub fn has_own_guild(&self) -> bool {
+        !self.guild_id.is_empty()
+    }
+
     /// Builds a [`BattleSide`] for one battle from its guild rows.
     #[must_use]
     pub fn for_battle<'a, 'g>(

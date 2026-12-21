@@ -273,6 +273,7 @@ pub fn router() -> Router {
         .route("/{id}/move-battle", post(move_battle))
         .route("/{id}/split", post(split_fight))
         .route("/backfill-issues", get(get_fight_backfill_issues))
+        .route("/{id}/roster", get(crate::roster::get_fight_roster))
         .route("/{id}", get(get_fight))
 }
 

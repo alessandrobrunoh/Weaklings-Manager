@@ -31,7 +31,10 @@ pub fn router() -> Router {
         .nest("/tickets", backend_community::tickets::router())
         .nest("/trials", backend_community::trials::router())
         .nest("/albiondata", backend_albion_data::albiondata::router())
-        .nest("/battles", backend_battles::battles::router())
+        .nest(
+            "/battles",
+            backend_battles::battles::router().merge(backend_fights::roster::battle_router()),
+        )
         .nest("/attention", backend_fights::attention::router())
         .nest("/enemies", backend_battles::enemies::router())
         .nest("/fingerprints", backend_battles::fingerprints::router())

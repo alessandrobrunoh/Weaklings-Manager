@@ -11,3 +11,4 @@
 
 pub mod attention;
 pub mod fights;
+pub mod roster;
