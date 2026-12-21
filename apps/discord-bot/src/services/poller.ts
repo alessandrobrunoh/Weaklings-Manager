@@ -72,12 +72,13 @@ import {
 } from "./event-announcement-thread.js";
 import {
   massDiscordEvent,
-  nextEmptyLiveVoiceCheck,
+  nextVoiceIdle,
   releaseEventVoice,
   startDiscordEvent,
   stopDiscordEvent,
   voiceChannelOccupantCount,
   type LifecycleNotice,
+  type StoppedDiscordEvent,
 } from "./event-lifecycle.js";
 import {
   announcementRoleIds,
@@ -158,10 +159,12 @@ interface PollerState {
    */
   splitRetries: Record<string, { attempts: number; nextAt: number }>;
   massedEvents: number[];
-  emptyLiveChecks: Record<string, number>;
-  /** Live events whose voice channel has been seen occupied at least once. */
-  occupiedLiveEvents: number[];
-  /** Last completed orphan voice-channel sweep attempt (Unix milliseconds). */
+  /**
+   * Event voice channels last seen with people inside. When their event ends, these wait for an
+   * hour of empty voice before the sweep deletes them; any other ended channel goes right away.
+   */
+  voiceOccupiedChannelIds: string[];
+  /** Last completed event voice-channel sweep attempt (Unix milliseconds). */
   lastVoiceSweepAt: number;
   applicationsOpen?: boolean;
   lastGiveawayId: number;
@@ -230,10 +233,14 @@ const SPLIT_RETRY_MAX_MS = 60 * 60_000;
 const DISCORD_UNKNOWN_MESSAGE = 10008;
 /** Discord JSON error for an operation the bot's current channel permissions reject. */
 const DISCORD_MISSING_PERMISSIONS = 50013;
-/** Run the orphan sweep sparsely; per-guild pollers share the same Discord token. */
-const VOICE_SWEEP_INTERVAL_MS = 15 * 60 * 1000;
-/** Do not sweep a just-created voice channel before the Mass joiners have arrived. */
-const VOICE_SWEEP_MIN_AGE_MS = 30 * 60 * 1000;
+/**
+ * How often the voice sweep runs. It reads the category from the client cache and asks the
+ * backend only about empty channels, so it stays cheap; it bounds how late past the hour an
+ * ended event's channel goes.
+ */
+const VOICE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+/** Leaves a just-created voice channel alone while its event binding is still being written. */
+const VOICE_SWEEP_MIN_AGE_MS = 5 * 60 * 1000;
 
 /**
  * True for the backend's definite "this tenant does not have that module"
@@ -269,8 +276,7 @@ function createDefaultState(): PollerState {
     splitAfterId: null,
     splitRetries: {},
     massedEvents: [],
-    emptyLiveChecks: {},
-    occupiedLiveEvents: [],
+    voiceOccupiedChannelIds: [],
     lastVoiceSweepAt: Date.now(),
     applicationsOpen: undefined,
     lastGiveawayId: 0,
@@ -375,8 +381,9 @@ function normalizeState(parsedState: Partial<PollerState>): PollerState {
     splitAfterId: parsedState.splitAfterId ?? null,
     splitRetries: parsedState.splitRetries ?? {},
     massedEvents: parsedState.massedEvents ?? [],
-    emptyLiveChecks: parsedState.emptyLiveChecks ?? {},
-    occupiedLiveEvents: parsedState.occupiedLiveEvents ?? [],
+    // The old `emptyLiveChecks` / `occupiedLiveEvents` keys are dropped: they counted ticks per
+    // event, not channels seen occupied, so nothing in them carries over.
+    voiceOccupiedChannelIds: parsedState.voiceOccupiedChannelIds ?? [],
     // Old checkpoints start the sweep interval from now, avoiding a tenant
     // herd of channel-list/delete requests immediately after bot restart.
     lastVoiceSweepAt: parsedState.lastVoiceSweepAt ?? Date.now(),
@@ -524,6 +531,12 @@ export class Poller {
   private rerunRequested = false;
   /** Serializes scheduled and manual calendar writes without sharing API identities. */
   private calendarSyncQueue: Promise<void> = Promise.resolve();
+  /**
+   * When each event voice channel was first seen empty, by channel id. Kept in memory only: a
+   * restart starts every count again, so a channel can go later than an hour, never earlier
+   * (a persisted time could miss people who joined and left while the bot was down).
+   */
+  private readonly voiceEmptySince = new Map<string, number>();
 
   constructor(
     private readonly client: Client,
@@ -729,7 +742,7 @@ export class Poller {
     await step("giveaway-results", () => this.checkGiveawayResults());
     await step("achievements", () => this.checkAchievementAnnouncements());
     await step("lifecycle", () => this.checkEventLifecycle());
-    await step("voice-sweep", () => this.sweepOrphanEventVoiceChannels());
+    await step("voice-sweep", () => this.sweepEventVoiceChannels());
     await Promise.allSettled([
       this.checkNewBattles(),
       this.checkUpcomingEvents(),
@@ -2178,10 +2191,7 @@ export class Poller {
         // voice channel belong to the owning server (the backend answers 409 to a voice channel
         // write), and the link follows the owner's status on its own. Trying would stop the
         // owner's event or create and delete a voice channel on every poll.
-        if (event.is_link) {
-          this.forgetLiveVoiceWatch(event.id);
-          continue;
-        }
+        if (event.is_link) continue;
         if (event.status === "scheduled") {
           // A flash its author can still call off has not been announced: no voice, no rally.
           if (flashUndoTimeRemaining(event) > 0) continue;
@@ -2218,31 +2228,22 @@ export class Poller {
           }
           continue;
         }
-        if (event.status !== "live" || !event.discord_voice_channel_id) {
-          this.forgetLiveVoiceWatch(event.id);
-          continue;
-        }
+        if (event.status !== "live" || !event.discord_voice_channel_id) continue;
+        const voiceChannelId = event.discord_voice_channel_id;
         try {
-          const channel = await this.client.channels.fetch(event.discord_voice_channel_id);
-          const key = String(event.id);
+          const channel = await this.client.channels.fetch(voiceChannelId);
           if (!channel?.isVoiceBased()) {
-            delete this.state.emptyLiveChecks[key];
+            this.forgetVoiceChannel(voiceChannelId);
             continue;
           }
-          const seenOccupied = this.state.occupiedLiveEvents.includes(event.id);
-          const next = nextEmptyLiveVoiceCheck(
-            this.state.emptyLiveChecks[key] ?? 0,
-            voiceChannelOccupantCount(channel),
-            seenOccupied,
-          );
-          if (next.seenOccupied && !seenOccupied) {
-            this.state.occupiedLiveEvents.push(event.id);
-          }
-          this.state.emptyLiveChecks[key] = next.emptyTicks;
-          if (next.shouldStop) {
-            await stopDiscordEvent(this.client, this.api, "", event.id);
+          // The count runs from the first empty look after the event went live (the poller is
+          // not watching while it is scheduled), so the Mass crowd has an hour to show up.
+          const occupants = voiceChannelOccupantCount(channel);
+          this.noteVoiceOccupancy(voiceChannelId, occupants);
+          if (this.voiceIdleExpired(voiceChannelId, occupants)) {
+            const stopped = await stopDiscordEvent(this.client, this.api, "", event.id);
             await this.finalizeStoppedEventThread(event.id);
-            this.forgetLiveVoiceWatch(event.id);
+            this.noteReleasedVoice(voiceChannelId, stopped);
           }
           this.save();
         } catch (error) {
@@ -2255,12 +2256,16 @@ export class Poller {
   }
 
   /**
-   * Removes old, empty voice channels created by the event lifecycle when their
-   * event no longer needs them. Only channels with the bot's `Event <id> —`
-   * name are considered; active scheduled/live bindings and occupied channels
-   * are always preserved.
+   * Removes event voice channels, in the Guild and the Community category, once their event no
+   * longer needs them. Only channels with the bot's `Event <id> —` name are considered, and the
+   * channel bound to a scheduled or live event always stays (a live one stops on its own after an
+   * hour empty, in {@link checkEventLifecycle}).
+   *
+   * The channel of an ended (stopped, cancelled) or deleted event goes as soon as it is empty,
+   * unless people were still in it when last seen: then it waits for an hour of empty voice, and
+   * anyone joining restarts that hour.
    */
-  private async sweepOrphanEventVoiceChannels(): Promise<void> {
+  private async sweepEventVoiceChannels(): Promise<void> {
     if (Date.now() - this.state.lastVoiceSweepAt < VOICE_SWEEP_INTERVAL_MS) return;
 
     const startedAt = Date.now();
@@ -2269,69 +2274,107 @@ export class Poller {
     let errors = 0;
     const settings = this.settings as SettingsService & {
       eventVoiceCategoryId?: () => Promise<string | null>;
+      communityVoiceCategoryId?: () => Promise<string | null>;
     };
+    // Every event voice channel found, to drop what the bot remembers about channels that are gone.
+    const present = new Set<string>();
+    let scannedEveryCategory = true;
 
     try {
-      const categoryId = await settings.eventVoiceCategoryId?.();
-      if (!categoryId) return;
+      const categoryIds = new Set(
+        [await settings.eventVoiceCategoryId?.(), await settings.communityVoiceCategoryId?.()].filter(
+          (id): id is string => Boolean(id),
+        ),
+      );
+      if (categoryIds.size === 0) return;
 
-      const category = await this.client.channels.fetch(categoryId);
-      if (!category || category.type !== ChannelType.GuildCategory) {
-        throw new Error("The configured event voice category is missing or is not a category.");
-      }
-
-      for (const channel of category.children.cache.values()) {
-        if (!channel.isVoiceBased()) continue;
-        const match = /^Event (\d+) —/.exec(channel.name);
-        if (!match) continue;
-        if (Date.now() - channel.createdTimestamp < VOICE_SWEEP_MIN_AGE_MS) continue;
-
-        scanned++;
-        if (voiceChannelOccupantCount(channel) > 0) continue;
-
-        const eventId = Number(match[1]);
-        let event: EventDetailView | null = null;
+      for (const categoryId of categoryIds) {
+        let category;
         try {
-          event = await this.api.get<EventDetailView>(`api/events/${eventId}`);
-        } catch (error) {
-          if (!(error instanceof ApiError) || error.status !== 404) {
-            errors++;
-            console.warn(
-              `[Poller] voice_sweep guild=${this.guildId} event=${eventId} result=lookup_failed error=${String(error)}`,
-            );
-            continue;
-          }
+          category = await this.client.channels.fetch(categoryId);
+        } catch {
+          category = null;
         }
-
-        if (
-          event &&
-          (event.status === "scheduled" || event.status === "live") &&
-          event.discord_voice_channel_id === channel.id
-        ) {
+        if (!category || category.type !== ChannelType.GuildCategory) {
+          errors++;
+          scannedEveryCategory = false;
+          console.warn(
+            `[Poller] voice_sweep guild=${this.guildId} category=${categoryId} result=not_a_category`,
+          );
           continue;
         }
 
-        if (event?.discord_voice_channel_id === channel.id) {
+        for (const channel of category.children.cache.values()) {
+          if (!channel.isVoiceBased()) continue;
+          const match = /^Event (\d+) —/.exec(channel.name);
+          if (!match) continue;
+          present.add(channel.id);
+          if (Date.now() - channel.createdTimestamp < VOICE_SWEEP_MIN_AGE_MS) continue;
+
+          scanned++;
+          const occupants = voiceChannelOccupantCount(channel);
+          if (occupants > 0) {
+            this.noteVoiceOccupancy(channel.id, occupants);
+            continue;
+          }
+
+          const eventId = Number(match[1]);
+          let event: EventDetailView | null = null;
           try {
-            await this.api.delete(`api/events/${eventId}/discord-voice-channel`);
+            event = await this.api.get<EventDetailView>(`api/events/${eventId}`);
+          } catch (error) {
+            if (!(error instanceof ApiError) || error.status !== 404) {
+              errors++;
+              console.warn(
+                `[Poller] voice_sweep guild=${this.guildId} event=${eventId} result=lookup_failed error=${String(error)}`,
+              );
+              continue;
+            }
+          }
+
+          if (
+            event &&
+            (event.status === "scheduled" || event.status === "live") &&
+            event.discord_voice_channel_id === channel.id
+          ) {
+            continue;
+          }
+
+          if (
+            this.state.voiceOccupiedChannelIds.includes(channel.id) &&
+            !this.voiceIdleExpired(channel.id, occupants)
+          ) {
+            continue;
+          }
+
+          if (event?.discord_voice_channel_id === channel.id) {
+            try {
+              await this.api.delete(`api/events/${eventId}/discord-voice-channel`);
+            } catch (error) {
+              errors++;
+              console.warn(
+                `[Poller] voice_sweep guild=${this.guildId} event=${eventId} result=binding_clear_failed error=${String(error)}`,
+              );
+              continue;
+            }
+          }
+
+          try {
+            await channel.delete(`Remove stale event voice channel for event #${eventId}`);
+            this.forgetVoiceChannel(channel.id);
+            deleted++;
           } catch (error) {
             errors++;
             console.warn(
-              `[Poller] voice_sweep guild=${this.guildId} event=${eventId} result=binding_clear_failed error=${String(error)}`,
+              `[Poller] voice_sweep guild=${this.guildId} event=${eventId} result=delete_failed error=${String(error)}`,
             );
-            continue;
           }
         }
+      }
 
-        try {
-          await channel.delete(`Remove stale event voice channel for event #${eventId}`);
-          deleted++;
-        } catch (error) {
-          errors++;
-          console.warn(
-            `[Poller] voice_sweep guild=${this.guildId} event=${eventId} result=delete_failed error=${String(error)}`,
-          );
-        }
+      // Keeps the persisted list bounded: a channel deleted by hand never comes back.
+      if (scannedEveryCategory) {
+        this.state.voiceOccupiedChannelIds = this.state.voiceOccupiedChannelIds.filter((id) => present.has(id));
       }
     } catch (error) {
       errors++;
@@ -2393,16 +2436,46 @@ export class Poller {
   async releaseStoppedEvent(eventId: number): Promise<void> {
     await withBrandName(await tenantBrandName(this.api, this.guildId), async () => {
       const event = await this.api.get<EventDetailView>(`api/events/${eventId}`);
-      await releaseEventVoice(this.client, this.api, "", event);
-      this.forgetLiveVoiceWatch(eventId);
+      const voiceChannelId = event.discord_voice_channel_id;
+      const released = await releaseEventVoice(this.client, this.api, "", event);
+      if (voiceChannelId) this.noteReleasedVoice(voiceChannelId, released);
       this.save();
       await this.finalizeStoppedEventThread(eventId);
     });
   }
 
-  private forgetLiveVoiceWatch(eventId: number): void {
-    delete this.state.emptyLiveChecks[String(eventId)];
-    this.state.occupiedLiveEvents = this.state.occupiedLiveEvents.filter((id) => id !== eventId);
+  /**
+   * Remembers whether people are in an event voice channel. Anyone inside restarts its idle
+   * count; the channel is kept on the list for when its event ends (see `voiceOccupiedChannelIds`).
+   * Only the live check takes a channel off the list, once it sees it empty.
+   */
+  private noteVoiceOccupancy(channelId: string, occupants: number): void {
+    const listed = this.state.voiceOccupiedChannelIds.includes(channelId);
+    if (occupants > 0) {
+      this.voiceEmptySince.delete(channelId);
+      if (!listed) this.state.voiceOccupiedChannelIds.push(channelId);
+    } else if (listed) {
+      this.state.voiceOccupiedChannelIds = this.state.voiceOccupiedChannelIds.filter((id) => id !== channelId);
+    }
+  }
+
+  /** Advances the channel's idle count; true once it has been empty for an hour. */
+  private voiceIdleExpired(channelId: string, occupants: number): boolean {
+    const idle = nextVoiceIdle(this.voiceEmptySince.get(channelId) ?? null, occupants, Date.now());
+    if (idle.emptySinceMs === null) this.voiceEmptySince.delete(channelId);
+    else this.voiceEmptySince.set(channelId, idle.emptySinceMs);
+    return idle.expired;
+  }
+
+  /** After a stop: a deleted channel is forgotten, one still occupied waits for its idle hour. */
+  private noteReleasedVoice(channelId: string, released: StoppedDiscordEvent): void {
+    if (released.voiceChannelOccupied) this.noteVoiceOccupancy(channelId, 1);
+    else if (released.voiceChannelDeleted) this.forgetVoiceChannel(channelId);
+  }
+
+  private forgetVoiceChannel(channelId: string): void {
+    this.voiceEmptySince.delete(channelId);
+    this.state.voiceOccupiedChannelIds = this.state.voiceOccupiedChannelIds.filter((id) => id !== channelId);
   }
 
   /**

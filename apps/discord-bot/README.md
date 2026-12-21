@@ -68,7 +68,9 @@ GUILD_NAME=YourInGameGuildName
 > Guild events (organized, CTA and flash) share the guild channel and its calendar; Community
 > events have their own channel and no calendar. The bot refreshes settings periodically, so
 > changes take effect without a restart.
-> Give the bot permission to create/delete voice channels in the configured category.
+> Give the bot permission to create/delete voice channels in both voice categories. An event's
+> voice channel copies its category's permissions, so set who can see Community and Guild voice
+> on the categories themselves.
 >
 > **Temporary voice channels**: each hub's category needs the bot to have View Channel, Connect,
 > Manage Channels and Move Members, plus Manage Roles so the owner can also edit their channel's
@@ -122,7 +124,8 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 
 ## Side Effects
 
-- The process communicates with Discord and the backend API, registers slash commands, and runs recurring guild polling. It creates event voice channels at Mass/Start and periodically removes old, empty orphan channels in the configured category.
+- The process communicates with Discord and the backend API, registers slash commands, and runs recurring guild polling. It creates an event's voice channel at Mass (a flash's at its start) in the voice category of the event's audience, with no fallback to the other one.
+- Voice channels go when nobody needs them. A live event whose channel has been empty for an hour stops on its own. Stop and Cancel delete an empty channel right away; a channel people are still in stays until it has been empty for an hour, and anyone joining restarts that hour. A sweep every 5 minutes over both categories enforces this, and also removes channels of deleted events. The empty hour is counted in memory, so a restart makes a channel go later, never earlier.
 - When a member leaves a registered guild (`GuildMemberRemove`, with the `GuildMember` partial so uncached members count too), the bot drops their cached capabilities and posts `api/members/left`, which marks them as left and clears their cached roles, so a departed officer no longer shows as staff.
 - Temporary voice channels (`src/services/temp-voice.ts`): on `VoiceStateUpdate` a member who joins a hub's trigger channel gets a voice channel in the hub's category (the category's overwrites plus Manage Channels, Manage Permissions, Move, Mute and Deafen for them) and is moved into it; an owner who joins the trigger again goes back to their own. When the last human leaves, the bot deletes it. The channels it created are listed in `temp-voice-<guildId>.json` beneath `POLLER_STATE_DIR`, so it never deletes a channel it did not create; at startup and on `GuildCreate` it deletes the empty ones and serves members already waiting in a trigger.
 - Poller checkpoints are stored per guild beneath `POLLER_STATE_DIR` (default `/app/data`). The provided Compose file mounts a persistent `discord_bot_data` volume there; other launch configurations must provide equivalent persistence.
@@ -165,4 +168,4 @@ Discord. An id nobody claims gets a private "no longer active" notice.
 
 ## Polling State
 
-The poller stores separate checkpoint state for each numeric guild ID beneath `POLLER_STATE_DIR` (default `/app/data`). Checkpoints include event and battle cursors, pending announcement retries, Discord parent/thread/signup-card IDs, calendar fingerprints, split-sync cursors, voice checks and sweep time, application state, and giveaway state. An uninitialized checkpoint is seeded so existing records are not treated as new announcements on startup. Persist `/app/data` across bot replacement so retries and message IDs survive restarts.
+The poller stores separate checkpoint state for each numeric guild ID beneath `POLLER_STATE_DIR` (default `/app/data`). Checkpoints include event and battle cursors, pending announcement retries, Discord parent/thread/signup-card IDs, calendar fingerprints, split-sync cursors, the voice channels last seen occupied and the sweep time, application state, and giveaway state. An uninitialized checkpoint is seeded so existing records are not treated as new announcements on startup. Persist `/app/data` across bot replacement so retries and message IDs survive restarts.

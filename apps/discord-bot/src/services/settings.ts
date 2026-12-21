@@ -144,9 +144,14 @@ export class SettingsService {
     return (await this.get()).discord_applications_accepted_role_id ?? null;
   }
 
-  /** Returns the category where live event voice channels are created. */
+  /** Returns the category where Guild event voice channels are created. */
   async eventVoiceCategoryId(): Promise<string | null> {
     return (await this.get()).discord_event_voice_category_id;
+  }
+
+  /** Returns the category where Community event voice channels are created. */
+  async communityVoiceCategoryId(): Promise<string | null> {
+    return (await this.get()).discord_community_voice_category_id ?? null;
   }
 
   async applicationsSettings(): Promise<GuildSettingsView> {
