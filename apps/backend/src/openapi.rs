@@ -696,6 +696,7 @@ use utoipa::OpenApi;
             backend_comps::schemas::PaginatedCompSummary,
             backend_comps::schemas::PaginatedBuildSummary,
             backend_events::events::models::EventView,
+            backend_events::events::models::EventDiscordRoleView,
             backend_events::events::models::EventParticipantView,
             backend_events::events::models::EventDetailView,
             backend_events::events::models::CreateEventRequest,

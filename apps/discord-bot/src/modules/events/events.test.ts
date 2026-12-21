@@ -36,8 +36,9 @@ type Fake = Interaction & FakeRecord;
 
 const SETTINGS = {
   discord_events_channel_id: '600000000000000001',
-  discord_flash_mass_channel_id: '600000000000000002',
+  discord_community_events_channel_id: '600000000000000002',
   discord_event_role_id: '700000000000000001',
+  discord_community_role_id: '700000000000000002',
   discord_event_timezone: 'Europe/Rome',
 };
 
@@ -508,41 +509,78 @@ test('removing participants asks first, then removes every one picked', async ()
 
 // ── Flash masses ────────────────────────────────────────────────────────────
 
-test('the flash form reads the server settings and creates the mass', async () => {
-  const { calls } = fakeRuntime();
-  const api = new FakeActorApi().on('POST', 'api/events', (call) => ({
+function flashCreateApi(): FakeActorApi {
+  return new FakeActorApi().on('POST', 'api/events', (call) => ({
     ...event({ event_kind: 'flash' }),
     ...(call.body as object),
     id: 43,
     created_at: new Date().toISOString(),
   }));
+}
+
+test('the flash form reads the server settings and creates a Guild mass with one timer', async () => {
+  const { calls } = fakeRuntime();
+  const api = flashCreateApi();
   const { router } = testRouter({ api, caps: { permissions: ['events.create'] }, settings: SETTINGS });
+  const before = Date.now();
   const form = fakeModal(flashForm.encode({}), { [FIELDS.title]: 'Castle dive', [FIELDS.when]: '45m', [FIELDS.notes]: '' }) as Fake;
   await router.dispatch(form);
   const [create] = api.writes();
   const body = create.body as Record<string, string | string[]>;
   assert.equal(body.event_kind, 'flash');
+  // No audience picked reads as Guild: the guild event role is pinged.
   assert.deepEqual(body.discord_role_ids, ['700000000000000001']);
-  assert.equal(Date.parse(body.start_time_utc as string) - Date.parse(body.mass_time_utc as string), 30 * 60_000);
+  // One timer: the start. Mass and start are the same instant, 45 minutes from now.
+  assert.equal(body.mass_time_utc, body.start_time_utc);
+  const startIn = Date.parse(body.start_time_utc as string) - before;
+  assert.ok(startIn >= 44 * 60_000 && startIn <= 46 * 60_000, `start in ${startIn} ms`);
   assert.ok(calls.includes('refresh'));
   const reply = text(form.last());
   assert.match(reply, /Flash mass ready/);
   assert.match(reply, /v1:flash:undo:43/);
 });
 
-test('without a flash channel the form refuses before creating anything', async () => {
+test('a Community flash pings the Community role', async () => {
   fakeRuntime();
-  const api = new FakeActorApi();
-  const { router } = testRouter({
-    api,
-    caps: { permissions: ['events.create'] },
-    // A flash channel equal to the events channel is not routed, so it counts as unset.
-    settings: { ...SETTINGS, discord_flash_mass_channel_id: SETTINGS.discord_events_channel_id },
-  });
-  const form = fakeModal(flashForm.encode({}), { [FIELDS.title]: 'Castle dive', [FIELDS.when]: '45m', [FIELDS.notes]: '' }) as Fake;
+  const api = flashCreateApi();
+  const { router } = testRouter({ api, caps: { permissions: ['events.create'] }, settings: SETTINGS });
+  const form = fakeModal(flashForm.encode({}), {
+    [FIELDS.title]: 'Homie roam',
+    [FIELDS.when]: '30m',
+    [FIELDS.notes]: '',
+    [FIELDS.audience]: ['community'],
+  }) as Fake;
   await router.dispatch(form);
-  assert.match(text(form.last()), /No flash mass channel/);
-  assert.equal(api.writes().length, 0);
+  const [create] = api.writes();
+  assert.deepEqual((create.body as Record<string, unknown>).discord_role_ids, ['700000000000000002']);
+});
+
+test('without the channel or role of the chosen audience the form refuses before creating anything', async () => {
+  const cases: Array<{ settings: Record<string, unknown>; audience: string; message: RegExp }> = [
+    { settings: { ...SETTINGS, discord_events_channel_id: null }, audience: 'guild', message: /No guild events channel/ },
+    { settings: { ...SETTINGS, discord_event_role_id: null }, audience: 'guild', message: /No event role/ },
+    // A Community channel equal to the guild channel is not routed, so it counts as unset.
+    {
+      settings: { ...SETTINGS, discord_community_events_channel_id: SETTINGS.discord_events_channel_id },
+      audience: 'community',
+      message: /No Community events channel/,
+    },
+    { settings: { ...SETTINGS, discord_community_role_id: null }, audience: 'community', message: /No Community role/ },
+  ];
+  for (const { settings, audience, message } of cases) {
+    fakeRuntime();
+    const api = new FakeActorApi();
+    const { router } = testRouter({ api, caps: { permissions: ['events.create'] }, settings });
+    const form = fakeModal(flashForm.encode({}), {
+      [FIELDS.title]: 'Castle dive',
+      [FIELDS.when]: '45m',
+      [FIELDS.notes]: '',
+      [FIELDS.audience]: [audience],
+    }) as Fake;
+    await router.dispatch(form);
+    assert.match(text(form.last()), message);
+    assert.equal(api.writes().length, 0);
+  }
 });
 
 test('a flash time it cannot read is refused with the reason', async () => {

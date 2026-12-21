@@ -164,9 +164,15 @@ pub struct GuildSettingsView {
     pub discord_split_lost_tag_id: Option<String>,
     /// Category where the bot creates live event voice channels.
     pub discord_event_voice_category_id: Option<String>,
+    /// Role that makes an event a Community event when it is pinged.
+    pub discord_community_role_id: Option<String>,
+    /// Channel where Community events and Community flash masses are announced.
+    pub discord_community_events_channel_id: Option<String>,
+    /// Category where the bot creates Community event voice channels.
+    pub discord_community_voice_category_id: Option<String>,
     /// Temporary voice channel hubs, in the order the admin listed them.
     pub discord_voice_hubs: Vec<VoiceHubView>,
-    /// Channel where the bot announces flash masses (binary, no comp).
+    /// Legacy flash mass channel. No longer read: flash masses use their audience's channel.
     pub discord_flash_mass_channel_id: Option<String>,
     /// Forum where events with delivery `forum` are posted.
     pub discord_events_forum_channel_id: Option<String>,
@@ -295,6 +301,9 @@ impl GuildSettingsView {
             discord_split_not_completed_tag_id: model.discord_split_not_completed_tag_id,
             discord_split_lost_tag_id: model.discord_split_lost_tag_id,
             discord_event_voice_category_id: model.discord_event_voice_category_id,
+            discord_community_role_id: model.discord_community_role_id,
+            discord_community_events_channel_id: model.discord_community_events_channel_id,
+            discord_community_voice_category_id: model.discord_community_voice_category_id,
             discord_voice_hubs: VoiceHubView::list_from_json(model.discord_voice_hubs),
             discord_flash_mass_channel_id: model.discord_flash_mass_channel_id,
             discord_events_forum_channel_id: model.discord_events_forum_channel_id,
@@ -509,10 +518,16 @@ pub struct UpdateGuildSettingsRequest {
     pub discord_split_lost_tag_id: Option<String>,
     /// New value. Omit to leave unchanged; send `""` to clear.
     pub discord_event_voice_category_id: Option<String>,
+    /// Community role. Omit to leave unchanged; send `""` to clear.
+    pub discord_community_role_id: Option<String>,
+    /// Community announcement channel. Omit to leave unchanged; send `""` to clear.
+    pub discord_community_events_channel_id: Option<String>,
+    /// Community voice category. Omit to leave unchanged; send `""` to clear.
+    pub discord_community_voice_category_id: Option<String>,
     /// The full list of temporary voice channel hubs. Omit to leave unchanged; `[]` removes
     /// every hub.
     pub discord_voice_hubs: Option<Vec<VoiceHubView>>,
-    /// Flash mass announcement channel. Omit to leave unchanged; send `""` to clear.
+    /// Legacy flash mass channel, no longer read. Omit to leave unchanged; send `""` to clear.
     pub discord_flash_mass_channel_id: Option<String>,
     pub discord_events_forum_channel_id: Option<String>,
     /// `calendar`, `message`, or `forum`. Omit to leave unchanged.

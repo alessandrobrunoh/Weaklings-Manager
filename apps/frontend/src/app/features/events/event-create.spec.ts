@@ -21,7 +21,6 @@ interface CreatePageInternals {
   tabOptions(): readonly { value: string; label: string }[];
   onIslandChange(value: string): void;
   onTabChange(value: string): void;
-  addRole(id: string): void;
 }
 
 function comp(id: number, name: string, categoryId: number, categoryName: string, size: number): CompSummary {
@@ -63,8 +62,9 @@ describe('EventCreatePage', () => {
         return of(alliance);
       case 'api/events/discord-roles':
         return of([
-          { id: 'r1', name: 'Members', position: 1, managed: false },
-          { id: 'r2', name: 'Healers', position: 2, managed: false },
+          { id: 'r1', name: 'Members', position: 1, managed: false, community: false },
+          { id: 'r2', name: 'Healers', position: 2, managed: false, community: false },
+          { id: 'r3', name: 'Homie', position: 3, managed: false, community: true },
         ]);
       default:
         return of([]);
@@ -95,6 +95,32 @@ describe('EventCreatePage', () => {
     ) as HTMLButtonElement;
     card.click();
     fixture.detectChanges();
+  }
+
+  function typeTitle(value: string): void {
+    const title = el<HTMLInputElement>('#event-title');
+    title.value = value;
+    title.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  /** Opens the role picker, types `query` and picks the option labelled `label`. */
+  async function pickRole(query: string, label: string): Promise<HTMLButtonElement[]> {
+    // A multiple picker stays open after a pick; clicking the trigger again would close it.
+    if (!el('#event-roles input[type="search"]')) {
+      el<HTMLButtonElement>('#event-roles .ss__trigger').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    const search = el<HTMLInputElement>('#event-roles input[type="search"]');
+    search.value = query;
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const options = [...fixture.nativeElement.querySelectorAll('#event-roles .ss__option')] as HTMLButtonElement[];
+    options.find((option) => option.textContent?.includes(label))?.click();
+    fixture.detectChanges();
+    return options;
   }
 
   async function submit(): Promise<void> {
@@ -177,17 +203,21 @@ describe('EventCreatePage', () => {
     expect(cards[0].getAttribute('tabindex')).toBe('-1');
   });
 
-  it('proposes the name from the picked comp until the member types one', () => {
+  it('never takes the name from the picked comp', async () => {
     pickComp('Lady Kite v14');
-    expect(el<HTMLInputElement>('#event-title').value).toBe('Lady Kite v14 · ZvZ');
-    expect(el('.ec-preview__title').textContent?.trim()).toBe('Lady Kite v14 · ZvZ');
+    expect(el<HTMLInputElement>('#event-title').value).toBe('');
+    expect(el('.ec-preview__title').textContent?.trim()).toBe('Untitled event');
     expect(el('.ec-preview').textContent).toContain('0 of 40 going');
 
-    const title = el<HTMLInputElement>('#event-title');
-    title.value = 'Saturday ZvZ';
-    title.dispatchEvent(new Event('input'));
+    // A comp alone is not enough: the name is required.
+    await submit();
+    expect(post).not.toHaveBeenCalled();
+    expect(el('#event-error-summary').textContent).toContain('Name');
+
+    typeTitle('Saturday ZvZ');
     pickComp('Castle core');
     expect(el<HTMLInputElement>('#event-title').value).toBe('Saturday ZvZ');
+    expect(el('.ec-preview__title').textContent?.trim()).toBe('Saturday ZvZ');
   });
 
   it('sets the date from the day shortcuts', () => {
@@ -276,6 +306,7 @@ describe('EventCreatePage', () => {
     expect(el('.ec-empty')).toBeNull();
 
     pickComp('Castle core');
+    typeTitle('Castle run');
     page().onTabChange('10');
     await submit();
     expect(post).toHaveBeenCalledWith(
@@ -320,17 +351,16 @@ describe('EventCreatePage', () => {
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     pickComp('Lady Kite v14');
+    typeTitle('Saturday ZvZ');
     el<HTMLButtonElement>('#event-call-to-arms').click();
-    expect(el('#event-role-add')).not.toBeNull();
-    page().addRole('r2');
-    fixture.detectChanges();
-    expect(el('.ec-roles').textContent).toContain('@Healers');
+    await pickRole('Heal', '@Healers');
+    expect(el('#event-roles').textContent).toContain('@Healers');
 
     await submit();
     expect(post).toHaveBeenCalledWith(
       'api/events',
       expect.objectContaining({
-        title: 'Lady Kite v14 · ZvZ',
+        title: 'Saturday ZvZ',
         comp_id: 1,
         call_to_arms: true,
         regear: false,
@@ -341,6 +371,23 @@ describe('EventCreatePage', () => {
       }),
     );
     expect(navigate).toHaveBeenCalledWith(['/events', 42]);
+  });
+
+  it('searches the roles to ping and says when pinging the Community role makes a Community event', async () => {
+    expect(el('.ec-audience').textContent).toContain('Guild');
+
+    // The search narrows the list: only Homie matches "hom", and it is marked Community.
+    const options = await pickRole('hom', '@Homie');
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      expect.stringContaining('@Homie'),
+    ]);
+    expect(options[0].textContent).toContain('Community');
+    expect(el('.ec-audience').classList).toContain('ec-audience--community');
+    expect(el('.ec-audience').textContent).toContain('Community channel');
+
+    // Adding a guild role too keeps it Community: the event is open to both.
+    await pickRole('mem', '@Members');
+    expect(el('.ec-audience').classList).toContain('ec-audience--community');
   });
 
   it('shows the alliance sync switch only for a guild in an active alliance', async () => {

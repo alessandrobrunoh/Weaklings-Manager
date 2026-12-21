@@ -879,7 +879,10 @@ export const it: TranslationDict = {
   'events.create.notesPlaceholder': 'Note per chi partecipa (facoltative)',
   'events.create.pingLabel': 'Ping su Discord',
   'events.create.addRole': 'Aggiungi ruolo',
-  'events.create.removeRole': 'Rimuovi {role}',
+  'events.audience.guild': 'Gilda',
+  'events.audience.community': 'Community',
+  'events.audience.guildHint': 'Pubblicato nel canale eventi della gilda.',
+  'events.audience.communityHint': 'Pinga il ruolo Community: pubblicato nel canale Community, vocale nella categoria Community.',
   'events.create.regearAllowed': 'Regear consentito',
   'events.create.previewLabel': 'Come lo vedranno i membri',
   'events.create.previewUntitled': 'Evento senza nome',
@@ -2851,9 +2854,15 @@ export const it: TranslationDict = {
   'admin.discord.ctaChannel': 'Canale call-to-arms',
   'admin.discord.ctaChannelHint':
     'Gli eventi call-to-arms urgenti ricevono qui un annuncio separato.',
-  'admin.discord.flashMassChannel': 'Canale flash mass',
-  'admin.discord.flashMassChannelHint':
-    'I flash mass (contenuto spontaneo, solo partecipazione sì/no) vengono annunciati qui.',
+  'admin.discord.communityEventsChannel': 'Canale eventi Community',
+  'admin.discord.communityEventsChannelHint':
+    'Gli eventi e le flash mass che pingano il ruolo Community vengono annunciati qui, sempre come messaggio.',
+  'admin.discord.communityVoiceCategory': 'Categoria vocale Community',
+  'admin.discord.communityVoiceCategoryHint':
+    'I canali vocali degli eventi Community vengono creati qui, con i permessi di questa categoria.',
+  'admin.discord.communityRole': 'Ruolo Community',
+  'admin.discord.communityRoleHint':
+    'Un evento che pinga questo ruolo è un evento Community. Lascialo vuoto per tenere tutti gli eventi nella gilda.',
   'admin.discord.eventTimezone': 'Fuso orario della gilda',
   'admin.discord.eventTimezoneHint':
     'Fuso IANA per orari come 21:00 (per esempio Europe/Rome o UTC).',
@@ -2869,9 +2878,9 @@ export const it: TranslationDict = {
   'admin.discord.auditLogChannelHint': 'Riceve una copia di ogni voce dell\u2019audit log.',
   'admin.discord.transactionSpamChannel': 'Canale attivit\u00e0 transazioni',
   'admin.discord.transactionSpamChannelHint': 'Riceve l\u2019attivit\u00e0 del registro banca.',
-  'admin.discord.eventVoiceCategory': 'Categoria vocale eventi',
+  'admin.discord.eventVoiceCategory': 'Categoria vocale gilda',
   'admin.discord.eventVoiceCategoryHint':
-    'Il bot crea il canale vocale dell’evento live dentro questa categoria Discord.',
+    'I canali vocali degli eventi della gilda vengono creati qui al Mass, con i permessi di questa categoria.',
   'admin.discord.sectionVoiceHubs': 'Canali vocali temporanei',
   'admin.discord.sectionVoiceHubsHint':
     'Chi entra in un canale trigger riceve un canale vocale suo nella categoria dell’hub, con i permessi per gestirlo. Il canale copia i permessi della categoria, quindi è la categoria a decidere chi lo vede e chi può entrare, e il bot lo elimina quando si svuota.',

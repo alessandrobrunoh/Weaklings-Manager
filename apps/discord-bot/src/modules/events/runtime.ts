@@ -7,23 +7,30 @@ import { DEFAULT_TIMEZONE, validTimeZone } from './time.js';
 export interface EventSettings {
   /** IANA zone typed times are read in. */
   timezone: string;
-  /** Where flash masses are announced; `null` when not configured. */
-  flashChannelId: string | null;
-  /** The role a flash mass pings; `null` when not configured. */
+  /** Where Guild events and Guild flash masses are announced; `null` when not configured. */
+  guildChannelId: string | null;
+  /** The role a Guild flash mass pings; `null` when not configured. */
   eventRoleId: string | null;
+  /** Where Community events are announced; `null` when not configured. */
+  communityChannelId: string | null;
+  /** The role a Community flash mass pings (it is what makes it Community); `null` when unset. */
+  communityRoleId: string | null;
 }
 
 /**
- * The event settings in a server's Discord configuration. A flash channel equal to the organized
+ * The event settings in a server's Discord configuration. A Community channel equal to the guild
  * events channel counts as unset, as the poller routes it (`SettingsService.eventChannelRoutes`).
  */
 export function eventSettingsOf(view: GuildSettingsView): EventSettings {
   const zone = view.discord_event_timezone ?? DEFAULT_TIMEZONE;
-  const flash = view.discord_flash_mass_channel_id ?? null;
+  const guild = view.discord_events_channel_id ?? null;
+  const community = view.discord_community_events_channel_id ?? null;
   return {
     timezone: validTimeZone(zone) ? zone : DEFAULT_TIMEZONE,
-    flashChannelId: flash && flash !== view.discord_events_channel_id ? flash : null,
+    guildChannelId: guild,
     eventRoleId: view.discord_event_role_id ?? null,
+    communityChannelId: community && community !== guild ? community : null,
+    communityRoleId: view.discord_community_role_id ?? null,
   };
 }
 

@@ -329,7 +329,6 @@ export function calendarPages(
   ctx: PostContext,
   events: readonly EventView[],
   threadIds: Readonly<Record<string, string>>,
-  options: { flash?: boolean } = {},
 ): UiMessage[] {
   const { kit, timezone } = ctx;
   const ordered = [...events]
@@ -373,7 +372,7 @@ export function calendarPages(
   }
   if (page.length > 0 || pages.length === 0) pages.push(page);
 
-  const title = kit.t(options.flash ? 'events.calendar.flashTitle' : 'events.calendar.title');
+  const title = kit.t('events.calendar.title');
   return pages.map((days, index) => {
     const blocks: APIComponentInContainer[] = [
       kit.text([kit.header(kit.t('events.area.calendar')), `## ${title}`, `-# ${kit.t('events.calendar.zone', { timezone })}`].join('\n')),

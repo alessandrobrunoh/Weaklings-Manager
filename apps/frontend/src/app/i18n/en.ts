@@ -883,7 +883,10 @@ export const en = {
   'events.create.notesPlaceholder': 'Notes for the people joining (optional)',
   'events.create.pingLabel': 'Ping on Discord',
   'events.create.addRole': 'Add role',
-  'events.create.removeRole': 'Remove {role}',
+  'events.audience.guild': 'Guild',
+  'events.audience.community': 'Community',
+  'events.audience.guildHint': 'Announced in the guild events channel.',
+  'events.audience.communityHint': 'Pings the Community role: announced in the Community channel, voice in the Community category.',
   'events.create.regearAllowed': 'Regear allowed',
   'events.create.previewLabel': 'How members will see it',
   'events.create.previewUntitled': 'Untitled event',
@@ -3586,9 +3589,15 @@ export const en = {
   'admin.discord.battlesChannelHint': 'Where new battles are posted.',
   'admin.discord.ctaChannel': 'Call-to-arms channel',
   'admin.discord.ctaChannelHint': 'Urgent call-to-arms events get a separate announcement here.',
-  'admin.discord.flashMassChannel': 'Flash mass channel',
-  'admin.discord.flashMassChannelHint':
-    'Flash masses (spontaneous content, join/leave only) are announced here.',
+  'admin.discord.communityEventsChannel': 'Community events channel',
+  'admin.discord.communityEventsChannelHint':
+    'Events and flash masses that ping the Community role are announced here, always as a message.',
+  'admin.discord.communityVoiceCategory': 'Community voice category',
+  'admin.discord.communityVoiceCategoryHint':
+    'Voice channels of Community events are created here, with this category’s permissions.',
+  'admin.discord.communityRole': 'Community role',
+  'admin.discord.communityRoleHint':
+    'An event that pings this role is a Community event. Leave empty to keep every event in the guild.',
   'admin.discord.eventTimezone': 'Guild timezone',
   'admin.discord.eventTimezoneHint':
     'IANA timezone for wall-clock times such as 21:00 (for example Europe/Rome or UTC).',
@@ -3603,9 +3612,9 @@ export const en = {
   'admin.discord.auditLogChannelHint': 'Receives a copy of every audit log entry.',
   'admin.discord.transactionSpamChannel': 'Transaction activity channel',
   'admin.discord.transactionSpamChannelHint': 'Receives bank ledger activity.',
-  'admin.discord.eventVoiceCategory': 'Event voice category',
+  'admin.discord.eventVoiceCategory': 'Guild voice category',
   'admin.discord.eventVoiceCategoryHint':
-    'The bot creates the live event voice channel inside this Discord category.',
+    'Voice channels of guild events are created here at Mass, with this category’s permissions.',
   'admin.discord.sectionVoiceHubs': 'Temporary voice channels',
   'admin.discord.sectionVoiceHubsHint':
     'A member who joins a trigger channel gets their own voice channel in its category, with the rights to manage it. The channel copies the category permissions, so the category decides who can see and join it, and the bot deletes it when it is empty.',

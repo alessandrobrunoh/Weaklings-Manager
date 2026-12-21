@@ -57,6 +57,8 @@ import {
   calendarChannelIds,
   destinationChannel,
   destinationChannelLabel,
+  isCommunityEvent,
+  type EventChannelRoutes,
 } from "./event-channels.js";
 import {
   buildEventThreadName,
@@ -592,28 +594,14 @@ export class Poller {
   }
 
   /** Reads unified routes, with a test/rolling-deploy fallback to the old accessors. */
-  private async loadEventChannelRoutes(): Promise<{
-    events: string | null;
-    callToArms: string | null;
-    flashMass: string | null;
-  }> {
+  private async loadEventChannelRoutes(): Promise<EventChannelRoutes> {
     const settings = this.settings as SettingsService & {
-      eventChannelRoutes?: () => Promise<{
-        events: string | null;
-        callToArms: string | null;
-        flashMass: string | null;
-      }>;
-      flashMassChannelId?: () => Promise<string | null>;
+      eventChannelRoutes?: () => Promise<EventChannelRoutes>;
     };
     if (settings.eventChannelRoutes) {
       return settings.eventChannelRoutes();
     }
-    const [events, callToArms, flashMass] = await Promise.all([
-      settings.eventsChannelId(),
-      settings.callToArmsChannelId(),
-      settings.flashMassChannelId?.() ?? Promise.resolve(null),
-    ]);
-    return { events, callToArms, flashMass };
+    return { events: await settings.eventsChannelId(), community: null };
   }
 
   /** Start the polling loop. */
@@ -1267,11 +1255,7 @@ export class Poller {
    * logged unless the ping actually went out, and a missing channel or a
    * thread rejection never swallows the event: the next poll retries it.
    */
-  private async announceEvent(event: EventView, routes: {
-    events: string | null;
-    callToArms: string | null;
-    flashMass: string | null;
-  }): Promise<void> {
+  private async announceEvent(event: EventView, routes: EventChannelRoutes): Promise<void> {
     const eventKey = String(event.id);
     if (this.state.pendingAnnounces[eventKey]?.status === "ambiguous") return;
     const fail = (stage: string, lastError: string) => {
@@ -1316,6 +1300,7 @@ export class Poller {
       const delivery = effectiveEventDelivery(
         await this.eventDelivery(),
         eventIsShared(eventDetail, await tenantKindOf(this.api)),
+        isCommunityEvent(eventDetail),
       );
       if (delivery === "forum") {
         const posted = await this.postEventForum(eventDetail);
@@ -1623,16 +1608,13 @@ export class Poller {
     let unroutedCallToArms = 0;
     for (const event of events) {
       if (flashUndoTimeRemaining(event) > 0) continue;
-      if (!calendarMode) {
+      // Community events are always plain messages in the Community channel: no calendar.
+      if (!calendarMode || isCommunityEvent(event)) {
         continue;
       }
       const channelId = destinationChannel(event, routes);
       if (!channelId) {
-        if (event.event_kind === 'flash') {
-          console.warn(
-            `[Poller] Flash mass #${event.id} has no flash mass channel configured (Admin → Discord integration)`,
-          );
-        } else if (event.call_to_arms) {
+        if (event.call_to_arms) {
           unroutedCallToArms++;
         } else {
           unroutedEvents++;
@@ -1658,11 +1640,7 @@ export class Poller {
         }
 
         const channelEvents = channels.get(channelId) ?? [];
-        // The flash channel gets its own panel so the two calendars are
-        // distinguishable at a glance; organized channels keep the classic one.
-        const payloads = calendarPages(posts, channelEvents, this.state.eventThreadIds, {
-          flash: channelId === routes.flashMass,
-        });
+        const payloads = calendarPages(posts, channelEvents, this.state.eventThreadIds);
         const messageIds = [...(this.state.eventCalendarMessageIds[channelId] ?? [])];
         const fingerprints = [...(this.state.eventCalendarFingerprints[channelId] ?? [])];
         for (const [pageIndex, payload] of payloads.entries()) {
@@ -2205,9 +2183,14 @@ export class Poller {
           continue;
         }
         if (event.status === "scheduled") {
+          // A flash its author can still call off has not been announced: no voice, no rally.
+          if (flashUndoTimeRemaining(event) > 0) continue;
           const startAt = new Date(event.start_time_utc ?? event.event_date_utc).getTime();
           if (Number.isFinite(startAt) && now - startAt > LIFECYCLE_MAX_OVERDUE_MS) continue;
           const massAt = new Date(event.mass_time_utc ?? event.event_date_utc).getTime();
+          // A flash has one timer: its rally (mass call with the voice channel) is the start
+          // notice, so the start that follows in the same tick posts nothing more.
+          const singleTimer = event.event_kind === "flash" && massAt === startAt;
           if (Number.isFinite(massAt) && now >= massAt && !this.state.massedEvents.includes(event.id)) {
             try {
               const notice = await this.lifecycleNotice(event.id, (posts, e, voice) => massCall(posts, e, voice));
@@ -2224,7 +2207,9 @@ export class Poller {
           }
           if (Number.isFinite(startAt) && now >= startAt) {
             try {
-              const notice = await this.lifecycleNotice(event.id, (posts, e, voice) => startedPost(posts, e, voice));
+              const notice = singleTimer
+                ? undefined
+                : await this.lifecycleNotice(event.id, (posts, e, voice) => startedPost(posts, e, voice));
               await startDiscordEvent(this.client, this.api, "", event.id, notice);
               this.save();
             } catch (error) {

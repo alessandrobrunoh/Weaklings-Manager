@@ -99,7 +99,6 @@ export const events = {
   },
   calendar: {
     title: '🗓️ Upcoming events',
-    flashTitle: '⚡ Flash masses',
     zone: 'Days in server time · {timezone}',
     empty: 'Nothing planned right now.',
     live: 'live',
@@ -242,7 +241,10 @@ export const events = {
   },
   flashFlow: {
     formTitle: 'Flash Mass',
-    whenHint: '30m, 1h30m or a time like 21:00',
+    whenHint: 'Start: 30m, 1h30m or a time like 21:00',
+    audience: 'Who is it for?',
+    audienceGuild: 'Guild',
+    audienceCommunity: 'Community',
     notes: 'Notes',
     notesPlaceholder: 'Optional notes',
     readyTitle: '⚡ Flash mass ready',
@@ -252,9 +254,15 @@ export const events = {
     undoneBody: 'Nobody was pinged.',
     lateTitle: 'Too late to call it off',
     lateBody: 'The ping already went out. Cancel it from Manage on its card.',
-    noChannelTitle: 'No flash mass channel',
+    guild: {
+      noChannelTitle: 'No guild events channel',
+      noRoleTitle: 'No event role',
+    },
+    community: {
+      noChannelTitle: 'No Community events channel',
+      noRoleTitle: 'No Community role',
+    },
     noChannelBody: 'An admin must pick it in the Discord settings on the website.',
-    noRoleTitle: 'No event role',
     noRoleBody: 'An admin must pick the role to ping in the Discord settings on the website.',
   },
   vodFlow: {

@@ -3,43 +3,45 @@ import type { EventView } from '../api/types.js';
 /**
  * The one place an event's announcement channel is decided.
  *
- * Routing keys on `event_kind` only — a leftover `if (call_to_arms)` after the
- * channel reorganization would silently misroute events, so every
- * destination question goes through this pure function (announce loop and
- * calendars both call it; they must never disagree).
+ * Routing keys on `audience` only: Guild events (organized and flash) go to the
+ * guild events channel, Community events (they ping the Community role) to the
+ * Community channel. Every destination question goes through this pure
+ * function (announce loop and calendars both call it; they must never disagree).
  *
- * `call_to_arms` is importance *inside* the organized system, never a route.
- * Flash masses have no fallback: an unconfigured flash channel blocks the
- * announcement loudly instead of leaking flash content into the events or
- * CTA channel.
+ * `event_kind` and `call_to_arms` never pick a route. A Community event has no
+ * fallback: an unconfigured Community channel blocks the announcement loudly
+ * instead of leaking it into the guild channel.
  */
 export interface EventChannelRoutes {
   events: string | null;
-  callToArms: string | null;
-  flashMass: string | null;
+  community: string | null;
+}
+
+/** The event's audience; a backend that predates it reports none, which is Guild. */
+export function isCommunityEvent(event: Pick<EventView, 'audience'>): boolean {
+  return event.audience === 'community';
 }
 
 export function destinationChannel(
-  event: Pick<EventView, 'event_kind' | 'call_to_arms'>,
+  event: Pick<EventView, 'audience'>,
   routes: EventChannelRoutes,
 ): string | null {
-  if (event.event_kind === 'flash') {
-    return routes.flashMass;
-  }
-  // The old CTA channel is deliberately ignored: all organized events share
-  // the one Call to Arms channel/calendar. The flag only changes importance.
-  return routes.events;
+  return isCommunityEvent(event) ? routes.community : routes.events;
 }
 
 /** Channel label for logs and admin-facing "not configured" warnings. */
 export function destinationChannelLabel(
-  event: Pick<EventView, 'event_kind' | 'call_to_arms'>,
+  event: Pick<EventView, 'audience' | 'event_kind' | 'call_to_arms'>,
 ): string {
-  if (event.event_kind === 'flash') return 'flash mass';
-  return event.call_to_arms ? 'Call to Arms (priority)' : 'Call to Arms';
+  const audience = isCommunityEvent(event) ? 'Community' : 'Guild';
+  if (event.event_kind === 'flash') return `${audience} flash mass`;
+  return event.call_to_arms ? `${audience} Call to Arms (priority)` : `${audience} event`;
 }
 
-/** Channels that may host a persistent calendar, in stable order. */
+/**
+ * Channels that may host a persistent calendar. Only the guild channel: Community
+ * events are always announced as messages, never on a calendar.
+ */
 export function calendarChannelIds(routes: EventChannelRoutes): string[] {
-  return [...new Set([routes.events, routes.flashMass].filter(Boolean) as string[])];
+  return routes.events ? [routes.events] : [];
 }

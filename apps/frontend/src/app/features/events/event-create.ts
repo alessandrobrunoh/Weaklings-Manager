@@ -14,7 +14,7 @@ import type {
   AllianceContext,
   CompSummary,
   CreateEventRequest,
-  DiscordRoleView,
+  EventDiscordRoleView,
   EventView,
   PaginatedData,
   SplitIsland,
@@ -29,6 +29,10 @@ import { DateInput } from '../../shared/components/date-input/date-input';
 import { Icon, type IconName } from '../../shared/components/icon/icon';
 import { OwnershipScopeToggle } from '../../shared/components/ownership-scope-toggle/ownership-scope-toggle';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../../shared/components/searchable-select/searchable-select';
 import { Select, type SelectOption } from '../../shared/components/select/select';
 import { TimeInput } from '../../shared/components/time-input/time-input';
 import {
@@ -105,7 +109,16 @@ const COMP_SEARCH_THRESHOLD = 6;
 @Component({
   selector: 'app-event-create',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DateInput, Icon, OwnershipScopeToggle, PageHeader, RouterLink, Select, TimeInput],
+  imports: [
+    DateInput,
+    Icon,
+    OwnershipScopeToggle,
+    PageHeader,
+    RouterLink,
+    SearchableSelect,
+    Select,
+    TimeInput,
+  ],
   styles: `
     :host {
       display: block;
@@ -485,47 +498,24 @@ const COMP_SEARCH_THRESHOLD = 6;
       }
     }
 
-    .ec-roles {
+    /* Guild or Community: follows the picked roles, the way the backend decides it. */
+    .ec-audience {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: baseline;
       gap: 0.5rem;
-      padding: 0.625rem 0.75rem;
-      border-radius: var(--radius-cards);
-      background: var(--color-surface);
+      margin: 0;
     }
-    .ec-role {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.25rem 0.375rem 0.25rem 0.625rem;
+    .ec-audience__tag {
+      padding: 0.125rem 0.5rem;
       border-radius: var(--radius-badges);
       background: var(--color-surface-2, var(--color-surface-hover));
-      font-size: 0.875rem;
-      font-weight: 600;
+      font-size: 0.75rem;
+      font-weight: 700;
       color: var(--color-text);
     }
-    .ec-role__remove {
-      display: inline-grid;
-      place-items: center;
-      inline-size: 1.5rem;
-      block-size: 1.5rem;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: transparent;
-      color: var(--color-text-secondary);
-      cursor: pointer;
-    }
-    .ec-role__remove:hover {
-      color: var(--color-text);
-    }
-    .ec-role__remove:focus-visible {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 1px;
-    }
-    .ec-role-add {
-      min-inline-size: 11rem;
-      max-inline-size: 100%;
+    .ec-audience--community .ec-audience__tag {
+      background: color-mix(in oklab, var(--color-info) 22%, transparent);
     }
 
     .ec-summary {
@@ -954,7 +944,7 @@ const COMP_SEARCH_THRESHOLD = 6;
               required
               autocomplete="off"
               [placeholder]="t('events.create.namePlaceholder')"
-              [value]="effectiveTitle()"
+              [value]="draftTitle()"
               [attr.aria-invalid]="errorFor('title') ? 'true' : null"
               [attr.aria-describedby]="describedBy('title')"
               (input)="onTitleInput($event)"
@@ -1005,35 +995,27 @@ const COMP_SEARCH_THRESHOLD = 6;
                 <span>{{ roleError() }}</span>
               </p>
             } @else {
-              <div class="ec-roles" role="group" aria-labelledby="event-roles-label">
-                @for (role of selectedRoles(); track role.id) {
-                  <span class="ec-role">
-                    &#64;{{ role.name }}
-                    <button
-                      type="button"
-                      class="ec-role__remove"
-                      [attr.aria-label]="t('events.create.removeRole', { role: role.name })"
-                      (click)="removeRole(role.id)"
-                    >
-                      <app-icon name="close" size="0.75rem" />
-                    </button>
-                  </span>
-                }
-                @if (availableRoles().length > 0) {
-                  <app-select
-                    id="event-role-add"
-                    class="ec-role-add"
-                    size="sm"
-                    value=""
-                    [options]="roleOptions()"
-                    [placeholder]="'+ ' + t('events.create.addRole')"
-                    [ariaLabel]="t('events.create.addRole')"
-                    (valueChange)="addRole($event)"
-                  />
-                } @else if (selectedRoles().length === 0) {
-                  <span class="ec-hint">{{ t('events.discordRoles.empty') }}</span>
-                }
-              </div>
+              <app-searchable-select
+                id="event-roles"
+                [multiple]="true"
+                [options]="roleOptions()"
+                [values]="draftDiscordRoleIds()"
+                [emptyLabel]="'+ ' + t('events.create.addRole')"
+                [searchPlaceholder]="t('events.discordRoles.search')"
+                [noMatchesLabel]="t('events.discordRoles.noMatches')"
+                [emptyOptionsLabel]="t('events.discordRoles.empty')"
+                [clearLabel]="t('common.delete')"
+                [ariaLabel]="t('events.create.pingLabel')"
+                (valuesChange)="draftDiscordRoleIds.set($event)"
+              />
+              <p class="ec-audience" [class.ec-audience--community]="isCommunity()" aria-live="polite">
+                <span class="ec-audience__tag">
+                  {{ isCommunity() ? t('events.audience.community') : t('events.audience.guild') }}
+                </span>
+                <span class="ec-hint">
+                  {{ isCommunity() ? t('events.audience.communityHint') : t('events.audience.guildHint') }}
+                </span>
+              </p>
               <p class="ec-hint">{{ t('events.discordRoles.hint') }}</p>
             }
           </div>
@@ -1108,8 +1090,8 @@ const COMP_SEARCH_THRESHOLD = 6;
               </span>
             }
           </div>
-          <p class="ec-preview__title" [class.ec-preview__title--empty]="!effectiveTitle().trim()">
-            {{ effectiveTitle().trim() || t('events.create.previewUntitled') }}
+          <p class="ec-preview__title" [class.ec-preview__title--empty]="!draftTitle().trim()">
+            {{ draftTitle().trim() || t('events.create.previewUntitled') }}
           </p>
           <p class="ec-preview__meta">{{ previewMeta() }}</p>
           @if (previewSeats() > 0) {
@@ -1157,7 +1139,7 @@ export class EventCreatePage {
   protected readonly islands = signal<SplitIsland[]>([]);
   /** Set once the location list answered, so "no free tab" is not shown while it loads. */
   protected readonly islandsLoaded = signal(false);
-  protected readonly discordRoles = signal<DiscordRoleView[]>([]);
+  protected readonly discordRoles = signal<EventDiscordRoleView[]>([]);
   protected readonly roleError = signal<string | null>(null);
   protected readonly allianceId = signal<string | null>(null);
   protected readonly allianceMembershipStatus = signal<string | null>(null);
@@ -1170,9 +1152,8 @@ export class EventCreatePage {
   protected readonly draftTabId = signal('');
   protected readonly draftCompId = signal<number | null>(null);
   protected readonly draftPlayerCap = signal('');
+  /** The event's name: typed by the member, never taken from the comp. */
   protected readonly draftTitle = signal('');
-  /** Once the member types a name, it stops following the picked comp. */
-  protected readonly titleEdited = signal(false);
   protected readonly draftDescription = signal('');
   protected readonly draftCallToArms = signal(false);
   protected readonly draftRegear = signal(false);
@@ -1222,20 +1203,6 @@ export class EventCreatePage {
     () => !this.compsLoading() && this.visibleComps().length === 0,
   );
 
-  /** Name proposed from the picked comp (and category) until the member types their own. */
-  protected readonly suggestedTitle = computed(() => {
-    const comp = this.selectedComp();
-    if (!comp) return '';
-    const category = comp.category_name?.trim();
-    return category && !comp.name.toLocaleLowerCase().includes(category.toLocaleLowerCase())
-      ? `${comp.name} · ${category}`
-      : comp.name;
-  });
-
-  protected readonly effectiveTitle = computed(() =>
-    this.titleEdited() ? this.draftTitle() : this.suggestedTitle(),
-  );
-
   /** The event's split is a split like any other: offering one needs `splits.create`. */
   protected readonly canCreateSplit = computed(() => this.auth.hasPermission('splits.create'));
 
@@ -1275,27 +1242,32 @@ export class EventCreatePage {
     this.visibleComps().some((comp) => comp.id === this.draftCompId()),
   );
 
-  protected readonly selectedRoles = computed(() => {
-    const byId = new Map(this.discordRoles().map((role) => [role.id, role]));
-    return this.draftDiscordRoleIds().map(
-      (id) => byId.get(id) ?? { id, name: id, position: 0, managed: false },
-    );
-  });
-
-  protected readonly availableRoles = computed(() => {
-    const picked = new Set(this.draftDiscordRoleIds());
-    return this.discordRoles().filter((role) => !role.managed && !picked.has(role.id));
-  });
-
-  protected readonly roleOptions = computed<readonly SelectOption[]>(() =>
-    this.availableRoles().map((role) => ({ value: role.id, label: `@${role.name}` })),
+  /** Pingable roles, searchable; the Community role says so in its hint. */
+  protected readonly roleOptions = computed<SearchableSelectOption[]>(() =>
+    this.discordRoles()
+      .filter((role) => !role.managed)
+      .map((role) => ({
+        id: role.id,
+        label: `@${role.name}`,
+        ...(role.community ? { hint: this.t('events.audience.community') } : {}),
+      })),
   );
+
+  /**
+   * Same rule as the backend, which decides for good at creation: pinging the Community role
+   * makes it a Community event, unless it is shared with the alliance.
+   */
+  protected readonly isCommunity = computed(() => {
+    if (this.canPingAlliance() && this.draftPingAlliance()) return false;
+    const community = new Set(this.discordRoles().filter((role) => role.community).map((role) => role.id));
+    return this.draftDiscordRoleIds().some((id) => community.has(id));
+  });
 
   /** Validation message per invalid field; empty when the draft can be posted. */
   protected readonly fieldErrors = computed<Partial<Record<CreateField, string>>>(() => {
     const errors: Partial<Record<CreateField, string>> = {};
     const required = this.t('validation.required');
-    if (!this.effectiveTitle().trim()) {
+    if (!this.draftTitle().trim()) {
       errors.title = required;
     }
     const date = this.draftEventDate();
@@ -1491,26 +1463,11 @@ export class EventCreatePage {
   }
 
   protected onTitleInput(event: Event): void {
-    this.titleEdited.set(true);
     this.draftTitle.set((event.target as HTMLInputElement).value);
   }
 
   protected onDescriptionInput(event: Event): void {
     this.draftDescription.set((event.target as HTMLTextAreaElement).value);
-  }
-
-  /** Adds a picked role; the picker stays on its "+ Add role" placeholder. */
-  protected addRole(id: string): void {
-    if (id && !this.draftDiscordRoleIds().includes(id)) {
-      this.draftDiscordRoleIds.update((ids) => [...ids, id]);
-    }
-  }
-
-  protected removeRole(id: string): void {
-    this.draftDiscordRoleIds.update((ids) => ids.filter((roleId) => roleId !== id));
-    afterNextRender(() => focusInside(document.getElementById('event-role-add')), {
-      injector: this.injector,
-    });
   }
 
   protected markTouched(field: CreateField): void {
@@ -1572,7 +1529,7 @@ export class EventCreatePage {
     const cap = this.draftPlayerCap().trim();
     const createSplit = this.canCreateSplit() && Boolean(this.draftIslandId());
     const request: CreateEventRequest = {
-      title: this.effectiveTitle().trim(),
+      title: this.draftTitle().trim(),
       comp_id: comp.id,
       player_cap: cap ? Number(cap) : undefined,
       event_date_utc: startAt.toISOString(),
@@ -1668,7 +1625,7 @@ export class EventCreatePage {
 
     try {
       this.discordRoles.set(
-        await firstValueFrom(this.api.get<DiscordRoleView[]>('api/events/discord-roles')),
+        await firstValueFrom(this.api.get<EventDiscordRoleView[]>('api/events/discord-roles')),
       );
       this.roleError.set(null);
     } catch (error) {
