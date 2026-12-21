@@ -1425,7 +1425,7 @@ export const uk: TranslationDict = {
   'battles.scope.onPage': 'На цій сторінці',
   'battles.scope.largestFight': 'Найбільший файт',
   'battles.scope.winRateSub': '{wins} перемог · {losses} поразок на цій сторінці',
-  'battles.view_on_albion_battles': 'Переглянути на Albion Battles',
+  'battles.view_on_albion_battles': 'Переглянути на AlbionZvZ',
   'battles.class_breakdown': 'Розподіл класів та зброї',
   'battles.tank': 'Танк',
   'battles.healer': 'Лікар',

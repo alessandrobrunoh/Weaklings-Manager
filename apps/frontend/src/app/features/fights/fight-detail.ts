@@ -36,7 +36,7 @@ import { DataTable, type DataTableColumn } from '../../shared/components/data-ta
 import { DataTableCell } from '../../shared/components/data-table/data-table-cell';
 import { Dialog } from '../../shared/components/dialog/dialog';
 import { ErrorState } from '../../shared/components/error-state/error-state';
-import { albionBattlesUrl, formatConfidence } from '../battles/battle-metrics';
+import { albionZvzBattleUrl, formatConfidence } from '../battles/battle-metrics';
 import { CombatBackLink } from '../battles/combat-ui/combat-back-link';
 import { CombatPanel } from '../battles/combat-ui/combat-panel';
 import { Icon } from '../../shared/components/icon/icon';
@@ -556,7 +556,7 @@ type PendingFightMutation =
                   </a>
                   <span class="block hint">
                     <a
-                      [href]="albionBattlesUrl(row.battleId)"
+                      [href]="albionZvzBattleUrl(row.battleId)"
                       target="_blank"
                       rel="noopener noreferrer"
                     >{{ t('battles.view_on_albion_battles') }} ↗</a>
@@ -1969,7 +1969,7 @@ export class FightDetailPage {
   }
 
   protected readonly formatConfidence = formatConfidence;
-  protected readonly albionBattlesUrl = albionBattlesUrl;
+  protected readonly albionZvzBattleUrl = albionZvzBattleUrl;
 
   private parsePositiveId(value: string): number | null {
     if (!/^\d+$/.test(value.trim())) return null;

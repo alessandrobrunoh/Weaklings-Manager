@@ -1464,7 +1464,7 @@ export const en = {
   'battles.scope.onPage': 'On this page',
   'battles.scope.largestFight': 'Largest fight',
   'battles.scope.winRateSub': '{wins} wins · {losses} losses on this page',
-  'battles.view_on_albion_battles': 'View on Albion Battles',
+  'battles.view_on_albion_battles': 'View on AlbionZvZ',
   'battles.class_breakdown': 'Class & Weapon Distribution',
   'battles.tank': 'Tank',
   'battles.healer': 'Healer',

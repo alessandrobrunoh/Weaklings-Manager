@@ -8,7 +8,7 @@ import type {
 } from '../../../core/models/api.models';
 import { TranslateService } from '../../../core/services/translate.service';
 import type { TranslationKey } from '../../../i18n/en';
-import { albionBattlesUrl, formatConfidence } from '../../battles/battle-metrics';
+import { albionZvzBattleUrl, formatConfidence } from '../../battles/battle-metrics';
 import { battleOutcomeLabel } from '../../battles/battle-outcome';
 import { EmptyState } from '../../../shared/components/empty-state/empty-state';
 import { Icon } from '../../../shared/components/icon/icon';
@@ -175,7 +175,7 @@ import { fightMetrics, formatCompact, formatDate, formatNumber } from './event-d
                 <div class="flex items-center gap-2">
                   <a
                     class="btn btn--ghost btn--sm text-xs"
-                    [href]="albionBattlesUrl(battle.albionbb_battle_id)"
+                    [href]="albionZvzBattleUrl(battle.albionbb_battle_id)"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -245,7 +245,7 @@ export class EventBattlesTab {
   protected readonly formatDate = formatDate;
   protected readonly formatNumber = formatNumber;
   protected readonly formatConfidence = formatConfidence;
-  protected readonly albionBattlesUrl = albionBattlesUrl;
+  protected readonly albionZvzBattleUrl = albionZvzBattleUrl;
   protected readonly fightMetrics = fightMetrics;
 
   protected outcomeLabel(outcome: EventBattleSummary['outcome']): string {

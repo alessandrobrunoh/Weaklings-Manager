@@ -1459,7 +1459,7 @@ export const it: TranslationDict = {
   'battles.scope.onPage': 'In questa pagina',
   'battles.scope.largestFight': 'Fight più grande',
   'battles.scope.winRateSub': '{wins} vittorie · {losses} sconfitte in questa pagina',
-  'battles.view_on_albion_battles': 'Apri su Albion Battles',
+  'battles.view_on_albion_battles': 'Apri su AlbionZvZ',
   'battles.class_breakdown': 'Distribuzione Ruoli & Armi',
   'battles.tank': 'Tank',
   'battles.healer': 'Healer',

@@ -28,7 +28,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { albionBattlesUrl } from './battle-metrics';
+import { albionZvzBattleUrl } from './battle-metrics';
 import { battleOutcomeLabel, type BattleOutcomeType } from './battle-outcome';
 import { CombatBackLink } from './combat-ui/combat-back-link';
 import { CombatPanel } from './combat-ui/combat-panel';
@@ -2176,7 +2176,7 @@ export class BattleDetailPage {
     if (id === 'copy') {
       void this.copyBattleLink();
     } else if (id === 'albion') {
-      window.open(albionBattlesUrl(detail.battle_id), '_blank', 'noopener,noreferrer');
+      window.open(albionZvzBattleUrl(detail.battle_id), '_blank', 'noopener,noreferrer');
     }
   }
 

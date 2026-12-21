@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  albionBattlesUrl,
+  albionZvzBattleUrl,
   formatConfidence,
   undecidedFights,
   winRatePercent,
@@ -47,9 +47,9 @@ describe('undecidedFights', () => {
   });
 });
 
-describe('albionBattlesUrl', () => {
-  it('links to the AlbionBB battle page', () => {
-    expect(albionBattlesUrl('123456')).toBe('https://albionbattles.com/battles/123456');
-    expect(albionBattlesUrl(7)).toBe('https://albionbattles.com/battles/7');
+describe('albionZvzBattleUrl', () => {
+  it('links to the AlbionZvZ battle page (not the West-only albionbattles.com)', () => {
+    expect(albionZvzBattleUrl('123456')).toBe('https://www.albionzvz.com/battles/123456');
+    expect(albionZvzBattleUrl(7)).toBe('https://www.albionzvz.com/battles/7');
   });
 });
