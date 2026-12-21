@@ -2864,6 +2864,18 @@ export const es: TranslationDict = {
   'admin.discord.eventVoiceCategory': 'Categoría de voz de eventos',
   'admin.discord.eventVoiceCategoryHint':
     'El bot crea el canal de voz del evento en directo dentro de esta categoría de Discord.',
+  'admin.discord.sectionVoiceHubs': 'Canales de voz temporales',
+  'admin.discord.sectionVoiceHubsHint':
+    'Quien entra en un canal disparador recibe su propio canal de voz en la categoría del hub, con permisos para gestionarlo. El canal copia los permisos de la categoría, así que la categoría decide quién lo ve y quién puede entrar, y el bot lo borra cuando queda vacío.',
+  'admin.discord.voiceHubAdd': 'Añadir hub',
+  'admin.discord.voiceHubLabel': 'Hub {n}',
+  'admin.discord.voiceHubTrigger': 'Canal disparador',
+  'admin.discord.voiceHubCategory': 'Categoría',
+  'admin.discord.voiceHubName': 'Nombre del canal',
+  'admin.discord.voiceHubNameHint': '{user} se convierte en el nombre del miembro en el servidor.',
+  'admin.discord.voiceHubRemove': 'Quitar hub',
+  'admin.discord.voiceHubEmpty': 'Aún no hay hubs. Añade uno para dar a los miembros un canal de voz «Crear un canal».',
+  'admin.discord.voiceHubIncomplete': 'Cada hub necesita un canal disparador y una categoría.',
   'admin.discord.eventRole': 'Rol de ping de eventos',
   'admin.discord.eventRoleHint':
     'Mencionado por los anuncios de eventos, el recordatorio de 1 hora y los avisos de inicio.',

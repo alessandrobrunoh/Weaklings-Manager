@@ -187,6 +187,57 @@ describe('AdminDiscord', () => {
     expect(toasts.success).toHaveBeenCalledWith('admin.discord.saved');
   });
 
+  it('edits the temporary voice channel hubs and sends the whole list', async () => {
+    const defaultGet = api.get.getMockImplementation() as (path: string) => unknown;
+    api.get.mockImplementation((path: string) =>
+      path === 'api/admin/settings'
+        ? of({
+            ...settings,
+            discord_voice_hubs: [
+              { trigger_channel_id: 'vc-guild', category_id: 'cat-guild', name_template: '{user}' },
+            ],
+          })
+        : defaultGet(path),
+    );
+    fixture.destroy();
+    fixture = TestBed.createComponent(AdminDiscord);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('.hub-row').length).toBe(1);
+    const add = [...host.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('admin.discord.voiceHubAdd'),
+    ) as HTMLButtonElement;
+    add.click();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.hub-row').length).toBe(2);
+
+    // A hub with only a trigger channel cannot be saved.
+    const component = fixture.componentInstance as unknown as {
+      voiceHubs: () => Array<{ key: number }>;
+      setVoiceHub(key: number, field: string, value: string): void;
+    };
+    const added = component.voiceHubs()[1].key;
+    component.setVoiceHub(added, 'trigger_channel_id', 'vc-community');
+    const form = host.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(toasts.error).toHaveBeenCalledWith('admin.discord.voiceHubIncomplete');
+    expect(api.put).not.toHaveBeenCalled();
+
+    component.setVoiceHub(added, 'category_id', 'cat-community');
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    const body = api.put.mock.calls.find((call) => call[0] === 'api/admin/settings')?.[1] as
+      | Record<string, unknown>
+      | undefined;
+    expect(body?.['discord_voice_hubs']).toEqual([
+      { trigger_channel_id: 'vc-guild', category_id: 'cat-guild', name_template: '{user}' },
+      { trigger_channel_id: 'vc-community', category_id: 'cat-community', name_template: '{user}' },
+    ]);
+  });
+
   it('shows the bot as connected when the catalog loads', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('admin.discord.sectionConnection');

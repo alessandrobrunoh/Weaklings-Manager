@@ -10019,7 +10019,7 @@ export interface components {
                  * @description Days already elapsed in the season.
                  */
                 elapsed_days: number;
-                /** @description Every active member with an account in the season, active or not in the window. */
+                /** @description Every member the Pass counts with an account in the season, active or not in the window. */
                 members: components["schemas"]["ForecastMemberActivity"][];
                 season: components["schemas"]["SeasonView"];
                 /**
@@ -10244,6 +10244,8 @@ export interface components {
                 discord_transaction_spam_channel_id?: string | null;
                 /** @description Channel where the bot posts "this trial is over" with the member's stats. */
                 discord_trials_channel_id?: string | null;
+                /** @description Temporary voice channel hubs, in the order the admin listed them. */
+                discord_voice_hubs: components["schemas"]["VoiceHubView"][];
                 /**
                  * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
                  * @example 10.00
@@ -18004,7 +18006,7 @@ export interface components {
              * @description Days already elapsed in the season.
              */
             elapsed_days: number;
-            /** @description Every active member with an account in the season, active or not in the window. */
+            /** @description Every member the Pass counts with an account in the season, active or not in the window. */
             members: components["schemas"]["ForecastMemberActivity"][];
             season: components["schemas"]["SeasonView"];
             /**
@@ -18469,6 +18471,8 @@ export interface components {
             discord_transaction_spam_channel_id?: string | null;
             /** @description Channel where the bot posts "this trial is over" with the member's stats. */
             discord_trials_channel_id?: string | null;
+            /** @description Temporary voice channel hubs, in the order the admin listed them. */
+            discord_voice_hubs: components["schemas"]["VoiceHubView"][];
             /**
              * @description Guild fee percentage for splits whose loot sits in a tab in a hideout.
              * @example 10.00
@@ -24672,6 +24676,11 @@ export interface components {
             /** @description Channel for "this trial is over" notices; empty clears it (no notices). */
             discord_trials_channel_id?: string | null;
             /**
+             * @description The full list of temporary voice channel hubs. Omit to leave unchanged; `[]` removes
+             *     every hub.
+             */
+            discord_voice_hubs?: components["schemas"]["VoiceHubView"][] | null;
+            /**
              * @description New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.
              * @example 10.00
              */
@@ -25480,6 +25489,25 @@ export interface components {
              * @description Claimer.
              */
             user_id: number;
+        };
+        /**
+         * @description One temporary voice channel hub.
+         *
+         *     A member who joins `trigger_channel_id` (a voice channel) gets a new voice channel in
+         *     `category_id`, named from `name_template`, and is moved into it with the rights to manage
+         *     it. The new channel copies the category's permissions, so the category decides who may see
+         *     and join it. The bot deletes the channel once it is empty.
+         */
+        VoiceHubView: {
+            /** @description Category the new channels are created in. */
+            category_id: string;
+            /**
+             * @description Name of the new channel; `{user}` is the member's server display name.
+             * @example {user}
+             */
+            name_template: string;
+            /** @description Voice channel members join to get their own channel. */
+            trigger_channel_id: string;
         };
         /** @description One escalation row. */
         WarnEscalationView: {

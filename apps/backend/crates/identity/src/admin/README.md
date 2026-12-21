@@ -11,7 +11,11 @@ The router documents its API under `/api/admin` and provides:
 - Permission matrix read/reload.
 - Role create/update/delete and permission replacement.
 - Discord role/channel/member pickers.
-- Settings, branding, and autorole read/update operations.
+- Settings, branding, and autorole read/update operations. `discord_voice_hubs` (stored as JSON
+  on `guild_settings`) is the list of temporary voice channel hubs the bot serves: each one a
+  trigger voice channel, a category and a channel name where `{user}` is the member. A save
+  replaces the whole list; at most 10 hubs, both ids are snowflakes, a trigger belongs to one
+  hub and a blank name becomes `{user}`.
 - Tenant feature read/update operations.
 - The organigram (`organigram/`): the staff roles with their holders, the logistics units and
   who staffs them, under `/api/admin/organigram` (`roles.manage`). The staff roles are those

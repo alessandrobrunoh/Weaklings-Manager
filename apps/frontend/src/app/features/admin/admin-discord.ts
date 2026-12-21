@@ -10,6 +10,7 @@ import type {
   GuildSettingsView,
   UpdateAutoRoleRequest,
   UpdateGuildSettingsRequest,
+  VoiceHub,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -58,6 +59,20 @@ interface DiscordSettingsDraft {
 }
 
 type DraftKey = keyof DiscordSettingsDraft;
+
+/** One hub being edited; `key` keeps a row's controls in place while rows are added and removed. */
+interface VoiceHubDraft {
+  readonly key: number;
+  trigger_channel_id: string;
+  category_id: string;
+  name_template: string;
+}
+
+type VoiceHubField = Exclude<keyof VoiceHubDraft, 'key'>;
+
+/** The backend's limit. */
+const MAX_VOICE_HUBS = 10;
+const DEFAULT_VOICE_HUB_NAME = '{user}';
 
 /** Read-only reminder state of the Albion bank log, shown beside its fields and never sent back. */
 interface BankLogStatus {
@@ -182,7 +197,8 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
  * Discord settings: where the bot posts and which roles it uses.
  *
  * A connection banner, then cards of setting rows (label and hint on the left, picker on the
- * right): channels, event announcements, loot splits, the Albion bank log and roles. One form,
+ * right): channels, event announcements, temporary voice channel hubs, loot splits, the Albion
+ * bank log and roles. One form,
  * one Save in the header. The guild's message language and time zone live on the General page.
  */
 @Component({
@@ -226,6 +242,39 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
       }
       .text-link:hover {
         text-decoration: underline;
+      }
+      .hub-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+        align-items: end;
+        gap: 0.75rem;
+        padding: 1rem 0;
+        border-top: 1px solid var(--color-border);
+      }
+      .set-head + .hub-row {
+        border-top: 0;
+      }
+      .hub-field {
+        display: grid;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .hub-field__label {
+        color: var(--color-text-secondary);
+        font-size: 0.8125rem;
+        font-weight: 600;
+      }
+      .hub-empty {
+        margin: 0;
+        padding: 0 0 1rem;
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+      }
+      @media (max-width: 640px) {
+        .hub-row {
+          grid-template-columns: minmax(0, 1fr);
+          align-items: stretch;
+        }
       }
     `,
   ],
@@ -381,6 +430,81 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
                   />
                 </div>
               </div>
+            </section>
+
+            <section class="set-card" aria-labelledby="discord-voice-hubs-title">
+              <div class="set-head">
+                <div>
+                  <h2 id="discord-voice-hubs-title" class="set-head__title">{{ t('admin.discord.sectionVoiceHubs') }}</h2>
+                  <p class="set-head__hint">{{ t('admin.discord.sectionVoiceHubsHint') }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn--soft btn--sm"
+                  [disabled]="voiceHubs().length >= maxVoiceHubs"
+                  (click)="addVoiceHub()"
+                >
+                  <app-icon name="plus" size="1rem" />
+                  {{ t('admin.discord.voiceHubAdd') }}
+                </button>
+              </div>
+              @for (hub of voiceHubs(); track hub.key; let index = $index) {
+                <div class="hub-row" role="group" [attr.aria-label]="t('admin.discord.voiceHubLabel', { n: index + 1 })">
+                  <div class="hub-field">
+                    <span class="hub-field__label" aria-hidden="true">{{ t('admin.discord.voiceHubTrigger') }}</span>
+                    <app-searchable-select
+                      [options]="channelOptions(['voice'], hub.trigger_channel_id)"
+                      [value]="hub.trigger_channel_id"
+                      [emptyLabel]="t('admin.discord.placeholder')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t('admin.discord.voiceHubTrigger')"
+                      (valueChange)="setVoiceHub(hub.key, 'trigger_channel_id', $event)"
+                    />
+                  </div>
+                  <div class="hub-field">
+                    <span class="hub-field__label" aria-hidden="true">{{ t('admin.discord.voiceHubCategory') }}</span>
+                    <app-searchable-select
+                      [options]="channelOptions(['category'], hub.category_id)"
+                      [value]="hub.category_id"
+                      [emptyLabel]="t('admin.discord.placeholder')"
+                      [searchPlaceholder]="t('common.search')"
+                      [noMatchesLabel]="t('picker.noMatches')"
+                      [emptyOptionsLabel]="t('picker.empty')"
+                      [loading]="catalogLoading()"
+                      [ariaLabel]="t('admin.discord.voiceHubCategory')"
+                      (valueChange)="setVoiceHub(hub.key, 'category_id', $event)"
+                    />
+                  </div>
+                  <div class="hub-field">
+                    <label class="hub-field__label" [attr.for]="'voice-hub-name-' + hub.key">{{ t('admin.discord.voiceHubName') }}</label>
+                    <input
+                      class="input"
+                      type="text"
+                      maxlength="100"
+                      autocomplete="off"
+                      [placeholder]="defaultVoiceHubName"
+                      [id]="'voice-hub-name-' + hub.key"
+                      [value]="hub.name_template"
+                      [title]="t('admin.discord.voiceHubNameHint')"
+                      (input)="setVoiceHubName(hub.key, $event)"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--icon btn--sm"
+                    [attr.aria-label]="t('admin.discord.voiceHubRemove')"
+                    [title]="t('admin.discord.voiceHubRemove')"
+                    (click)="removeVoiceHub(hub.key)"
+                  >
+                    <app-icon name="trash" size="1rem" />
+                  </button>
+                </div>
+              } @empty {
+                <p class="hub-empty">{{ t('admin.discord.voiceHubEmpty') }}</p>
+              }
             </section>
 
             <section class="set-card" aria-labelledby="discord-splits-title">
@@ -578,6 +702,10 @@ export class AdminDiscord {
   protected readonly eventTagFields = EVENT_TAG_FIELDS;
   protected readonly splitTagFields = SPLIT_TAG_FIELDS;
   protected readonly feeFields = FEE_FIELDS;
+  protected readonly maxVoiceHubs = MAX_VOICE_HUBS;
+  protected readonly defaultVoiceHubName = DEFAULT_VOICE_HUB_NAME;
+  protected readonly voiceHubs = signal<VoiceHubDraft[]>([]);
+  private nextVoiceHubKey = 0;
 
   protected readonly canManageDiscordSettings = computed(() =>
     this.auth.hasPermission('admin.settings.manage'),
@@ -707,6 +835,59 @@ export class AdminDiscord {
     this.draft.update((draft) => ({ ...draft, [field]: value }));
   }
 
+  protected addVoiceHub(): void {
+    if (this.voiceHubs().length >= MAX_VOICE_HUBS) return;
+    this.voiceHubs.update((hubs) => [
+      ...hubs,
+      { key: this.nextVoiceHubKey++, trigger_channel_id: '', category_id: '', name_template: '' },
+    ]);
+  }
+
+  protected removeVoiceHub(key: number): void {
+    this.voiceHubs.update((hubs) => hubs.filter((hub) => hub.key !== key));
+  }
+
+  protected setVoiceHub(key: number, field: VoiceHubField, value: string): void {
+    this.voiceHubs.update((hubs) =>
+      hubs.map((hub) => (hub.key === key ? { ...hub, [field]: value } : hub)),
+    );
+  }
+
+  protected setVoiceHubName(key: number, event: Event): void {
+    this.setVoiceHub(key, 'name_template', (event.target as HTMLInputElement).value);
+  }
+
+  private setVoiceHubsFrom(settings: GuildSettingsView): void {
+    this.voiceHubs.set(
+      (settings.discord_voice_hubs ?? []).map((hub) => ({
+        key: this.nextVoiceHubKey++,
+        trigger_channel_id: hub.trigger_channel_id,
+        category_id: hub.category_id,
+        name_template: hub.name_template === DEFAULT_VOICE_HUB_NAME ? '' : hub.name_template,
+      })),
+    );
+  }
+
+  /**
+   * The hubs to send: rows left entirely blank are dropped, a blank name means `{user}`.
+   * `null` when a row has only one of its two channels, which the backend would refuse.
+   */
+  private voiceHubsToSave(): VoiceHub[] | null {
+    const hubs: VoiceHub[] = [];
+    for (const hub of this.voiceHubs()) {
+      const trigger = hub.trigger_channel_id.trim();
+      const category = hub.category_id.trim();
+      if (!trigger && !category) continue;
+      if (!trigger || !category) return null;
+      hubs.push({
+        trigger_channel_id: trigger,
+        category_id: category,
+        name_template: hub.name_template.trim() || DEFAULT_VOICE_HUB_NAME,
+      });
+    }
+    return hubs;
+  }
+
   /** A tag only exists on its forum, so changing the forum drops tags the new one does not have. */
   private clearInvalidTags(fields: readonly TagField[], forumId: string): void {
     const valid = new Set(
@@ -770,6 +951,7 @@ export class AdminDiscord {
     try {
       const settings = await firstValueFrom(this.api.get<GuildSettingsView>('api/admin/settings'));
       this.draft.set(toDraft(settings));
+      this.setVoiceHubsFrom(settings);
       this.bankLogStatus.set(toBankLogStatus(settings));
       this.allianceRoleDraft.set(settings.discord_alliance_role_id ?? '');
       if (this.autoRoleLoading() && settings.discord_auto_role_id) {
@@ -785,6 +967,10 @@ export class AdminDiscord {
   protected async save(submit: SubmitEvent): Promise<void> {
     submit.preventDefault();
     if (this.saving()) {
+      return;
+    }
+    if (this.canManageDiscordSettings() && this.voiceHubsToSave() === null) {
+      this.toasts.error(this.t('admin.discord.voiceHubIncomplete'));
       return;
     }
     this.saving.set(true);
@@ -832,6 +1018,7 @@ export class AdminDiscord {
       discord_split_not_completed_tag_id: draft.discord_split_not_completed_tag_id.trim(),
       discord_split_lost_tag_id: draft.discord_split_lost_tag_id.trim(),
       discord_event_voice_category_id: draft.discord_event_voice_category_id.trim(),
+      discord_voice_hubs: this.voiceHubsToSave() ?? [],
       discord_bank_log_channel_id: draft.discord_bank_log_channel_id.trim(),
       bank_log_seller_accounts: draft.bank_log_seller_accounts.trim(),
       default_split_fee: Number(draft.default_split_fee),
@@ -843,6 +1030,7 @@ export class AdminDiscord {
     };
     const updated = await firstValueFrom(this.api.put<GuildSettingsView>('api/admin/settings', body));
     this.draft.set(toDraft(updated));
+    this.setVoiceHubsFrom(updated);
     this.bankLogStatus.set(toBankLogStatus(updated));
   }
 

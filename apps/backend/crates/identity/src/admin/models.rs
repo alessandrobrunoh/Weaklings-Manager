@@ -164,6 +164,8 @@ pub struct GuildSettingsView {
     pub discord_split_lost_tag_id: Option<String>,
     /// Category where the bot creates live event voice channels.
     pub discord_event_voice_category_id: Option<String>,
+    /// Temporary voice channel hubs, in the order the admin listed them.
+    pub discord_voice_hubs: Vec<VoiceHubView>,
     /// Channel where the bot announces flash masses (binary, no comp).
     pub discord_flash_mass_channel_id: Option<String>,
     /// Forum where events with delivery `forum` are posted.
@@ -293,6 +295,7 @@ impl GuildSettingsView {
             discord_split_not_completed_tag_id: model.discord_split_not_completed_tag_id,
             discord_split_lost_tag_id: model.discord_split_lost_tag_id,
             discord_event_voice_category_id: model.discord_event_voice_category_id,
+            discord_voice_hubs: VoiceHubView::list_from_json(model.discord_voice_hubs),
             discord_flash_mass_channel_id: model.discord_flash_mass_channel_id,
             discord_events_forum_channel_id: model.discord_events_forum_channel_id,
             discord_event_delivery: model.discord_event_delivery,
@@ -359,6 +362,37 @@ impl GuildSettingsView {
             bank_log_reminded_on: model.bank_log_reminded_on,
             bank_log_reminder_error: model.bank_log_reminder_error,
         }
+    }
+}
+
+/// The placeholder a hub's `name_template` replaces with the member's server display name.
+pub const VOICE_HUB_USER_PLACEHOLDER: &str = "{user}";
+
+/// One temporary voice channel hub.
+///
+/// A member who joins `trigger_channel_id` (a voice channel) gets a new voice channel in
+/// `category_id`, named from `name_template`, and is moved into it with the rights to manage
+/// it. The new channel copies the category's permissions, so the category decides who may see
+/// and join it. The bot deletes the channel once it is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct VoiceHubView {
+    /// Voice channel members join to get their own channel.
+    pub trigger_channel_id: String,
+    /// Category the new channels are created in.
+    pub category_id: String,
+    /// Name of the new channel; `{user}` is the member's server display name.
+    #[schema(example = "{user}")]
+    pub name_template: String,
+}
+
+impl VoiceHubView {
+    /// Reads the stored JSON array. A row written by hand that does not parse reads as no
+    /// hubs, so a bad value cannot break the whole settings page.
+    #[must_use]
+    pub fn list_from_json(value: Option<serde_json::Value>) -> Vec<Self> {
+        value
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default()
     }
 }
 
@@ -475,6 +509,9 @@ pub struct UpdateGuildSettingsRequest {
     pub discord_split_lost_tag_id: Option<String>,
     /// New value. Omit to leave unchanged; send `""` to clear.
     pub discord_event_voice_category_id: Option<String>,
+    /// The full list of temporary voice channel hubs. Omit to leave unchanged; `[]` removes
+    /// every hub.
+    pub discord_voice_hubs: Option<Vec<VoiceHubView>>,
     /// Flash mass announcement channel. Omit to leave unchanged; send `""` to clear.
     pub discord_flash_mass_channel_id: Option<String>,
     pub discord_events_forum_channel_id: Option<String>,
