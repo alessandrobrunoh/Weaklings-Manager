@@ -446,24 +446,31 @@ pub struct AlbionBbKillParticipant {
         deserialize_with = "deserialize_non_empty_string"
     )]
     pub guild_name: Option<String>,
-    /// Alliance name, if upstream includes it.
+    /// Alliance name, if upstream includes it; the alliance tag when only that was sent.
     #[serde(
         alias = "Alliance",
         alias = "alliance",
         alias = "AllianceName",
         alias = "allianceName",
-        alias = "AllianceTag",
-        alias = "allianceTag",
-        alias = "alliance_name",
-        alias = "alliance_tag",
         alias = "Alliance_Name",
-        alias = "Alliance_Tag",
-        alias = "Tag",
-        alias = "tag",
         default,
         deserialize_with = "deserialize_non_empty_string"
     )]
     pub alliance_name: Option<String>,
+    /// Alliance tag. Gameinfo sends it next to `AllianceName` (usually empty), so it needs its
+    /// own field: two keys aliased onto one field fail the whole event with "duplicate field".
+    /// Read only as a fallback for `alliance_name`, see [`Self::fill_alliance_from_tag`].
+    #[serde(
+        alias = "AllianceTag",
+        alias = "allianceTag",
+        alias = "Alliance_Tag",
+        alias = "Tag",
+        alias = "tag",
+        default,
+        skip_serializing,
+        deserialize_with = "deserialize_non_empty_string"
+    )]
+    pub alliance_tag: Option<String>,
     /// Alliance id, if upstream includes it.
     #[serde(
         alias = "AllianceId",
@@ -482,6 +489,15 @@ pub struct AlbionBbKillParticipant {
         default
     )]
     pub average_item_power: f64,
+}
+
+impl AlbionBbKillParticipant {
+    /// Uses the alliance tag as the alliance name when upstream sent no name.
+    fn fill_alliance_from_tag(&mut self) {
+        if self.alliance_name.is_none() {
+            self.alliance_name.clone_from(&self.alliance_tag);
+        }
+    }
 }
 
 /// A kill event inside a battle, as returned by `/battles/kills?ids=`.
@@ -910,6 +926,8 @@ fn parse_kill_event(raw: serde_json::Value, path: &str) -> Result<AlbionBbKillEv
         ))
     })?;
     event.raw = raw;
+    event.killer.fill_alliance_from_tag();
+    event.victim.fill_alliance_from_tag();
     if event.killer_item_power == 0.0 {
         event.killer_item_power = event.killer.average_item_power;
     }
@@ -942,7 +960,7 @@ impl Default for AlbionBbApiClient {
 mod tests {
     use super::{
         AlbionBbBattleDetail, AlbionBbBattleSummary, AlbionBbBattlesFilters, AlbionBbKillEvent,
-        battle_matches_filters, finalize_battle,
+        battle_matches_filters, finalize_battle, parse_kill_event,
     };
 
     /// Trimmed from a real `gameinfo-ams` battle: guilds and players keyed by id,
@@ -1140,6 +1158,50 @@ mod tests {
         assert_eq!(kills[0].killer.guild_name.as_deref(), Some("Weaklings"));
         assert_eq!(kills[0].killer.average_item_power, 1396.40137);
         assert_eq!(kills[0].total_kill_fame, 380726);
+    }
+
+    /// Gameinfo sends `AllianceName` and `AllianceTag` side by side on every participant.
+    /// Both used to alias one field, so every kill feed failed with "duplicate field" and no
+    /// battle was ever stored.
+    #[test]
+    fn kill_event_with_alliance_name_and_tag_parses() {
+        let raw = serde_json::json!({
+            "EventId": 475602161,
+            "TimeStamp": "2026-12-21T14:55:50.213Z",
+            "TotalVictimKillFame": 113595,
+            "Killer": {
+                "Id": "k1", "Name": "NLkirito", "GuildName": "The Lone Black Wolf",
+                "AllianceName": "QQA", "AllianceId": "8jIcRnrPTeCwc6TnUGLWzw", "AllianceTag": "",
+                "AverageItemPower": 1485.04138
+            },
+            "Victim": {
+                "Id": "v1", "Name": "PickAtYou", "GuildName": "Fortress of Multitude",
+                "AllianceName": "", "AllianceId": "", "AllianceTag": "FOM",
+                "AverageItemPower": 1207.03381
+            }
+        });
+
+        let event = parse_kill_event(raw, "/events/battle/475602161").expect("parses");
+
+        assert_eq!(event.killer.alliance_name.as_deref(), Some("QQA"));
+        assert_eq!(event.victim.alliance_name.as_deref(), Some("FOM"));
+        assert_eq!(event.victim.alliance_id, None);
+        assert_eq!(event.killer_item_power, 1485.04138);
+    }
+
+    #[test]
+    fn alliance_tag_is_not_serialized() {
+        let raw = serde_json::json!({
+            "EventId": 1,
+            "Killer": { "Name": "a", "AllianceName": "QQA", "AllianceTag": "Q" },
+            "Victim": { "Name": "b" }
+        });
+        let event = parse_kill_event(raw, "/events/battle/1").expect("parses");
+
+        let killer = serde_json::to_value(&event.killer).expect("serializes");
+
+        assert_eq!(killer["alliance_name"], "QQA");
+        assert!(killer.get("alliance_tag").is_none());
     }
 }
 
