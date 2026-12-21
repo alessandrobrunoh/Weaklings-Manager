@@ -10,8 +10,10 @@ import type {
   GuildReport,
   ReportMemberRow,
   TrendBucket,
+  UnclaimedBalancesReport,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
@@ -23,6 +25,7 @@ import { DataTableCell } from '../../shared/components/data-table/data-table-cel
 import { DataTableFooterCell } from '../../shared/components/data-table/data-table-footer-cell';
 import { DateInput } from '../../shared/components/date-input/date-input';
 import { ErrorState } from '../../shared/components/error-state/error-state';
+import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import type { MenuItem } from '../../shared/components/menu/menu';
 import { PageHeader } from '../../shared/components/page-header/page-header';
@@ -35,6 +38,7 @@ import {
 } from '../../shared/components/summary-band/summary-band';
 import { downloadCsv, toCsv } from '../../shared/utils/csv';
 import { ECONOMY_PAGE_STYLES } from './economy-page.styles';
+import { unclaimedTotals } from './unclaimed-balances';
 
 /** One headline figure card. */
 interface FinanceKpi {
@@ -266,6 +270,7 @@ function toDateInput(date: Date): string {
     DataTableFooterCell,
     DateInput,
     ErrorState,
+    Icon,
     Loading,
     PageHeader,
     PageStack,
@@ -275,6 +280,12 @@ function toDateInput(date: Date): string {
     Tabs,
   ],
   styles: [COMPACT_FEATURE_STYLES, ECONOMY_PAGE_STYLES, `
+    .fin-unclaimed .banner__body {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.25rem;
+    }
     .fin-range {
       display: flex;
       flex-wrap: wrap;
@@ -533,6 +544,35 @@ function toDateInput(date: Date): string {
           }
         </section>
 
+        @if (hasUnclaimed()) {
+          <!-- Members who have not withdrawn for two weeks or more (whole ledger, not the window). -->
+          <div class="banner banner--warning fin-unclaimed" role="note">
+            <app-icon class="banner__icon" name="clock" size="1.25rem" />
+            <div class="banner__text">
+              <p class="banner__title">{{ t('bank.finance.unclaimedTitle') }}</p>
+              <p class="banner__body">
+                @if (unclaimedTotals().two_weeks.members > 0) {
+                <span class="chip chip--warning chip--sm">
+                  {{ t('admin.unclaimed.twoWeeks') }}:
+                  {{ t('admin.unclaimed.bracketTotal', { members: unclaimedTotals().two_weeks.members, amount: formatAmount(unclaimedTotals().two_weeks.amount) }) }}
+                </span>
+                }
+                @if (unclaimedTotals().four_weeks.members > 0) {
+                <span class="chip chip--error chip--sm">
+                  {{ t('admin.unclaimed.fourWeeks') }}:
+                  {{ t('admin.unclaimed.bracketTotal', { members: unclaimedTotals().four_weeks.members, amount: formatAmount(unclaimedTotals().four_weeks.amount) }) }}
+                </span>
+                }
+              </p>
+            </div>
+            @if (canExpire()) {
+              <a class="btn btn--soft btn--sm" [routerLink]="'/admin/withdrawals'" [queryParams]="{ status: 'unclaimed' }">
+                {{ t('bank.finance.reviewUnclaimed') }}
+              </a>
+            }
+          </div>
+        }
+
         @if (report(); as r) {
           <!-- In vs out over the selected window -->
           <article class="card fin-chart" aria-labelledby="fin-inout-title">
@@ -630,6 +670,7 @@ function toDateInput(date: Date): string {
               <a [routerLink]="'/admin/transactions'" [queryParams]="{ status: 'requested' }">{{ t('bank.finance.awaitingApproval') }}</a>
               <a [routerLink]="'/admin/transactions'" [queryParams]="{ status: 'withdrawn' }">{{ t('bank.finance.paidOut') }}</a>
               <a [routerLink]="'/admin/transactions'" [queryParams]="{ status: 'donated' }">{{ t('bank.finance.donatedBack') }}</a>
+              <a [routerLink]="'/admin/transactions'" [queryParams]="{ status: 'expired' }">{{ t('bank.finance.expiredToGuild') }}</a>
             </nav>
           </section>
         }
@@ -918,8 +959,15 @@ export class AdminFinance {
   private readonly toasts = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly theme = inject(ThemeService);
+  private readonly auth = inject(AuthService);
+  /** Officers who pay out can act on unclaimed balances from the withdrawal queue. */
+  protected readonly canExpire = computed(() => this.auth.hasPermission('bank.withdraw.accept'));
 
   protected readonly summary = signal<BankAnalyticsSummary | null>(null);
+  /** Members whose balance has been unclaimed for two weeks or more; `null` hides the banner. */
+  protected readonly unclaimed = signal<UnclaimedBalancesReport | null>(null);
+  protected readonly unclaimedTotals = computed(() => unclaimedTotals(this.unclaimed()?.members ?? []));
+  protected readonly hasUnclaimed = computed(() => (this.unclaimed()?.members.length ?? 0) > 0);
   protected readonly report = signal<GuildReport | null>(null);
   protected readonly previousReport = signal<GuildReport | null>(null);
   protected readonly loading = signal(true);
@@ -1080,8 +1128,9 @@ export class AdminFinance {
     this.refreshing.set(!firstLoad);
 
     const granularity = this.granularity();
-    const [bankResult, reportResult, previousResult] = await Promise.allSettled([
+    const [bankResult, unclaimedResult, reportResult, previousResult] = await Promise.allSettled([
       firstValueFrom(this.api.get<BankAnalyticsSummary>('api/bank/admin/summary')),
+      firstValueFrom(this.api.get<UnclaimedBalancesReport>('api/bank/unclaimed')),
       firstValueFrom(
         this.api.get<GuildReport>('api/intel/report', {
           from: range.from.toISOString(),
@@ -1106,6 +1155,7 @@ export class AdminFinance {
     }
     this.report.set(reportResult.status === 'fulfilled' ? reportResult.value : null);
     this.previousReport.set(previousResult.status === 'fulfilled' ? previousResult.value : null);
+    this.unclaimed.set(unclaimedResult.status === 'fulfilled' ? unclaimedResult.value : null);
     this.loading.set(false);
     this.refreshing.set(false);
   }
@@ -1148,6 +1198,13 @@ export class AdminFinance {
         label: this.t('bank.finance.donatedBack'),
         value: this.formatAmount(bank.donated_total),
         detail: this.t('bank.finance.memberDonations', { count: bank.donated_count }),
+        tone: 'default',
+      },
+      {
+        key: 'expired',
+        label: this.t('bank.finance.expiredToGuild'),
+        value: this.formatAmount(bank.expired_total),
+        detail: this.t('bank.finance.expiredCredits', { count: bank.expired_count }),
         tone: 'default',
       },
       {
@@ -1308,9 +1365,9 @@ export class AdminFinance {
     return kpis;
   });
 
-  /** Loot created by splits plus what members donated back, in the window. */
+  /** Loot created by splits plus what members donated back or let expire, in the window. */
   private cameInOf(economy: GuildReport['economy']): number {
-    return economy.loot_in + (economy.bank_donated ?? 0);
+    return economy.loot_in + (economy.bank_donated ?? 0) + (economy.bank_expired ?? 0);
   }
 
   /** "Money in" and "Money out": the lines that add up to the "Came in" and "Paid out" figures. */
@@ -1324,6 +1381,9 @@ export class AdminFinance {
     ];
     if (economy.bank_donated !== undefined) {
       inLines.push({ key: 'donated', label: this.t('bank.finance.donatedBack'), amount: economy.bank_donated });
+    }
+    if (economy.bank_expired) {
+      inLines.push({ key: 'expired', label: this.t('bank.finance.expiredToGuild'), amount: economy.bank_expired });
     }
     const outLines: MoneyLine[] = [
       { key: 'splits', label: this.t('bank.finance.splitEarnings'), amount: economy.outflow_splits },
@@ -1390,7 +1450,7 @@ export class AdminFinance {
   private treasuryNetOf(economy: GuildReport['economy'], taxTotal: number): number {
     return (
       economy.guild_treasury_net ??
-      taxTotal + (economy.bank_donated ?? 0) - economy.regear_paid - economy.outflow_other
+      taxTotal + (economy.bank_donated ?? 0) + (economy.bank_expired ?? 0) - economy.regear_paid - economy.outflow_other
     );
   }
 
@@ -1797,6 +1857,9 @@ export class AdminFinance {
     );
     rows.push(
       line(this.t('bank.finance.donatedBack'), toNumber(bank.donated_total), bank.donated_count),
+    );
+    rows.push(
+      line(this.t('bank.finance.expiredToGuild'), toNumber(bank.expired_total), bank.expired_count),
     );
     rows.push(
       line(

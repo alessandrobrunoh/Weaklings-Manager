@@ -41,6 +41,8 @@ interface LedgerView {
     paidCount: number;
     donated: number;
     donatedCount: number;
+    expired: number;
+    expiredCount: number;
   };
   netTotal: () => number;
   rowMenu: (row: TransactionView) => { id: string; danger?: boolean; separatorBefore?: boolean }[];
@@ -155,6 +157,8 @@ describe('AdminTransactions ledger', () => {
       paidCount: 1,
       donated: -20,
       donatedCount: 1,
+      expired: 0,
+      expiredCount: 0,
     });
     expect(cmp.netTotal()).toBe(130);
 

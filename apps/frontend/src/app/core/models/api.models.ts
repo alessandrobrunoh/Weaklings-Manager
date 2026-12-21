@@ -475,7 +475,7 @@ export interface UserFilters {
 
 /* ------------------------------ Bank -------------------------------- */
 
-export type TransactionStatus = 'pending' | 'requested' | 'rejected' | 'withdrawn' | 'donated';
+export type TransactionStatus = 'pending' | 'requested' | 'rejected' | 'withdrawn' | 'donated' | 'expired';
 
 export interface TransactionView {
   id: number;
@@ -566,6 +566,9 @@ export interface BankAnalyticsSummary {
   paid_out_count: number;
   donated_total: number | string;
   donated_count: number;
+  /** Unclaimed credits officers expired to the Guild Bank. */
+  expired_total: number | string;
+  expired_count: number;
   sources: BankBreakdown[];
   destinations: BankBreakdown[];
   transaction_types: BankBreakdown[];
@@ -580,6 +583,36 @@ export interface WithdrawRequest {
 export type AcceptWithdrawalRequest = WithdrawRequest;
 
 export type RejectWithdrawalRequest = WithdrawRequest;
+
+/** Age bracket of a member's oldest unclaimed credit. */
+export type UnclaimedAge = 'two_weeks' | 'four_weeks';
+
+/** A member whose balance has been unclaimed for two weeks or more (`GET api/bank/unclaimed`). */
+export interface UnclaimedBalance {
+  user_id: number;
+  username: string;
+  /** The member's whole requestable balance. */
+  balance: number | string;
+  /** The part older than `stale_after_days`: what expiring takes. */
+  unclaimed_total: number | string;
+  unclaimed_count: number;
+  oldest_unclaimed_at: string;
+  days_unclaimed: number;
+  age: UnclaimedAge;
+  guild_tenant_id?: string | null;
+  guild_name?: string | null;
+}
+
+export interface UnclaimedBalancesReport {
+  stale_after_days: number;
+  overdue_after_days: number;
+  members: UnclaimedBalance[];
+}
+
+export interface ExpireBalanceRequest {
+  user_id: number;
+  guild_tenant_id?: string;
+}
 
 /* ----------------------------- Splits ------------------------------- */
 
@@ -2877,6 +2910,8 @@ export interface ReportEconomy {
   bank_requested: number;
   bank_withdrawn: number;
   bank_donated?: number;
+  /** Unclaimed credits officers expired to the Guild Bank in the window. */
+  bank_expired?: number;
   regear_open: number;
   regear_paid: number;
   regear_approved_total?: number;
