@@ -2229,6 +2229,7 @@ mod tests {
             call_to_arms: true,
             regear: false,
             event_kind: "organized".to_string(),
+            audience: "guild".to_string(),
             comp_id: Some(1),
             player_cap: None,
             created_by: 1,

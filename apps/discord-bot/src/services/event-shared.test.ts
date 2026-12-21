@@ -23,6 +23,13 @@ test('a shared event is announced publicly even where the server keeps a calenda
   assert.equal(effectiveEventDelivery('forum', true), 'forum');
 });
 
+test('a Community event is always a message, whatever the server delivery', () => {
+  for (const delivery of ['calendar', 'message', 'forum'] as const) {
+    assert.equal(effectiveEventDelivery(delivery, false, true), 'message', delivery);
+    assert.equal(effectiveEventDelivery(delivery, true, true), 'message', delivery);
+  }
+});
+
 test('a link pings the server own event role, not the roles of the owning server', () => {
   assert.deepEqual(
     announcementRoleIds({ is_link: true, discord_role_ids: ['owner-role'] }, 'own-role'),

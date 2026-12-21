@@ -283,6 +283,8 @@ export interface EventView {
   /** `'flash'` (binary participation, no comp) or `'organized'`. */
   /** Missing only when talking to a pre-migration backend; treat it as organized. */
   event_kind?: 'flash' | 'organized';
+  /** Who the event is for: picks the announcement channel and the voice category. Missing = guild. */
+  audience?: 'guild' | 'community';
   discord_role_ids: string[];
   regear: boolean;
   /** Optional planning threshold that advances comp expansions without blocking signups. */
@@ -529,9 +531,14 @@ export interface GuildSettingsView {
   discord_events_channel_id: string | null;
   discord_battles_channel_id: string | null;
   discord_battles_cta_channel_id: string | null;
-  /** Flash masses announce here; until set, flash announcements retry loudly. */
-  /** Missing only when talking to a backend before the flash-channel migration. */
+  /** Legacy flash channel, no longer read: flash masses use their audience's channel. */
   discord_flash_mass_channel_id?: string | null;
+  /** Pinging this role makes an event a Community event. */
+  discord_community_role_id?: string | null;
+  /** Community events and Community flash masses announce here; no fallback to the Guild channel. */
+  discord_community_events_channel_id?: string | null;
+  /** Category for Community event voice channels; no fallback to the Guild category. */
+  discord_community_voice_category_id?: string | null;
   discord_events_forum_channel_id?: string | null;
   discord_event_delivery?: 'calendar' | 'message' | 'forum';
   discord_event_scheduled_tag_id?: string | null;

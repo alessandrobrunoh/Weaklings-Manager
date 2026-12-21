@@ -96,7 +96,6 @@ export const events: Copy['events'] = {
   },
   calendar: {
     title: '🗓️ Eventi in programma',
-    flashTitle: '⚡ Flash mass',
     zone: 'Giorni nel fuso del server · {timezone}',
     empty: 'Per ora non c’è niente in programma.',
     live: 'in corso',
@@ -239,7 +238,10 @@ export const events: Copy['events'] = {
   },
   flashFlow: {
     formTitle: 'Flash mass',
-    whenHint: '30m, 1h30m o un orario come 21:00',
+    whenHint: 'Inizio: 30m, 1h30m o un orario come 21:00',
+    audience: 'Per chi è?',
+    audienceGuild: 'Gilda',
+    audienceCommunity: 'Community',
     notes: 'Note',
     notesPlaceholder: 'Note facoltative',
     readyTitle: '⚡ Flash pronta',
@@ -249,9 +251,15 @@ export const events: Copy['events'] = {
     undoneBody: 'Nessuno è stato pingato.',
     lateTitle: 'Troppo tardi per annullarla',
     lateBody: 'Il ping è già partito. Annullala da Gestisci sulla sua card.',
-    noChannelTitle: 'Manca il canale delle flash mass',
+    guild: {
+      noChannelTitle: 'Manca il canale eventi della gilda',
+      noRoleTitle: 'Manca il ruolo eventi',
+    },
+    community: {
+      noChannelTitle: 'Manca il canale eventi Community',
+      noRoleTitle: 'Manca il ruolo Community',
+    },
     noChannelBody: 'Un admin deve sceglierlo nelle impostazioni Discord del sito.',
-    noRoleTitle: 'Manca il ruolo eventi',
     noRoleBody: 'Un admin deve scegliere il ruolo da pingare nelle impostazioni Discord del sito.',
   },
   vodFlow: {

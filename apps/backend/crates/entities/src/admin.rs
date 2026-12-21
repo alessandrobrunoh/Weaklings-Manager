@@ -58,6 +58,12 @@ pub struct Model {
     pub discord_split_lost_tag_id: Option<String>,
     /// Category where the bot creates live event voice channels.
     pub discord_event_voice_category_id: Option<String>,
+    /// Role that makes an event a Community event when it is pinged.
+    pub discord_community_role_id: Option<String>,
+    /// Channel where Community events and Community flash masses are announced.
+    pub discord_community_events_channel_id: Option<String>,
+    /// Category where the bot creates Community event voice channels.
+    pub discord_community_voice_category_id: Option<String>,
     /// Channel where the application panel is published.
     pub discord_applications_channel_id: Option<String>,
     /// Category where active application channels are created.

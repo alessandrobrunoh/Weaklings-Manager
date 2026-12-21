@@ -4,6 +4,7 @@
 
 - This directory contains the events module's router, service, data models, sync, roster-hub, and fight-grouping code.
 - Events carry an `event_kind` discriminant: `organized` (default; full comp/roster/split machinery, `comp_id` required) or `flash` (binary participation, no comp, `comp_id` NULL). Flash is never inferred from a NULL comp — `event::Model::is_flash()` / `organized_comp_id()` are the only guards; comp-shaped routes (roster, signup-options, splits, regear) return `409 Conflict` for flash rather than degrading.
+- Events also carry an `audience`: `community` when the creation pings the tenant's `discord_community_role_id` and the event is not shared with the alliance (`ping_alliance`), `guild` otherwise (also when no Community role is configured, and for every link row). It is decided once in `create_event` and stored, so a later change of the Community role never re-routes an announced event. The bot routes and places voice channels by it. `GET /api/events/discord-roles` marks the Community role with `community: true` so the create form can show the audience before posting.
 
 ## Interface
 

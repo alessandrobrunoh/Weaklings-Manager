@@ -33,8 +33,8 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Open for a member | `/application force user [character]` and `/application ticket user` (`applications.manage`): the member's own application or ticket thread, as if they had pressed the panel button (also while applications are closed); the welcome says who opened it |
 | Trials | `/application trials` (`applications.manage`): who is on trial, their attendance and fights, a select to open one with Keep, Do not keep (confirmed) and an extension select. When a trial ends the poller posts the same card in the trials channel (Admin → Applications), pinging the applications staff role; extending announces the new deadline again |
 | Giveaways | `/giveaway` (`giveaways.view`): the open giveaways, New (`giveaways.create`) and a manage select for Draw and Cancel (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
-| Auto-announce organized events | Polling → Call-to-arms channel (Admin → Discord integration in the web app) |
-| Auto-announce flash masses | Polling → flash-mass channel and its separate calendar |
+| Auto-announce Guild events | Polling → guild events channel (Admin → Discord integration in the web app): organized events, calls to arms and Guild flash masses |
+| Auto-announce Community events | Polling → Community events channel, always as a message: every event or flash mass that pings the Community role |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
 
 ## Setup
@@ -61,11 +61,12 @@ GUILD_NAME=YourInGameGuildName
 
 > **Backend setup**: The backend must also have `BOT_API_SECRET` set and must support the `X-Bot-Secret` / `X-Discord-Id` authentication headers.
 
-> **Channels, timezone, roles, and voice**: set the organized-event (Call to Arms) channel,
-> flash-mass channel, default event-ping role, guild timezone, and event voice category under
-> **Admin → Discord integration**.
-> Organized events and CTA events share one channel/calendar; flash masses use their own channel
-> and calendar. The bot refreshes settings periodically, so changes take effect without a restart.
+> **Channels, timezone, roles, and voice**: set the guild events channel, the Community events
+> channel and role, the default event-ping role, the guild timezone, and the Guild and Community
+> voice categories under **Admin → Discord integration**.
+> Guild events (organized, CTA and flash) share the guild channel and its calendar; Community
+> events have their own channel and no calendar. The bot refreshes settings periodically, so
+> changes take effect without a restart.
 > Give the bot permission to create/delete voice channels in the configured category.
 
 `/flash` accepts relative times such as `30m` and `1h30m`, or a guild-local wall time such as
@@ -106,7 +107,8 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - Discord role claims are sent only when the requested Discord actor matches the client actor.
 - Every member-triggered request carries the member (`X-Discord-Id`); a request without it reaches the backend as the superadmin `bot_system`. Framework modules can only use the member client.
 - Ephemeral replies of framework commands follow the member's Discord language; their public messages and DMs follow the server's. Only Italian and English are written.
-- `event_kind` decides event routing: flash masses go only to the flash-mass channel; every organized event goes to the Call-to-arms channel. `call_to_arms` changes urgency, not destination.
+- `audience` decides event routing: a `community` event (it pings the Community role; the backend decides once, at creation) goes only to the Community channel, every other event to the guild events channel. `event_kind` and `call_to_arms` never change the destination.
+- A flash mass has one timer, its start (`mass_time_utc = start_time_utc`): at that time the bot opens the voice channel, posts the rally and starts the event, with no separate started post. Nothing happens while its 30-second undo window is open.
 - Organized events and calls to arms are signed up for on Discord (role, then build) or on the website. The bot opens the signup thread and keeps its card current with the roster grouped by build; the announcement, the reminder and the start notice carry Join under their own custom id (`ev:signup`), so the poller only ever recognises the card (`ev:join`) as the card.
 - Event announcements carry a banner drawn by the bot in the tenant's brand colours (`GET api/admin/branding`, website defaults when unset) with the Discord server icon (static PNG, also for animated icons); a call to arms adds a gold frame, corner ornaments and a ribbon.
 - Flash masses are binary Join/Leave events with no composition or build selection. The poller waits 30 seconds before the public ping; the creator gets a private Undo button during that window.

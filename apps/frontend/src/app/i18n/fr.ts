@@ -855,7 +855,10 @@ export const fr: TranslationDict = {
   'events.create.notesPlaceholder': 'Notes pour les participants (facultatif)',
   'events.create.pingLabel': 'Mentionner sur Discord',
   'events.create.addRole': 'Ajouter un rôle',
-  'events.create.removeRole': 'Retirer {role}',
+  'events.audience.guild': 'Guilde',
+  'events.audience.community': 'Communauté',
+  'events.audience.guildHint': 'Annoncé dans le salon des événements de la guilde.',
+  'events.audience.communityHint': 'Mentionne le rôle Communauté : annoncé dans le salon Communauté, vocal dans la catégorie Communauté.',
   'events.create.regearAllowed': 'Regear autorisé',
   'events.create.previewLabel': 'Ce que verront les membres',
   'events.create.previewUntitled': 'Événement sans nom',
@@ -3459,9 +3462,15 @@ export const fr: TranslationDict = {
   'admin.discord.battlesChannelHint': 'Où les nouvelles batailles sont publiées.',
   'admin.discord.ctaChannel': 'Salon d\'appel aux armes',
   'admin.discord.ctaChannelHint': 'Les appels aux armes urgents sont annoncés séparément ici.',
-  'admin.discord.flashMassChannel': 'Salon des flash mass',
-  'admin.discord.flashMassChannelHint':
-    'Les flash mass (contenu spontané, participation oui/non) sont annoncés ici.',
+  'admin.discord.communityEventsChannel': 'Salon des événements Communauté',
+  'admin.discord.communityEventsChannelHint':
+    'Les événements et flash mass qui mentionnent le rôle Communauté sont annoncés ici, toujours en message.',
+  'admin.discord.communityVoiceCategory': 'Catégorie vocale Communauté',
+  'admin.discord.communityVoiceCategoryHint':
+    'Les salons vocaux des événements Communauté sont créés ici, avec les permissions de cette catégorie.',
+  'admin.discord.communityRole': 'Rôle Communauté',
+  'admin.discord.communityRoleHint':
+    'Un événement qui mentionne ce rôle est un événement Communauté. Laissez vide pour garder tous les événements dans la guilde.',
   'admin.discord.eventTimezone': 'Fuseau horaire de la guilde',
   'admin.discord.eventTimezoneHint':
     'Fuseau IANA pour les heures comme 21:00 (par exemple Europe/Rome ou UTC).',

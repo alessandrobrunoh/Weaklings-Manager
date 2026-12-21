@@ -26,7 +26,11 @@ export const FIELDS = {
   description: 'description',
   battles: 'battles',
   notes: 'notes',
+  audience: 'audience',
 } as const;
+
+/** Who a flash mass is for: the Guild role or the Community role gets pinged. */
+export type FlashAudience = 'guild' | 'community';
 
 /** The value of the Fill option in the role select. */
 export const FILL_VALUE = 'fill';
@@ -490,6 +494,14 @@ export function flashFormView(ui: Kit, input: { customId: string; prefill?: Flas
       description: ui.t('events.flashFlow.whenHint'),
       maxLength: 20,
       ...(when ? { value: when } : {}),
+    }),
+    ui.selectField(ui.t('events.flashFlow.audience'), {
+      customId: FIELDS.audience,
+      placeholder: ui.t('events.flashFlow.audience'),
+      options: [
+        { label: ui.t('events.flashFlow.audienceGuild'), value: 'guild', default: true },
+        { label: ui.t('events.flashFlow.audienceCommunity'), value: 'community' },
+      ],
     }),
     ui.textField({
       customId: FIELDS.notes,

@@ -250,6 +250,21 @@ impl EventEffectsResponse {
     }
 }
 
+/// A Discord role an event announcement can ping.
+#[derive(Debug, Serialize, Clone, ToSchema)]
+pub struct EventDiscordRoleView {
+    /// Discord role snowflake.
+    pub id: String,
+    /// Role name shown in the picker.
+    pub name: String,
+    /// Discord hierarchy position; higher roles have a greater position.
+    pub position: i32,
+    /// Whether Discord manages this role and prevents manual assignment.
+    pub managed: bool,
+    /// True for the configured Community role: pinging it makes the event a Community event.
+    pub community: bool,
+}
+
 /// General details of an event.
 #[derive(Debug, Serialize, Clone, ToSchema)]
 pub struct EventView {
@@ -266,6 +281,9 @@ pub struct EventView {
     pub discord_delivery: String,
     /// Event kind: `organized` or `flash` (binary participation, no comp).
     pub event_kind: String,
+    /// Who the event is for: `guild` or `community` (it pings the Community role). Read only:
+    /// decided at creation, it picks the announcement channel and the voice category.
+    pub audience: String,
     /// Discord role IDs mentioned by this event's announcement, in stable order.
     pub discord_role_ids: Vec<String>,
     /// Whether this event enables automatic and manual regear processing.

@@ -639,11 +639,10 @@ test("flash announce retries thread creation without repeating the public role p
       splitsForumChannelId: async () => null,
       eventsChannelId: async () => "events-channel",
       callToArmsChannelId: async () => "cta-channel",
-      flashMassChannelId: async () => "flash-channel",
+      // A Guild flash mass goes to the guild channel; the Community channel is separate.
       eventChannelRoutes: async () => ({
-        events: "events-channel",
-        callToArms: "cta-channel",
-        flashMass: "flash-channel",
+        events: "flash-channel",
+        community: "community-channel",
       }),
       battlesChannelId: async () => null,
       giveawaysChannelId: async () => null,
@@ -1683,11 +1682,7 @@ test("poller sweeps old empty orphan event voice channels but preserves active, 
     const settings = {
       applicationsSettings: async () => ({ discord_applications_open: true }),
       splitsForumChannelId: async () => null,
-      eventChannelRoutes: async () => ({
-        events: null,
-        callToArms: null,
-        flashMass: null,
-      }),
+      eventChannelRoutes: async () => ({ events: null, community: null }),
       eventVoiceCategoryId: async () => "event-voice-category",
     } as unknown as SettingsService;
     const client = {
@@ -1802,11 +1797,7 @@ test("manual event calendar refresh routes all events and uses the caller's perm
       eventDelivery: async () => "calendar" as const,
       eventsChannelId: async () => "events-channel",
       callToArmsChannelId: async () => "cta-channel",
-      eventChannelRoutes: async () => ({
-        events: "events-channel",
-        callToArms: "cta-channel",
-        flashMass: null,
-      }),
+      eventChannelRoutes: async () => ({ events: "events-channel", community: null }),
     } as unknown as SettingsService;
     const client = {
       channels: {
@@ -2670,7 +2661,7 @@ test("archived event restores reconcile once through each tenant delivery mode",
         loadEventChannelRoutes(): Promise<unknown>;
         checkRestoredEvents(): Promise<void>;
       };
-      internals.loadEventChannelRoutes = async () => ({ events: null, callToArms: null, flashMass: null });
+      internals.loadEventChannelRoutes = async () => ({ events: null, community: null });
       internals.state.archivedEventIds.push(event.id);
       const deliveries: string[] = [];
       internals.announceEvent = async (restored) => {
@@ -2728,7 +2719,7 @@ test("ambiguous event forum creation remains pending and is not retried automati
     const poller = new Poller(client, api, settings, 60_000, directory);
     const deliver = () => (poller as unknown as {
       announceEvent(event: EventView, routes: unknown): Promise<void>;
-    }).announceEvent(event as EventView, { events: null, callToArms: null, flashMass: null });
+    }).announceEvent(event as EventView, { events: null, community: null });
 
     await deliver();
     await deliver();
@@ -3176,6 +3167,69 @@ test("lifecycle ignores scheduled events long overdue and still reaches a due ev
     rmSync(directory, { recursive: true, force: true });
   }
 });
+test("a single-timer flash rallies once, and not while its undo window is open", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const due = new Date(Date.now() - 60_000).toISOString();
+    const flash = (id: number, createdAt: string): EventView => ({
+      ...calendarEvent(id, `Flash ${id}`),
+      event_kind: "flash",
+      comp_id: null,
+      mass_time_utc: due,
+      start_time_utc: due,
+      created_at: createdAt,
+    });
+    const organized: EventView = {
+      ...calendarEvent(3, "Organized"),
+      mass_time_utc: due,
+      start_time_utc: due,
+    };
+    const events = [
+      flash(1, new Date(Date.now() - 5 * 60_000).toISOString()),
+      // Created a moment ago: its author can still call it off.
+      flash(2, new Date().toISOString()),
+      organized,
+    ];
+    const base = scheduledEventsApi(events);
+    const attempted = new Set<number>();
+    const api = {
+      guildId: HOTFIX_GUILD,
+      get: async (path: string, discordId?: string, params?: Record<string, string | number>) => {
+        const match = /^api\/events\/(\d+)$/.exec(path);
+        if (match) {
+          attempted.add(Number(match[1]));
+          throw new Error("stop after recording the attempt");
+        }
+        return base.get(path, discordId, params);
+      },
+    } as unknown as ApiClient;
+    writeHotfixState(directory);
+    const poller = new Poller({} as unknown as Client, api, hotfixSettings, 60_000, directory);
+    const notices: number[] = [];
+    (poller as unknown as { lifecycleNotice(eventId: number): Promise<undefined> }).lifecycleNotice = async (
+      eventId: number,
+    ) => {
+      notices.push(eventId);
+      return undefined;
+    };
+    await (poller as unknown as { checkEventLifecycle(): Promise<void> }).checkEventLifecycle();
+
+    // Mass and start both ran for the due flash, but only the mass asked for a notice.
+    assert.ok(attempted.has(1));
+    assert.deepEqual(notices.filter((id) => id === 1), [1]);
+    // The flash inside its undo window is left alone entirely.
+    assert.ok(!attempted.has(2));
+    assert.deepEqual(notices.filter((id) => id === 2), []);
+    // An organized event keeps its two notices: mass call, then started post.
+    assert.deepEqual(notices.filter((id) => id === 3), [3, 3]);
+  } finally {
+    console.warn = originalWarn;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("a split that fails to sync does not block the splits behind it", async () => {
   const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
   try {

@@ -42,7 +42,7 @@ use super::lifecycle::{
 use super::models::{
     AddEventMemberRequest, AssignRosterSeatRequest, BuildChoices, CreateEventPartyRequest,
     CreateEventRequest, CreateEventRosterRoleRequest, DeleteEventPartyRequest, EventDetailView,
-    EventEffectsResponse, EventFilters, EventManagementAuthorityView, EventPartyChangeView,
+    EventDiscordRoleView, EventEffectsResponse, EventFilters, EventManagementAuthorityView, EventPartyChangeView,
     EventRevision, EventRosterRoleView, EventRosterView, EventSignupOptionsView, EventSummary,
     EventView, ParticipateEventChoicesRequest, ReorderEventPartiesRequest, RosterVersionRequest,
     SetEventVoiceChannelRequest, SetParticipantRequest, SwapRosterSeatsRequest,
@@ -50,7 +50,9 @@ use super::models::{
 };
 use super::link_proxy::EventLink;
 use super::roster_hub::{RosterHub, RosterNotification};
-use super::service::{EventService, apply_alliance_ping_targets, load_alliance_ping_targets};
+use super::service::{
+    EventService, apply_alliance_ping_targets, community_role_id, load_alliance_ping_targets,
+};
 use super::sync::{assert_active_alliance, create_mirror};
 use crate::alliance_share::ShareActor;
 use backend_albion_data::albionbb::service::AlbionBbService;
@@ -1853,10 +1855,10 @@ async fn retry_event_mirror(
     path = "/api/events/discord-roles",
     tag = "events",
     summary = "List Discord roles available for event announcements",
-    description = "Returns non-managed roles in this tenant's Discord server. Requires events.create.",
+    description = "Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. Requires events.create.",
     security(("session_cookie" = [])),
     responses(
-        (status = 200, description = "Discord roles retrieved", body = ApiResponse<Vec<DiscordRoleView>>),
+        (status = 200, description = "Discord roles retrieved", body = ApiResponse<Vec<EventDiscordRoleView>>),
         (status = 401, description = "Unauthorized - no active session", body = ProblemDetails),
         (status = 403, description = "Forbidden - lacks events.create permission", body = ProblemDetails),
         (status = 502, description = "Discord API unavailable or bot token missing", body = ProblemDetails)
@@ -1865,13 +1867,24 @@ async fn retry_event_mirror(
 async fn list_event_discord_roles(
     user: UserContext,
     Extension(perms): Extension<Permissions>,
+    Extension(db): Extension<sea_orm::DatabaseConnection>,
     Extension(cfg): Extension<Config>,
     Extension(tenant): Extension<CurrentTenantId>,
-) -> Result<Json<ApiResponse<Vec<DiscordRoleView>>>, AppError> {
+) -> Result<Json<ApiResponse<Vec<EventDiscordRoleView>>>, AppError> {
     user.require(&perms, Permission::EventsCreate).await?;
-    Ok(Json(ApiResponse::new(
-        AdminService::discord_roles(&cfg, &tenant.0).await?,
-    )))
+    let community = community_role_id(&db).await?;
+    let roles = AdminService::discord_roles(&cfg, &tenant.0)
+        .await?
+        .into_iter()
+        .map(|role: DiscordRoleView| EventDiscordRoleView {
+            community: community.as_deref() == Some(role.id.as_str()),
+            id: role.id,
+            name: role.name,
+            position: role.position,
+            managed: role.managed,
+        })
+        .collect();
+    Ok(Json(ApiResponse::new(roles)))
 }
 
 /// Updates an existing event.

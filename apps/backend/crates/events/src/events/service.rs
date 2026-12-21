@@ -387,6 +387,31 @@ pub(super) fn reject_if_event_archived(model: &event::Model) -> Result<(), AppEr
     Ok(())
 }
 
+/// Who an event is for: Community when it pings the configured Community role and is not shared
+/// with the alliance, Guild otherwise (also when no Community role is configured). Pinging the
+/// Guild role together with the Community role still makes it Community: it is open to both.
+fn event_audience(
+    discord_role_ids: &[String],
+    community_role_id: Option<&str>,
+    ping_alliance: bool,
+) -> &'static str {
+    match community_role_id {
+        Some(community) if !ping_alliance && discord_role_ids.iter().any(|id| id == community) => {
+            event::AUDIENCE_COMMUNITY
+        }
+        _ => event::AUDIENCE_GUILD,
+    }
+}
+
+/// The tenant's Community role, if configured. A missing settings row reads as unset.
+pub(crate) async fn community_role_id(db: &impl ConnectionTrait) -> Result<Option<String>, AppError> {
+    Ok(backend_entities::admin::Entity::find_by_id(1)
+        .one(db)
+        .await
+        .map_err(AppError::Database)?
+        .and_then(|settings| settings.discord_community_role_id))
+}
+
 fn normalize_discord_role_ids(role_ids: Vec<String>) -> Result<Vec<String>, AppError> {
     let mut normalized = Vec::with_capacity(role_ids.len());
     let mut seen = HashSet::with_capacity(role_ids.len());
@@ -424,6 +449,7 @@ fn event_view_from_parts(
         description: model.description,
         call_to_arms: model.call_to_arms,
         event_kind: model.event_kind,
+        audience: model.audience,
         discord_role_ids,
         regear: model.regear,
         discord_voice_channel_id: model.discord_voice_channel_id,
@@ -4201,6 +4227,11 @@ impl EventService {
             .transpose()?
             .unwrap_or(start - ChronoDuration::minutes(30));
         validate_event_times(mass, start)?;
+        let audience = event_audience(
+            &discord_role_ids,
+            community_role_id(db).await?.as_deref(),
+            req.ping_alliance,
+        );
 
         // Keep the event invisible to delivery workers until its dependencies
         // (including the requested split) have been created successfully.
@@ -4211,6 +4242,7 @@ impl EventService {
             call_to_arms: Set(req.call_to_arms),
             regear: Set(req.regear),
             event_kind: Set(event_kind),
+            audience: Set(audience.to_string()),
             comp_id: Set(comp_id),
             player_cap: Set(req.player_cap),
             created_by: Set(creator_id),
@@ -6648,6 +6680,95 @@ mod tests {
         assert!(
             matches!(rejected_full, Err(AppError::Validation(message)) if message.contains("already full"))
         );
+    }
+
+    #[test]
+    fn audience_is_community_only_when_the_community_role_is_pinged_locally() {
+        const GUILD: &str = "111111111111111111";
+        const HOMIE: &str = "222222222222222222";
+        let roles = |ids: &[&str]| ids.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(event_audience(&roles(&[HOMIE]), Some(HOMIE), false), "community");
+        assert_eq!(
+            event_audience(&roles(&[GUILD, HOMIE]), Some(HOMIE), false),
+            "community",
+            "Guild and Community together are open to the community"
+        );
+        assert_eq!(event_audience(&roles(&[GUILD]), Some(HOMIE), false), "guild");
+        assert_eq!(event_audience(&roles(&[]), Some(HOMIE), false), "guild");
+        assert_eq!(
+            event_audience(&roles(&[HOMIE]), None, false),
+            "guild",
+            "no Community role configured keeps every event Guild"
+        );
+        assert_eq!(
+            event_audience(&roles(&[HOMIE]), Some(HOMIE), true),
+            "guild",
+            "an event shared with the alliance stays Guild"
+        );
+    }
+
+    #[tokio::test]
+    async fn create_event_stores_the_audience_from_the_pinged_roles() {
+        const HOMIE: &str = "222222222222222222";
+        let db = seed_db().await;
+        let author = insert_user(&db, "audience-author", "audience-author@example.com").await;
+        let service = EventService::new();
+        let flash = |title: &str, roles: Vec<String>| CreateEventRequest {
+            title: title.to_string(),
+            description: None,
+            call_to_arms: false,
+            regear: false,
+            event_kind: Some("flash".to_string()),
+            comp_id: None,
+            player_cap: None,
+            event_date_utc: Some("2026-10-26T20:00:00Z".to_string()),
+            mass_time_utc: Some("2026-10-26T20:00:00Z".to_string()),
+            start_time_utc: Some("2026-10-26T20:00:00Z".to_string()),
+            discord_role_ids: roles,
+            create_split: false,
+            island_tab_id: None,
+            origin_guild_id: None,
+            ping_alliance: false,
+            vod_forum_post_enabled: false,
+            discord_delivery: "message".to_string(),
+        };
+
+        // No Community role configured: pinging Homie is still a Guild event.
+        let before = service
+            .create_event(&db, author, flash("Before", vec![HOMIE.to_string()]))
+            .await
+            .expect("create before configuration");
+        assert_eq!(before.audience, "guild");
+
+        db.execute_unprepared(&format!(
+            "UPDATE guild_settings SET discord_community_role_id = '{HOMIE}' WHERE id = 1"
+        ))
+        .await
+        .unwrap();
+
+        let community = service
+            .create_event(&db, author, flash("Homies", vec![HOMIE.to_string()]))
+            .await
+            .expect("create community flash");
+        assert_eq!(community.audience, "community");
+        let guild = service
+            .create_event(&db, author, flash("Guild", vec!["111111111111111111".to_string()]))
+            .await
+            .expect("create guild flash");
+        assert_eq!(guild.audience, "guild");
+
+        // Stored, not re-derived: clearing the setting does not move the announced event.
+        db.execute_unprepared("UPDATE guild_settings SET discord_community_role_id = NULL WHERE id = 1")
+            .await
+            .unwrap();
+        let reloaded = event::Entity::find_by_id(community.id)
+            .one(&db)
+            .await
+            .unwrap()
+            .expect("community event");
+        assert_eq!(reloaded.audience, "community");
+        assert_eq!(before.mass_time_utc, before.start_time_utc, "a flash may mass at its start");
     }
 
     #[tokio::test]
@@ -9607,6 +9728,7 @@ mod tests {
                 call_to_arms: false,
                 regear: false,
                 event_kind: "organized".to_string(),
+                audience: "guild".to_string(),
                 comp_id: Some(1),
                 player_cap: None,
                 created_by: 1,
