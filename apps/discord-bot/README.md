@@ -33,6 +33,7 @@ A Discord bot built with **discord.js v14** and **TypeScript** that mirrors the 
 | Open for a member | `/application force user [character]` and `/application ticket user` (`applications.manage`): the member's own application or ticket thread, as if they had pressed the panel button (also while applications are closed); the welcome says who opened it |
 | Trials | `/application trials` (`applications.manage`): who is on trial, their attendance and fights, a select to open one with Keep, Do not keep (confirmed) and an extension select. When a trial ends the poller posts the same card in the trials channel (Admin → Applications), pinging the applications staff role; extending announces the new deadline again |
 | Giveaways | `/giveaway` (`giveaways.view`): the open giveaways, New (`giveaways.create`) and a manage select for Draw and Cancel (`giveaways.manage`; both ask for confirmation); the card's Join and Withdraw buttons for every member |
+| Temporary voice channels | Joining a hub's trigger voice channel (Admin → Discord integration → Temporary voice channels): the bot creates a voice channel named after the member in the hub's category, moves them into it and lets them manage it; it is deleted when no human is left |
 | Auto-announce Guild events | Polling → guild events channel (Admin → Discord integration in the web app): organized events, calls to arms and Guild flash masses |
 | Auto-announce Community events | Polling → Community events channel, always as a message: every event or flash mass that pings the Community role |
 | Auto-announce Battles | Polling → battles channel (Admin → Discord integration in the web app): a Components V2 report in the server language with a site link and a "Scout in intel" button checked on click |
@@ -70,6 +71,12 @@ GUILD_NAME=YourInGameGuildName
 > Give the bot permission to create/delete voice channels in both voice categories. An event's
 > voice channel copies its category's permissions, so set who can see Community and Guild voice
 > on the categories themselves.
+>
+> **Temporary voice channels**: each hub's category needs the bot to have View Channel, Connect,
+> Manage Channels and Move Members, plus Manage Roles so the owner can also edit their channel's
+> permissions (without it the owner gets every other right). The new channel copies the
+> category's permissions: a category only the guild role can see gives private guild channels,
+> an open one gives community channels.
 
 `/flash` accepts relative times such as `30m` and `1h30m`, or a guild-local wall time such as
 `21:00`. A clock time that has already passed means the next day. The message action opens the
@@ -120,6 +127,7 @@ The bot is a long-running Discord.js v14 process. One process can serve multiple
 - The process communicates with Discord and the backend API, registers slash commands, and runs recurring guild polling. It creates an event's voice channel at Mass (a flash's at its start) in the voice category of the event's audience, with no fallback to the other one.
 - Voice channels go when nobody needs them. A live event whose channel has been empty for an hour stops on its own. Stop and Cancel delete an empty channel right away; a channel people are still in stays until it has been empty for an hour, and anyone joining restarts that hour. A sweep every 5 minutes over both categories enforces this, and also removes channels of deleted events. The empty hour is counted in memory, so a restart makes a channel go later, never earlier.
 - When a member leaves a registered guild (`GuildMemberRemove`, with the `GuildMember` partial so uncached members count too), the bot drops their cached capabilities and posts `api/members/left`, which marks them as left and clears their cached roles, so a departed officer no longer shows as staff.
+- Temporary voice channels (`src/services/temp-voice.ts`): on `VoiceStateUpdate` a member who joins a hub's trigger channel gets a voice channel in the hub's category (the category's overwrites plus Manage Channels, Manage Permissions, Move, Mute and Deafen for them) and is moved into it; an owner who joins the trigger again goes back to their own. When the last human leaves, the bot deletes it. The channels it created are listed in `temp-voice-<guildId>.json` beneath `POLLER_STATE_DIR`, so it never deletes a channel it did not create; at startup and on `GuildCreate` it deletes the empty ones and serves members already waiting in a trigger.
 - Poller checkpoints are stored per guild beneath `POLLER_STATE_DIR` (default `/app/data`). The provided Compose file mounts a persistent `discord_bot_data` volume there; other launch configurations must provide equivalent persistence.
 - The container runs `node dist/index.js` as a non-root user and exposes no inbound port.
 

@@ -4131,6 +4131,16 @@ export interface DiscordChannelView {
 export type DiscordLocale = 'auto' | 'it' | 'en';
 
 /**
+ * A "join to create" voice channel: a member who joins `trigger_channel_id` gets their own voice
+ * channel in `category_id`, named from `name_template` (`{user}` is their display name).
+ */
+export interface VoiceHub {
+  trigger_channel_id: string;
+  category_id: string;
+  name_template: string;
+}
+
+/**
  * The guild's Discord integration settings — channel/role IDs that used to live only in
  * deployment env vars. Every field is nullable: an unset channel means the code that would post
  * there skips it.
@@ -4165,6 +4175,8 @@ export interface GuildSettingsView {
   discord_community_events_channel_id?: string | null;
   /** Category for Community event voice channels. */
   discord_community_voice_category_id?: string | null;
+  /** Temporary voice channel hubs, in the order the admin listed them. */
+  discord_voice_hubs?: VoiceHub[];
   discord_applications_channel_id: string | null;
   discord_applications_category_id: string | null;
   discord_applications_archive_category_id: string | null;

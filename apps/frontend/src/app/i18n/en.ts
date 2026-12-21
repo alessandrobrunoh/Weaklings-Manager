@@ -3615,6 +3615,18 @@ export const en = {
   'admin.discord.eventVoiceCategory': 'Guild voice category',
   'admin.discord.eventVoiceCategoryHint':
     'Voice channels of guild events are created here at Mass, with this category’s permissions.',
+  'admin.discord.sectionVoiceHubs': 'Temporary voice channels',
+  'admin.discord.sectionVoiceHubsHint':
+    'A member who joins a trigger channel gets their own voice channel in its category, with the rights to manage it. The channel copies the category permissions, so the category decides who can see and join it, and the bot deletes it when it is empty.',
+  'admin.discord.voiceHubAdd': 'Add hub',
+  'admin.discord.voiceHubLabel': 'Hub {n}',
+  'admin.discord.voiceHubTrigger': 'Trigger channel',
+  'admin.discord.voiceHubCategory': 'Category',
+  'admin.discord.voiceHubName': 'Channel name',
+  'admin.discord.voiceHubNameHint': '{user} becomes the member’s server name.',
+  'admin.discord.voiceHubRemove': 'Remove hub',
+  'admin.discord.voiceHubEmpty': 'No hubs yet. Add one to give members a “Create a channel” voice channel.',
+  'admin.discord.voiceHubIncomplete': 'Every hub needs a trigger channel and a category.',
   'admin.discord.eventRole': 'Event ping role',
   'admin.discord.eventRoleHint':
     'Pinged by event announcements, the 1-hour reminder, and start notices.',
