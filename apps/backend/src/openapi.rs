@@ -825,6 +825,7 @@ use utoipa::OpenApi;
             backend_identity::admin::models::UpdateRoleRequest,
             backend_identity::admin::models::GuildSettingsView,
             backend_identity::admin::models::UpdateGuildSettingsRequest,
+            backend_identity::admin::models::VoiceHubView,
             backend_identity::admin::models::DiscordRoleView,
             backend_identity::admin::models::DiscordMemberView,
             backend_identity::admin::models::DiscordChannelView,

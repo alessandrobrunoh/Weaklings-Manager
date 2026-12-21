@@ -2872,6 +2872,18 @@ export const it: TranslationDict = {
   'admin.discord.eventVoiceCategory': 'Categoria vocale eventi',
   'admin.discord.eventVoiceCategoryHint':
     'Il bot crea il canale vocale dell’evento live dentro questa categoria Discord.',
+  'admin.discord.sectionVoiceHubs': 'Canali vocali temporanei',
+  'admin.discord.sectionVoiceHubsHint':
+    'Chi entra in un canale trigger riceve un canale vocale suo nella categoria dell’hub, con i permessi per gestirlo. Il canale copia i permessi della categoria, quindi è la categoria a decidere chi lo vede e chi può entrare, e il bot lo elimina quando si svuota.',
+  'admin.discord.voiceHubAdd': 'Aggiungi hub',
+  'admin.discord.voiceHubLabel': 'Hub {n}',
+  'admin.discord.voiceHubTrigger': 'Canale trigger',
+  'admin.discord.voiceHubCategory': 'Categoria',
+  'admin.discord.voiceHubName': 'Nome del canale',
+  'admin.discord.voiceHubNameHint': '{user} diventa il nome del membro nel server.',
+  'admin.discord.voiceHubRemove': 'Rimuovi hub',
+  'admin.discord.voiceHubEmpty': 'Nessun hub. Aggiungine uno per dare ai membri un canale vocale “Crea un canale”.',
+  'admin.discord.voiceHubIncomplete': 'Ogni hub ha bisogno di un canale trigger e di una categoria.',
   'admin.discord.eventRole': 'Ruolo ping eventi',
   'admin.discord.eventRoleHint':
     'Pingato dagli annunci evento, dal promemoria a 1 ora e dalle notifiche di avvio.',
