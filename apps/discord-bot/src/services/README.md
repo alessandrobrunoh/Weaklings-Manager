@@ -17,6 +17,7 @@ This directory contains reusable bot workflows and lifecycle services used by co
 - The poller posts the applications panel updates, the open/closed announcement, new giveaway cards and giveaway winners with the Components V2 builders the modules export, in the server language; it edits legacy embed messages in place.
 - The poller posts the backend's achievement announcement queue (`GET api/progression/achievements/announcements/pending`) with `achievementAnnouncement` from `modules/progression/`, one message per rare unlock in the configured channel, pinging only the member, then acks each one (`POST …/announcements/{id}/ack`).
 - `events-runtime.ts` implements the events module's runtime port on the guild poller: refresh, add a member to the event thread, find the event of a thread, post in it, announce a start, release a stopped event's voice channel and refresh the calendars. The poller builds every public event message with `modules/events/posts.ts`.
+- `temp-voice.ts` runs the temporary voice channel hubs (`discord_voice_hubs`): `TempVoiceService` creates a member's channel when they join a trigger, moves them in, deletes it when no human is left and sweeps leftovers at startup; `TempVoiceStore` keeps the channels it created in `temp-voice-<guildId>.json`.
 - Other service modules cover additional bot workflows; see their implementation for their specific entry points.
 
 ## Invariants

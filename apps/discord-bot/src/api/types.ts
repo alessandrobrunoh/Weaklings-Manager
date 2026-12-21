@@ -527,6 +527,16 @@ export interface TicketView {
   status: 'open' | 'closed';
 }
 
+/**
+ * A "join to create" voice channel: joining `trigger_channel_id` gives the member their own
+ * voice channel in `category_id`, named from `name_template` (`{user}` is their display name).
+ */
+export interface VoiceHub {
+  trigger_channel_id: string;
+  category_id: string;
+  name_template: string;
+}
+
 export interface GuildSettingsView {
   discord_events_channel_id: string | null;
   discord_battles_channel_id: string | null;
@@ -559,6 +569,8 @@ export interface GuildSettingsView {
   discord_split_not_completed_tag_id: string | null;
   discord_split_lost_tag_id: string | null;
   discord_event_voice_category_id: string | null;
+  /** Temporary voice channel hubs; older backends omit it. */
+  discord_voice_hubs?: VoiceHub[];
   discord_applications_channel_id: string | null;
   discord_applications_category_id: string | null;
   discord_applications_archive_category_id: string | null;

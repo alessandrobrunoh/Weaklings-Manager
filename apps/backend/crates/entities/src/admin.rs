@@ -64,6 +64,9 @@ pub struct Model {
     pub discord_community_events_channel_id: Option<String>,
     /// Category where the bot creates Community event voice channels.
     pub discord_community_voice_category_id: Option<String>,
+    /// Temporary voice channel hubs: a JSON array of
+    /// `{ trigger_channel_id, category_id, name_template }`. `None` means no hubs.
+    pub discord_voice_hubs: Option<Json>,
     /// Channel where the application panel is published.
     pub discord_applications_channel_id: Option<String>,
     /// Category where active application channels are created.

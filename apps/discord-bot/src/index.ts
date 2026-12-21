@@ -37,6 +37,7 @@ import {
 } from "./framework/index.js";
 import { frameworkCommands, frameworkModules } from "./modules/index.js";
 import { forgetSplitPhotos, recordSplitPhotos, type SplitPhotoDeps } from "./services/split-photos.js";
+import { TempVoiceService, TempVoiceStore } from "./services/temp-voice.js";
 
 const THREAD_AUTOCREATE_BUILD_MARKER = "event-thread-signup-message-2026-08-16";
 
@@ -149,12 +150,30 @@ async function main(): Promise<void> {
   // GuildCreate can reach it, started once the guild cache is populated.
   const pollers = new PollerManager(client, api, config.POLL_INTERVAL_MS);
 
+  // ── Temporary voice channels (Admin → Discord integration → voice hubs) ──
+  const tempVoice = new TempVoiceService({
+    store: new TempVoiceStore(config.POLLER_STATE_DIR),
+    isRegistered: (guildId) => isRegisteredTenant(api, guildId),
+    hubs: async (guildId) => (await getSettingsService(guildId).get()).discord_voice_hubs ?? [],
+  });
+  client.on(Events.VoiceStateUpdate, (before, after) => {
+    void tempVoice.onVoiceStateUpdate(before, after).catch((err: unknown) => {
+      console.error("[Bot] Temporary voice channel update failed:", err);
+    });
+  });
+  client.on(Events.ChannelDelete, (channel) => {
+    if (!channel.isDMBased()) tempVoice.onChannelDelete(channel.guildId, channel.id);
+  });
+
   client.on(Events.GuildCreate, (guild) => {
     void registerCommands(guild.id, registryDeps).catch((err: unknown) => {
       console.error(`[Bot] Failed to register commands for ${guild.id}:`, err);
     });
     void pollers.ensure(guild.id).catch((err: unknown) => {
       console.error(`[Bot] Failed to start poller for ${guild.id}:`, err);
+    });
+    void tempVoice.sweep(guild).catch((err: unknown) => {
+      console.error(`[Bot] Temporary voice sweep failed for ${guild.id}:`, err);
     });
   });
 
@@ -303,9 +322,12 @@ async function main(): Promise<void> {
   client.once(Events.ClientReady, (readyClient) => {
     console.log(`✅ Logged in as ${readyClient.user.tag}`);
 
-    for (const guildId of readyClient.guilds.cache.keys()) {
+    for (const [guildId, guild] of readyClient.guilds.cache) {
       void registerCommands(guildId, registryDeps).catch((err: unknown) => {
         console.error(`[Bot] Failed to register commands for ${guildId}:`, err);
+      });
+      void tempVoice.sweep(guild).catch((err: unknown) => {
+        console.error(`[Bot] Temporary voice sweep failed for ${guildId}:`, err);
       });
     }
 

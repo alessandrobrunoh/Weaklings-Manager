@@ -20,7 +20,7 @@ use backend_entities::users::{Column as UserColumn, Entity as UserEntity};
 use super::models::{
     BrandColorsView, CreateRoleRequest, GuildSettingsView, PermissionCatalogEntry,
     PermissionMatrix, RolePermissionsView, UpdateBrandColorsRequest, UpdateGuildSettingsRequest,
-    UpdateRoleRequest,
+    UpdateRoleRequest, VOICE_HUB_USER_PLACEHOLDER, VoiceHubView,
 };
 use backend_entities::admin::{
     ActiveModel as GuildSettingActiveModel, Entity as GuildSettingEntity, Model,
@@ -196,6 +196,16 @@ impl AdminService {
         }
         if let Some(value) = &req.discord_community_voice_category_id {
             active.discord_community_voice_category_id = Set(normalize_discord_snowflake(value)?);
+        }
+        if let Some(hubs) = &req.discord_voice_hubs {
+            let hubs = normalize_voice_hubs(hubs)?;
+            active.discord_voice_hubs = Set(if hubs.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_value(hubs).map_err(|error| {
+                    AppError::Internal(format!("serialize voice hubs: {error}"))
+                })?)
+            });
         }
         if let Some(value) = &req.discord_giveaways_channel_id {
             active.discord_giveaways_channel_id = Set(normalize_discord_snowflake(value)?);
@@ -465,6 +475,7 @@ impl AdminService {
                 "discord_community_role_id": req.discord_community_role_id,
                 "discord_community_events_channel_id": req.discord_community_events_channel_id,
                 "discord_community_voice_category_id": req.discord_community_voice_category_id,
+                "discord_voice_hubs": req.discord_voice_hubs,
                 "discord_applications_channel_id": req.discord_applications_channel_id,
                 "discord_applications_category_id": req.discord_applications_category_id,
                 "discord_applications_archive_category_id": req.discord_applications_archive_category_id,
@@ -1222,6 +1233,65 @@ fn normalize_discord_snowflake(value: &str) -> Result<Option<String>, AppError> 
     Ok(Some(trimmed.to_string()))
 }
 
+/// Most hubs a guild may configure.
+const MAX_VOICE_HUBS: usize = 10;
+/// Discord's channel name limit.
+const MAX_VOICE_HUB_NAME_CHARS: usize = 100;
+
+/// Validates the hub list an admin sends: both ids are snowflakes, each trigger channel belongs
+/// to one hub and is not its own category, and a blank name falls back to `{user}`.
+fn normalize_voice_hubs(hubs: &[VoiceHubView]) -> Result<Vec<VoiceHubView>, AppError> {
+    if hubs.len() > MAX_VOICE_HUBS {
+        return Err(AppError::Validation(format!(
+            "at most {MAX_VOICE_HUBS} voice hubs can be set"
+        )));
+    }
+    let required = |value: &str, field: &str| -> Result<String, AppError> {
+        let trimmed = value.trim();
+        if trimmed.len() < 17
+            || trimmed.len() > 20
+            || !trimmed.chars().all(|character| character.is_ascii_digit())
+        {
+            return Err(AppError::Validation(format!(
+                "every voice hub needs a {field} (a Discord snowflake, 17-20 digits)"
+            )));
+        }
+        Ok(trimmed.to_string())
+    };
+    let mut triggers = HashSet::new();
+    hubs.iter()
+        .map(|hub| {
+            let trigger_channel_id = required(&hub.trigger_channel_id, "trigger_channel_id")?;
+            let category_id = required(&hub.category_id, "category_id")?;
+            if trigger_channel_id == category_id {
+                return Err(AppError::Validation(
+                    "a voice hub's trigger channel cannot be its category".to_string(),
+                ));
+            }
+            if !triggers.insert(trigger_channel_id.clone()) {
+                return Err(AppError::Validation(
+                    "each trigger channel can belong to only one voice hub".to_string(),
+                ));
+            }
+            let name = hub.name_template.trim();
+            if name.chars().count() > MAX_VOICE_HUB_NAME_CHARS {
+                return Err(AppError::Validation(format!(
+                    "a voice hub's name_template can be at most {MAX_VOICE_HUB_NAME_CHARS} characters"
+                )));
+            }
+            Ok(VoiceHubView {
+                trigger_channel_id,
+                category_id,
+                name_template: if name.is_empty() {
+                    VOICE_HUB_USER_PLACEHOLDER.to_string()
+                } else {
+                    name.to_string()
+                },
+            })
+        })
+        .collect()
+}
+
 /// Loads the singleton settings row, raising `Internal` if it is missing (it is seeded by the
 /// migration so this should only happen on a corrupted DB).
 async fn load_settings(db: &DatabaseConnection) -> Result<Model, AppError> {
@@ -1459,6 +1529,101 @@ mod tests {
         );
         assert_eq!(parse_discord_role_id(Some("  ")).unwrap(), None);
         assert_eq!(parse_discord_role_id(Some("")).unwrap(), None);
+    }
+
+    fn hub(trigger: &str, category: &str, name: &str) -> VoiceHubView {
+        VoiceHubView {
+            trigger_channel_id: trigger.into(),
+            category_id: category.into(),
+            name_template: name.into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn guild_settings_round_trip_voice_hubs() {
+        let db = seed_db().await;
+        assert!(
+            AdminService::get_guild_settings(&db)
+                .await
+                .expect("load defaults")
+                .discord_voice_hubs
+                .is_empty()
+        );
+
+        let saved = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_voice_hubs: Some(vec![
+                    hub(" 111111111111111111 ", "222222222222222222", "  "),
+                    hub("333333333333333333", "444444444444444444", "🔒 {user}"),
+                ]),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("save hubs");
+        let expected = vec![
+            hub("111111111111111111", "222222222222222222", "{user}"),
+            hub("333333333333333333", "444444444444444444", "🔒 {user}"),
+        ];
+        assert_eq!(saved.discord_voice_hubs, expected);
+        assert_eq!(
+            AdminService::get_guild_settings(&db)
+                .await
+                .expect("load hubs")
+                .discord_voice_hubs,
+            expected
+        );
+
+        // Omitting the field leaves the hubs alone.
+        let untouched = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_event_voice_category_id: Some(String::new()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("unrelated save");
+        assert_eq!(untouched.discord_voice_hubs, expected);
+
+        let cleared = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_voice_hubs: Some(Vec::new()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("clear hubs");
+        assert!(cleared.discord_voice_hubs.is_empty());
+    }
+
+    #[test]
+    fn normalize_voice_hubs_rejects_bad_lists() {
+        let category = "222222222222222222";
+        for hubs in [
+            vec![hub("", category, "")],
+            vec![hub("not-a-channel", category, "")],
+            vec![hub("111111111111111111", "", "")],
+            vec![hub(category, category, "")],
+            vec![
+                hub("111111111111111111", category, ""),
+                hub("111111111111111111", "333333333333333333", ""),
+            ],
+            vec![hub("111111111111111111", category, &"x".repeat(101))],
+            (0..11)
+                .map(|index| hub(&format!("1111111111111111{index:02}"), category, ""))
+                .collect(),
+        ] {
+            assert!(
+                matches!(normalize_voice_hubs(&hubs), Err(AppError::Validation(_))),
+                "{hubs:?} must be rejected"
+            );
+        }
     }
 
     #[tokio::test]

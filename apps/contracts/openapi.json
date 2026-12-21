@@ -6260,6 +6260,13 @@
                   "null"
                 ]
               },
+              "discord_voice_hubs": {
+                "description": "Temporary voice channel hubs, in the order the admin listed them.",
+                "items": {
+                  "$ref": "#/components/schemas/VoiceHubView"
+                },
+                "type": "array"
+              },
               "hideout_split_fee": {
                 "description": "Guild fee percentage for splits whose loot sits in a tab in a hideout.",
                 "example": "10.00",
@@ -6287,6 +6294,7 @@
               }
             },
             "required": [
+              "discord_voice_hubs",
               "discord_event_timezone",
               "discord_locale",
               "discord_applications_open",
@@ -23334,6 +23342,13 @@
               "null"
             ]
           },
+          "discord_voice_hubs": {
+            "description": "Temporary voice channel hubs, in the order the admin listed them.",
+            "items": {
+              "$ref": "#/components/schemas/VoiceHubView"
+            },
+            "type": "array"
+          },
           "hideout_split_fee": {
             "description": "Guild fee percentage for splits whose loot sits in a tab in a hideout.",
             "example": "10.00",
@@ -23361,6 +23376,7 @@
           }
         },
         "required": [
+          "discord_voice_hubs",
           "discord_event_timezone",
           "discord_locale",
           "discord_applications_open",
@@ -36725,6 +36741,16 @@
               "null"
             ]
           },
+          "discord_voice_hubs": {
+            "description": "The full list of temporary voice channel hubs. Omit to leave unchanged; `[]` removes\nevery hub.",
+            "items": {
+              "$ref": "#/components/schemas/VoiceHubView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hideout_split_fee": {
             "description": "New guild fee percentage for splits stored in a hideout tab. Must be between 0 and 100.",
             "example": "10.00",
@@ -38399,6 +38425,30 @@
           "discord_thread_id",
           "discord_message_id",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "VoiceHubView": {
+        "description": "One temporary voice channel hub.\n\nA member who joins `trigger_channel_id` (a voice channel) gets a new voice channel in\n`category_id`, named from `name_template`, and is moved into it with the rights to manage\nit. The new channel copies the category's permissions, so the category decides who may see\nand join it. The bot deletes the channel once it is empty.",
+        "properties": {
+          "category_id": {
+            "description": "Category the new channels are created in.",
+            "type": "string"
+          },
+          "name_template": {
+            "description": "Name of the new channel; `{user}` is the member's server display name.",
+            "example": "{user}",
+            "type": "string"
+          },
+          "trigger_channel_id": {
+            "description": "Voice channel members join to get their own channel.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trigger_channel_id",
+          "category_id",
+          "name_template"
         ],
         "type": "object"
       },
