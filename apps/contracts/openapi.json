@@ -6157,6 +6157,27 @@
                   "null"
                 ]
               },
+              "discord_community_events_channel_id": {
+                "description": "Channel where Community events and Community flash masses are announced.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "discord_community_role_id": {
+                "description": "Role that makes an event a Community event when it is pinged.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "discord_community_voice_category_id": {
+                "description": "Category where the bot creates Community event voice channels.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "discord_event_cta_tag_id": {
                 "type": [
                   "string",
@@ -6218,7 +6239,7 @@
                 ]
               },
               "discord_flash_mass_channel_id": {
-                "description": "Channel where the bot announces flash masses (binary, no comp).",
+                "description": "Legacy flash mass channel. No longer read: flash masses use their audience's channel.",
                 "type": [
                   "string",
                   "null"
@@ -10385,6 +10406,57 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_EventDiscordRoleView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A Discord role an event announcement can ping.",
+              "properties": {
+                "community": {
+                  "description": "True for the configured Community role: pinging it makes the event a Community event.",
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "Discord role snowflake.",
+                  "type": "string"
+                },
+                "managed": {
+                  "description": "Whether Discord manages this role and prevents manual assignment.",
+                  "type": "boolean"
+                },
+                "name": {
+                  "description": "Role name shown in the picker.",
+                  "type": "string"
+                },
+                "position": {
+                  "description": "Discord hierarchy position; higher roles have a greater position.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "position",
+                "managed",
+                "community"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_EventView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -10419,6 +10491,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "audience": {
+                  "description": "Who the event is for: `guild` or `community` (it pings the Community role). Read only:\ndecided at creation, it picks the announcement channel and the voice category.",
+                  "type": "string"
                 },
                 "auto_stop_deadline": {
                   "description": "Hard deadline (RFC3339) after which the session auto-stops.",
@@ -10639,6 +10715,7 @@
                 "call_to_arms",
                 "discord_delivery",
                 "event_kind",
+                "audience",
                 "discord_role_ids",
                 "regear",
                 "created_by",
@@ -19522,6 +19599,40 @@
         ],
         "description": "Full details of an event including active comp details and participants list."
       },
+      "EventDiscordRoleView": {
+        "description": "A Discord role an event announcement can ping.",
+        "properties": {
+          "community": {
+            "description": "True for the configured Community role: pinging it makes the event a Community event.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Discord role snowflake.",
+            "type": "string"
+          },
+          "managed": {
+            "description": "Whether Discord manages this role and prevents manual assignment.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Role name shown in the picker.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Discord hierarchy position; higher roles have a greater position.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position",
+          "managed",
+          "community"
+        ],
+        "type": "object"
+      },
       "EventEconomyView": {
         "description": "The real P&L view for `GET /api/economy/events/{event_id}`.\n\nEvery income figure here comes from the real ledger (`splits`,\n`regear_deaths`) — never from a combat estimate. See the module doc\ncomment above and `modules::economy`'s own doc comment for the rule this\nanswers to.",
         "properties": {
@@ -20461,6 +20572,10 @@
               "null"
             ]
           },
+          "audience": {
+            "description": "Who the event is for: `guild` or `community` (it pings the Community role). Read only:\ndecided at creation, it picks the announcement channel and the voice category.",
+            "type": "string"
+          },
           "auto_stop_deadline": {
             "description": "Hard deadline (RFC3339) after which the session auto-stops.",
             "type": [
@@ -20680,6 +20795,7 @@
           "call_to_arms",
           "discord_delivery",
           "event_kind",
+          "audience",
           "discord_role_ids",
           "regear",
           "created_by",
@@ -23330,6 +23446,27 @@
               "null"
             ]
           },
+          "discord_community_events_channel_id": {
+            "description": "Channel where Community events and Community flash masses are announced.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_community_role_id": {
+            "description": "Role that makes an event a Community event when it is pinged.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_community_voice_category_id": {
+            "description": "Category where the bot creates Community event voice channels.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "discord_event_cta_tag_id": {
             "type": [
               "string",
@@ -23391,7 +23528,7 @@
             ]
           },
           "discord_flash_mass_channel_id": {
-            "description": "Channel where the bot announces flash masses (binary, no comp).",
+            "description": "Legacy flash mass channel. No longer read: flash masses use their audience's channel.",
             "type": [
               "string",
               "null"
@@ -36861,6 +36998,27 @@
               "null"
             ]
           },
+          "discord_community_events_channel_id": {
+            "description": "Community announcement channel. Omit to leave unchanged; send `\"\"` to clear.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_community_role_id": {
+            "description": "Community role. Omit to leave unchanged; send `\"\"` to clear.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discord_community_voice_category_id": {
+            "description": "Community voice category. Omit to leave unchanged; send `\"\"` to clear.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "discord_event_cta_tag_id": {
             "type": [
               "string",
@@ -36927,7 +37085,7 @@
             ]
           },
           "discord_flash_mass_channel_id": {
-            "description": "Flash mass announcement channel. Omit to leave unchanged; send `\"\"` to clear.",
+            "description": "Legacy flash mass channel, no longer read. Omit to leave unchanged; send `\"\"` to clear.",
             "type": [
               "string",
               "null"
@@ -50646,14 +50804,14 @@
     },
     "/api/events/discord-roles": {
       "get": {
-        "description": "Returns non-managed roles in this tenant's Discord server. Requires events.create.",
+        "description": "Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. Requires events.create.",
         "operationId": "list_event_discord_roles",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Vec_DiscordRoleView"
+                  "$ref": "#/components/schemas/ApiResponse_Vec_EventDiscordRoleView"
                 }
               }
             },

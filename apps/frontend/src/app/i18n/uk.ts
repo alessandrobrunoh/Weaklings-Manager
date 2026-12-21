@@ -851,7 +851,10 @@ export const uk: TranslationDict = {
   'events.create.notesPlaceholder': 'Нотатки для учасників (необов’язково)',
   'events.create.pingLabel': 'Сповістити в Discord',
   'events.create.addRole': 'Додати роль',
-  'events.create.removeRole': 'Прибрати {role}',
+  'events.audience.guild': 'Гільдія',
+  'events.audience.community': 'Спільнота',
+  'events.audience.guildHint': 'Оголошується в каналі подій гільдії.',
+  'events.audience.communityHint': 'Згадує роль спільноти: оголошується в каналі спільноти, голосовий канал у категорії спільноти.',
   'events.create.regearAllowed': 'Регір дозволено',
   'events.create.previewLabel': 'Як це побачать учасники',
   'events.create.previewUntitled': 'Подія без назви',
@@ -3456,9 +3459,15 @@ export const uk: TranslationDict = {
   'admin.discord.battlesChannelHint': 'Де публікуються нові битви.',
   'admin.discord.ctaChannel': 'Канал заклику до бою',
   'admin.discord.ctaChannelHint': 'Термінові заклики до бою отримують окреме оголошення тут.',
-  'admin.discord.flashMassChannel': 'Канал flash mass',
-  'admin.discord.flashMassChannelHint':
-    'Flash mass (спонтанний контент, лише так/ні) анонсуються тут.',
+  'admin.discord.communityEventsChannel': 'Канал подій спільноти',
+  'admin.discord.communityEventsChannelHint':
+    'Події та flash mass, що згадують роль спільноти, анонсуються тут, завжди як повідомлення.',
+  'admin.discord.communityVoiceCategory': 'Голосова категорія спільноти',
+  'admin.discord.communityVoiceCategoryHint':
+    'Голосові канали подій спільноти створюються тут, з дозволами цієї категорії.',
+  'admin.discord.communityRole': 'Роль спільноти',
+  'admin.discord.communityRoleHint':
+    'Подія, що згадує цю роль, є подією спільноти. Залиште порожнім, щоб усі події лишалися в гільдії.',
   'admin.discord.eventTimezone': 'Часовий пояс гільдії',
   'admin.discord.eventTimezoneHint':
     'Часовий пояс IANA для часу на кшталт 21:00 (наприклад Europe/Rome або UTC).',

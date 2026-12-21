@@ -56,6 +56,7 @@ import {
 import {
   FIELDS,
   FILL_VALUE,
+  type FlashAudience,
   MANAGE_ACTIONS,
   battlesFormView,
   buildSelectView,
@@ -82,8 +83,6 @@ import {
 
 /** How long the author of a flash mass may call it off before the role is pinged. */
 export const FLASH_UNDO_WINDOW_MS = 30_000;
-/** Mass of a flash is its start minus this. */
-const FLASH_MASS_TO_START_MS = 30 * 60 * 1000;
 /** `ev:guild` build param: the signup waiting on a guild is a flash mass, or the role menu. */
 const PENDING_FLASH = -1;
 const PENDING_ROLE_MENU = 0;
@@ -855,8 +854,15 @@ export const flashForm = defineComponent({
   run: async (ctx) => {
     const fields = ctx.fields!;
     const settings = await eventSettings(ctx);
-    if (!settings.flashChannelId) return note(ctx.ui, 'warning', 'events.flashFlow.noChannelTitle', {}, 'events.flashFlow.noChannelBody');
-    if (!settings.eventRoleId) return note(ctx.ui, 'warning', 'events.flashFlow.noRoleTitle', {}, 'events.flashFlow.noRoleBody');
+    const [picked] = fields.getStringSelectValues(FIELDS.audience);
+    const audience: FlashAudience = picked === 'community' ? 'community' : 'guild';
+    // The pinged role is what makes a flash Community (the backend derives the audience from
+    // it); each audience needs its own channel and role, with no fallback to the other.
+    const [channelId, roleId] = audience === 'community'
+      ? [settings.communityChannelId, settings.communityRoleId]
+      : [settings.guildChannelId, settings.eventRoleId];
+    if (!channelId) return note(ctx.ui, 'warning', `events.flashFlow.${audience}.noChannelTitle`, {}, 'events.flashFlow.noChannelBody');
+    if (!roleId) return note(ctx.ui, 'warning', `events.flashFlow.${audience}.noRoleTitle`, {}, 'events.flashFlow.noRoleBody');
     const whenRaw = fields.getTextInputValue(FIELDS.when).trim();
     const parsed = parseWhen(whenRaw, { timeZone: settings.timezone, relative: true, maxAheadMs: FLASH_MAX_AHEAD_MS });
     if ('error' in parsed) {
@@ -867,9 +873,10 @@ export const flashForm = defineComponent({
       title: fields.getTextInputValue(FIELDS.title).trim(),
       ...(notes ? { description: notes } : {}),
       event_kind: 'flash',
-      discord_role_ids: [settings.eventRoleId],
+      discord_role_ids: [roleId],
+      // A flash has one timer, its start: the voice channel and the rally call come with it.
       mass_time_utc: parsed.at.toISOString(),
-      start_time_utc: new Date(parsed.at.getTime() + FLASH_MASS_TO_START_MS).toISOString(),
+      start_time_utc: parsed.at.toISOString(),
     });
     // The poller holds the announcement for the undo window, then pings.
     refreshSoon(ctx);

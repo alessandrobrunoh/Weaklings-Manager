@@ -27,11 +27,15 @@ export function eventIsShared(
  * `calendar` keeps an organized event off the public channel (a private discussion thread
  * opened from the calendar panel). A shared event is meant to be seen by the other side, so it
  * is announced publicly (`message`) whatever the server's setting is. `forum` is unaffected.
+ * A Community event is always a `message` in the Community channel: the calendar and the
+ * events forum belong to the guild.
  */
 export function effectiveEventDelivery(
   serverDelivery: EventDelivery,
   shared: boolean,
+  community = false,
 ): EventDelivery {
+  if (community) return 'message';
   return shared && serverDelivery === 'calendar' ? 'message' : serverDelivery;
 }
 

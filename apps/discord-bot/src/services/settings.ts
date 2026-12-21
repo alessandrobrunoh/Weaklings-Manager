@@ -1,5 +1,6 @@
 import type { ApiClient } from '../api/client.js';
 import type { GuildSettingsView } from '../api/types.js';
+import type { EventChannelRoutes } from './event-channels.js';
 
 /** The tenant's brand colours as `#rrggbb`; `null` means the product default. */
 export interface BrandColors {
@@ -94,11 +95,6 @@ export class SettingsService {
     return (await this.get()).discord_battles_cta_channel_id;
   }
 
-  /** Returns the dedicated channel for flash mass announcements (no fallback). */
-  async flashMassChannelId(): Promise<string | null> {
-    return (await this.get()).discord_flash_mass_channel_id ?? null;
-  }
-
   async eventsForumChannelId(): Promise<string | null> {
     return (await this.get()).discord_events_forum_channel_id ?? null;
   }
@@ -113,28 +109,26 @@ export class SettingsService {
     return (await this.get()).discord_event_role_id ?? null;
   }
 
-  /** Returns the configured event channel ids for destination routing. */
-  async eventChannelRoutes(): Promise<{
-    events: string | null;
-    callToArms: string | null;
-    flashMass: string | null;
-  }> {
+  /** The role that makes an event a Community event (pinged by Community flash masses). */
+  async communityRoleId(): Promise<string | null> {
+    return (await this.get()).discord_community_role_id ?? null;
+  }
+
+  /**
+   * Returns the configured event channel ids for destination routing. A Community channel
+   * equal to the guild events channel counts as unset: Community events must not land in the
+   * guild channel by accident.
+   */
+  async eventChannelRoutes(): Promise<EventChannelRoutes> {
     const settings = await this.get();
-    const configuredFlashMass = settings.discord_flash_mass_channel_id ?? null;
-    const flashMass =
-      configuredFlashMass && configuredFlashMass === settings.discord_events_channel_id
-        ? null
-        : configuredFlashMass;
-    if (configuredFlashMass && !flashMass) {
+    const configured = settings.discord_community_events_channel_id ?? null;
+    const community = configured && configured === settings.discord_events_channel_id ? null : configured;
+    if (configured && !community) {
       console.warn(
-        '[Settings] Flash mass channel must be different from the organized Call to Arms channel; flash routing is disabled until corrected.',
+        '[Settings] The Community events channel must differ from the guild events channel; Community routing is disabled until corrected.',
       );
     }
-    return {
-      events: settings.discord_events_channel_id,
-      callToArms: settings.discord_battles_cta_channel_id,
-      flashMass,
-    };
+    return { events: settings.discord_events_channel_id, community };
   }
 
   /** Where "this trial is over" goes (no channel, no notices) and the staff role it pings. */
@@ -150,9 +144,14 @@ export class SettingsService {
     return (await this.get()).discord_applications_accepted_role_id ?? null;
   }
 
-  /** Returns the category where live event voice channels are created. */
+  /** Returns the category where Guild event voice channels are created. */
   async eventVoiceCategoryId(): Promise<string | null> {
     return (await this.get()).discord_event_voice_category_id;
+  }
+
+  /** Returns the category where Community event voice channels are created. */
+  async communityVoiceCategoryId(): Promise<string | null> {
+    return (await this.get()).discord_community_voice_category_id ?? null;
   }
 
   async applicationsSettings(): Promise<GuildSettingsView> {

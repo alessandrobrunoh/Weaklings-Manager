@@ -877,7 +877,10 @@ export const es: TranslationDict = {
   'events.create.notesPlaceholder': 'Notas para quienes se unan (opcional)',
   'events.create.pingLabel': 'Mencionar en Discord',
   'events.create.addRole': 'Añadir rol',
-  'events.create.removeRole': 'Quitar {role}',
+  'events.audience.guild': 'Gremio',
+  'events.audience.community': 'Comunidad',
+  'events.audience.guildHint': 'Se anuncia en el canal de eventos del gremio.',
+  'events.audience.communityHint': 'Menciona el rol Comunidad: se anuncia en el canal Comunidad y la voz va en la categoría Comunidad.',
   'events.create.regearAllowed': 'Regear permitido',
   'events.create.previewLabel': 'Cómo lo verán los miembros',
   'events.create.previewUntitled': 'Evento sin nombre',
@@ -2850,9 +2853,15 @@ export const es: TranslationDict = {
   'admin.discord.ctaChannel': 'Canal de call-to-arms',
   'admin.discord.ctaChannelHint':
     'Los eventos call-to-arms urgentes reciben aquí un anuncio aparte.',
-  'admin.discord.flashMassChannel': 'Canal de flash mass',
-  'admin.discord.flashMassChannelHint':
-    'Los flash mass (contenido espontáneo, solo sí/no) se anuncian aquí.',
+  'admin.discord.communityEventsChannel': 'Canal de eventos de Comunidad',
+  'admin.discord.communityEventsChannelHint':
+    'Los eventos y flash mass que mencionan el rol Comunidad se anuncian aquí, siempre como mensaje.',
+  'admin.discord.communityVoiceCategory': 'Categoría de voz de Comunidad',
+  'admin.discord.communityVoiceCategoryHint':
+    'Los canales de voz de los eventos de Comunidad se crean aquí, con los permisos de esta categoría.',
+  'admin.discord.communityRole': 'Rol de Comunidad',
+  'admin.discord.communityRoleHint':
+    'Un evento que menciona este rol es un evento de Comunidad. Déjalo vacío para mantener todos los eventos en el gremio.',
   'admin.discord.eventTimezone': 'Zona horaria del gremio',
   'admin.discord.eventTimezoneHint':
     'Zona IANA para horas como 21:00 (por ejemplo Europe/Rome o UTC).',

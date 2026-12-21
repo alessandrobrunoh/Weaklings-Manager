@@ -2807,7 +2807,7 @@ export interface paths {
         };
         /**
          * List Discord roles available for event announcements
-         * @description Returns non-managed roles in this tenant's Discord server. Requires events.create.
+         * @description Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. Requires events.create.
          */
         get: operations["list_event_discord_roles"];
         put?: never;
@@ -10310,6 +10310,12 @@ export interface components {
                 discord_battles_channel_id?: string | null;
                 /** @description Channel where call-to-arms events get their urgent announcement. */
                 discord_battles_cta_channel_id?: string | null;
+                /** @description Channel where Community events and Community flash masses are announced. */
+                discord_community_events_channel_id?: string | null;
+                /** @description Role that makes an event a Community event when it is pinged. */
+                discord_community_role_id?: string | null;
+                /** @description Category where the bot creates Community event voice channels. */
+                discord_community_voice_category_id?: string | null;
                 discord_event_cta_tag_id?: string | null;
                 /** @description `calendar`, `message`, or `forum`. */
                 discord_event_delivery?: string;
@@ -10326,7 +10332,7 @@ export interface components {
                 discord_events_channel_id?: string | null;
                 /** @description Forum where events with delivery `forum` are posted. */
                 discord_events_forum_channel_id?: string | null;
-                /** @description Channel where the bot announces flash masses (binary, no comp). */
+                /** @description Legacy flash mass channel. No longer read: flash masses use their audience's channel. */
                 discord_flash_mass_channel_id?: string | null;
                 /** @description Channel where the bot announces guild giveaways. */
                 discord_giveaways_channel_id?: string | null;
@@ -12118,6 +12124,30 @@ export interface components {
          *
          *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
          */
+        ApiResponse_Vec_EventDiscordRoleView: {
+            data: {
+                /** @description True for the configured Community role: pinging it makes the event a Community event. */
+                community: boolean;
+                /** @description Discord role snowflake. */
+                id: string;
+                /** @description Whether Discord manages this role and prevents manual assignment. */
+                managed: boolean;
+                /** @description Role name shown in the picker. */
+                name: string;
+                /**
+                 * Format: int32
+                 * @description Discord hierarchy position; higher roles have a greater position.
+                 */
+                position: number;
+            }[];
+            /** @description Indicates the outcome of the request, always "success" for this envelope. */
+            status: string;
+        };
+        /**
+         * @description The standard success wrapper envelope (`JSend` style) for generics.
+         *
+         *     Annotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.
+         */
         ApiResponse_Vec_EventView: {
             data: {
                 /** @description Alliance Discord events channel, filled when `ping_alliance` is true. */
@@ -12128,6 +12158,11 @@ export interface components {
                 alliance_discord_role_ids?: string[];
                 /** @description When this event was archived. `None` means it is listed as active. */
                 archived_at?: string | null;
+                /**
+                 * @description Who the event is for: `guild` or `community` (it pings the Community role). Read only:
+                 *     decided at creation, it picks the announcement channel and the voice category.
+                 */
+                audience: string;
                 /** @description Hard deadline (RFC3339) after which the session auto-stops. */
                 auto_stop_deadline?: string | null;
                 /** @description Whether this event is a priority call-to-arms announcement. */
@@ -16632,6 +16667,22 @@ export interface components {
             /** @description Aggregated event outcome and fight performance. */
             stats: components["schemas"]["BattlePerformanceStats"];
         };
+        /** @description A Discord role an event announcement can ping. */
+        EventDiscordRoleView: {
+            /** @description True for the configured Community role: pinging it makes the event a Community event. */
+            community: boolean;
+            /** @description Discord role snowflake. */
+            id: string;
+            /** @description Whether Discord manages this role and prevents manual assignment. */
+            managed: boolean;
+            /** @description Role name shown in the picker. */
+            name: string;
+            /**
+             * Format: int32
+             * @description Discord hierarchy position; higher roles have a greater position.
+             */
+            position: number;
+        };
         /**
          * @description The real P&L view for `GET /api/economy/events/{event_id}`.
          *
@@ -17181,6 +17232,11 @@ export interface components {
             alliance_discord_role_ids?: string[];
             /** @description When this event was archived. `None` means it is listed as active. */
             archived_at?: string | null;
+            /**
+             * @description Who the event is for: `guild` or `community` (it pings the Community role). Read only:
+             *     decided at creation, it picks the announcement channel and the voice category.
+             */
+            audience: string;
             /** @description Hard deadline (RFC3339) after which the session auto-stops. */
             auto_stop_deadline?: string | null;
             /** @description Whether this event is a priority call-to-arms announcement. */
@@ -18622,6 +18678,12 @@ export interface components {
             discord_battles_channel_id?: string | null;
             /** @description Channel where call-to-arms events get their urgent announcement. */
             discord_battles_cta_channel_id?: string | null;
+            /** @description Channel where Community events and Community flash masses are announced. */
+            discord_community_events_channel_id?: string | null;
+            /** @description Role that makes an event a Community event when it is pinged. */
+            discord_community_role_id?: string | null;
+            /** @description Category where the bot creates Community event voice channels. */
+            discord_community_voice_category_id?: string | null;
             discord_event_cta_tag_id?: string | null;
             /** @description `calendar`, `message`, or `forum`. */
             discord_event_delivery?: string;
@@ -18638,7 +18700,7 @@ export interface components {
             discord_events_channel_id?: string | null;
             /** @description Forum where events with delivery `forum` are posted. */
             discord_events_forum_channel_id?: string | null;
-            /** @description Channel where the bot announces flash masses (binary, no comp). */
+            /** @description Legacy flash mass channel. No longer read: flash masses use their audience's channel. */
             discord_flash_mass_channel_id?: string | null;
             /** @description Channel where the bot announces guild giveaways. */
             discord_giveaways_channel_id?: string | null;
@@ -24967,6 +25029,12 @@ export interface components {
             discord_battles_channel_id?: string | null;
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_battles_cta_channel_id?: string | null;
+            /** @description Community announcement channel. Omit to leave unchanged; send `""` to clear. */
+            discord_community_events_channel_id?: string | null;
+            /** @description Community role. Omit to leave unchanged; send `""` to clear. */
+            discord_community_role_id?: string | null;
+            /** @description Community voice category. Omit to leave unchanged; send `""` to clear. */
+            discord_community_voice_category_id?: string | null;
             discord_event_cta_tag_id?: string | null;
             /** @description `calendar`, `message`, or `forum`. Omit to leave unchanged. */
             discord_event_delivery?: string | null;
@@ -24982,7 +25050,7 @@ export interface components {
             /** @description New value. Omit to leave unchanged; send `""` to clear. */
             discord_events_channel_id?: string | null;
             discord_events_forum_channel_id?: string | null;
-            /** @description Flash mass announcement channel. Omit to leave unchanged; send `""` to clear. */
+            /** @description Legacy flash mass channel, no longer read. Omit to leave unchanged; send `""` to clear. */
             discord_flash_mass_channel_id?: string | null;
             /** @description Giveaway announcement channel. Omit to leave unchanged; send `""` to clear. */
             discord_giveaways_channel_id?: string | null;
@@ -33820,7 +33888,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_Vec_DiscordRoleView"];
+                    "application/json": components["schemas"]["ApiResponse_Vec_EventDiscordRoleView"];
                 };
             };
             /** @description Unauthorized - no active session */

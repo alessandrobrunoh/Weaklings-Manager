@@ -89,6 +89,9 @@ pub mod event {
         pub mass_notified_at: Option<DateTimeWithTimeZone>,
         /// When the one-hour reminder was emitted or made moot for the current schedule (R22).
         pub reminder_notified_at: Option<DateTimeWithTimeZone>,
+        /// Who the event is for: [`AUDIENCE_GUILD`] or [`AUDIENCE_COMMUNITY`]. Decided once at
+        /// creation from the pinged roles; it picks the announcement channel and voice category.
+        pub audience: String,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter)]
@@ -106,6 +109,10 @@ pub mod event {
     pub const KIND_FLASH: &str = "flash";
     /// Organized events: full comp/roster/split machinery.
     pub const KIND_ORGANIZED: &str = "organized";
+    /// Guild audience: the default, announced on the guild events channel.
+    pub const AUDIENCE_GUILD: &str = "guild";
+    /// Community audience: the event pings the configured Community role.
+    pub const AUDIENCE_COMMUNITY: &str = "community";
 
     impl Model {
         /// True when this event is a flash mass.

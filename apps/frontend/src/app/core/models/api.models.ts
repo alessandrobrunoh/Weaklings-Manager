@@ -877,6 +877,8 @@ export interface EventView {
   call_to_arms: boolean;
   /** Missing only when talking to a backend before the flash-mass migration. */
   event_kind?: 'flash' | 'organized';
+  /** Who the event is for, decided at creation from the pinged roles. Missing = guild. */
+  audience?: 'guild' | 'community';
   discord_role_ids: string[];
   regear: boolean;
   /** Optional threshold that advances the comp expansion without blocking signups. */
@@ -4171,6 +4173,11 @@ export interface DiscordRoleView {
   managed: boolean;
 }
 
+/** A role an event can ping; `community` marks the role that makes it a Community event. */
+export interface EventDiscordRoleView extends DiscordRoleView {
+  community: boolean;
+}
+
 export interface DiscordMemberView {
   id: string;
   username: string;
@@ -4244,6 +4251,12 @@ export interface GuildSettingsView {
   discord_split_not_completed_tag_id: string | null;
   discord_split_lost_tag_id: string | null;
   discord_event_voice_category_id: string | null;
+  /** Pinging this role makes an event a Community event. */
+  discord_community_role_id?: string | null;
+  /** Where Community events and Community flash masses are announced. */
+  discord_community_events_channel_id?: string | null;
+  /** Category for Community event voice channels. */
+  discord_community_voice_category_id?: string | null;
   /** Temporary voice channel hubs, in the order the admin listed them. */
   discord_voice_hubs?: VoiceHub[];
   discord_applications_channel_id: string | null;

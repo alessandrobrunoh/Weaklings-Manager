@@ -188,6 +188,15 @@ impl AdminService {
         if let Some(value) = &req.discord_event_voice_category_id {
             active.discord_event_voice_category_id = Set(normalize_discord_snowflake(value)?);
         }
+        if let Some(value) = &req.discord_community_role_id {
+            active.discord_community_role_id = Set(normalize_discord_snowflake(value)?);
+        }
+        if let Some(value) = &req.discord_community_events_channel_id {
+            active.discord_community_events_channel_id = Set(normalize_discord_snowflake(value)?);
+        }
+        if let Some(value) = &req.discord_community_voice_category_id {
+            active.discord_community_voice_category_id = Set(normalize_discord_snowflake(value)?);
+        }
         if let Some(hubs) = &req.discord_voice_hubs {
             let hubs = normalize_voice_hubs(hubs)?;
             active.discord_voice_hubs = Set(if hubs.is_empty() {
@@ -463,6 +472,9 @@ impl AdminService {
                 "discord_split_not_completed_tag_id": req.discord_split_not_completed_tag_id,
                 "discord_split_lost_tag_id": req.discord_split_lost_tag_id,
                 "discord_event_voice_category_id": req.discord_event_voice_category_id,
+                "discord_community_role_id": req.discord_community_role_id,
+                "discord_community_events_channel_id": req.discord_community_events_channel_id,
+                "discord_community_voice_category_id": req.discord_community_voice_category_id,
                 "discord_voice_hubs": req.discord_voice_hubs,
                 "discord_applications_channel_id": req.discord_applications_channel_id,
                 "discord_applications_category_id": req.discord_applications_category_id,
@@ -1214,10 +1226,9 @@ fn normalize_discord_snowflake(value: &str) -> Result<Option<String>, AppError> 
     if !trimmed.chars().all(|character| character.is_ascii_digit())
         || !(17..=20).contains(&trimmed.len())
     {
-        return Err(AppError::Validation(
-            "discord_event_voice_category_id must be a Discord snowflake (17-20 digits)"
-                .to_string(),
-        ));
+        return Err(AppError::Validation(format!(
+            "'{trimmed}' is not a Discord ID: it must be a snowflake (17-20 digits)"
+        )));
     }
     Ok(Some(trimmed.to_string()))
 }
@@ -1664,6 +1675,72 @@ mod tests {
         .await
         .expect_err("invalid snowflake must be rejected");
         assert!(matches!(error, AppError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn guild_settings_round_trip_community_settings() {
+        let db = seed_db().await;
+        let saved = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_community_role_id: Some(" 111111111111111111 ".into()),
+                discord_community_events_channel_id: Some("222222222222222222".into()),
+                discord_community_voice_category_id: Some("333333333333333333".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("save community settings");
+        assert_eq!(
+            saved.discord_community_role_id.as_deref(),
+            Some("111111111111111111")
+        );
+        assert_eq!(
+            saved.discord_community_events_channel_id.as_deref(),
+            Some("222222222222222222")
+        );
+        assert_eq!(
+            saved.discord_community_voice_category_id.as_deref(),
+            Some("333333333333333333")
+        );
+
+        let cleared = AdminService::update_guild_settings(
+            &db,
+            1,
+            &UpdateGuildSettingsRequest {
+                discord_community_role_id: Some(String::new()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("clear community role");
+        assert_eq!(cleared.discord_community_role_id, None);
+        assert_eq!(
+            cleared.discord_community_events_channel_id.as_deref(),
+            Some("222222222222222222"),
+            "omitted fields stay unchanged"
+        );
+
+        for invalid in [
+            UpdateGuildSettingsRequest {
+                discord_community_role_id: Some("homie".into()),
+                ..Default::default()
+            },
+            UpdateGuildSettingsRequest {
+                discord_community_events_channel_id: Some("123".into()),
+                ..Default::default()
+            },
+            UpdateGuildSettingsRequest {
+                discord_community_voice_category_id: Some("not-a-category".into()),
+                ..Default::default()
+            },
+        ] {
+            let error = AdminService::update_guild_settings(&db, 1, &invalid)
+                .await
+                .expect_err("invalid snowflake must be rejected");
+            assert!(matches!(error, AppError::Validation(_)));
+        }
     }
 
     #[tokio::test]

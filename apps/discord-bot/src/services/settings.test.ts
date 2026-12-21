@@ -50,33 +50,55 @@ const settings: GuildSettingsView = {
   default_split_fee: "20.00",
 };
 
-test("SettingsService exposes the configured event voice category", async () => {
+test("SettingsService exposes the Guild and Community voice categories", async () => {
+  const api = {
+    get: async () => ({ ...settings, discord_community_voice_category_id: "876543210987654321" }),
+  } as unknown as ApiClient;
+  const service = new SettingsService(api);
+
+  assert.equal(await service.eventVoiceCategoryId(), "123456789012345678");
+  assert.equal(await service.communityVoiceCategoryId(), "876543210987654321");
+});
+
+test("an unset Community voice category reads as null", async () => {
   const api = {
     get: async () => settings,
   } as unknown as ApiClient;
   const service = new SettingsService(api);
 
-  assert.equal(await service.eventVoiceCategoryId(), "123456789012345678");
+  assert.equal(await service.communityVoiceCategoryId(), null);
 });
 
-test("SettingsService routes organized and flash channels and exposes guild timezone", async () => {
+test("SettingsService routes Guild and Community channels and exposes guild timezone", async () => {
   const api = {
     get: async () => ({
       ...settings,
-      discord_events_channel_id: "organized",
+      discord_events_channel_id: "guild",
       discord_battles_cta_channel_id: "legacy-cta",
-      discord_flash_mass_channel_id: "flash",
+      discord_flash_mass_channel_id: "legacy-flash",
+      discord_community_events_channel_id: "community",
+      discord_community_role_id: "homie",
       discord_event_timezone: "Europe/Rome",
     }),
   } as unknown as ApiClient;
   const service = new SettingsService(api);
 
-  assert.deepEqual(await service.eventChannelRoutes(), {
-    events: "organized",
-    callToArms: "legacy-cta",
-    flashMass: "flash",
-  });
+  assert.deepEqual(await service.eventChannelRoutes(), { events: "guild", community: "community" });
+  assert.equal(await service.communityRoleId(), "homie");
   assert.equal((await service.get()).discord_event_timezone, "Europe/Rome");
+});
+
+test("a Community channel equal to the guild channel counts as unset", async () => {
+  const api = {
+    get: async () => ({
+      ...settings,
+      discord_events_channel_id: "same",
+      discord_community_events_channel_id: "same",
+    }),
+  } as unknown as ApiClient;
+  const service = new SettingsService(api);
+
+  assert.deepEqual(await service.eventChannelRoutes(), { events: "same", community: null });
 });
 
 test("the settings registry keeps one cache per guild", async () => {

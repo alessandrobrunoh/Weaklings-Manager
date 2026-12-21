@@ -35,7 +35,7 @@ interface DiscordSettingsDraft {
   discord_events_channel_id: string;
   discord_battles_channel_id: string;
   discord_battles_cta_channel_id: string;
-  discord_flash_mass_channel_id: string;
+  discord_community_events_channel_id: string;
   discord_events_forum_channel_id: string;
   discord_event_delivery: 'calendar' | 'message' | 'forum';
   discord_event_scheduled_tag_id: string;
@@ -50,6 +50,8 @@ interface DiscordSettingsDraft {
   discord_split_not_completed_tag_id: string;
   discord_split_lost_tag_id: string;
   discord_event_voice_category_id: string;
+  discord_community_voice_category_id: string;
+  discord_community_role_id: string;
   default_split_fee: string;
   market_tax_percent: string;
   city_split_fee: string;
@@ -108,7 +110,7 @@ const EMPTY_GUILD_SETTINGS_DRAFT: DiscordSettingsDraft = {
   discord_events_channel_id: '',
   discord_battles_channel_id: '',
   discord_battles_cta_channel_id: '',
-  discord_flash_mass_channel_id: '',
+  discord_community_events_channel_id: '',
   discord_events_forum_channel_id: '',
   discord_event_delivery: 'calendar',
   discord_event_scheduled_tag_id: '',
@@ -123,6 +125,8 @@ const EMPTY_GUILD_SETTINGS_DRAFT: DiscordSettingsDraft = {
   discord_split_not_completed_tag_id: '',
   discord_split_lost_tag_id: '',
   discord_event_voice_category_id: '',
+  discord_community_voice_category_id: '',
+  discord_community_role_id: '',
   default_split_fee: '15',
   market_tax_percent: '6',
   city_split_fee: '15',
@@ -146,9 +150,9 @@ const CHANNEL_FIELDS: readonly ChannelField[] = [
     kinds: ['text'],
   },
   {
-    key: 'discord_flash_mass_channel_id',
-    label: 'admin.discord.flashMassChannel',
-    hint: 'admin.discord.flashMassChannelHint',
+    key: 'discord_community_events_channel_id',
+    label: 'admin.discord.communityEventsChannel',
+    hint: 'admin.discord.communityEventsChannelHint',
     kinds: ['text'],
   },
   {
@@ -427,6 +431,44 @@ const BANK_LOG_REMINDER_ERROR_KEYS: Record<string, TranslationKey> = {
                     [loading]="catalogLoading()"
                     [ariaLabel]="t('admin.discord.eventVoiceCategory')"
                     (valueChange)="setDraftValue('discord_event_voice_category_id', $event)"
+                  />
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.discord.communityVoiceCategory') }}</span>
+                  <p class="set-row__hint">{{ t('admin.discord.communityVoiceCategoryHint') }}</p>
+                </div>
+                <div class="set-row__control">
+                  <app-searchable-select
+                    [options]="channelOptions(['category'], draft().discord_community_voice_category_id)"
+                    [value]="draft().discord_community_voice_category_id"
+                    [emptyLabel]="t('admin.discord.placeholder')"
+                    [searchPlaceholder]="t('common.search')"
+                    [noMatchesLabel]="t('picker.noMatches')"
+                    [emptyOptionsLabel]="t('picker.empty')"
+                    [loading]="catalogLoading()"
+                    [ariaLabel]="t('admin.discord.communityVoiceCategory')"
+                    (valueChange)="setDraftValue('discord_community_voice_category_id', $event)"
+                  />
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row__text">
+                  <span class="set-row__label">{{ t('admin.discord.communityRole') }}</span>
+                  <p class="set-row__hint">{{ t('admin.discord.communityRoleHint') }}</p>
+                </div>
+                <div class="set-row__control">
+                  <app-searchable-select
+                    [options]="roleOptions(draft().discord_community_role_id)"
+                    [value]="draft().discord_community_role_id"
+                    [emptyLabel]="t('admin.discord.placeholder')"
+                    [searchPlaceholder]="t('common.search')"
+                    [noMatchesLabel]="t('picker.noMatches')"
+                    [emptyOptionsLabel]="t('picker.empty')"
+                    [loading]="catalogLoading()"
+                    [ariaLabel]="t('admin.discord.communityRole')"
+                    (valueChange)="setDraftValue('discord_community_role_id', $event)"
                   />
                 </div>
               </div>
@@ -1003,7 +1045,7 @@ export class AdminDiscord {
       discord_events_channel_id: draft.discord_events_channel_id.trim(),
       discord_battles_channel_id: draft.discord_battles_channel_id.trim(),
       discord_battles_cta_channel_id: draft.discord_battles_cta_channel_id.trim(),
-      discord_flash_mass_channel_id: draft.discord_flash_mass_channel_id.trim(),
+      discord_community_events_channel_id: draft.discord_community_events_channel_id.trim(),
       discord_events_forum_channel_id: draft.discord_events_forum_channel_id.trim(),
       discord_event_delivery: draft.discord_event_delivery,
       discord_event_scheduled_tag_id: draft.discord_event_scheduled_tag_id.trim(),
@@ -1018,6 +1060,8 @@ export class AdminDiscord {
       discord_split_not_completed_tag_id: draft.discord_split_not_completed_tag_id.trim(),
       discord_split_lost_tag_id: draft.discord_split_lost_tag_id.trim(),
       discord_event_voice_category_id: draft.discord_event_voice_category_id.trim(),
+      discord_community_voice_category_id: draft.discord_community_voice_category_id.trim(),
+      discord_community_role_id: draft.discord_community_role_id.trim(),
       discord_voice_hubs: this.voiceHubsToSave() ?? [],
       discord_bank_log_channel_id: draft.discord_bank_log_channel_id.trim(),
       bank_log_seller_accounts: draft.bank_log_seller_accounts.trim(),
@@ -1068,7 +1112,7 @@ function toDraft(settings: GuildSettingsView): DiscordSettingsDraft {
     discord_events_channel_id: settings.discord_events_channel_id ?? '',
     discord_battles_channel_id: settings.discord_battles_channel_id ?? '',
     discord_battles_cta_channel_id: settings.discord_battles_cta_channel_id ?? '',
-    discord_flash_mass_channel_id: settings.discord_flash_mass_channel_id ?? '',
+    discord_community_events_channel_id: settings.discord_community_events_channel_id ?? '',
     discord_events_forum_channel_id: settings.discord_events_forum_channel_id ?? '',
     discord_event_delivery: settings.discord_event_delivery ?? 'calendar',
     discord_event_scheduled_tag_id: settings.discord_event_scheduled_tag_id ?? '',
@@ -1083,6 +1127,8 @@ function toDraft(settings: GuildSettingsView): DiscordSettingsDraft {
     discord_split_not_completed_tag_id: settings.discord_split_not_completed_tag_id ?? '',
     discord_split_lost_tag_id: settings.discord_split_lost_tag_id ?? '',
     discord_event_voice_category_id: settings.discord_event_voice_category_id ?? '',
+    discord_community_voice_category_id: settings.discord_community_voice_category_id ?? '',
+    discord_community_role_id: settings.discord_community_role_id ?? '',
     default_split_fee: String(settings.default_split_fee ?? 15),
     market_tax_percent: String(settings.market_tax_percent ?? 6),
     city_split_fee: String(settings.city_split_fee ?? settings.default_split_fee ?? 15),

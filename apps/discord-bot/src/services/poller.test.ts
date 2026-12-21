@@ -639,11 +639,10 @@ test("flash announce retries thread creation without repeating the public role p
       splitsForumChannelId: async () => null,
       eventsChannelId: async () => "events-channel",
       callToArmsChannelId: async () => "cta-channel",
-      flashMassChannelId: async () => "flash-channel",
+      // A Guild flash mass goes to the guild channel; the Community channel is separate.
       eventChannelRoutes: async () => ({
-        events: "events-channel",
-        callToArms: "cta-channel",
-        flashMass: "flash-channel",
+        events: "flash-channel",
+        community: "community-channel",
       }),
       battlesChannelId: async () => null,
       giveawaysChannelId: async () => null,
@@ -1575,29 +1574,20 @@ function liveVoicePollerHarness(directory: string, occupantChannelIds: string[])
   return { posts, poller: new Poller(client, api, settings, 60_000, directory) };
 }
 
-test("poller does not auto-stop a live Mass voice that has never been occupied", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
-  try {
-    const occupants: string[] = [];
-    const { posts, poller } = liveVoicePollerHarness(directory, occupants);
-    await poller.pollNow();
-    await poller.pollNow();
-    assert.deepEqual(posts, [], "Start must not delete an unused Mass voice");
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+const MINUTE_MS = 60 * 1000;
 
-test("poller auto-stops a live voice only after occupancy then two empty ticks", async () => {
+test("poller auto-stops a live event once its voice has been empty for an hour", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
   try {
-    const occupants = ["voice-41"];
-    const { posts, poller } = liveVoicePollerHarness(directory, occupants);
+    const clock = { now: Date.now() };
+    t.mock.method(Date, "now", () => clock.now);
+    const { posts, poller } = liveVoicePollerHarness(directory, []);
     await poller.pollNow();
-    assert.deepEqual(posts, []);
-    occupants.length = 0;
+    assert.deepEqual(posts, [], "an empty channel starts the hour, it does not stop the event");
+    clock.now += 60 * MINUTE_MS - 1000;
     await poller.pollNow();
-    assert.deepEqual(posts, []);
+    assert.deepEqual(posts, [], "59:59 empty is not yet an hour");
+    clock.now += 1000;
     await poller.pollNow();
     assert.deepEqual(posts, ["api/events/41/stop"]);
   } finally {
@@ -1605,126 +1595,237 @@ test("poller auto-stops a live voice only after occupancy then two empty ticks",
   }
 });
 
-test("poller sweeps old empty orphan event voice channels but preserves active, occupied, and recent ones", async () => {
+test("anyone joining the live voice restarts its empty hour", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
   try {
-    const deletedChannels: string[] = [];
-    const clearedBindings: string[] = [];
-    const now = Date.now();
-    const makeVoice = (
-      id: string,
-      eventId: number,
-      ageMs: number,
-      occupants: string[] = [],
-    ) => ({
-      id,
-      name: `Event ${eventId} — Test`,
-      type: ChannelType.GuildVoice,
-      createdTimestamp: now - ageMs,
-      isVoiceBased: () => true,
-      guild: {
-        voiceStates: {
-          cache: {
-            filter: (predicate: (state: { channelId: string | null }) => boolean) => ({
-              size: occupants.map((channelId) => ({ channelId })).filter(predicate).length,
-            }),
-          },
-        },
-      },
-      delete: async () => {
-        deletedChannels.push(id);
-      },
-    });
-    const channels = [
-      makeVoice("voice-orphan", 10, 60 * 60 * 1000),
-      makeVoice("voice-active", 11, 60 * 60 * 1000),
-      makeVoice("voice-stopped", 12, 60 * 60 * 1000),
-      makeVoice("voice-occupied", 13, 60 * 60 * 1000, ["voice-occupied"]),
-      makeVoice("voice-recent", 14, 5 * 60 * 1000),
-    ];
-    const category = {
-      type: ChannelType.GuildCategory,
-      children: { cache: new Map(channels.map((channel) => [channel.id, channel])) },
-    };
-    const details: Record<number, Partial<EventDetailView>> = {
-      11: {
-        id: 11,
-        status: "scheduled",
-        archived_at: null,
-        discord_voice_channel_id: "voice-active",
-      },
-      12: {
-        id: 12,
-        status: "stopped",
-        archived_at: null,
-        discord_voice_channel_id: "voice-stopped",
-      },
-    };
-    const api = {
-      guildId: "100000000000000001",
-      get: async (path: string) => {
-        if (path === "api/events" || path === "api/battles" || path === "api/giveaways") {
-          return emptyPage();
-        }
-        const eventMatch = /^api\/events\/(\d+)$/.exec(path);
-        if (eventMatch) {
-          const eventId = Number(eventMatch[1]);
-          const detail = details[eventId];
-          if (!detail) throw new ApiError(404, "Event not found");
-          return detail;
-        }
-        throw new Error(`unexpected GET ${path}`);
-      },
-      delete: async (path: string) => {
-        clearedBindings.push(path);
-        return null;
-      },
-    } as unknown as ApiClient;
-    const settings = {
-      applicationsSettings: async () => ({ discord_applications_open: true }),
-      splitsForumChannelId: async () => null,
-      eventChannelRoutes: async () => ({
-        events: null,
-        callToArms: null,
-        flashMass: null,
-      }),
-      eventVoiceCategoryId: async () => "event-voice-category",
-    } as unknown as SettingsService;
-    const client = {
-      channels: {
-        fetch: async (id: string) => {
-          if (id === "event-voice-category") return category;
-          throw new Error(`unexpected channel ${id}`);
-        },
-      },
-    } as unknown as Client;
-    writeFileSync(
-      join(directory, "poller-state-100000000000000001.json"),
-      JSON.stringify({
-        lastEventId: 20,
-        lastBattleId: 0,
-        pinged1hEvents: [],
-        eventThreadIds: {},
-        splitUpdatedAt: null,
-        splitAfterId: null,
-        massedEvents: [],
-        emptyLiveChecks: {},
-        occupiedLiveEvents: [],
-        lastVoiceSweepAt: now - 16 * 60 * 1000,
-        initialized: true,
-      }),
-      "utf-8",
-    );
+    const clock = { now: Date.now() };
+    t.mock.method(Date, "now", () => clock.now);
+    const occupants: string[] = [];
+    const { posts, poller } = liveVoicePollerHarness(directory, occupants);
+    await poller.pollNow();
+    clock.now += 50 * MINUTE_MS;
+    occupants.push("voice-41");
+    await poller.pollNow();
+    occupants.length = 0;
+    clock.now += MINUTE_MS;
+    await poller.pollNow();
+    clock.now += 59 * MINUTE_MS;
+    await poller.pollNow();
+    assert.deepEqual(posts, [], "the hour counts from when the channel emptied again");
+    clock.now += MINUTE_MS;
+    await poller.pollNow();
+    assert.deepEqual(posts, ["api/events/41/stop"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
-    const poller = new Poller(client, api, settings, 60_000, directory);
+/**
+ * A poller whose Guild and Community voice categories hold the given `Event <id> —` channels.
+ * `occupants` lists the channel ids people are in; mutate it between polls.
+ */
+function voiceSweepHarness(
+  directory: string,
+  options: {
+    now: number;
+    guild: Array<{ id: string; eventId: number; ageMs: number }>;
+    community: Array<{ id: string; eventId: number; ageMs: number }>;
+    details: Record<number, Partial<EventDetailView>>;
+    occupants: string[];
+    state?: Record<string, unknown>;
+  },
+) {
+  const deletedChannels: string[] = [];
+  const clearedBindings: string[] = [];
+  const makeVoice = ({ id, eventId, ageMs }: { id: string; eventId: number; ageMs: number }) => ({
+    id,
+    name: `Event ${eventId} — Test`,
+    type: ChannelType.GuildVoice,
+    createdTimestamp: options.now - ageMs,
+    isVoiceBased: () => true,
+    guild: {
+      voiceStates: {
+        cache: {
+          filter: (predicate: (state: { channelId: string | null }) => boolean) => ({
+            size: options.occupants.map((channelId) => ({ channelId })).filter(predicate).length,
+          }),
+        },
+      },
+    },
+    delete: async () => {
+      deletedChannels.push(id);
+    },
+  });
+  const makeCategory = (channels: Array<{ id: string; eventId: number; ageMs: number }>) => {
+    const cache = new Map(channels.map((channel) => [channel.id, makeVoice(channel)]));
+    return { type: ChannelType.GuildCategory, children: { cache } };
+  };
+  const categories: Record<string, ReturnType<typeof makeCategory>> = {
+    "guild-voice-category": makeCategory(options.guild),
+    "community-voice-category": makeCategory(options.community),
+  };
+  const api = {
+    guildId: "100000000000000001",
+    get: async (path: string) => {
+      if (path === "api/events" || path === "api/battles" || path === "api/giveaways") {
+        return emptyPage();
+      }
+      const eventMatch = /^api\/events\/(\d+)$/.exec(path);
+      if (eventMatch) {
+        const detail = options.details[Number(eventMatch[1])];
+        if (!detail) throw new ApiError(404, "Event not found");
+        return detail;
+      }
+      throw new Error(`unexpected GET ${path}`);
+    },
+    delete: async (path: string) => {
+      clearedBindings.push(path);
+      return null;
+    },
+  } as unknown as ApiClient;
+  const settings = {
+    applicationsSettings: async () => ({ discord_applications_open: true }),
+    splitsForumChannelId: async () => null,
+    eventChannelRoutes: async () => ({ events: null, community: null }),
+    eventVoiceCategoryId: async () => "guild-voice-category",
+    communityVoiceCategoryId: async () => "community-voice-category",
+  } as unknown as SettingsService;
+  const client = {
+    channels: {
+      fetch: async (id: string) => {
+        const category = categories[id];
+        if (category) return category;
+        throw new Error(`unexpected channel ${id}`);
+      },
+    },
+  } as unknown as Client;
+  writeFileSync(
+    join(directory, "poller-state-100000000000000001.json"),
+    JSON.stringify({
+      lastEventId: 20,
+      lastBattleId: 0,
+      pinged1hEvents: [],
+      eventThreadIds: {},
+      splitUpdatedAt: null,
+      splitAfterId: null,
+      massedEvents: [],
+      lastVoiceSweepAt: options.now - 16 * MINUTE_MS,
+      initialized: true,
+      ...options.state,
+    }),
+    "utf-8",
+  );
+  const poller = new Poller(client, api, settings, 60_000, directory);
+  return { poller, deletedChannels, clearedBindings };
+}
+
+function savedPollerState(directory: string): { lastVoiceSweepAt: number; voiceOccupiedChannelIds: string[] } {
+  return JSON.parse(readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"));
+}
+
+test("the voice sweep deletes empty ended and orphan channels in both categories at once, and keeps active, occupied and recent ones", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    const now = Date.now();
+    const hour = 60 * MINUTE_MS;
+    const { poller, deletedChannels, clearedBindings } = voiceSweepHarness(directory, {
+      now,
+      guild: [
+        { id: "voice-orphan", eventId: 10, ageMs: hour },
+        { id: "voice-active", eventId: 11, ageMs: hour },
+        { id: "voice-stopped", eventId: 12, ageMs: hour },
+        { id: "voice-occupied", eventId: 13, ageMs: hour },
+        { id: "voice-recent", eventId: 14, ageMs: 2 * MINUTE_MS },
+      ],
+      community: [{ id: "voice-community-cancelled", eventId: 15, ageMs: hour }],
+      details: {
+        11: { id: 11, status: "scheduled", archived_at: null, discord_voice_channel_id: "voice-active" },
+        12: { id: 12, status: "stopped", archived_at: null, discord_voice_channel_id: "voice-stopped" },
+        15: { id: 15, status: "cancelled", archived_at: null, discord_voice_channel_id: "voice-community-cancelled" },
+      },
+      occupants: ["voice-occupied"],
+      // Old checkpoints carry these keys; they are ignored.
+      state: { emptyLiveChecks: { "12": 1 }, occupiedLiveEvents: [12] },
+    });
     await poller.pollNow();
 
-    assert.deepEqual(deletedChannels.sort(), ["voice-orphan", "voice-stopped"]);
-    assert.deepEqual(clearedBindings, ["api/events/12/discord-voice-channel"]);
-    const saved = JSON.parse(
-      readFileSync(join(directory, "poller-state-100000000000000001.json"), "utf-8"),
-    ) as { lastVoiceSweepAt: number };
+    assert.deepEqual(deletedChannels.sort(), ["voice-community-cancelled", "voice-orphan", "voice-stopped"]);
+    assert.deepEqual(clearedBindings.sort(), [
+      "api/events/12/discord-voice-channel",
+      "api/events/15/discord-voice-channel",
+    ]);
+    const saved = savedPollerState(directory);
     assert.ok(saved.lastVoiceSweepAt >= now);
+    assert.deepEqual(saved.voiceOccupiedChannelIds, ["voice-occupied"]);
+    assert.equal("emptyLiveChecks" in saved, false);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("an ended event's channel that still had people waits for an hour of empty voice", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    const clock = { now: Date.now() };
+    t.mock.method(Date, "now", () => clock.now);
+    const occupants = ["voice-15"];
+    const { poller, deletedChannels, clearedBindings } = voiceSweepHarness(directory, {
+      now: clock.now,
+      guild: [],
+      community: [{ id: "voice-15", eventId: 15, ageMs: 60 * MINUTE_MS }],
+      details: {
+        15: { id: 15, status: "cancelled", archived_at: null, discord_voice_channel_id: "voice-15" },
+      },
+      occupants,
+    });
+    const sweep = async (advanceMs: number) => {
+      clock.now += advanceMs;
+      await poller.pollNow();
+    };
+
+    await sweep(0);
+    assert.deepEqual(deletedChannels, [], "people are still inside");
+    occupants.length = 0;
+    await sweep(5 * MINUTE_MS);
+    assert.deepEqual(deletedChannels, [], "the empty hour has just started");
+    await sweep(30 * MINUTE_MS);
+    occupants.push("voice-15");
+    await sweep(5 * MINUTE_MS);
+    occupants.length = 0;
+    await sweep(5 * MINUTE_MS);
+    await sweep(55 * MINUTE_MS);
+    assert.deepEqual(deletedChannels, [], "someone came back, so the hour started again");
+    await sweep(5 * MINUTE_MS);
+    assert.deepEqual(deletedChannels, ["voice-15"]);
+    assert.deepEqual(clearedBindings, ["api/events/15/discord-voice-channel"]);
+    assert.deepEqual(savedPollerState(directory).voiceOccupiedChannelIds, []);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a channel remembered as occupied still waits its hour after a restart", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  try {
+    const clock = { now: Date.now() };
+    t.mock.method(Date, "now", () => clock.now);
+    const { poller, deletedChannels } = voiceSweepHarness(directory, {
+      now: clock.now,
+      guild: [{ id: "voice-12", eventId: 12, ageMs: 2 * 60 * MINUTE_MS }],
+      community: [],
+      details: {
+        12: { id: 12, status: "stopped", archived_at: null, discord_voice_channel_id: "voice-12" },
+      },
+      occupants: [],
+      state: { voiceOccupiedChannelIds: ["voice-12"] },
+    });
+    await poller.pollNow();
+    clock.now += 55 * MINUTE_MS;
+    await poller.pollNow();
+    assert.deepEqual(deletedChannels, []);
+    clock.now += 5 * MINUTE_MS;
+    await poller.pollNow();
+    assert.deepEqual(deletedChannels, ["voice-12"]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -1802,11 +1903,7 @@ test("manual event calendar refresh routes all events and uses the caller's perm
       eventDelivery: async () => "calendar" as const,
       eventsChannelId: async () => "events-channel",
       callToArmsChannelId: async () => "cta-channel",
-      eventChannelRoutes: async () => ({
-        events: "events-channel",
-        callToArms: "cta-channel",
-        flashMass: null,
-      }),
+      eventChannelRoutes: async () => ({ events: "events-channel", community: null }),
     } as unknown as SettingsService;
     const client = {
       channels: {
@@ -2670,7 +2767,7 @@ test("archived event restores reconcile once through each tenant delivery mode",
         loadEventChannelRoutes(): Promise<unknown>;
         checkRestoredEvents(): Promise<void>;
       };
-      internals.loadEventChannelRoutes = async () => ({ events: null, callToArms: null, flashMass: null });
+      internals.loadEventChannelRoutes = async () => ({ events: null, community: null });
       internals.state.archivedEventIds.push(event.id);
       const deliveries: string[] = [];
       internals.announceEvent = async (restored) => {
@@ -2728,7 +2825,7 @@ test("ambiguous event forum creation remains pending and is not retried automati
     const poller = new Poller(client, api, settings, 60_000, directory);
     const deliver = () => (poller as unknown as {
       announceEvent(event: EventView, routes: unknown): Promise<void>;
-    }).announceEvent(event as EventView, { events: null, callToArms: null, flashMass: null });
+    }).announceEvent(event as EventView, { events: null, community: null });
 
     await deliver();
     await deliver();
@@ -3176,6 +3273,69 @@ test("lifecycle ignores scheduled events long overdue and still reaches a due ev
     rmSync(directory, { recursive: true, force: true });
   }
 });
+test("a single-timer flash rallies once, and not while its undo window is open", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const due = new Date(Date.now() - 60_000).toISOString();
+    const flash = (id: number, createdAt: string): EventView => ({
+      ...calendarEvent(id, `Flash ${id}`),
+      event_kind: "flash",
+      comp_id: null,
+      mass_time_utc: due,
+      start_time_utc: due,
+      created_at: createdAt,
+    });
+    const organized: EventView = {
+      ...calendarEvent(3, "Organized"),
+      mass_time_utc: due,
+      start_time_utc: due,
+    };
+    const events = [
+      flash(1, new Date(Date.now() - 5 * 60_000).toISOString()),
+      // Created a moment ago: its author can still call it off.
+      flash(2, new Date().toISOString()),
+      organized,
+    ];
+    const base = scheduledEventsApi(events);
+    const attempted = new Set<number>();
+    const api = {
+      guildId: HOTFIX_GUILD,
+      get: async (path: string, discordId?: string, params?: Record<string, string | number>) => {
+        const match = /^api\/events\/(\d+)$/.exec(path);
+        if (match) {
+          attempted.add(Number(match[1]));
+          throw new Error("stop after recording the attempt");
+        }
+        return base.get(path, discordId, params);
+      },
+    } as unknown as ApiClient;
+    writeHotfixState(directory);
+    const poller = new Poller({} as unknown as Client, api, hotfixSettings, 60_000, directory);
+    const notices: number[] = [];
+    (poller as unknown as { lifecycleNotice(eventId: number): Promise<undefined> }).lifecycleNotice = async (
+      eventId: number,
+    ) => {
+      notices.push(eventId);
+      return undefined;
+    };
+    await (poller as unknown as { checkEventLifecycle(): Promise<void> }).checkEventLifecycle();
+
+    // Mass and start both ran for the due flash, but only the mass asked for a notice.
+    assert.ok(attempted.has(1));
+    assert.deepEqual(notices.filter((id) => id === 1), [1]);
+    // The flash inside its undo window is left alone entirely.
+    assert.ok(!attempted.has(2));
+    assert.deepEqual(notices.filter((id) => id === 2), []);
+    // An organized event keeps its two notices: mass call, then started post.
+    assert.deepEqual(notices.filter((id) => id === 3), [3, 3]);
+  } finally {
+    console.warn = originalWarn;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("a split that fails to sync does not block the splits behind it", async () => {
   const directory = mkdtempSync(join(tmpdir(), "poller-state-"));
   try {
