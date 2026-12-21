@@ -51,7 +51,7 @@ use super::models::{
 use super::link_proxy::EventLink;
 use super::roster_hub::{RosterHub, RosterNotification};
 use super::service::{
-    EventService, apply_alliance_ping_targets, community_role_id, load_alliance_ping_targets,
+    EventService, apply_alliance_ping_targets, audience_roles, load_alliance_ping_targets,
 };
 use super::sync::{assert_active_alliance, create_mirror};
 use crate::alliance_share::ShareActor;
@@ -1855,7 +1855,7 @@ async fn retry_event_mirror(
     path = "/api/events/discord-roles",
     tag = "events",
     summary = "List Discord roles available for event announcements",
-    description = "Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. Requires events.create.",
+    description = "Returns the roles in this tenant's Discord server. `community` marks the configured Community role: pinging it makes the event a Community event. `guild` marks the event role and `alliance` the alliance members role: a Community event pings them with the Community role. Requires events.create.",
     security(("session_cookie" = [])),
     responses(
         (status = 200, description = "Discord roles retrieved", body = ApiResponse<Vec<EventDiscordRoleView>>),
@@ -1872,12 +1872,15 @@ async fn list_event_discord_roles(
     Extension(tenant): Extension<CurrentTenantId>,
 ) -> Result<Json<ApiResponse<Vec<EventDiscordRoleView>>>, AppError> {
     user.require(&perms, Permission::EventsCreate).await?;
-    let community = community_role_id(&db).await?;
+    let configured = audience_roles(&db).await?;
+    let is = |configured: &Option<String>, id: &str| configured.as_deref() == Some(id);
     let roles = AdminService::discord_roles(&cfg, &tenant.0)
         .await?
         .into_iter()
         .map(|role: DiscordRoleView| EventDiscordRoleView {
-            community: community.as_deref() == Some(role.id.as_str()),
+            community: is(&configured.community, &role.id),
+            guild: is(&configured.guild, &role.id),
+            alliance: is(&configured.alliance, &role.id),
             id: role.id,
             name: role.name,
             position: role.position,

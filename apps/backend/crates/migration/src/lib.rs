@@ -199,6 +199,7 @@ pub mod m20261220_000001_user_onboarding;
 pub mod m20261221_000001_reward_delivery;
 pub mod m20261221_000002_discord_voice_hubs;
 pub mod m20261221_000003_event_audience;
+pub mod m20261221_000004_event_min_sets;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testkit;
 
@@ -394,6 +395,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261221_000001_reward_delivery::Migration),
             Box::new(m20261221_000002_discord_voice_hubs::Migration),
             Box::new(m20261221_000003_event_audience::Migration),
+            Box::new(m20261221_000004_event_min_sets::Migration),
         ]
     }
 }

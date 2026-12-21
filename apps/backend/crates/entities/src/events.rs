@@ -90,8 +90,11 @@ pub mod event {
         /// When the one-hour reminder was emitted or made moot for the current schedule (R22).
         pub reminder_notified_at: Option<DateTimeWithTimeZone>,
         /// Who the event is for: [`AUDIENCE_GUILD`] or [`AUDIENCE_COMMUNITY`]. Decided once at
-        /// creation from the pinged roles; it picks the announcement channel and voice category.
+        /// creation; it picks the announcement channel and voice category.
         pub audience: String,
+        /// Minimum sets each member brings, such as `1` or `1+2` (on you, then spares).
+        /// Organized events only; `None` says nothing about sets.
+        pub min_sets: Option<String>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter)]
