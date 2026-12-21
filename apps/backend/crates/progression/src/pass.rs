@@ -34,6 +34,7 @@ use backend_identity::audit::service::AuditService;
 use backend_identity::users::display_name;
 
 use super::curve::{threshold, xp_to_next};
+use super::members::PassMembers;
 use super::models::{GuildRankView, LevelThresholdView, SeasonView};
 use super::service::{
     Curve, effective_max_level, find_covering_season, guild_ranks, lifetime_xp as lifetime_xp_of,
@@ -282,10 +283,14 @@ pub async fn get_pass(
     let now: DateTime<FixedOffset> = Utc::now().into();
     let season = find_covering_season(db, now).await?;
     let ranks = guild_ranks(&settings);
-    let exempt_ids = super::exempt::exempt_user_ids(db, &settings).await?;
-    let exempt = exempt_ids.contains(&user_id);
+    let pass_members = PassMembers::load(db, &settings).await?;
+    let exempt = pass_members.is_exempt(user_id);
+    let counted = UserEntity::find_by_id(user_id)
+        .one(db)
+        .await?
+        .is_some_and(|user| pass_members.counts(&user));
     let members = match &season {
-        Some(season) => ranked_members(db, season.id, &exempt_ids).await?,
+        Some(season) => ranked_members(db, season.id, &pass_members).await?,
         None => Vec::new(),
     };
 
@@ -305,8 +310,8 @@ pub async fn get_pass(
     } else {
         (None, None)
     };
-    // Ranked among the members the Pass counts; an exempt caller has no rank.
-    let rank = (season.is_some() && !exempt).then(|| rank_among(&members, user_id, xp));
+    // Ranked among the members the Pass counts; a caller it does not count has no rank.
+    let rank = (season.is_some() && counted).then(|| rank_among(&members, user_id, xp));
     let (pace_xp_per_day, pace_window_days) = match &season {
         Some(season) => pace(db, user_id, season, now).await?,
         None => (None, 0.0),
@@ -404,31 +409,23 @@ pub async fn get_pass(
     })
 }
 
-/// Members the Pass counts in a season (active, not blocked, not exempt), best first.
+/// Members the Pass counts in a season (see [`super::members`]), best first.
 pub(crate) async fn ranked_members(
     db: &DatabaseConnection,
     season_id: i64,
-    exempt: &HashSet<i64>,
+    counted: &PassMembers,
 ) -> Result<Vec<PassMemberView>, AppError> {
     let accounts = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
+        .filter(counted.accounts())
         .order_by_desc(ProgressionAccountColumn::Xp)
         .order_by_asc(ProgressionAccountColumn::UserId)
         .all(db)
         .await?;
     let user_ids: Vec<i64> = accounts.iter().map(|row| row.user_id).collect();
-    let counted: HashSet<i64> = UserEntity::find()
-        .filter(backend_entities::users::Column::Id.is_in(user_ids.clone()))
-        .all(db)
-        .await?
-        .into_iter()
-        .filter(|user| user.active && user.blocked_at.is_none() && !exempt.contains(&user.id))
-        .map(|user| user.id)
-        .collect();
     let names = display_name::resolve_by_ids(db, &user_ids).await?;
     Ok(accounts
         .into_iter()
-        .filter(|row| counted.contains(&row.user_id))
         .enumerate()
         .map(|(index, row)| PassMemberView {
             user_id: row.user_id,
@@ -804,9 +801,12 @@ pub async fn delivery_queue(
     let Some(min_level) = rewards.iter().map(|row| row.level).min() else {
         return Ok(Vec::new());
     };
+    // Only members the Pass counts are waiting for a delivery.
+    let counted = PassMembers::load(db, &load_settings(db).await?).await?;
     let accounts = ProgressionAccountEntity::find()
         .filter(ProgressionAccountColumn::SeasonId.eq(season_id))
         .filter(ProgressionAccountColumn::Level.gte(min_level))
+        .filter(counted.accounts())
         .all(db)
         .await?;
     let handled: HashSet<(i64, i64)> = ProgressionPassDeliveryEntity::find()
@@ -819,23 +819,12 @@ pub async fn delivery_queue(
         .into_iter()
         .map(|row| (row.reward_id, row.user_id))
         .collect();
-    let exempt = super::exempt::exempt_user_ids(db, &load_settings(db).await?).await?;
     let user_ids: Vec<i64> = accounts.iter().map(|row| row.user_id).collect();
-    let active_users: HashSet<i64> = UserEntity::find()
-        .filter(backend_entities::users::Column::Id.is_in(user_ids.clone()))
-        .all(db)
-        .await?
-        .into_iter()
-        .filter(|user| user.active && user.blocked_at.is_none() && !exempt.contains(&user.id))
-        .map(|user| user.id)
-        .collect();
     let names = display_name::resolve_by_ids(db, &user_ids).await?;
     let mut items = Vec::new();
     for reward in &rewards {
         for account in accounts.iter().filter(|row| row.level >= reward.level) {
-            if handled.contains(&(reward.id, account.user_id))
-                || !active_users.contains(&account.user_id)
-            {
+            if handled.contains(&(reward.id, account.user_id)) {
                 continue;
             }
             items.push(PassDeliveryQueueItem {
@@ -1472,6 +1461,7 @@ mod tests {
             username: Set(name.into()),
             email: Set(format!("{name}@example.test")),
             role: Set("User".into()),
+            discord_role_ids: Set(crate::members::TEST_GUILD_MEMBER_ROLES.into()),
             ..Default::default()
         }
         .insert(db)
