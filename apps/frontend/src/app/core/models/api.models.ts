@@ -1030,6 +1030,88 @@ export interface FightListItem {
   outcome: FightOutcomeView;
 }
 
+/* ------------------- Guild roster of a battle or a fight ------------------- */
+
+/**
+ * How a member's observed build compares with the build of their event roster seat
+ * (`GET /api/battles/:id/roster`, `GET /api/fights/:id/roster`).
+ */
+export type BuildVerdict =
+  | 'exact'
+  | 'similar'
+  | 'other_build'
+  | 'wrong'
+  | 'unobserved'
+  | 'no_seat'
+  | 'no_event';
+
+/** One equipped item, as observed in the kill feed or as planned by a build. */
+export interface RosterItem {
+  slot: BuildSlot;
+  /** Observed items keep tier and enchantment (`T8_2H_HOLYSTAFF@2`); planned ones are tier-less. */
+  item_type: string;
+  name: string | null;
+  icon: string | null;
+}
+
+export interface RosterAssignedBuild {
+  build_id: number;
+  name: string;
+  role: string;
+  party_name: string | null;
+  items: RosterItem[];
+}
+
+export interface RosterBuildRef {
+  id: number;
+  name: string;
+}
+
+export interface GuildRosterMember {
+  albion_player_id: string | null;
+  name: string;
+  user_id: number | null;
+  username: string | null;
+  /** Battles of the fight the member appears in (1 for a battle). */
+  battles_present: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  kill_fame: number;
+  death_fame: number;
+  item_power: number;
+  damage_done: number;
+  healing_done: number;
+  role: string | null;
+  /** The build the member was seen wearing most; empty when never seen. */
+  loadout: RosterItem[];
+  loadout_source: 'death' | 'kill' | 'assist' | 'group' | null;
+  observations: number;
+  /** Every distinct weapon seen, when more than one. */
+  weapons_seen: string[];
+  assigned: RosterAssignedBuild | null;
+  verdict: BuildVerdict;
+  mismatched_slots: BuildSlot[];
+  matched_build: RosterBuildRef | null;
+}
+
+export interface RosterAbsentMember {
+  user_id: number;
+  username: string;
+  build_name: string | null;
+  party_name: string | null;
+}
+
+export interface GuildRosterView {
+  battle_ids: number[];
+  stored_battle_ids: number[];
+  event: { id: number; title: string } | null;
+  members: GuildRosterMember[];
+  absent: RosterAbsentMember[];
+  /** Members per verdict. */
+  verdicts: Record<BuildVerdict, number>;
+}
+
 export interface FightSegmentSummary {
   battle_id: number;
   sequence_number: number;

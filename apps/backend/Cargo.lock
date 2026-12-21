@@ -492,6 +492,7 @@ name = "backend-fights"
 version = "0.0.3"
 dependencies = [
  "axum",
+ "backend-albion-data",
  "backend-battles",
  "backend-core",
  "backend-entities",

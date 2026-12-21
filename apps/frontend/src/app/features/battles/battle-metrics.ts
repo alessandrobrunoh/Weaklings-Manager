@@ -33,7 +33,12 @@ export function undecidedFights(totalFights: number, wins: number, losses: numbe
   return Math.max(0, totalFights - Math.max(0, wins) - Math.max(0, losses));
 }
 
-/** Public Albion Battles page of a battle (same battle id as AlbionBB; the link the app used before). */
-export function albionBattlesUrl(battleId: string | number): string {
-  return `https://albionbattles.com/battles/${encodeURIComponent(String(battleId))}`;
+/**
+ * Public AlbionZvZ page of a battle (the gameinfo battle id).
+ *
+ * Not albionbattles.com: its region-less `/battles/:id` redirects to the West server, so a
+ * European battle opened there shows the wrong (or no) battle.
+ */
+export function albionZvzBattleUrl(battleId: string | number): string {
+  return `https://www.albionzvz.com/battles/${encodeURIComponent(String(battleId))}`;
 }

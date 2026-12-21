@@ -15,9 +15,12 @@
 //!    snapshots partial for good).
 //! 3. `backfill`: walks the older upstream pages one per tick, storing the battles missing on
 //!    each, until the catalog's last page; then starts over after [`BACKFILL_PASS_INTERVAL`].
-//! 4. `fights`: gives every stored battle that has no canonical Fight its seeded Fight.
-//! 5. `repair`: re-derives stored battles whose derivation predates [`REPAIR_VERSION`].
-//! 6. `intel`: scouts the stored battles and groups orphan fights into events.
+//! 4. `segments`: stores the battles that belong to a Fight but have no snapshot (an event
+//!    seeds a Fight per linked battle id before the battle is fetched), so no Fight is left
+//!    `unknown` with zero players, kills and fame.
+//! 5. `fights`: gives every stored battle that has no canonical Fight its seeded Fight.
+//! 6. `repair`: re-derives stored battles whose derivation predates [`REPAIR_VERSION`].
+//! 7. `intel`: scouts the stored battles and groups orphan fights into events.
 //!
 //! A cycle runs every [`TICK_INTERVAL`], or at once when `POST /api/battles/refresh` asks for
 //! one through the [`BattleRefreshHub`]. A forced run walks every upstream page in one go,
@@ -95,6 +98,17 @@ const MAX_CATALOG_PAGES: u64 = 200;
 /// Pause between two full backfill passes. New battles are covered by the `recent` phase in
 /// between; a pass only catches battles that were missed.
 const BACKFILL_PASS_INTERVAL: chrono::Duration = chrono::Duration::hours(6);
+
+/// Fight segments without a snapshot stored per tick (each costs a battle fetch and its kill
+/// feed). Few, because a battle the upstream has dropped fails again on every tick.
+const SEGMENT_HYDRATIONS_PER_TICK: u64 = 5;
+
+/// Fights older than this keep their missing snapshots on a normal cycle (a forced run still
+/// tries them): the upstream drops old battles, so asking again every tick would only fail.
+const SEGMENT_HYDRATION_HORIZON: chrono::Duration = chrono::Duration::days(30);
+
+/// Fight segments without a snapshot a forced run stores at most.
+const FORCE_MAX_SEGMENT_HYDRATIONS: u64 = 500;
 
 /// Stored battles given their missing Fight per tick. Costs no upstream request.
 const FIGHT_SEEDS_PER_TICK: u64 = 50;
@@ -429,6 +443,11 @@ async fn run_cycle(
         );
     }
 
+    run.phase("segments");
+    if let Err(error) = store_unsnapshotted_segments(&mut cx, now, &handled).await {
+        problems.push(format!("fight segments without a snapshot: {error}"));
+    }
+
     run.phase("fights");
     let seeds = if force {
         FORCE_MAX_FIGHT_SEEDS
@@ -588,6 +607,69 @@ async fn refetch_partial_snapshots(
         if let Err(AppError::NotFound(_)) = cx.refresh(battle_id, true).await {
             mark_snapshot_final(cx.db, battle_id).await;
         }
+    }
+    Ok(())
+}
+
+/// Stores the battles that sit in a Fight but were never stored, newest Fight first.
+///
+/// An event links its battles (and seeds a Fight for each) from ids alone; the event linker
+/// hydrates only a few per tick and only while the link is open. A battle it never reached, or
+/// one that is not on the guild's upstream list, kept a Fight with no snapshot: the Fight
+/// listed as `unknown` with zero players, kills and fame, and no phase ever stored it.
+/// Storing the battle also recomputes its Fight's statistics and outcome.
+async fn store_unsnapshotted_segments(
+    cx: &mut CycleContext<'_>,
+    now: DateTime<Utc>,
+    skip: &HashSet<i64>,
+) -> Result<(), AppError> {
+    if cx.should_stop_upstream() {
+        return Ok(());
+    }
+    let (limit, horizon) = if cx.force {
+        (FORCE_MAX_SEGMENT_HYDRATIONS, None)
+    } else {
+        (
+            SEGMENT_HYDRATIONS_PER_TICK,
+            Some((now - SEGMENT_HYDRATION_HORIZON).fixed_offset()),
+        )
+    };
+    let backend = cx.db.get_database_backend();
+    let mut query = Query::select()
+        .column((Alias::new("fb"), Alias::new("battle_id")))
+        .from_as(Alias::new("fight_battles"), Alias::new("fb"))
+        .join_as(
+            JoinType::InnerJoin,
+            Alias::new("fights"),
+            Alias::new("f"),
+            Expr::col((Alias::new("f"), Alias::new("id")))
+                .equals((Alias::new("fb"), Alias::new("fight_id"))),
+        )
+        .join_as(
+            JoinType::LeftJoin,
+            Alias::new("guild_battle_snapshots"),
+            Alias::new("s"),
+            Expr::col((Alias::new("s"), Alias::new("battle_id")))
+                .equals((Alias::new("fb"), Alias::new("battle_id"))),
+        )
+        .and_where(Expr::col((Alias::new("s"), Alias::new("battle_id"))).is_null())
+        .order_by((Alias::new("f"), Alias::new("started_at")), Order::Desc)
+        .order_by((Alias::new("fb"), Alias::new("battle_id")), Order::Desc)
+        .limit(limit)
+        .to_owned();
+    if let Some(horizon) = horizon {
+        query.and_where(Expr::col((Alias::new("f"), Alias::new("started_at"))).gte(horizon));
+    }
+    let rows = cx.db.query_all(backend.build(&query)).await?;
+    for row in rows {
+        if cx.should_stop_upstream() {
+            break;
+        }
+        let battle_id: i64 = row.try_get_by_index(0)?;
+        if skip.contains(&battle_id) {
+            continue;
+        }
+        cx.store(battle_id).await;
     }
     Ok(())
 }
@@ -1138,5 +1220,86 @@ mod tests {
         // Inside the pause the backfill reads nothing.
         assert_eq!(backfill_step(&mut cx, &mut cursor, now).await, None);
         assert_eq!(upstream.request_count(), 2);
+    }
+
+    /// A Fight seeded with one battle id, the way an event links its battles.
+    async fn insert_seeded_fight(
+        db: &DatabaseConnection,
+        battle_id: i64,
+        started: DateTime<Utc>,
+    ) -> i64 {
+        use backend_entities::events::{fight, fight_battle};
+        let fight_id = fight::ActiveModel {
+            event_id: Set(None),
+            started_at: Set(started.fixed_offset()),
+            ended_at: Set(None),
+            grouping_method: Set("seeded".to_string()),
+            grouping_confidence: Set(0.0),
+            grouping_version: Set("1".to_string()),
+            needs_review: Set(false),
+            created_at: Set(started.fixed_offset()),
+            updated_at: Set(started.fixed_offset()),
+            outcome: Set("unknown".to_string()),
+            outcome_method: Set(None),
+            analytics_computed_at: Set(None),
+            analytics_stale: Set(true),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("insert fight")
+        .id;
+        fight_battle::ActiveModel {
+            fight_id: Set(fight_id),
+            battle_id: Set(battle_id),
+            sequence_number: Set(1),
+            created_at: Set(started.fixed_offset()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+        .expect("insert fight segment");
+        fight_id
+    }
+
+    /// An event seeded Fights from battle ids alone. The segments phase stores the recent
+    /// segment that has no snapshot, leaves the stored one and (on a normal cycle) the one
+    /// older than the horizon alone.
+    #[tokio::test]
+    async fn the_segments_phase_stores_fight_battles_that_have_no_snapshot() {
+        let db = backend_migration::testkit::migrated_sqlite().await;
+        let now = Utc::now();
+        let (start, end) = (minutes_ago(now, 120), minutes_ago(now, 110));
+        insert_seeded_fight(&db, 21, start).await;
+        insert_seeded_fight(&db, 22, now - ChronoDuration::days(45)).await;
+        insert_seeded_fight(&db, 23, start).await;
+        insert_snapshot(&db, 23, start, end, minutes_ago(now, 60)).await;
+
+        // Only battle 21 is fetched: its detail, then its (empty) kill feed.
+        let upstream = serve(vec![json_ok(&battle_json(21, start, end)), json_ok("[]")]).await;
+        let battles = service_for(&upstream.base_url);
+        let hub = BattleRefreshHub::new();
+        let worker = hub.register_worker("t1");
+        let run = worker.start(RefreshMode::Normal, RefreshTrigger::Schedule);
+        let albiondata = AlbionDataService::default();
+        let mut cx = CycleContext {
+            db: &db,
+            battles: &battles,
+            albiondata: &albiondata,
+            run: &run,
+            force: false,
+            failures: FailureStreak::default(),
+        };
+
+        store_unsnapshotted_segments(&mut cx, now, &HashSet::new())
+            .await
+            .expect("segments phase runs");
+
+        assert_eq!(upstream.request_count(), 2);
+        let stored = stored_snapshots(&db, &[21, 22]).await.expect("query");
+        assert!(stored.contains_key(&21), "the recent segment is stored");
+        assert!(!stored.contains_key(&22), "the old segment waits for a forced run");
+        run.finish(None);
+        assert_eq!(hub.status("t1").last.expect("finished run").stored, 1);
     }
 }
