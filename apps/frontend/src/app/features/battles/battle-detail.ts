@@ -28,7 +28,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslateService } from '../../core/services/translate.service';
 import type { TranslationKey } from '../../i18n/en';
-import { albionBattlesUrl } from './battle-metrics';
+import { albionZvzBattleUrl } from './battle-metrics';
 import { battleOutcomeLabel, type BattleOutcomeType } from './battle-outcome';
 import { CombatBackLink } from './combat-ui/combat-back-link';
 import { CombatPanel } from './combat-ui/combat-panel';
@@ -44,6 +44,7 @@ import { FilterBar } from '../../shared/components/filter-bar/filter-bar';
 import { Icon } from '../../shared/components/icon/icon';
 import { Loading } from '../../shared/components/loading/loading';
 import { PageStack } from '../../shared/components/page-stack/page-stack';
+import { GuildRoster } from './guild-roster/guild-roster';
 import {
   OBSERVED_ROLES,
   roleLabelKey,
@@ -62,7 +63,7 @@ const ALBION_RENDER_ITEM_BASE_URL = 'https://render.albiononline.com/v1/item';
 /** Kills at or above this fame are the "high fame" filter of the kill feed. */
 const HIGH_FAME_THRESHOLD = 250_000;
 
-type DetailTab = 'overview' | 'players' | 'guilds' | 'kills';
+type DetailTab = 'overview' | 'players' | 'roster' | 'guilds' | 'kills';
 
 type KillFeedFilter = 'all' | 'our_kills' | 'our_deaths' | 'high_fame';
 type PlayerSideFilter = 'all' | 'our_guild' | 'allies' | 'enemies';
@@ -180,6 +181,7 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
     EquipmentGrid,
     ErrorState,
     FilterBar,
+    GuildRoster,
     Icon,
     Loading,
     PageStack,
@@ -577,6 +579,11 @@ export interface GuildEnrichedRow extends BattleGuildSummary {
           </section>
         }
 
+        <!-- ROSTER: our guild's members, their builds and the check against the event's seats -->
+        @else if (tab() === 'roster') {
+          <app-guild-roster kind="battle" [entityId]="detail.battle_id" />
+        }
+
         <!-- KILLS: kill feed with side and search filters, gear in a dialog -->
         @else {
           <app-filter-bar
@@ -805,6 +812,7 @@ export class BattleDetailPage {
     return [
       { id: 'overview', label: this.t('battles.overview') },
       { id: 'players', label: this.t('battles.players'), count: detail?.players.length ?? 0 },
+      { id: 'roster', label: this.t('roster.title') },
       { id: 'guilds', label: this.t('battles.guilds'), count: detail?.guilds.length ?? 0 },
       { id: 'kills', label: this.t('battles.kill_feed'), count: detail?.kills.length ?? 0 },
     ];
@@ -2176,7 +2184,7 @@ export class BattleDetailPage {
     if (id === 'copy') {
       void this.copyBattleLink();
     } else if (id === 'albion') {
-      window.open(albionBattlesUrl(detail.battle_id), '_blank', 'noopener,noreferrer');
+      window.open(albionZvzBattleUrl(detail.battle_id), '_blank', 'noopener,noreferrer');
     }
   }
 

@@ -5860,6 +5860,76 @@
         ],
         "type": "object"
       },
+      "ApiResponse_GuildRosterView": {
+        "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
+        "properties": {
+          "data": {
+            "description": "Our guild's roster of a battle or a Fight.",
+            "properties": {
+              "absent": {
+                "description": "Members with a roster seat who are in none of the battles.",
+                "items": {
+                  "$ref": "#/components/schemas/RosterAbsentMember"
+                },
+                "type": "array"
+              },
+              "battle_ids": {
+                "description": "Every battle the roster covers.",
+                "items": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "event": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RosterEventRef"
+                  }
+                ]
+              },
+              "members": {
+                "description": "Members who took part, by kills then kill fame.",
+                "items": {
+                  "$ref": "#/components/schemas/GuildRosterMember"
+                },
+                "type": "array"
+              },
+              "stored_battle_ids": {
+                "description": "The battles stored so far; members of the others are not known yet.",
+                "items": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "verdicts": {
+                "$ref": "#/components/schemas/RosterVerdictCounts"
+              }
+            },
+            "required": [
+              "battle_ids",
+              "stored_battle_ids",
+              "members",
+              "absent",
+              "verdicts"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "description": "Indicates the outcome of the request, always \"success\" for this envelope.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ApiResponse_GuildSettingsView": {
         "description": "The standard success wrapper envelope (`JSend` style) for generics.\n\nAnnotations name the instantiation directly, e.g. `body = ApiResponse<TenantView>`.",
         "properties": {
@@ -15302,12 +15372,15 @@
         "type": "object"
       },
       "BuildVerdict": {
-        "description": "Whether a member's weapon in one fight matched the build they signed up with.",
+        "description": "How a member's observed build compares with the build of their roster seat.",
         "enum": [
-          "match",
-          "secondary",
-          "mismatch",
-          "unobserved"
+          "exact",
+          "similar",
+          "other_build",
+          "wrong",
+          "unobserved",
+          "no_seat",
+          "no_event"
         ],
         "type": "string"
       },
@@ -22990,6 +23063,210 @@
           "timeline",
           "leaderboards",
           "data_quality"
+        ],
+        "type": "object"
+      },
+      "GuildRosterMember": {
+        "description": "One guild member who took part.",
+        "properties": {
+          "albion_player_id": {
+            "description": "Albion player id; `None` when the upstream sent none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigned": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RosterAssignedBuild"
+              }
+            ]
+          },
+          "assists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "battles_present": {
+            "description": "Battles of the Fight the member appears in (always 1 for a battle).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "damage_done": {
+            "format": "double",
+            "type": "number"
+          },
+          "death_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deaths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "healing_done": {
+            "format": "double",
+            "type": "number"
+          },
+          "item_power": {
+            "description": "Highest average item power seen.",
+            "format": "double",
+            "type": "number"
+          },
+          "kill_fame": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "loadout": {
+            "description": "The build the member was seen wearing most; empty when never seen.",
+            "items": {
+              "$ref": "#/components/schemas/RosterItem"
+            },
+            "type": "array"
+          },
+          "loadout_source": {
+            "description": "How that build was seen: `death`, `kill`, `assist` or `group`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matched_build": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RosterBuildRef",
+                "description": "For [`BuildVerdict::OtherBuild`]: the comp build whose weapon the member used."
+              }
+            ]
+          },
+          "mismatched_slots": {
+            "description": "Judged slots of the assigned build the member wore something else in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "observations": {
+            "description": "Kill-feed appearances the build was read from.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "description": "The member's account, matched through the Albion link (id first, then name).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/BuildVerdict"
+          },
+          "weapons_seen": {
+            "description": "Every distinct weapon the member was seen with, when more than one (a swap mid-fight).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "battles_present",
+          "kills",
+          "deaths",
+          "assists",
+          "kill_fame",
+          "death_fame",
+          "item_power",
+          "damage_done",
+          "healing_done",
+          "loadout",
+          "observations",
+          "weapons_seen",
+          "verdict",
+          "mismatched_slots"
+        ],
+        "type": "object"
+      },
+      "GuildRosterView": {
+        "description": "Our guild's roster of a battle or a Fight.",
+        "properties": {
+          "absent": {
+            "description": "Members with a roster seat who are in none of the battles.",
+            "items": {
+              "$ref": "#/components/schemas/RosterAbsentMember"
+            },
+            "type": "array"
+          },
+          "battle_ids": {
+            "description": "Every battle the roster covers.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "event": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RosterEventRef"
+              }
+            ]
+          },
+          "members": {
+            "description": "Members who took part, by kills then kill fame.",
+            "items": {
+              "$ref": "#/components/schemas/GuildRosterMember"
+            },
+            "type": "array"
+          },
+          "stored_battle_ids": {
+            "description": "The battles stored so far; members of the others are not known yet.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "verdicts": {
+            "$ref": "#/components/schemas/RosterVerdictCounts"
+          }
+        },
+        "required": [
+          "battle_ids",
+          "stored_battle_ids",
+          "members",
+          "absent",
+          "verdicts"
         ],
         "type": "object"
       },
@@ -31968,6 +32245,137 @@
         ],
         "type": "object"
       },
+      "RosterAbsentMember": {
+        "description": "A member who held a roster seat but is not in any of the battles.",
+        "properties": {
+          "build_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username"
+        ],
+        "type": "object"
+      },
+      "RosterAssignedBuild": {
+        "description": "The build of the roster seat a member was assigned.",
+        "properties": {
+          "build_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "The build's main loadout.",
+            "items": {
+              "$ref": "#/components/schemas/RosterItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "party_name": {
+            "description": "Name of the party that owns the seat, when the seat belongs to one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "build_id",
+          "name",
+          "role",
+          "items"
+        ],
+        "type": "object"
+      },
+      "RosterBuildRef": {
+        "description": "A build referred to by id and name.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "RosterEventRef": {
+        "description": "The event a roster is compared with.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "RosterItem": {
+        "description": "One equipped item, as observed or as planned.",
+        "properties": {
+          "icon": {
+            "description": "Icon URL of a planned item (observed items are rendered from `item_type`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_type": {
+            "description": "Albion item identifier. Observed items keep tier and enchantment (`T8_2H_HOLYSTAFF@2`);\nplanned items carry the build's stored item, tier-less when the catalog has no tier.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name of a planned item (observed items carry none).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slot": {
+            "description": "Build slot: `weapon`, `off_hand`, `head`, `armor`, `shoes`, `cape`, `bag`, `potion`,\n`food` or `mount`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "item_type"
+        ],
+        "type": "object"
+      },
       "RosterMember": {
         "description": "One member's combat record over the period.",
         "properties": {
@@ -32147,6 +32555,49 @@
           "healing_done",
           "assists",
           "build_compliance"
+        ],
+        "type": "object"
+      },
+      "RosterVerdictCounts": {
+        "description": "Members per verdict.",
+        "properties": {
+          "exact": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "no_event": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "no_seat": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "other_build": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "similar": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unobserved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wrong": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "exact",
+          "similar",
+          "other_build",
+          "wrong",
+          "unobserved",
+          "no_seat",
+          "no_event"
         ],
         "type": "object"
       },
@@ -45966,6 +46417,67 @@
         ]
       }
     },
+    "/api/battles/{id}/roster": {
+      "get": {
+        "description": "Every member of our guild in the stored battle, with their figures, the build read from the kill feed and, when the battle belongs to an event, how that build compares with the build of their roster seat. A battle not stored yet has no members.",
+        "operationId": "get_battle_roster",
+        "parameters": [
+          {
+            "description": "Battle id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_GuildRosterView"
+                }
+              }
+            },
+            "description": "Guild roster"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks fights.view"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "fights.view"
+            ]
+          }
+        ],
+        "summary": "Guild roster of a battle",
+        "tags": [
+          "battles"
+        ]
+      }
+    },
     "/api/combat/dataset": {
       "get": {
         "description": "Returns the ao-bin-dumps commit the bundled Albion combat data was generated from, together with how many items, spells and Destiny Board nodes it covers. The data is compiled into the binary and refreshed by hand after a patch, so this is what tells a reader how current the numbers are.",
@@ -54078,6 +54590,77 @@
           }
         ],
         "summary": "Move a Battle segment to another fight",
+        "tags": [
+          "fights"
+        ]
+      }
+    },
+    "/api/fights/{id}/roster": {
+      "get": {
+        "description": "Every member of our guild across the Fight's stored battles, with their summed figures, how many battles they were in, the build they were seen with most and, when the Fight belongs to an event, how that build compares with their roster seat.",
+        "operationId": "get_fight_roster",
+        "parameters": [
+          {
+            "description": "Fight id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_GuildRosterView"
+                }
+              }
+            },
+            "description": "Guild roster"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden - lacks fights.view"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Fight not found"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "fights.view"
+            ]
+          }
+        ],
+        "summary": "Guild roster of a Fight",
         "tags": [
           "fights"
         ]

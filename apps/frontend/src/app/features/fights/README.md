@@ -7,8 +7,9 @@ This directory contains canonical fight detail analytics. Fight detail covers at
 ## Interface
 
 - `FightTab`, `CombatRole`, and row/summary interfaces describe fight detail state; `PendingFightMutation` distinguishes merge, split, and move requests.
-- `FightDetailPage` uses `app-entity-header` (summary band of six figures, officer merge/split in its menu), `app-tabs` for the five sections, `app-filter-bar` for the guild and player lists, and `app-data-table` for every table.
-- Layout follows the [combat UI](../battles/combat-ui/README.md) primitives: momentum, sides, honours, charts, alliances, killers and planning evidence are `app-combat-panel` cards; guild, player, roster, segment and kill-feed tables sit on the page background under a section title. Mutation results show as inline banners (icon + text), and the player dialog shows its figures as stat tiles.
+- `FightDetailPage` uses `app-entity-header` (summary band of six figures, officer merge/split in its menu), `app-tabs` for the six sections (overview, guilds, players, roster, kills, segments), `app-filter-bar` for the guild and player lists, and `app-data-table` for every table.
+- The roster tab is always shown: it is the shared `app-guild-roster` (see [battles](../battles/README.md)) over every battle of the fight, with how many of the fight's battles each member was in, followed by the observed allies table.
+- Layout follows the [combat UI](../battles/combat-ui/README.md) primitives: momentum, sides, honours, charts, alliances and killers are `app-combat-panel` cards; guild, player, roster, segment and kill-feed tables sit on the page background under a section title. Mutation results show as inline banners (icon + text), and the player dialog shows its figures as stat tiles.
 
 ## Invariants
 
